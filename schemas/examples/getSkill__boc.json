@@ -1,0 +1,25 @@
+{
+  "id": "boc",
+  "name": "ops-oncall",
+  "description": "处理 技术支持值班群里的工单",
+  "dir": "agents/work/skills/",
+  "scope": "agent",
+  "owner_agent_id": "work",
+  "plugin_id": null,
+  "scope_label": "工作",
+  "read_only": false,
+  "files": [
+    {
+      "path": "SKILL.md",
+      "language": null
+    },
+    {
+      "path": "references/where-to-look.md",
+      "language": null
+    },
+    {
+      "path": "references/reply-shapes.md",
+      "language": null
+    }
+  ]
+}

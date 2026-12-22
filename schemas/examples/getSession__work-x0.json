@@ -1,0 +1,42 @@
+{
+  "id": "work-x0",
+  "kind": "conversation",
+  "title": "同事乙",
+  "actor": {
+    "kind": "agent",
+    "id": "work",
+    "name": "工作",
+    "color": "blue",
+    "icon": "brief"
+  },
+  "place": {
+    "kind": "chat",
+    "channel": "fs-own",
+    "chat_title": "同事乙"
+  },
+  "status": "idle",
+  "state_text": null,
+  "started_by": {
+    "kind": "person",
+    "id": "p:同事乙",
+    "name": "同事乙"
+  },
+  "start_source": null,
+  "thing_id": null,
+  "parent_session_id": null,
+  "root_session_id": null,
+  "created_at": "2026-12-16T12:05:00+08:00",
+  "updated_at": "2026-12-16T12:05:00+08:00",
+  "started_at": "2026-12-16T12:05:00+08:00",
+  "ended_at": "2026-12-16T12:05:00+08:00",
+  "open_asks": [],
+  "today": true,
+  "old_search_only": false,
+  "unread": false,
+  "agent_id": "work",
+  "channel": "fs-own",
+  "is_group": null,
+  "outsider": true,
+  "trigger": null,
+  "model": "deepseek-v4.1-flash"
+}

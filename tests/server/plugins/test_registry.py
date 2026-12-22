@@ -1,0 +1,556 @@
+"""Discovery, manifests, enable/disable, settings and secrets, and the kind
+registries other blocks consume — through the ``Plugins`` facade."""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import sys
+import textwrap
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+from referencing import Registry, Resource
+
+import prakta_sdk
+from prakta.plugins import InvalidSettings, Plugins, manifest_problems
+
+REPO = Path(__file__).resolve().parents[3]
+EVENTS = json.loads((REPO / "schemas" / "events.schema.json").read_text())
+SHAPE = jsonschema.Draft202012Validator(
+    {"$ref": f"{EVENTS['$id']}#/$defs/Shape"},
+    registry=Registry().with_resource(EVENTS["$id"], Resource.from_contents(EVENTS)),
+)
+
+PANEL_MODULE = """\
+import prakta_sdk
+
+
+class Changes(prakta_sdk.Panel):
+    name = "changes"
+    title = "Changes"
+    icon = "diff"
+    applies_to = "branch"
+
+    async def data(self, ctx, target):
+        return prakta_sdk.Diff(
+            base=target.base,
+            head=target.branch,
+            files=(prakta_sdk.DiffFile(path="a.py", additions=2, deletions=1, patch="@@"),),
+        )
+
+
+class Tree(prakta_sdk.Panel):
+    name = "tree"
+    applies_to = "branch"
+
+    async def data(self, ctx, target):
+        return prakta_sdk.FileTree(
+            root=target.path,
+            nodes=(prakta_sdk.FileNode(name="a.py", path="a.py", mark="modified"),),
+        )
+
+
+class Notes(prakta_sdk.Panel):
+    name = "notes"
+    applies_to = "agent"
+
+    async def data(self, ctx, target):
+        return prakta_sdk.Markdown(text=f"notes of {target.id}")
+"""
+
+JOB_MODULE = """\
+import prakta_sdk
+
+
+class Digest(prakta_sdk.Job):
+    name = "digest"
+    title = "Digest"
+    default_schedule = "0 9 * * *"
+
+    async def run(self, ctx):
+        await ctx.message_agent("digest please")
+"""
+
+
+async def test_directory_plugin_is_discovered_and_its_card_validates(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(data_dir / "plugins", "hello", manifest={"title": "Hello plugin"})
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+
+    (item,) = await plugins.list_installed()
+    assert item["id"] == "hello"
+    assert item["name"] == "Hello plugin"
+    assert item["kind"] == "card"
+    assert item["source"] == "local"
+    assert item["bundled"] is False
+    assert item["loaded"] and not item["error"]
+    assert item["brings"] == {"cards": ["hello"]}
+    assert item["overview_card_id"] == "hello"
+
+    assert await plugins.cards() == [
+        {"id": "hello", "title": "Hello", "icon": "doc", "plugin_id": "hello", "kind": "plugin"}
+    ]
+    card = await plugins.card_data("hello")
+    SHAPE.validate(card["data"])
+    assert card["data"]["type"] == "rows"
+    assert str(data_dir / "plugins" / "hello") in sys.path
+
+
+async def test_entry_point_plugin_is_discovered_from_an_installed_distribution(
+    make_plugins: Any, installed_distribution: Path
+) -> None:
+    plugins: Plugins = make_plugins(entry_points=None)
+    await plugins.start()
+
+    item = await plugins.get("fake_kinds")
+    assert item["source"] == "entrypoint"
+    assert item["bundled"] is True
+    assert item["version"] == "1.2.3"
+    assert item["distribution"] == "prakta-fake-kinds"
+    assert item["loaded"], item["problems"]
+    assert item["brings"] == {
+        "cards": ["fake_card"],
+        "jobs": ["fake_job"],
+        "panels": ["fake_panel"],
+        "workers": ["fake_worker"],
+    }
+
+    card = await plugins.card_data("fake_card")
+    assert card["descriptor"]["title"] == "Fake card"
+    assert card["data"] == {"type": "number", "value": 3, "label": "fakes", "delta": ""}
+    (panel,) = [p for p in await plugins.panels_for("agent") if p["plugin_id"] == "fake_kinds"]
+    data = await plugins.panel_data(panel["id"], prakta_sdk.PanelTarget(kind="agent", id="main"))
+    assert data["data"]["url"] == "https://example.com/main"
+    jobs = [j for j in await plugins.jobs() if j.plugin == "fake_kinds"]
+    assert [(j.name, j.default_schedule) for j in jobs] == [("fake_job", "*/5 * * * *")]
+    workers = [w for w in await plugins.workers() if w.plugin == "fake_kinds"]
+    assert [w.name for w in workers] == ["fake_worker"]
+
+
+WORKER_MODULE = """\
+import prakta_sdk
+
+
+class TitleWorker(prakta_sdk.Worker):
+    name = "title_worker"
+
+    def models(self):
+        return ()
+
+    async def check(self, machine):
+        raise NotImplementedError
+
+    async def found(self, machine):
+        return ()
+
+    async def start(self, *args, **kwargs):
+        raise NotImplementedError
+
+    async def attach(self, machine, run_id, after_line=0):
+        raise NotImplementedError
+"""
+
+
+async def test_worker_display_title_comes_from_manifest(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(
+        data_dir / "plugins",
+        "title_worker",
+        manifest={"title": "Title Worker", "brings": {"workers": ["title_worker:TitleWorker"]}},
+        modules={"title_worker": WORKER_MODULE},
+    )
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    assert plugins.title_for_worker("title_worker") == "Title Worker"
+
+    await plugins.disable("title_worker")
+    # A session outliving the plugin's disablement still reads the stored manifest.
+    assert plugins.title_for_worker("title_worker") == "Title Worker"
+
+
+async def test_api_and_ui_api_mismatches_do_not_load_and_say_what_differs(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(data_dir / "plugins", "future", manifest={"api": 2, "ui_api": 7})
+    write_plugin(data_dir / "plugins", "sloppy", manifest={"version": ""})
+    write_plugin(data_dir / "plugins", "renamed", manifest={"name": "other"})
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+
+    future = await plugins.get("future")
+    assert future["error"] and not future["loaded"]
+    assert future["problems"] == [
+        "api: the plugin targets plugin API 2; this Prakta runs plugin API 1",
+        "ui_api: the plugin targets UI API 7; this Prakta's shell runs UI API 1",
+    ]
+    sloppy = await plugins.get("sloppy")
+    assert sloppy["problems"] == ["manifest version: '' should be non-empty"]
+    renamed = await plugins.get("renamed")
+    assert renamed["problems"] == ["name: the manifest says 'other' but the directory is 'renamed'"]
+    assert await plugins.cards() == []
+
+
+def test_choice_from_is_not_an_advertised_but_unimplemented_provider_source() -> None:
+    manifest = {
+        "name": "hello",
+        "version": "0.1.0",
+        "api": 1,
+        "settings": [
+            {
+                "key": "mode",
+                "title": "Mode",
+                "type": "choice",
+                "from": "providers",
+                "options": [{"value": "a", "label": "A"}],
+            }
+        ],
+    }
+    problems = manifest_problems(manifest)
+    assert any("from" in problem and "Additional properties" in problem for problem in problems)
+    assert manifest_problems({**manifest, "settings": [SETTINGS["settings"][2]]}) == []
+    shorthand = {**manifest, "brings": {"workers": ["codex"]}}
+    assert any("not module:attr" in problem for problem in manifest_problems(shorthand))
+
+
+async def test_a_plugin_that_fails_to_import_is_reported(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(
+        data_dir / "plugins",
+        "broken",
+        brings={"cards": ["broken_card:Card"]},
+        modules={"broken_card": "import not_installed_anywhere\n"},
+    )
+    write_plugin(
+        data_dir / "plugins",
+        "shadow",
+        brings={"cards": ["json:JSONDecoder"]},
+        modules={"json": "X = 1\n"},
+    )
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+
+    broken = await plugins.get("broken")
+    assert not broken["loaded"]
+    assert broken["problems"] == [
+        "load: cards broken_card:Card: ModuleNotFoundError: "
+        "No module named 'not_installed_anywhere'"
+    ]
+    (problem,) = (await plugins.get("shadow"))["problems"]
+    assert problem.startswith("load: cards json:JSONDecoder: module 'json' resolves to ")
+    assert problem.endswith("not to this plugin's directory; rename it")
+
+
+async def test_disable_is_persisted_and_enable_brings_contributions_back(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(data_dir / "plugins", "hello")
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+
+    disabled = await plugins.disable("hello")
+    assert disabled["enabled"] is False and disabled["loaded"] is False
+    assert await plugins.cards() == []
+    with pytest.raises(KeyError):
+        await plugins.card_data("hello")
+
+    restarted: Plugins = make_plugins()
+    await restarted.start()
+    assert (await restarted.get("hello"))["enabled"] is False
+    assert await restarted.cards() == []
+
+    await restarted.enable("hello")
+    assert [c["id"] for c in await restarted.cards()] == ["hello"]
+    with pytest.raises(KeyError):
+        await restarted.enable("nope")
+
+
+SETTINGS = {
+    "settings": [
+        {"key": "greeting", "title": "Greeting", "type": "string", "default": "hi"},
+        {"key": "count", "title": "Count", "type": "number"},
+        {
+            "key": "mode",
+            "title": "Mode",
+            "type": "choice",
+            "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}],
+            "default": "a",
+        },
+    ],
+    "secrets": [{"key": "API_TOKEN", "title": "Token", "required": True}],
+}
+
+
+async def test_settings_resolve_defaults_validate_and_reload_the_plugin(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(data_dir / "plugins", "hello", manifest=SETTINGS)
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    card_module = sys.modules["hello_card"]
+    first = (await plugins.card_data("hello"))["data"]["rows"][0]
+    assert first["text"] == "hi"
+
+    settings = await plugins.settings("hello")
+    assert settings["values"] == {"greeting": "hi", "count": None, "mode": "a"}
+    assert [f["key"] for f in settings["fields"]] == ["greeting", "count", "mode"]
+
+    with pytest.raises(InvalidSettings) as bad:
+        await plugins.update_settings(
+            "hello", {"count": "three", "mode": "c", "colour": "red", "API_TOKEN": 5}
+        )
+    assert set(bad.value.errors) == {"count", "mode", "colour", "API_TOKEN"}
+    assert (await plugins.settings("hello"))["values"]["count"] is None
+
+    saved = await plugins.update_settings("hello", {"greeting": "hello", "count": 3})
+    assert saved["values"] == {"greeting": "hello", "count": 3, "mode": "a"}
+    after = (await plugins.card_data("hello"))["data"]["rows"][0]
+    assert after["text"] == "hello"
+    # Reloaded: the directory's module was imported afresh and made a new card.
+    assert sys.modules["hello_card"] is not card_module
+
+    reset = await plugins.update_settings("hello", {"greeting": None})
+    assert reset["values"]["greeting"] == "hi"
+
+    restarted: Plugins = make_plugins()
+    await restarted.start()
+    assert (await restarted.settings("hello"))["values"]["count"] == 3
+
+
+async def test_secrets_never_reach_settings_descriptors_or_logs(
+    card_module: str,
+    write_plugin: Any,
+    make_plugins: Any,
+    data_dir: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret = "s3cret-value-123"
+    failing = card_module.replace(
+        "        greeting = ctx.settings.get",
+        "        raise RuntimeError('bad token ' + await ctx.secret('API_TOKEN'))\n"
+        "        greeting = ctx.settings.get",
+    )
+    write_plugin(data_dir / "plugins", "hello", manifest=SETTINGS, modules={"hello_card": failing})
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    assert (await plugins.get("hello"))["missing"] == ["API_TOKEN"]
+    caplog.set_level(logging.DEBUG)
+
+    saved = await plugins.update_settings("hello", {"API_TOKEN": secret, "greeting": "yo"})
+    assert saved["secrets_configured"] == ["API_TOKEN"]
+    assert "API_TOKEN" not in saved["values"]
+    detail = await plugins.get("hello")
+    assert detail["needs_configuration"] is False
+    assert detail["secrets_schema"][0]["configured"] is True
+    assert await plugins.secret("hello", "API_TOKEN") == secret
+    assert await plugins.context("hello").secret("API_TOKEN") == secret
+
+    card = await plugins.card_data("hello")
+    assert card["data"] == {
+        "type": "markdown",
+        "text": "card hello failed: RuntimeError: bad token ***",
+    }
+    listed = await plugins.list_installed()
+    for value in (saved, detail, listed, card, repr(plugins.context("hello"))):
+        assert secret not in json.dumps(value, default=str)
+    assert secret not in caplog.text
+
+    await plugins.update_settings("hello", {"API_TOKEN": ""})
+    assert (await plugins.settings("hello"))["secrets_configured"] == []
+
+
+async def test_panels_for_a_target_kind_and_their_shapes(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(
+        data_dir / "plugins",
+        "views",
+        brings={"panels": ["views_panels:Changes", "views_panels:Tree", "views_panels:Notes"]},
+        modules={"views_panels": PANEL_MODULE},
+        manifest={"icon": "eye"},
+    )
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+
+    branch = await plugins.panels_for("branch")
+    assert [(p["id"], p["title"], p["icon"]) for p in branch] == [
+        ("changes", "Changes", "diff"),
+        ("tree", "tree", "eye"),
+    ]
+    assert [p["id"] for p in await plugins.panels_for("agent")] == ["notes"]
+    assert (await plugins.get("views"))["kind"] == "connection"
+
+    target = prakta_sdk.PanelTarget(kind="branch", id="p/b", path="/w/b", branch="b", base="main")
+    for panel in branch:
+        data = await plugins.panel_data(panel["id"], target)
+        SHAPE.validate(data["data"])
+    changes = await plugins.panel_data("changes", target)
+    assert changes["data"]["base"] == "main" and changes["data"]["head"] == "b"
+    with pytest.raises(ValueError, match="for a branch, not a agent"):
+        await plugins.panel_data("changes", prakta_sdk.PanelTarget(kind="agent", id="main"))
+
+
+async def test_jobs_and_noeta_host_contributions(
+    write_plugin: Any, make_plugins: Any, data_dir: Path, host: Any
+) -> None:
+    write_plugin(
+        data_dir / "plugins",
+        "chatty",
+        brings={
+            "jobs": ["chatty_parts:Digest"],
+            "channels": ["chatty_parts:Pigeon"],
+            "extensions": ["chatty_parts:Shout"],
+        },
+        modules={
+            "chatty_parts": JOB_MODULE
+            + textwrap.dedent(
+                """\
+
+                from noeta import Extension
+
+
+                class Pigeon(prakta_sdk.Channel):
+                    name = "pigeon"
+
+                    async def run(self, stop):
+                        await stop.wait()
+
+                    async def send(self, msg):
+                        return "1"
+
+
+                class Shout(Extension):
+                    name = "shout"
+                """
+            )
+        },
+    )
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+
+    (job,) = await plugins.jobs()
+    assert (job.plugin, job.name, job.title, job.default_schedule) == (
+        "chatty",
+        "digest",
+        "Digest",
+        "0 9 * * *",
+    )
+    assert plugins.job("chatty", "digest") is job.job
+    assert [c.name for c in await plugins.channels()] == ["pigeon"]
+    item = await plugins.get("chatty")
+    assert item["kind"] == "channel" and item["channel"] == "pigeon"
+    assert item["restart_required"] is False
+
+    assert [type(c).__name__ for c in host.channels] == ["ChannelRunner"]
+    assert host.channels[0].name == "pigeon"
+    (factory,) = host.extensions
+    assert factory().name == "shout"
+
+    disabled = await plugins.disable("chatty")
+    # The extension still needs a restart; the channel stopped right away.
+    assert disabled["restart_required"] is True
+    assert plugins.job("chatty", "digest") is None
+    assert await plugins.channels() == []
+    assert host.channels == []
+
+    await plugins.enable("chatty")
+    assert [c.name for c in host.channels] == ["pigeon"]
+
+
+async def test_a_stopped_channel_shows_its_sanitized_error_on_the_plugin_row(
+    write_plugin: Any, make_plugins: Any, data_dir: Path, host: Any
+) -> None:
+    write_plugin(
+        data_dir / "plugins",
+        "pigeons",
+        brings={"channels": ["pigeon_parts:Pigeon"]},
+        modules={
+            "pigeon_parts": """\
+            import prakta_sdk
+
+
+            class Pigeon(prakta_sdk.Channel):
+                name = "pigeon"
+
+                async def run(self, stop):
+                    await stop.wait()
+
+                async def send(self, msg):
+                    return "1"
+            """
+        },
+    )
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    health = {"name": "pigeon", "running": False, "last_error": "RuntimeError", "restarts": 2}
+    host.channel_health = lambda name: [health] if name == "pigeon" else []
+
+    stopped = await plugins.get("pigeons")
+    assert stopped["sub"] == "渠道已停止，稍后自动重启：RuntimeError"  # noqa: RUF001
+    [listed] = [p for p in await plugins.list_installed() if p["id"] == "pigeons"]
+    assert listed["sub"] == stopped["sub"]
+
+    # Back in ``run``: the last error stays in health but no longer flags the row.
+    health["running"] = True
+    assert (await plugins.get("pigeons"))["sub"] == ""
+
+
+async def test_change_listeners_hear_enable_disable_and_settings(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(data_dir / "plugins", "hello", manifest=SETTINGS)
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    heard: list[int] = []
+
+    async def listener() -> None:
+        heard.append(len(await plugins.jobs()))
+
+    plugins.on_change(listener)
+    await plugins.disable("hello")
+    await plugins.enable("hello")
+    await plugins.update_settings("hello", {"count": 1})
+    assert heard == [0, 0, 0]
+
+
+async def test_a_plugin_directory_removed_from_disk_is_unloaded_on_sync(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    plugin = write_plugin(data_dir / "plugins", "hello")
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    shutil.rmtree(plugin)
+
+    await plugins.sync_installs()
+    item = await plugins.get("hello")
+    assert item["loaded"] is False
+    assert item["problems"] == [
+        "not found any more: neither an installed package nor a plugin directory"
+    ]
+    assert await plugins.cards() == []
+    await plugins.uninstall("hello")
+    assert await plugins.list_installed() == []
+
+
+async def test_a_plugin_marked_off_by_default_installs_disabled_and_keeps_the_owners_choice(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    write_plugin(data_dir / "plugins", "own", manifest={"enabled_by_default": False})
+    plugins: Plugins = make_plugins()
+    await plugins.start()
+    (item,) = await plugins.list_installed()
+    assert item["enabled"] is False
+    assert await plugins.cards() == []
+
+    await plugins.enable("own")
+    again: Plugins = make_plugins()
+    await again.start()
+    (item,) = await again.list_installed()
+    assert item["enabled"] is True

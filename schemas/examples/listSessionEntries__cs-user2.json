@@ -1,0 +1,73 @@
+{
+  "items": [
+    {
+      "id": "cs-user2#1",
+      "seq": 1,
+      "at": "2026-12-16T13:49:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "cs",
+        "name": "relaydesk 客服",
+        "color": "teal",
+        "icon": "headset"
+      },
+      "kind": "divider",
+      "label": "今天",
+      "session_id": "cs-user2"
+    },
+    {
+      "id": "cs-user2#2",
+      "seq": 2,
+      "at": "2026-12-16T14:28:00+08:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:user2",
+        "name": "@user2"
+      },
+      "kind": "message",
+      "text": "额度是按天重置的吗？",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "cs-user2"
+    },
+    {
+      "id": "cs-user2#3",
+      "seq": 3,
+      "at": "2026-12-16T13:51:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "cs",
+        "name": "relaydesk 客服",
+        "color": "teal",
+        "icon": "headset"
+      },
+      "kind": "tool",
+      "tools": [
+        {
+          "name": "Bash",
+          "arg": "relaydesk quota --user user2",
+          "status": "running",
+          "result": null,
+          "input": {
+            "command": "relaydesk quota --user user2"
+          }
+        }
+      ],
+      "tool": {
+        "name": "Bash",
+        "arg": "relaydesk quota --user user2",
+        "status": "running",
+        "result": null,
+        "input": {
+          "command": "relaydesk quota --user user2"
+        }
+      },
+      "duration": null,
+      "live": true,
+      "visible_in_chat": false,
+      "session_id": "cs-user2"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

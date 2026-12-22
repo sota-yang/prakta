@@ -1,0 +1,15 @@
+{
+  "id": "t502",
+  "title": "修 502",
+  "status": "waiting",
+  "root_session_id": "cs-group",
+  "created_at": "2026-12-16T14:02:00+08:00",
+  "started_at": "2026-12-16T14:02:00+08:00",
+  "ended_at": null,
+  "result": null,
+  "session_ids": [
+    "cs-group",
+    "w502",
+    "r502"
+  ]
+}

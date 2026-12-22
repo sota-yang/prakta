@@ -1,0 +1,29 @@
+{
+  "id": "cso",
+  "name": "relaydesk-ops",
+  "description": "查 relaydesk 的用户、额度、日志、上游",
+  "dir": "agents/cs/skills/",
+  "scope": "agent",
+  "owner_agent_id": "cs",
+  "plugin_id": null,
+  "scope_label": "relaydesk 客服",
+  "read_only": false,
+  "files": [
+    {
+      "path": "SKILL.md",
+      "language": null
+    },
+    {
+      "path": "references/upstreams.md",
+      "language": null
+    },
+    {
+      "path": "references/refunds.md",
+      "language": null
+    },
+    {
+      "path": "scripts/usage.py",
+      "language": null
+    }
+  ]
+}

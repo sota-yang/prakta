@@ -1,0 +1,22 @@
+/* ---- conversation: one line on top that stays; what the chat cannot see sits in a band ---- */
+.chead{position:sticky;top:-22px;z-index:3;background:var(--bg);flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-height:46px;padding:8px 0;margin:-12px 0 10px}
+.chead .who > svg{width:15px;height:15px;color:var(--fg2)}
+.chead .who{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chead button.at{font-size:12.5px}
+.chead .gbtn{margin-right:-8px}
+.band{background:var(--sunk);border-radius:14px;margin:16px -14px 10px;padding:4px 14px 10px}
+.band .cap{font-size:11.5px;color:var(--fg3);text-align:center;padding:9px 0 0}
+.band .me{margin:6px 0 4px}
+.band .nl{margin-top:10px}
+.nl .chip{margin-left:2px}
+.join{margin-top:14px;font-size:13px;color:var(--fg2)}
+.join pre{margin:8px 0 10px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:12.5px;color:var(--fg);overflow:auto}
+.join .acts{display:flex;gap:8px}
+@media (max-width:820px){ .chead{top:-16px;margin-top:-8px} .band{margin-left:-8px;margin-right:-8px;padding:0 8px 8px} }
+/* 合并 in a worker's header, and what came of it */
+.chead .mergeb{color:var(--fg)} .chead .mergeb.on{background:var(--acc);color:var(--on-acc)}
+.mergen{display:flex;align-items:flex-start;gap:8px;margin:4px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);font-size:13px}
+.mergen.err{background:var(--waitbg)} .mergen.ok{background:var(--addbg)}
+.mergen .mbody{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mergen .d{color:var(--fg3);font-size:12.5px}
+.mfiles{margin:2px 0 0;padding-left:18px;font-size:12px;overflow-wrap:anywhere}

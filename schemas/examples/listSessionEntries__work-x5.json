@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "work-x5#1",
+      "seq": 1,
+      "at": "2026-11-26T00:00:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:同事己",
+        "name": "同事己"
+      },
+      "kind": "message",
+      "text": "明白",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "work-x5"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

@@ -1,0 +1,57 @@
+{
+  "id": "wrewrite",
+  "kind": "worker",
+  "title": "skeleton",
+  "actor": {
+    "kind": "worker",
+    "id": "cc",
+    "name": "Claude Code",
+    "icon": "cc"
+  },
+  "place": {
+    "kind": "branch",
+    "project_id": "prakta",
+    "branch": "skeleton"
+  },
+  "status": "running",
+  "state_text": null,
+  "started_by": {
+    "kind": "agent",
+    "id": "main",
+    "name": "我的助理",
+    "color": "violet",
+    "icon": "person"
+  },
+  "start_source": "agent",
+  "thing_id": "trewrite",
+  "parent_session_id": "main",
+  "root_session_id": "wrewrite",
+  "created_at": "2026-12-16T13:30:00+08:00",
+  "updated_at": "2026-12-16T13:30:00+08:00",
+  "started_at": "2026-12-16T13:30:00+08:00",
+  "ended_at": null,
+  "open_asks": [],
+  "today": true,
+  "old_search_only": false,
+  "unread": false,
+  "worker": "cc",
+  "project_id": "prakta",
+  "branch": "skeleton",
+  "branch_id": "prakta/skeleton",
+  "machine_id": "dev",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "read_only": false,
+  "own_terminal": false,
+  "read_only_reason": null,
+  "now": "uv run pytest -q",
+  "elapsed_minutes": 62,
+  "changes": {
+    "added": "+1,204",
+    "removed": "−0",
+    "added_count": 1204,
+    "removed_count": 0
+  },
+  "pr_id": null,
+  "report": null
+}

@@ -1,0 +1,52 @@
+{
+  "base": "main",
+  "head": "overview-cards",
+  "added": 41,
+  "removed": 9,
+  "files": [
+    {
+      "path": "noeta/core/extension.py",
+      "added": 41,
+      "removed": 9,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "hunk",
+          "text": "@@ -212,6 +212,24 @@ class Widget:"
+        },
+        {
+          "type": "context",
+          "text": "     placement: str = \"composer\""
+        },
+        {
+          "type": "context",
+          "text": ""
+        },
+        {
+          "type": "add",
+          "text": "+@dataclass(frozen=True)"
+        },
+        {
+          "type": "add",
+          "text": "+class Card:"
+        },
+        {
+          "type": "add",
+          "text": "+    # not tied to a conversation: the plugin hands over rows, the shell draws them"
+        },
+        {
+          "type": "add",
+          "text": "+    key: str"
+        },
+        {
+          "type": "add",
+          "text": "+    title: str"
+        },
+        {
+          "type": "add",
+          "text": "+    rows: tuple[CardRow, ...] = ()"
+        }
+      ]
+    }
+  ]
+}

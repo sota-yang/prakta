@@ -1,0 +1,59 @@
+{
+  "topic": "asks",
+  "op": "snapshot",
+  "data": [
+    {
+      "id": "a502",
+      "source": "conversation",
+      "session_id": "cs-group",
+      "also_shown_in": [
+        "w502"
+      ],
+      "thing_id": "t502",
+      "title": "修 502",
+      "question": "合并 PR #41 并部署？",
+      "facts": [
+        {
+          "label": "问题",
+          "text": "上游超时后立刻重试，并发一下打满，用户从中午起一直看到 502。"
+        },
+        {
+          "label": "怎么改",
+          "text": "重试改成退避，最多 3 次；上游超时从 30 秒调到 60 秒。"
+        },
+        {
+          "label": "影响",
+          "text": "只动转发层两个文件，42 个测试都过了，Codex 看过一遍没有要改的。部署要重启 relay，大约断 20 秒。"
+        }
+      ],
+      "options": [
+        {
+          "label": "合并并部署",
+          "description": null
+        },
+        {
+          "label": "先不合",
+          "description": null
+        }
+      ],
+      "allow_text": true,
+      "draft": null,
+      "quote": null,
+      "extra_actions": [
+        {
+          "label": "看改动",
+          "open_pane": {
+            "tab": "diff",
+            "session_id": "w502"
+          }
+        }
+      ],
+      "state": "open",
+      "answer": null,
+      "answered_at": null,
+      "created_at": "2026-12-16T14:22:00+08:00",
+      "notified_channels": [],
+      "chain": []
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[project]
+name = "prakta-plugin-news"
+version = "0.1.0"
+description = "An overview card of the newest items from your RSS and Atom feeds."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk", "httpx"]
+
+[project.entry-points."prakta.cards"]
+news = "prakta_plugin_news:NewsCard"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

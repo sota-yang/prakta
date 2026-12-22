@@ -1,0 +1,17 @@
+{
+  "id": "notes",
+  "machine_id": "dev",
+  "machine_name": "开发机",
+  "path": null,
+  "remote_url": null,
+  "default_branch": "main",
+  "check_command": null,
+  "tier": "quiet",
+  "last_active_at": null,
+  "last_active_display": "1 个月前",
+  "live_session_ids": [],
+  "idle_branch_names": [],
+  "branch_count": 0,
+  "branches": [],
+  "tree_sample": []
+}

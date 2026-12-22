@@ -1,0 +1,25 @@
+{
+  "id": "m-slack",
+  "kind": "channel",
+  "icon": "web",
+  "name": "Slack",
+  "desc": "频道和私聊接给 Agent",
+  "source": "prakta-plugins",
+  "version": "0.2.0",
+  "source_commit": "b080a84",
+  "needs_after_install": [
+    {
+      "label": "Bot token",
+      "state": "没填",
+      "action": "填"
+    }
+  ],
+  "gives": [
+    {
+      "what": "渠道",
+      "detail": "Slack 的频道和私聊"
+    }
+  ],
+  "overview_card_on_install": null,
+  "installed": false
+}

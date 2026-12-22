@@ -1,0 +1,47 @@
+{
+  "id": "noeta",
+  "kind": "worker",
+  "icon": "noeta",
+  "name": "noeta",
+  "sub": "自带",
+  "desc": "在项目分支里起 noeta 写代码",
+  "enabled": true,
+  "bundled": true,
+  "builtin": false,
+  "error": false,
+  "version": null,
+  "update": null,
+  "source": "Prakta 自带",
+  "source_commit": null,
+  "channel": null,
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "在跑",
+      "rows": [
+        {
+          "label": "Prakta 起的",
+          "value": "没有"
+        }
+      ]
+    }
+  ],
+  "worker": {
+    "id": "noeta",
+    "name": "noeta",
+    "icon": "noeta",
+    "default_model": "deepseek-v4.1-flash",
+    "default_effort": null,
+    "model_choices": [
+      "deepseek-v4.1-flash",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5"
+    ],
+    "effort_choices": [],
+    "enabled": true,
+    "plugin_id": "noeta",
+    "canned_reply": "好，我接着改，改完说。"
+  },
+  "installs": []
+}

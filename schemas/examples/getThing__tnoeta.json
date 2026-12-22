@@ -1,0 +1,13 @@
+{
+  "id": "tnoeta",
+  "title": "noeta 让插件往总览放卡片",
+  "status": "running",
+  "root_session_id": "main",
+  "created_at": "2026-12-16T12:50:00+08:00",
+  "started_at": "2026-12-16T12:50:00+08:00",
+  "ended_at": null,
+  "result": null,
+  "session_ids": [
+    "wnoeta"
+  ]
+}

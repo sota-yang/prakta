@@ -1,0 +1,18 @@
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:14px/1.5 var(--sans);color:var(--fg);background:var(--shell);-webkit-font-smoothing:antialiased;overflow:hidden;font-feature-settings:"tnum" 0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:left}
+input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+svg{width:16px;height:16px;flex:none;display:block}
+::selection{background:var(--active)}
+:focus-visible{outline:2px solid var(--fg3);outline-offset:1px}
+.mono{font-family:var(--mono);font-size:.93em}
+.dim{color:var(--fg3)}
+.add{color:var(--ok)} .del{color:var(--err)}
+.kbd{font:11px/16px var(--mono);color:var(--fg3);border:1px solid var(--line2);border-radius:4px;padding:0 4px;white-space:nowrap}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}

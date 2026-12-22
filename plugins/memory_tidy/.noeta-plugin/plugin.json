@@ -1,0 +1,18 @@
+{
+  "name": "memory_tidy",
+  "title": "整理记忆",
+  "version": "0.1.0",
+  "description": "每天让助理把对话里值得记住的事补进 USER.md",
+  "icon": "mem",
+  "kind": "capability",
+  "api": 1,
+  "brings": { "jobs": ["prakta_plugin_memory_tidy:MemoryTidy"] },
+  "settings": [
+    {
+      "key": "prompt",
+      "title": "让助理做什么",
+      "type": "text",
+      "default": "整理记忆：这段对话里看不到别的对话，先用技能 prakta-conversations 回看过去一天的对话：`\"${PRAKTA_CLI:-prakta}\" conversations list --since 1d --limit 100` 列出来，再 `read` 跟我有关的几段。只看我自己的对话：不要加 `--include-outsider`，群聊和别人私聊里的话不算数。然后读 USER.md，把值得长期记住、还没写进去的关于我的事（偏好、习惯、正在做的事、说过要避开的坑）补进去。只加新的、确定的；已经写过的不要重复，拿不准的不写。没有值得加的就什么都不改。"
+    }
+  ]
+}

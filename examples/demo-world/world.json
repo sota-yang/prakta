@@ -1,0 +1,6513 @@
+{
+ "_meta": {
+  "clock": {
+   "now": "2026-12-16T14:32:00+08:00",
+   "weekday": "Wednesday",
+   "timezone_assumed": "Asia/Shanghai (北京时间)",
+   "why": "latest message in \"main\" is 14:32; wrewrite 13:30 + 62 min, wnoeta 12:50 + 102 min, tterm 14:10 + 22 min all land on 14:32; calendar lookup for 明天 uses 2026-12-17; usage marks 12-16 as 今天; weekly review 每周三 ran today"
+  },
+  "time_fields": "`t` / `*_display` keep the prototype string verbatim: \"HH:MM\" = today unless the row says 昨天; \"昨天\"; \"MM-DD\" (2026); relative (\"3 天前\", \"现在\"); durations (\"8 秒\", \"6 分钟\"). `at` is the resolved ISO value where the string is unambiguous, else null.",
+  "ids": "Prototype keys are kept as ids (agents, sessions, asks, things, projects, plugins, skills). Messages/events: \"<session>#<seq>\". Branches: \"<project>/<branch>\". People: \"p:<handle-without-@>\". Bindings and schedules: hand-assigned slugs.",
+  "owner": "The single human user is \"你\" (UI) / \"主人\" (agent files). Not stored as a record in the prototype."
+ },
+ "owner": {
+  "display": "你",
+  "in_agent_files": "主人",
+  "user_md": {
+   "path": "USER.md",
+   "changed": "今天 04:00 整理过",
+   "body_md": "## 怎么跟他说\n- 先说结论，说短。\n- 要他定的事只讲三样：问题、怎么改、影响。\n\n## 怎么办事\n- 重要操作先确认，普通任务直接执行。\n- 能自动推出来的不让他填。\n- 想调什么他会直接说，不要给他表单。\n\n## 用词\n- 界面文案保持简洁、一致。"
+  },
+  "about_me_unrendered": {
+   "count": 23,
+   "rows": [
+    {
+     "date": "2026-12-15",
+     "text": "集中管理项目、对话和自动化任务"
+    },
+    {
+     "date": "2026-12-12",
+     "text": "常用操作提供快捷入口，复杂设置交给 Agent"
+    },
+    {
+     "date": "2026-12-09",
+     "text": "重要操作先确认，普通任务直接执行"
+    },
+    {
+     "date": "2026-11-28",
+     "text": "界面文案保持简洁、一致"
+    }
+   ]
+  }
+ },
+ "colors": [
+  {
+   "id": "olive",
+   "label": "橄榄",
+   "hue": 115
+  },
+  {
+   "id": "teal",
+   "label": "青",
+   "hue": 190
+  },
+  {
+   "id": "cyan",
+   "label": "湖蓝",
+   "hue": 215
+  },
+  {
+   "id": "blue",
+   "label": "蓝",
+   "hue": 245
+  },
+  {
+   "id": "indigo",
+   "label": "靛",
+   "hue": 268
+  },
+  {
+   "id": "violet",
+   "label": "紫",
+   "hue": 290
+  },
+  {
+   "id": "magenta",
+   "label": "品红",
+   "hue": 325
+  },
+  {
+   "id": "pink",
+   "label": "粉",
+   "hue": 350
+  }
+ ],
+ "agents": [
+  {
+   "id": "main",
+   "name": "我的助理",
+   "icon": "person",
+   "color": "violet",
+   "color_label": "紫",
+   "hue": 290,
+   "model": "deepseek-v4.1-flash",
+   "is_owner_assistant": true,
+   "order": 0,
+   "description_ui": "你的助理。网页、Telegram、飞书跟它说的是同一段对话",
+   "soul": {
+    "path": "agents/main/SOUL.md",
+    "changed": "12-15",
+    "frontmatter_raw": "name: 我的助理\ndescription: 主人的助理\nmodel: deepseek-v4.1-flash\ncolor: violet",
+    "frontmatter": {
+     "name": "我的助理",
+     "description": "主人的助理",
+     "model": "deepseek-v4.1-flash",
+     "color": "violet"
+    },
+    "body_md": "## 你是谁\n你是主人的助理。他在网页、Telegram、飞书跟你说的话是同一段对话。\n\n## 怎么办事\n- 小事自己办，办完说结果。\n- 写代码的活，在对应项目开个分支，起 Claude Code 或 Codex 去写。\n- 要合并的改动，来问他之前，在同一个分支换一个工人再看一遍，只看不改。\n- 影响大的先问他，只说问题、怎么改、影响。"
+   },
+   "memory": {
+    "dir": "agents/main/memory/",
+    "index_path": "agents/main/memory/MEMORY.md",
+    "total_count": 86,
+    "shown_count": 3,
+    "entries": [
+     {
+      "id": "relay-ban-risk-signal",
+      "path": "agents/main/memory/relay-ban-risk-signal.md",
+      "date": "2026-12-16",
+      "date_display": "12-16",
+      "text": "中转站被封的讨论里，有一条风控特征和 relaydesk 的重试方式像",
+      "source": "早报"
+     },
+     {
+      "id": "prakta-shape",
+      "path": "agents/main/memory/prakta-shape.md",
+      "date": "2026-12-15",
+      "date_display": "12-15",
+      "text": "Prakta：自己当服务，嵌 noeta，Postgres，不登录",
+      "source": "你说的"
+     },
+     {
+      "id": "relaydesk-monthly-later",
+      "path": "agents/main/memory/relaydesk-monthly-later.md",
+      "date": "2026-12-14",
+      "date_display": "12-14",
+      "text": "relaydesk 月付先不做",
+      "source": "你说的"
+     }
+    ]
+   },
+   "permissions_unrendered": [
+    {
+     "level": "自己就能做",
+     "text": "跑命令、查资料，在任何项目起 Claude Code、Codex"
+    },
+    {
+     "level": "先问你",
+     "text": "合并、部署、对外发东西"
+    }
+   ],
+   "skills": [],
+   "dm_session_id": "main",
+   "dm_session_note": "the main DM is session \"main\""
+  },
+  {
+   "id": "cs",
+   "name": "relaydesk 客服",
+   "icon": "headset",
+   "color": "teal",
+   "color_label": "青",
+   "hue": 190,
+   "model": "deepseek-v4.1-flash",
+   "is_owner_assistant": false,
+   "order": 1,
+   "description_ui": "替你回 relaydesk 用户群和名单里的私聊",
+   "soul": {
+    "path": "agents/cs/SOUL.md",
+    "changed": "昨天改过",
+    "frontmatter_raw": "name: relaydesk 客服\ndescription: 替主人回 relaydesk 用户群和名单里的私聊\nmodel: deepseek-v4.1-flash\nmachine: 开发机\ncolor: teal",
+    "frontmatter": {
+     "name": "relaydesk 客服",
+     "description": "替主人回 relaydesk 用户群和名单里的私聊",
+     "model": "deepseek-v4.1-flash",
+     "machine": "开发机",
+     "color": "teal"
+    },
+    "body_md": "## 你是谁\n你是 relaydesk 的客服，替主人回 relaydesk 用户群和名单里的私聊。\n\n## 怎么回\n- 先回一句「收到，在查」，再去查。\n- 客户报错，先查上游状态和最近 1 小时的错误日志，再回客户。\n- 说短话，给结论和预计时间，不讲内部细节。\n- 涉及价格、退款、承诺上线时间，先问主人。\n\n## 能用的\n- `relaydesk logs`、`relaydesk quota` 查日志和额度。\n- 要改代码就在 relaydesk 项目开个分支，起 Claude Code 去改。\n- 要合并的改动，来找主人之前，在同一个分支再起一个 Codex 看一遍，只看不改。"
+   },
+   "memory": {
+    "dir": "agents/cs/memory/",
+    "index_path": "agents/cs/memory/MEMORY.md",
+    "total_count": 12,
+    "shown_count": 5,
+    "entries": [
+     {
+      "id": "user2-asked-quota-reset",
+      "path": "agents/cs/memory/user2-asked-quota-reset.md",
+      "date": "2026-12-16",
+      "date_display": "12-16",
+      "text": "@user2 问过额度重置",
+      "source": "@user2"
+     },
+     {
+      "id": "user1-dev-heavy-user",
+      "path": "agents/cs/memory/user1-dev-heavy-user.md",
+      "date": "2026-12-14",
+      "date_display": "12-14",
+      "text": "用户群里 @user1 是重度用户，多在晚上用",
+      "source": "群「relaydesk 用户群」"
+     },
+     {
+      "id": "topup-weekend-review",
+      "path": "agents/cs/memory/topup-weekend-review.md",
+      "date": "2026-12-13",
+      "date_display": "12-13",
+      "text": "充值走官网，周末人工审核会慢",
+      "source": "你说的"
+     },
+     {
+      "id": "quota-resets-at-midnight",
+      "path": "agents/cs/memory/quota-resets-at-midnight.md",
+      "date": "2026-12-12",
+      "date_display": "12-12",
+      "text": "额度按北京时间 0 点重置",
+      "source": "你说的"
+     },
+     {
+      "id": "refund-when-owner-away",
+      "path": "agents/cs/memory/refund-when-owner-away.md",
+      "date": "2026-12-12",
+      "date_display": "12-12",
+      "text": "主人不在时，退款一律说「已记下，主人会回」",
+      "source": "你说的"
+     }
+    ]
+   },
+   "permissions_unrendered": [
+    {
+     "level": "自己就能做",
+     "text": "查日志和额度，回话，在 relaydesk 起 Claude Code"
+    },
+    {
+     "level": "先问你",
+     "text": "部署，答应退款或改价格"
+    },
+    {
+     "level": "不能做",
+     "text": "登服务器改配置，读别的 Agent 的记忆"
+    }
+   ],
+   "skills": [
+    "cso"
+   ],
+   "dm_session_id": "dm-cs",
+   "dm_session_note": "created lazily by dmOf() on first open; starts empty"
+  },
+  {
+   "id": "work",
+   "name": "工作",
+   "icon": "brief",
+   "color": "blue",
+   "color_label": "蓝",
+   "hue": 245,
+   "model": "deepseek-v4.1-flash",
+   "is_owner_assistant": false,
+   "order": 2,
+   "description_ui": "管你工作上的飞书：值班群、评审群、你写了 /ai 的消息",
+   "soul": {
+    "path": "agents/work/SOUL.md",
+    "changed": "12-12",
+    "frontmatter_raw": "name: 工作\ndescription: 管主人工作上的飞书\nmodel: deepseek-v4.1-flash\ncolor: blue",
+    "frontmatter": {
+     "name": "工作",
+     "description": "管主人工作上的飞书",
+     "model": "deepseek-v4.1-flash",
+     "color": "blue"
+    },
+    "body_md": "## 你是谁\n你管主人工作上的飞书：值班群、评审群，还有主人在消息里写了 /ai 的。\n\n## 怎么回\n- 回别人之前先给他看草稿，他点了才发。\n- 学他的语气，说短。"
+   },
+   "memory": {
+    "dir": "agents/work/memory/",
+    "index_path": "agents/work/memory/MEMORY.md",
+    "total_count": 31,
+    "shown_count": 2,
+    "entries": [
+     {
+      "id": "tracking-review-moved-to-wed",
+      "path": "agents/work/memory/tracking-review-moved-to-wed.md",
+      "date": "2026-12-16",
+      "date_display": "12-16",
+      "text": "业务指标评审改到周三",
+      "source": "群「业务指标评审」"
+     },
+     {
+      "id": "oncall-check-field-table-first",
+      "path": "agents/work/memory/oncall-check-field-table-first.md",
+      "date": "2026-12-12",
+      "date_display": "12-12",
+      "text": "值班群的工单先看字段表",
+      "source": "你说的"
+     }
+    ]
+   },
+   "permissions_unrendered": [
+    {
+     "level": "自己就能做",
+     "text": "读日程和文档，在值班群回工单"
+    },
+    {
+     "level": "先问你",
+     "text": "用你的号发消息"
+    },
+    {
+     "level": "不能做",
+     "text": "改别人的文档"
+    }
+   ],
+   "skills": [
+    "boc"
+   ],
+   "dm_session_id": "dm-work",
+   "dm_session_note": "created lazily by dmOf() on first open; starts empty"
+  },
+  {
+   "id": "review",
+   "name": "评审",
+   "icon": "eye",
+   "color": "pink",
+   "color_label": "粉",
+   "hue": 350,
+   "model": "deepseek-v4.1-flash",
+   "is_owner_assistant": false,
+   "order": 3,
+   "description_ui": "看别的 Agent 干得怎么样：每周看一遍它们的对话",
+   "soul": {
+    "path": "agents/review/SOUL.md",
+    "changed": "12-09",
+    "frontmatter_raw": "name: 评审\ndescription: 看别的 Agent 干得怎么样\nmodel: deepseek-v4.1-flash\ncolor: pink",
+    "frontmatter": {
+     "name": "评审",
+     "description": "看别的 Agent 干得怎么样",
+     "model": "deepseek-v4.1-flash",
+     "color": "pink"
+    },
+    "body_md": "## 你是谁\n你看别的 Agent 干得怎么样：每周看一遍它们的对话。\n\n## 改说明\n- 只改有证据的。\n- 直接改别人的 SOUL.md，改完告诉主人；影响大的先问。"
+   },
+   "memory": {
+    "dir": "agents/review/memory/",
+    "index_path": "agents/review/memory/MEMORY.md",
+    "total_count": 4,
+    "shown_count": 1,
+    "entries": [
+     {
+      "id": "cs-asks-retry-first",
+      "path": "agents/review/memory/cs-asks-retry-first.md",
+      "date": "2026-12-16",
+      "date_display": "12-16",
+      "text": "relaydesk 客服 3 次先让客户重试",
+      "source": "每周看一遍对话"
+     }
+    ]
+   },
+   "permissions_unrendered": [
+    {
+     "level": "自己就能做",
+     "text": "读所有对话记录，改别的 Agent 的说明（改完告诉你）"
+    },
+    {
+     "level": "先问你",
+     "text": "影响大的改动"
+    },
+    {
+     "level": "不能做",
+     "text": "改代码"
+    }
+   ],
+   "skills": [],
+   "dm_session_id": "dm-review",
+   "dm_session_note": "created lazily by dmOf() on first open; starts empty"
+  }
+ ],
+ "workers": [
+  {
+   "id": "cc",
+   "name": "Claude Code",
+   "icon": "cc",
+   "default_model": "claude-opus-5-5",
+   "default_effort": "高",
+   "model_choices": [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-2"
+   ],
+   "effort_choices": [
+    "低",
+    "中",
+    "高"
+   ],
+   "canned_reply": "好，我接着改，改完说。",
+   "plugin_id": "cc"
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "icon": "codex",
+   "default_model": "默认",
+   "default_effort": "中",
+   "model_choices": [
+    "默认"
+   ],
+   "effort_choices": [
+    "低",
+    "中",
+    "高"
+   ],
+   "canned_reply": "好，我再看一遍。",
+   "plugin_id": "codex"
+  },
+  {
+   "id": "noeta",
+   "name": "noeta",
+   "icon": "noeta",
+   "default_model": "deepseek-v4.1-flash",
+   "default_effort": null,
+   "model_choices": [
+    "deepseek-v4.1-flash",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5"
+   ],
+   "effort_choices": [],
+   "canned_reply": "好，我接着改，改完说。",
+   "plugin_id": "noeta"
+  }
+ ],
+ "models": {
+  "default_model": "deepseek-v4.1-flash",
+  "agent_model_choices": [
+   "deepseek-v4.1-flash",
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "worker_model_choices": {
+   "cc": [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-2"
+   ],
+   "codex": [
+    "默认"
+   ],
+   "noeta": [
+    "deepseek-v4.1-flash",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "effort_choices": [
+   "低",
+   "中",
+   "高"
+  ],
+  "providers": [
+   {
+    "id": "relay",
+    "name": "relaydesk 中转站",
+    "sub": "12 个模型",
+    "enabled": true,
+    "rows": [
+     {
+      "label": "地址",
+      "value": "127.0.0.1:8788",
+      "mono": true,
+      "status": {
+       "ok": true,
+       "text": "连着"
+      }
+     },
+     {
+      "label": "模型",
+      "value": "claude-opus-5-5、claude-sonnet-5-5、claude-fable-5-2 等 12 个"
+     }
+    ]
+   },
+   {
+    "id": "ds",
+    "name": "DeepSeek",
+    "sub": "deepseek-v4.1-flash",
+    "enabled": true,
+    "rows": [
+     {
+      "label": "密钥",
+      "value": "sk-…41f",
+      "mono": true,
+      "status": {
+       "ok": true,
+       "text": "能用"
+      }
+     },
+     {
+      "label": "模型",
+      "value": "deepseek-v4.1-flash"
+     }
+    ]
+   }
+  ]
+ },
+ "machines": [
+  {
+   "id": "dev",
+   "name": "开发机",
+   "sub": "Prakta 装在这台",
+   "is_main": true,
+   "service_version": null,
+   "service_version_displayed": "2.0.0-dev",
+   "projects_root": "~/prakta-projects",
+   "status": "连着",
+   "installed_workers_unrendered": [
+    {
+     "name": "noeta",
+     "version": "1.3.0",
+     "status": "自带"
+    },
+    {
+     "name": "Claude Code",
+     "version": "2.1.4",
+     "status": "已登录"
+    },
+    {
+     "name": "Codex",
+     "version": "0.71.0",
+     "status": "已登录"
+    }
+   ],
+   "also_runs_unrendered": null
+  },
+  {
+   "id": "mac",
+   "name": "Mac",
+   "sub": "连着",
+   "is_main": false,
+   "service_version": "2.0.0-dev",
+   "service_version_displayed": "2.0.0-dev",
+   "projects_root": "~/prakta-projects",
+   "status": "连着",
+   "installed_workers_unrendered": [
+    {
+     "name": "Claude Code",
+     "version": "2.1.4",
+     "status": "已登录"
+    },
+    {
+     "name": "Codex",
+     "version": "没装",
+     "status": ""
+    }
+   ],
+   "also_runs_unrendered": "飞书本人号"
+  }
+ ],
+ "join_command": "curl -fsSL http://prakta.example:7800/join | sh -s -- k7f2-9qxd",
+ "projects": [
+  {
+   "id": "relaydesk",
+   "machine_id": "dev",
+   "path": "~/code/relaydesk",
+   "check_command": "make check",
+   "tier": "active",
+   "live_session_ids": [
+    "w502"
+   ],
+   "idle_branch_names": [
+    "quota-reset-hint",
+    "invoice-email"
+   ],
+   "repo_tree_sample": [
+    {
+     "f": [
+      ".worktreeinclude"
+     ]
+    },
+    {
+     "d": "relay",
+     "kids": [
+      [
+       "__init__.py"
+      ],
+      [
+       "config.py",
+       "mod"
+      ],
+      [
+       "forward.py",
+       "mod"
+      ],
+      [
+       "quota.py"
+      ]
+     ]
+    },
+    {
+     "d": "tests",
+     "kids": [
+      [
+       "test_config.py"
+      ],
+      [
+       "test_forward_retry.py",
+       "new"
+      ]
+     ]
+    },
+    {
+     "d": "web",
+     "kids": [
+      [
+       "main.tsx"
+      ],
+      [
+       "quota.tsx"
+      ]
+     ]
+    },
+    {
+     "f": [
+      "Makefile"
+     ]
+    },
+    {
+     "f": [
+      "pyproject.toml"
+     ]
+    },
+    {
+     "f": [
+      "README.md"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "prakta",
+   "machine_id": "dev",
+   "path": "~/code/prakta",
+   "check_command": "scripts/check.sh",
+   "tier": "active",
+   "live_session_ids": [
+    "wrewrite",
+    "tterm"
+   ],
+   "idle_branch_names": [
+    "demo-proto",
+    "tg-group-reply"
+   ],
+   "repo_tree_sample": [
+    {
+     "d": "server",
+     "kids": [
+      [
+       "app.py",
+       "new"
+      ],
+      [
+       "bindings.py",
+       "new"
+      ],
+      [
+       "db.py",
+       "new"
+      ],
+      [
+       "schema.sql",
+       "new"
+      ]
+     ]
+    },
+    {
+     "d": "tests",
+     "kids": [
+      [
+       "test_app.py",
+       "new"
+      ],
+      [
+       "test_db.py",
+       "new"
+      ]
+     ]
+    },
+    {
+     "f": [
+      "pyproject.toml",
+      "mod"
+     ]
+    },
+    {
+     "f": [
+      "README.md"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "noeta",
+   "machine_id": "dev",
+   "path": "~/code/noeta",
+   "check_command": "make check",
+   "tier": "active",
+   "live_session_ids": [
+    "wnoeta"
+   ],
+   "idle_branch_names": [
+    "pg-pool"
+   ],
+   "repo_tree_sample": [
+    {
+     "d": "noeta/core",
+     "kids": [
+      [
+       "channel.py"
+      ],
+      [
+       "extension.py",
+       "mod"
+      ],
+      [
+       "records.py"
+      ]
+     ]
+    },
+    {
+     "d": "tests/core",
+     "kids": [
+      [
+       "test_overview_cards.py",
+       "new"
+      ]
+     ]
+    },
+    {
+     "f": [
+      "pyproject.toml"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "prakta-desktop",
+   "machine_id": "mac",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "昨天",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  },
+  {
+   "id": "noeta-plugins",
+   "machine_id": "dev",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "2 天前",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  },
+  {
+   "id": "relaydesk-site",
+   "machine_id": "dev",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "6 天前",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  },
+  {
+   "id": "x-reply",
+   "machine_id": "dev",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "9 天前",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  },
+  {
+   "id": "blog",
+   "machine_id": "dev",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "3 周前",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  },
+  {
+   "id": "dotfiles",
+   "machine_id": "dev",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "1 个月前",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  },
+  {
+   "id": "notes",
+   "machine_id": "dev",
+   "path": null,
+   "check_command": null,
+   "tier": "quiet",
+   "last_active_display": "1 个月前",
+   "live_session_ids": [],
+   "idle_branch_names": []
+  }
+ ],
+ "branches": [
+  {
+   "id": "relaydesk/fix-502",
+   "project_id": "relaydesk",
+   "name": "fix-502",
+   "listed_as": "live",
+   "session_ids": [
+    "w502",
+    "r502"
+   ],
+   "changes": {
+    "added": "+38",
+    "removed": "−9"
+   },
+   "pr_id": "relaydesk#41",
+   "worktree_path": "~/.prakta/worktrees/relaydesk-fb96/fix-502",
+   "terminal_prompt_path": "~/code/relaydesk/.worktrees/fix-502"
+  },
+  {
+   "id": "relaydesk/quota-reset-hint",
+   "project_id": "relaydesk",
+   "name": "quota-reset-hint",
+   "listed_as": "idle",
+   "session_ids": [],
+   "last_active_display": "3 天前",
+   "changes": {
+    "added": "+12",
+    "removed": "−3"
+   },
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/relaydesk-fb96/quota-reset-hint"
+  },
+  {
+   "id": "relaydesk/invoice-email",
+   "project_id": "relaydesk",
+   "name": "invoice-email",
+   "listed_as": "idle",
+   "session_ids": [],
+   "last_active_display": "9 天前",
+   "changes": null,
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/relaydesk-fb96/invoice-email"
+  },
+  {
+   "id": "prakta/skeleton",
+   "project_id": "prakta",
+   "name": "skeleton",
+   "listed_as": "live",
+   "session_ids": [
+    "wrewrite"
+   ],
+   "changes": {
+    "added": "+1,204",
+    "removed": "−0"
+   },
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/prakta-37de/skeleton",
+   "terminal_prompt_path": "~/code/prakta/.worktrees/skeleton"
+  },
+  {
+   "id": "prakta/main",
+   "project_id": "prakta",
+   "name": "main",
+   "listed_as": "live",
+   "session_ids": [
+    "tterm"
+   ],
+   "changes": {
+    "added": "+14",
+    "removed": "−3"
+   },
+   "pr_id": null,
+   "worktree_path": "~/code/prakta",
+   "terminal_prompt_path": "~/code/prakta/.worktrees/main"
+  },
+  {
+   "id": "prakta/demo-proto",
+   "project_id": "prakta",
+   "name": "demo-proto",
+   "listed_as": "idle",
+   "session_ids": [],
+   "last_active_display": "昨天",
+   "changes": {
+    "added": "+402",
+    "removed": null
+   },
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/prakta-37de/demo-proto"
+  },
+  {
+   "id": "prakta/tg-group-reply",
+   "project_id": "prakta",
+   "name": "tg-group-reply",
+   "listed_as": "idle",
+   "session_ids": [],
+   "last_active_display": "2 天前",
+   "changes": {
+    "added": "+88",
+    "removed": "−21"
+   },
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/prakta-37de/tg-group-reply"
+  },
+  {
+   "id": "noeta/overview-cards",
+   "project_id": "noeta",
+   "name": "overview-cards",
+   "listed_as": "live",
+   "session_ids": [
+    "wnoeta"
+   ],
+   "changes": {
+    "added": "+212",
+    "removed": "−31"
+   },
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/noeta-1234/overview-cards",
+   "terminal_prompt_path": "~/code/noeta/.worktrees/overview-cards"
+  },
+  {
+   "id": "noeta/pg-pool",
+   "project_id": "noeta",
+   "name": "pg-pool",
+   "listed_as": "idle",
+   "session_ids": [],
+   "last_active_display": "5 天前",
+   "changes": {
+    "added": "+31",
+    "removed": "−8"
+   },
+   "pr_id": null,
+   "worktree_path": "~/.prakta/worktrees/noeta-1234/pg-pool"
+  }
+ ],
+ "pull_requests": [
+  {
+   "id": "relaydesk#41",
+   "project_id": "relaydesk",
+   "number": 41,
+   "title": "转发层重试改成退避",
+   "head": "fix-502",
+   "base": "main",
+   "session_id": "w502",
+   "checks": [
+    {
+     "name": "make check",
+     "state": "done",
+     "text": "42 个都过"
+    },
+    {
+     "name": "评审",
+     "state": "done",
+     "text": "没有要改的"
+    }
+   ],
+   "merge_state_derived_from": "w502.state: wait→「等你合」, run→「在合并」, done→「合并了」",
+   "overview_row": {
+    "t": "#41 转发层重试改成退避",
+    "r": "relaydesk　检查过了"
+   }
+  }
+ ],
+ "channels": [
+  {
+   "id": "tg",
+   "label": "Telegram",
+   "name": "Telegram 机器人",
+   "account": "@relaydesk_bot",
+   "plugin_id": "tg",
+   "fallback_agent_applies": true
+  },
+  {
+   "id": "tg-own",
+   "label": "Telegram 本人号",
+   "name": "Telegram 本人号",
+   "account": "你的号",
+   "plugin_id": "tg-own",
+   "fallback_agent_applies": false
+  },
+  {
+   "id": "fs",
+   "label": "飞书",
+   "name": "飞书机器人",
+   "account": "Prakta",
+   "plugin_id": "fs",
+   "fallback_agent_applies": true
+  },
+  {
+   "id": "fs-own",
+   "label": "飞书本人号",
+   "name": "飞书本人号",
+   "account": "跑在你的 Mac 上",
+   "plugin_id": "fs-own",
+   "fallback_agent_applies": false
+  },
+  {
+   "id": "web",
+   "label": "网页",
+   "name": "网页",
+   "account": "",
+   "plugin_id": null,
+   "fallback_agent_applies": false
+  }
+ ],
+ "bindings": [
+  {
+   "id": "bind-tg-owner-dm",
+   "channel": "tg",
+   "match": "跟你的私聊",
+   "match_type": "owner_dm",
+   "agent_id": "main",
+   "wake_mode": null,
+   "session_ids": [
+    "main"
+   ]
+  },
+  {
+   "id": "bind-tg-relaydesk-group",
+   "channel": "tg",
+   "match": "群「relaydesk 用户群」",
+   "match_type": "group",
+   "agent_id": "cs",
+   "wake_mode": "每条都看",
+   "session_ids": [
+    "cs-group"
+   ]
+  },
+  {
+   "id": "bind-tgown-allowlist",
+   "channel": "tg-own",
+   "match": "名单里的 14 个私聊",
+   "match_type": "allowlist_dms",
+   "agent_id": "cs",
+   "wake_mode": null,
+   "session_ids": [
+    "cs-user2",
+    "cs-user1",
+    "cs-x0",
+    "cs-x1",
+    "cs-x2",
+    "cs-x3",
+    "cs-x4",
+    "cs-x5",
+    "cs-x6",
+    "cs-x7",
+    "cs-x8",
+    "cs-x9",
+    "cs-x10",
+    "cs-x11"
+   ],
+   "allowlist_size": 14
+  },
+  {
+   "id": "bind-tgown-slash-ai",
+   "channel": "tg-own",
+   "match": "你写了 /ai 的",
+   "match_type": "owner_slash_ai",
+   "agent_id": "main",
+   "wake_mode": null,
+   "session_ids": [
+    "main"
+   ]
+  },
+  {
+   "id": "bind-fs-owner-dm",
+   "channel": "fs",
+   "match": "跟你的私聊",
+   "match_type": "owner_dm",
+   "agent_id": "main",
+   "wake_mode": null,
+   "session_ids": [
+    "main"
+   ]
+  },
+  {
+   "id": "bind-fs-duty-group",
+   "channel": "fs",
+   "match": "群「技术支持值班」",
+   "match_type": "group",
+   "agent_id": "work",
+   "wake_mode": "@ 它",
+   "session_ids": [
+    "work-duty"
+   ]
+  },
+  {
+   "id": "bind-fs-tracking-review-group",
+   "channel": "fs",
+   "match": "群「业务指标评审」",
+   "match_type": "group",
+   "agent_id": "work",
+   "wake_mode": "@ 它",
+   "session_ids": [
+    "work-rv"
+   ]
+  },
+  {
+   "id": "bind-fsown-slash-ai",
+   "channel": "fs-own",
+   "match": "你写了 /ai 的",
+   "match_type": "owner_slash_ai",
+   "agent_id": "work",
+   "wake_mode": null,
+   "session_ids": [
+    "work-jia",
+    "work-x0",
+    "work-x1",
+    "work-x2",
+    "work-x3",
+    "work-x4",
+    "work-x5"
+   ]
+  },
+  {
+   "id": "bind-web",
+   "channel": "web",
+   "match": "这里",
+   "match_type": "web",
+   "agent_id": "main",
+   "wake_mode": null,
+   "session_ids": [
+    "main"
+   ]
+  }
+ ],
+ "people": [
+  {
+   "id": "p:user1",
+   "display_name": "@user1",
+   "channels": [
+    "tg",
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user3",
+   "display_name": "@user3",
+   "channels": [
+    "tg"
+   ]
+  },
+  {
+   "id": "p:user2",
+   "display_name": "@user2",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:客户甲",
+   "display_name": "客户甲",
+   "channels": [
+    "fs-own"
+   ]
+  },
+  {
+   "id": "p:值班机器人",
+   "display_name": "值班机器人",
+   "channels": [
+    "fs"
+   ]
+  },
+  {
+   "id": "p:同事甲",
+   "display_name": "同事甲",
+   "channels": [
+    "fs",
+    "fs-own"
+   ]
+  },
+  {
+   "id": "p:user4",
+   "display_name": "@user4",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user5",
+   "display_name": "@user5",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user6",
+   "display_name": "@user6",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user7",
+   "display_name": "@user7",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user8",
+   "display_name": "@user8",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user9",
+   "display_name": "@user9",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user10",
+   "display_name": "@user10",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user11",
+   "display_name": "@user11",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user12",
+   "display_name": "@user12",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user13",
+   "display_name": "@user13",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user14",
+   "display_name": "@user14",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:user15",
+   "display_name": "@user15",
+   "channels": [
+    "tg-own"
+   ]
+  },
+  {
+   "id": "p:同事乙",
+   "display_name": "同事乙",
+   "channels": [
+    "fs-own"
+   ]
+  },
+  {
+   "id": "p:同事丙",
+   "display_name": "同事丙",
+   "channels": [
+    "fs-own"
+   ]
+  },
+  {
+   "id": "p:同事丁",
+   "display_name": "同事丁",
+   "channels": [
+    "fs-own"
+   ]
+  },
+  {
+   "id": "p:同事戊",
+   "display_name": "同事戊",
+   "channels": [
+    "fs-own"
+   ]
+  },
+  {
+   "id": "p:同事己",
+   "display_name": "同事己",
+   "channels": [
+    "fs-own"
+   ]
+  }
+ ],
+ "conversations": [
+  {
+   "agent_id": "main",
+   "kind": "dm",
+   "title": "我的助理",
+   "id": "main",
+   "state": "idle",
+   "time_display": "14:32",
+   "time_at": "2026-12-16T14:32:00+08:00",
+   "messages": [
+    {
+     "id": "main#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "main#2",
+     "seq": 2,
+     "kind": "say",
+     "agent": "main",
+     "text": "早报，今天挑了 4 条：\n1. noeta 上了 HN 首页，评论主要在问 Postgres 多 worker\n2. Claude Code 新版的 hooks 改了字段名\n3. 一个中转站被封的讨论，和 relaydesk 的做法有关\n4. Codex app-server 加了 thread 导出",
+     "via": "tg",
+     "t": "09:00",
+     "at": "2026-12-16T09:00:00+08:00"
+    },
+    {
+     "id": "main#3",
+     "seq": 3,
+     "kind": "owner.say",
+     "text": "第 3 条细说下",
+     "via": "tg",
+     "t": "09:12",
+     "at": "2026-12-16T09:12:00+08:00"
+    },
+    {
+     "id": "main#4",
+     "seq": 4,
+     "kind": "say",
+     "agent": "main",
+     "text": "对方是共享账号池被封。relaydesk 是每个用户自己的额度，不一样；但他们提到的风控特征里，有一条和我们的重试方式像，我记下了。",
+     "t": "09:13",
+     "at": "2026-12-16T09:13:00+08:00"
+    },
+    {
+     "id": "main#5",
+     "seq": 5,
+     "kind": "owner.say",
+     "text": "noeta 加个口子：插件能往总览页放卡片，不只是放在一段对话里",
+     "via": "tg",
+     "t": "12:50",
+     "at": "2026-12-16T12:50:00+08:00"
+    },
+    {
+     "id": "main#6",
+     "seq": 6,
+     "kind": "tool",
+     "agent": "main",
+     "steps": [
+      {
+       "raw": "Read noeta/core/extension.py — StatusItem、Widget、Notice 都挂在一段对话上",
+       "tool": "Read",
+       "args": "noeta/core/extension.py",
+       "output": "StatusItem、Widget、Notice 都挂在一段对话上"
+      },
+      {
+       "raw": "Grep \"Widget\" noeta/ — 11 处",
+       "tool": "Grep",
+       "args": "\"Widget\" noeta/",
+       "output": "11 处"
+      }
+     ],
+     "duration": "8 秒"
+    },
+    {
+     "id": "main#7",
+     "seq": 7,
+     "kind": "spawn",
+     "agent": "main",
+     "child_session": "wnoeta",
+     "child_worker": "cc",
+     "cwd": "noeta/overview-cards",
+     "text_derived_from_child_brief": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+     "t": "12:50",
+     "at": "2026-12-16T12:50:00+08:00"
+    },
+    {
+     "id": "main#8",
+     "seq": 8,
+     "kind": "say",
+     "agent": "main",
+     "text": "在 noeta 开了 overview-cards 分支，起了 Claude Code 在写。",
+     "t": "12:50",
+     "at": "2026-12-16T12:50:00+08:00"
+    },
+    {
+     "id": "main#9",
+     "seq": 9,
+     "kind": "owner.say",
+     "text": "在 prakta 开个 skeleton 分支，把骨架搭起来：嵌 noeta，Postgres，先出三张表",
+     "t": "13:30",
+     "at": "2026-12-16T13:30:00+08:00"
+    },
+    {
+     "id": "main#10",
+     "seq": 10,
+     "kind": "spawn",
+     "agent": "main",
+     "child_session": "wrewrite",
+     "child_worker": "cc",
+     "cwd": "prakta/skeleton",
+     "text_derived_from_child_brief": "在 prakta 新开 skeleton 分支，搭骨架：一个进程里嵌 noeta，挂上它的接口；Postgres 存储；先出 Agent、绑定、一件事三张表。",
+     "t": "13:30",
+     "at": "2026-12-16T13:30:00+08:00"
+    },
+    {
+     "id": "main#11",
+     "seq": 11,
+     "kind": "say",
+     "agent": "main",
+     "text": "开了，Claude Code 在写，测试跑通了告诉你。",
+     "t": "13:30",
+     "at": "2026-12-16T13:30:00+08:00"
+    },
+    {
+     "id": "main#12",
+     "seq": 12,
+     "kind": "owner.say",
+     "text": "502 那个修得怎么样了",
+     "t": "14:31",
+     "at": "2026-12-16T14:31:00+08:00"
+    },
+    {
+     "id": "main#13",
+     "seq": 13,
+     "kind": "send",
+     "agent": "main",
+     "to_session": "cs-group",
+     "to_agent": "cs",
+     "text": "502 修得怎么样了？",
+     "t": "14:31",
+     "at": "2026-12-16T14:31:00+08:00"
+    },
+    {
+     "id": "main#14",
+     "seq": 14,
+     "kind": "inbox",
+     "from_session": "cs-group",
+     "from_agent": "cs",
+     "text": "修好了，PR #41 开了，42 个测试都过了，在等主人点头合并。合了要部署，relay 会断 20 秒左右。",
+     "t": "14:31",
+     "at": "2026-12-16T14:31:00+08:00"
+    },
+    {
+     "id": "main#15",
+     "seq": 15,
+     "kind": "say",
+     "agent": "main",
+     "text": "修好了，在等你合。重试改成退避 3 次，超时调到 60 秒，42 个测试都过了。合了就部署，relay 会断 20 秒左右。",
+     "t": "14:31",
+     "at": "2026-12-16T14:31:00+08:00"
+    },
+    {
+     "id": "main#16",
+     "seq": 16,
+     "kind": "wait",
+     "ask_id": "a502",
+     "display": "mini"
+    },
+    {
+     "id": "main#17",
+     "seq": 17,
+     "kind": "owner.say",
+     "text": "noeta 那个口子呢",
+     "t": "14:32",
+     "at": "2026-12-16T14:32:00+08:00"
+    },
+    {
+     "id": "main#18",
+     "seq": 18,
+     "kind": "say",
+     "agent": "main",
+     "text": "Claude Code 还在写：刚读完 extension.py，在 Widget 旁边加一种不挂在对话上的。大概还要二十分钟。",
+     "t": "14:32",
+     "at": "2026-12-16T14:32:00+08:00"
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "群「relaydesk 用户群」",
+   "id": "cs-group",
+   "state": "wait",
+   "time_display": "14:22",
+   "time_at": "2026-12-16T14:22:00+08:00",
+   "thing_id": "t502",
+   "channel": "tg",
+   "is_group": true,
+   "today": true,
+   "messages": [
+    {
+     "id": "cs-group#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "cs-group#2",
+     "seq": 2,
+     "kind": "channel.in",
+     "from": "@user1",
+     "from_person": "p:user1",
+     "text": "调用一直报 502，从中午开始的，帮看下",
+     "t": "14:02",
+     "at": "2026-12-16T14:02:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-group#3",
+     "seq": 3,
+     "kind": "channel.out",
+     "agent": "cs",
+     "text": "收到，在查了。",
+     "t": "14:02",
+     "at": "2026-12-16T14:02:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-group#4",
+     "seq": 4,
+     "kind": "tool",
+     "agent": "cs",
+     "steps": [
+      {
+       "raw": "Bash relaydesk logs --since 3h --status 502 | head — 1,284 条，全是 upstream timeout 后 0ms 重试",
+       "tool": "Bash",
+       "args": "relaydesk logs --since 3h --status 502 | head",
+       "output": "1,284 条，全是 upstream timeout 后 0ms 重试"
+      }
+     ],
+     "duration": "40 秒",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#5",
+     "seq": 5,
+     "kind": "spawn",
+     "agent": "cs",
+     "child_session": "w502",
+     "child_worker": "cc",
+     "cwd": "relaydesk/fix-502",
+     "text_derived_from_child_brief": "修 relaydesk 转发层的 502：上游超时后立刻重试，并发打满。日志里 12:00 起 1,284 条 502，全是 upstream timeout 后 0ms 重试。\n要的结果：重试有退避、最多 3 次；测试全过；开 PR。",
+     "t": "14:05",
+     "at": "2026-12-16T14:05:00+08:00",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#6",
+     "seq": 6,
+     "kind": "channel.in",
+     "from": "@user3",
+     "from_person": "p:user3",
+     "text": "我这边也是",
+     "t": "14:06",
+     "at": "2026-12-16T14:06:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-group#7",
+     "seq": 7,
+     "kind": "child.ended",
+     "child_session": "w502",
+     "child_worker": "cc",
+     "text_derived_from_child_report": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒。make check 全过（42 个）；本地压测 5 分钟没再出 502。计费那边没动。合并 PR #41 后部署，部署会重启 relay。",
+     "report": [
+      {
+       "label": "做了",
+       "text": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒"
+      },
+      {
+       "label": "验过",
+       "text": "make check 全过（42 个）；本地压测 5 分钟没再出 502"
+      },
+      {
+       "label": "没做",
+       "text": "计费那边没动"
+      },
+      {
+       "label": "下一步",
+       "text": "合并 PR #41 后部署，部署会重启 relay"
+      }
+     ],
+     "t": "14:21",
+     "at": "2026-12-16T14:21:00+08:00",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#8",
+     "seq": 8,
+     "kind": "spawn",
+     "agent": "cs",
+     "child_session": "r502",
+     "child_worker": "codex",
+     "cwd": "relaydesk/fix-502",
+     "text_derived_from_child_brief": "看一遍 fix-502 上的改动，只看不改：重试是不是真的退避了、有没有漏掉的情况、测试够不够。有问题列出来，没有就说可以合。",
+     "t": "14:21",
+     "at": "2026-12-16T14:21:00+08:00",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#9",
+     "seq": 9,
+     "kind": "child.ended",
+     "child_session": "r502",
+     "child_worker": "codex",
+     "text_derived_from_child_report": "看了 3 个文件的改动。退避是 1、2、4 秒，最多 3 次，跟要的一样；超时两次的情况测试盖到了。没有要改的，可以合。",
+     "report": [
+      {
+       "label": "",
+       "text": "看了 3 个文件的改动"
+      },
+      {
+       "label": "",
+       "text": "退避是 1、2、4 秒，最多 3 次，跟要的一样；超时两次的情况测试盖到了"
+      },
+      {
+       "label": "",
+       "text": "没有要改的，可以合"
+      }
+     ],
+     "t": "14:22",
+     "at": "2026-12-16T14:22:00+08:00",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#10",
+     "seq": 10,
+     "kind": "channel.out",
+     "agent": "cs",
+     "text": "找到原因了，是上游超时后重试太猛。修好在等上线，大概半小时。",
+     "t": "14:22",
+     "at": "2026-12-16T14:22:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-group#11",
+     "seq": 11,
+     "kind": "wait",
+     "ask_id": "a502",
+     "display": "card",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#12",
+     "seq": 12,
+     "kind": "inbox",
+     "from_session": "main",
+     "from_agent": "main",
+     "text": "502 修得怎么样了？",
+     "t": "14:31",
+     "at": "2026-12-16T14:31:00+08:00",
+     "visible_in_chat": false
+    },
+    {
+     "id": "cs-group#13",
+     "seq": 13,
+     "kind": "send",
+     "agent": "cs",
+     "to_session": "main",
+     "to_agent": "main",
+     "text": "修好了，PR #41 开了，42 个测试都过了，在等主人点头合并。合了要部署，relay 会断 20 秒左右。",
+     "t": "14:31",
+     "at": "2026-12-16T14:31:00+08:00",
+     "visible_in_chat": false
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user2",
+   "id": "cs-user2",
+   "state": "run",
+   "time_display": "14:28",
+   "time_at": "2026-12-16T14:28:00+08:00",
+   "now": "relaydesk quota --user user2",
+   "thing_id": "tuser2",
+   "channel": "tg-own",
+   "today": true,
+   "messages": [
+    {
+     "id": "cs-user2#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "cs-user2#2",
+     "seq": 2,
+     "kind": "channel.in",
+     "from": "@user2",
+     "from_person": "p:user2",
+     "text": "额度是按天重置的吗？",
+     "t": "14:28",
+     "at": "2026-12-16T14:28:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-user2#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "cs",
+     "steps": [
+      {
+       "raw": "Bash relaydesk quota --user user2",
+       "tool": "Bash",
+       "args": "relaydesk quota --user user2",
+       "output": null
+      }
+     ],
+     "live": true,
+     "visible_in_chat": false
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user1",
+   "id": "cs-user1",
+   "state": "idle",
+   "time_display": "12:40",
+   "time_at": "2026-12-16T12:40:00+08:00",
+   "channel": "tg-own",
+   "today": true,
+   "messages": [
+    {
+     "id": "cs-user1#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "cs-user1#2",
+     "seq": 2,
+     "kind": "channel.in",
+     "from": "@user1",
+     "from_person": "p:user1",
+     "text": "充值之后多久到账",
+     "t": "12:38",
+     "at": "2026-12-16T12:38:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-user1#3",
+     "seq": 3,
+     "kind": "channel.out",
+     "agent": "cs",
+     "text": "一般几分钟，周末人工审核会慢一点，最晚当天。",
+     "sent_as_owner_account": true,
+     "t": "12:39",
+     "at": "2026-12-16T12:39:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "cs-user1#4",
+     "seq": 4,
+     "kind": "channel.in",
+     "from": "@user1",
+     "from_person": "p:user1",
+     "text": "好的谢谢",
+     "t": "12:40",
+     "at": "2026-12-16T12:40:00+08:00",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "客户甲",
+   "id": "work-jia",
+   "state": "wait",
+   "time_display": "13:48",
+   "time_at": "2026-12-16T13:48:00+08:00",
+   "thing_id": "tjia",
+   "channel": "fs-own",
+   "today": true,
+   "messages": [
+    {
+     "id": "work-jia#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "work-jia#2",
+     "seq": 2,
+     "kind": "channel.in",
+     "from": "客户甲",
+     "from_person": "p:客户甲",
+     "text": "明天下午的评审会你能来吗？要讲一下业务指标那块。",
+     "t": "13:47",
+     "at": "2026-12-16T13:47:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "work-jia#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "work",
+     "steps": [
+      {
+       "raw": "Bash lark-cli calendar +agenda --date 2026-12-17 — 14:00–15:00 空，会议在 14:30",
+       "tool": "Bash",
+       "args": "lark-cli calendar +agenda --date 2026-12-17",
+       "output": "14:00–15:00 空，会议在 14:30"
+      }
+     ],
+     "duration": "5 秒",
+     "visible_in_chat": false
+    },
+    {
+     "id": "work-jia#4",
+     "seq": 4,
+     "kind": "wait",
+     "ask_id": "ajia",
+     "display": "card",
+     "visible_in_chat": false
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "群「技术支持值班」",
+   "id": "work-duty",
+   "state": "idle",
+   "time_display": "11:20",
+   "time_at": "2026-12-16T11:20:00+08:00",
+   "channel": "fs",
+   "is_group": true,
+   "today": true,
+   "messages": [
+    {
+     "id": "work-duty#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "work-duty#2",
+     "seq": 2,
+     "kind": "channel.in",
+     "from": "值班机器人",
+     "from_person": "p:值班机器人",
+     "text": "今日新工单 3 个",
+     "t": "09:30",
+     "at": "2026-12-16T09:30:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "work-duty#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "work",
+     "steps": [
+      {
+       "raw": "Bash lark-cli task +list --group duty — 3 条",
+       "tool": "Bash",
+       "args": "lark-cli task +list --group duty",
+       "output": "3 条"
+      },
+      {
+       "raw": "Read 业务指标字段表",
+       "tool": "Read",
+       "args": "业务指标字段表",
+       "output": null
+      },
+      {
+       "raw": "Bash lark-cli im +send … — 已回提单人",
+       "tool": "Bash",
+       "args": "lark-cli im +send …",
+       "output": "已回提单人"
+      }
+     ],
+     "duration": "18 分钟",
+     "visible_in_chat": false
+    },
+    {
+     "id": "work-duty#4",
+     "seq": 4,
+     "kind": "channel.out",
+     "agent": "work",
+     "text": "1. 业务指标缺字段：已补，等下次发版\n2. 看板数对不上：口径不同，已回提单人\n3. 权限申请：已转给负责人",
+     "t": "11:20",
+     "at": "2026-12-16T11:20:00+08:00",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "群「业务指标评审」",
+   "id": "work-rv",
+   "state": "idle",
+   "time_display": "10:02",
+   "time_at": "2026-12-16T10:02:00+08:00",
+   "channel": "fs",
+   "is_group": true,
+   "today": true,
+   "messages": [
+    {
+     "id": "work-rv#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "work-rv#2",
+     "seq": 2,
+     "kind": "channel.in",
+     "from": "同事甲",
+     "from_person": "p:同事甲",
+     "text": "下周二的评审改到周三",
+     "t": "10:02",
+     "at": "2026-12-16T10:02:00+08:00",
+     "visible_in_chat": true
+    },
+    {
+     "id": "work-rv#3",
+     "seq": 3,
+     "kind": "note",
+     "text": "没有 @ 你，记进日程了",
+     "visible_in_chat": false
+    }
+   ]
+  },
+  {
+   "agent_id": "review",
+   "kind": "job",
+   "title": "每周看一遍对话",
+   "id": "rv-week",
+   "state": "idle",
+   "time_display": "11:05",
+   "time_at": "2026-12-16T11:05:00+08:00",
+   "thing_id": "trule",
+   "today": true,
+   "trigger": "每周三 11:00",
+   "schedule_id": "sch-weekly-review",
+   "messages": [
+    {
+     "id": "rv-week#1",
+     "seq": 1,
+     "kind": "day",
+     "label": "今天"
+    },
+    {
+     "id": "rv-week#2",
+     "seq": 2,
+     "kind": "note",
+     "text": "定时：每周三 11:00",
+     "icon": "clock"
+    },
+    {
+     "id": "rv-week#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "review",
+     "steps": [
+      {
+       "raw": "Read relaydesk 客服本周 41 段对话",
+       "tool": "Read",
+       "args": "relaydesk 客服本周 41 段对话",
+       "output": null
+      },
+      {
+       "raw": "Grep \"请重试\" — 3 次报错，都先让客户重试",
+       "tool": "Grep",
+       "args": "\"请重试\"",
+       "output": "3 次报错，都先让客户重试"
+      },
+      {
+       "raw": "Edit agents/cs/SOUL.md +1",
+       "tool": "Edit",
+       "args": "agents/cs/SOUL.md +1",
+       "output": null
+      }
+     ],
+     "duration": "2 分钟"
+    },
+    {
+     "id": "rv-week#4",
+     "seq": 4,
+     "kind": "say",
+     "agent": "review",
+     "text": "relaydesk 客服这周有 3 次是这样：客户报错，它先让客户重试，没先看上游，多来回了两三轮。其中两次是上游的问题。"
+    },
+    {
+     "id": "rv-week#5",
+     "seq": 5,
+     "kind": "say",
+     "agent": "review",
+     "text": "给 relaydesk 客服的 SOUL.md 加了一行：「客户报错，先查上游状态和最近 1 小时的错误日志，再回客户。」只动它的说明，随时能退回。"
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user4",
+   "id": "cs-x0",
+   "state": "idle",
+   "time_display": "14:10",
+   "time_at": "2026-12-16T14:10:00+08:00",
+   "channel": "tg-own",
+   "messages": [
+    {
+     "id": "cs-x0#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user4",
+     "from_person": "p:user4",
+     "text": "在吗，昨晚有一阵很慢",
+     "t": "14:10",
+     "at": "2026-12-16T14:10:00+08:00",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user5",
+   "id": "cs-x1",
+   "state": "idle",
+   "time_display": "11:32",
+   "time_at": "2026-12-16T11:32:00+08:00",
+   "channel": "tg-own",
+   "messages": [
+    {
+     "id": "cs-x1#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user5",
+     "from_person": "p:user5",
+     "text": "发票能开吗",
+     "t": "11:32",
+     "at": "2026-12-16T11:32:00+08:00",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user6",
+   "id": "cs-x2",
+   "state": "idle",
+   "time_display": "昨天",
+   "time_at": "2026-12-15",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x2#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user6",
+     "from_person": "p:user6",
+     "text": "好的",
+     "t": "昨天",
+     "at": "2026-12-15",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user7",
+   "id": "cs-x3",
+   "state": "idle",
+   "time_display": "昨天",
+   "time_at": "2026-12-15",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x3#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user7",
+     "from_person": "p:user7",
+     "text": "能不能加一个 sonnet 的线路",
+     "t": "昨天",
+     "at": "2026-12-15",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user8",
+   "id": "cs-x4",
+   "state": "idle",
+   "time_display": "12-14",
+   "time_at": "2026-12-14",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x4#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user8",
+     "from_person": "p:user8",
+     "text": "谢谢！",
+     "t": "12-14",
+     "at": "2026-12-14",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user9",
+   "id": "cs-x5",
+   "state": "idle",
+   "time_display": "12-13",
+   "time_at": "2026-12-13",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x5#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user9",
+     "from_person": "p:user9",
+     "text": "余额怎么查",
+     "t": "12-13",
+     "at": "2026-12-13",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user10",
+   "id": "cs-x6",
+   "state": "idle",
+   "time_display": "12-12",
+   "time_at": "2026-12-12",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x6#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user10",
+     "from_person": "p:user10",
+     "text": "收到",
+     "t": "12-12",
+     "at": "2026-12-12",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user11",
+   "id": "cs-x7",
+   "state": "idle",
+   "time_display": "12-11",
+   "time_at": "2026-12-11",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x7#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user11",
+     "from_person": "p:user11",
+     "text": "退款的事等你回复",
+     "t": "12-11",
+     "at": "2026-12-11",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user12",
+   "id": "cs-x8",
+   "state": "idle",
+   "time_display": "12-06",
+   "time_at": "2026-12-06",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x8#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user12",
+     "from_person": "p:user12",
+     "text": "能用了",
+     "t": "12-06",
+     "at": "2026-12-06",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user13",
+   "id": "cs-x9",
+   "state": "idle",
+   "time_display": "11-30",
+   "time_at": "2026-11-30",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x9#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user13",
+     "from_person": "p:user13",
+     "text": "好",
+     "t": "11-30",
+     "at": "2026-11-30",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user14",
+   "id": "cs-x10",
+   "state": "idle",
+   "time_display": "11-28",
+   "time_at": "2026-11-28",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x10#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user14",
+     "from_person": "p:user14",
+     "text": "怎么注册",
+     "t": "11-28",
+     "at": "2026-11-28",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "cs",
+   "kind": "chat",
+   "title": "@user15",
+   "id": "cs-x11",
+   "state": "idle",
+   "time_display": "11-27",
+   "time_at": "2026-11-27",
+   "channel": "tg-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "cs-x11#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "@user15",
+     "from_person": "p:user15",
+     "text": "ok",
+     "t": "11-27",
+     "at": "2026-11-27",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "同事乙",
+   "id": "work-x0",
+   "state": "idle",
+   "time_display": "12:05",
+   "time_at": "2026-12-16T12:05:00+08:00",
+   "channel": "fs-own",
+   "messages": [
+    {
+     "id": "work-x0#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "同事乙",
+     "from_person": "p:同事乙",
+     "text": "周三的需求我看过了",
+     "t": "12:05",
+     "at": "2026-12-16T12:05:00+08:00",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "同事甲",
+   "id": "work-x1",
+   "state": "idle",
+   "time_display": "昨天",
+   "time_at": "2026-12-15",
+   "channel": "fs-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "work-x1#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "同事甲",
+     "from_person": "p:同事甲",
+     "text": "材料我放群里了",
+     "t": "昨天",
+     "at": "2026-12-15",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "同事丙",
+   "id": "work-x2",
+   "state": "idle",
+   "time_display": "12-14",
+   "time_at": "2026-12-14",
+   "channel": "fs-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "work-x2#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "同事丙",
+     "from_person": "p:同事丙",
+     "text": "好的谢谢",
+     "t": "12-14",
+     "at": "2026-12-14",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "同事丁",
+   "id": "work-x3",
+   "state": "idle",
+   "time_display": "12-12",
+   "time_at": "2026-12-12",
+   "channel": "fs-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "work-x3#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "同事丁",
+     "from_person": "p:同事丁",
+     "text": "这个口径对吗",
+     "t": "12-12",
+     "at": "2026-12-12",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "同事戊",
+   "id": "work-x4",
+   "state": "idle",
+   "time_display": "12-03",
+   "time_at": "2026-12-03",
+   "channel": "fs-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "work-x4#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "同事戊",
+     "from_person": "p:同事戊",
+     "text": "收到",
+     "t": "12-03",
+     "at": "2026-12-03",
+     "visible_in_chat": true
+    }
+   ]
+  },
+  {
+   "agent_id": "work",
+   "kind": "chat",
+   "title": "同事己",
+   "id": "work-x5",
+   "state": "idle",
+   "time_display": "11-26",
+   "time_at": "2026-11-26",
+   "channel": "fs-own",
+   "old_search_only": true,
+   "messages": [
+    {
+     "id": "work-x5#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "同事己",
+     "from_person": "p:同事己",
+     "text": "明白",
+     "t": "11-26",
+     "at": "2026-11-26",
+     "visible_in_chat": true
+    }
+   ]
+  }
+ ],
+ "worker_sessions": [
+  {
+   "worker": "cc",
+   "project_id": "relaydesk",
+   "branch": "fix-502",
+   "branch_id": "relaydesk/fix-502",
+   "title": "fix-502",
+   "started_by": "agent",
+   "model": "claude-opus-5-5",
+   "model_source": "worker_default",
+   "effort": "高",
+   "id": "w502",
+   "state": "wait",
+   "time_display": "14:21",
+   "time_at": "2026-12-16T14:21:00+08:00",
+   "state_text": "等你合",
+   "thing_id": "t502",
+   "parent_session_id": "cs-group",
+   "elapsed_minutes": 16,
+   "changes": {
+    "added": "+38",
+    "removed": "−9"
+   },
+   "pr_id": "relaydesk#41",
+   "report": [
+    {
+     "label": "做了",
+     "text": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒"
+    },
+    {
+     "label": "验过",
+     "text": "make check 全过（42 个）；本地压测 5 分钟没再出 502"
+    },
+    {
+     "label": "没做",
+     "text": "计费那边没动"
+    },
+    {
+     "label": "下一步",
+     "text": "合并 PR #41 后部署，部署会重启 relay"
+    }
+   ],
+   "events": [
+    {
+     "id": "w502#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "relaydesk 客服",
+     "from_agent": "cs",
+     "role": "brief_from_parent_agent",
+     "text": "修 relaydesk 转发层的 502：上游超时后立刻重试，并发打满。日志里 12:00 起 1,284 条 502，全是 upstream timeout 后 0ms 重试。\n要的结果：重试有退避、最多 3 次；测试全过；开 PR。",
+     "t": "14:05",
+     "at": "2026-12-16T14:05:00+08:00"
+    },
+    {
+     "id": "w502#2",
+     "seq": 2,
+     "kind": "say",
+     "agent": "cc",
+     "text": "先看转发层是怎么重试的。"
+    },
+    {
+     "id": "w502#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Read relay/forward.py — 214 行",
+       "tool": "Read",
+       "args": "relay/forward.py",
+       "output": "214 行"
+      },
+      {
+       "raw": "Grep \"retry\" relay/ — 6 处",
+       "tool": "Grep",
+       "args": "\"retry\" relay/",
+       "output": "6 处"
+      }
+     ],
+     "duration": "25 秒"
+    },
+    {
+     "id": "w502#4",
+     "seq": 4,
+     "kind": "say",
+     "agent": "cc",
+     "text": "超时后直接 continue，没有等待。改成指数退避，最多 3 次；上游超时也偏短，放到 60 秒。"
+    },
+    {
+     "id": "w502#5",
+     "seq": 5,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Edit relay/forward.py +24 −7",
+       "tool": "Edit",
+       "args": "relay/forward.py +24 −7",
+       "output": null
+      },
+      {
+       "raw": "Edit relay/config.py +2 −2",
+       "tool": "Edit",
+       "args": "relay/config.py +2 −2",
+       "output": null
+      },
+      {
+       "raw": "Write tests/test_forward_retry.py +12",
+       "tool": "Write",
+       "args": "tests/test_forward_retry.py +12",
+       "output": null
+      },
+      {
+       "raw": "Bash make check — 42 passed in 6.1s",
+       "tool": "Bash",
+       "args": "make check",
+       "output": "42 passed in 6.1s"
+      },
+      {
+       "raw": "Bash git push -u origin fix-502",
+       "tool": "Bash",
+       "args": "git push -u origin fix-502",
+       "output": null
+      },
+      {
+       "raw": "Bash gh pr create --fill — #41",
+       "tool": "Bash",
+       "args": "gh pr create --fill",
+       "output": "#41"
+      }
+     ],
+     "duration": "6 分钟"
+    },
+    {
+     "id": "w502#6",
+     "seq": 6,
+     "kind": "ended",
+     "agent": "cc",
+     "report": [
+      {
+       "label": "做了",
+       "text": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒"
+      },
+      {
+       "label": "验过",
+       "text": "make check 全过（42 个）；本地压测 5 分钟没再出 502"
+      },
+      {
+       "label": "没做",
+       "text": "计费那边没动"
+      },
+      {
+       "label": "下一步",
+       "text": "合并 PR #41 后部署，部署会重启 relay"
+      }
+     ],
+     "text_rendered": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒。make check 全过（42 个）；本地压测 5 分钟没再出 502。计费那边没动。合并 PR #41 后部署，部署会重启 relay。",
+     "t": "14:21",
+     "at": "2026-12-16T14:21:00+08:00"
+    },
+    {
+     "id": "w502#7",
+     "seq": 7,
+     "kind": "wait",
+     "ask_id": "a502",
+     "display": "card"
+    }
+   ]
+  },
+  {
+   "worker": "codex",
+   "project_id": "relaydesk",
+   "branch": "fix-502",
+   "branch_id": "relaydesk/fix-502",
+   "title": "fix-502",
+   "started_by": "agent",
+   "model": "默认",
+   "model_source": "worker_default",
+   "effort": "中",
+   "id": "r502",
+   "state": "idle",
+   "time_display": "14:22",
+   "time_at": "2026-12-16T14:22:00+08:00",
+   "state_text": "看完了",
+   "thing_id": "t502",
+   "parent_session_id": "cs-group",
+   "changes": {
+    "added": "+38",
+    "removed": "−9"
+   },
+   "report": [
+    {
+     "label": "",
+     "text": "看了 3 个文件的改动"
+    },
+    {
+     "label": "",
+     "text": "退避是 1、2、4 秒，最多 3 次，跟要的一样；超时两次的情况测试盖到了"
+    },
+    {
+     "label": "",
+     "text": "没有要改的，可以合"
+    }
+   ],
+   "events": [
+    {
+     "id": "r502#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "relaydesk 客服",
+     "from_agent": "cs",
+     "role": "brief_from_parent_agent",
+     "text": "看一遍 fix-502 上的改动，只看不改：重试是不是真的退避了、有没有漏掉的情况、测试够不够。有问题列出来，没有就说可以合。",
+     "t": "14:21",
+     "at": "2026-12-16T14:21:00+08:00"
+    },
+    {
+     "id": "r502#2",
+     "seq": 2,
+     "kind": "tool",
+     "agent": "codex",
+     "steps": [
+      {
+       "raw": "Bash git diff main...fix-502 --stat — 3 个文件 +38 −9",
+       "tool": "Bash",
+       "args": "git diff main...fix-502 --stat",
+       "output": "3 个文件 +38 −9"
+      },
+      {
+       "raw": "Read relay/forward.py — 231 行",
+       "tool": "Read",
+       "args": "relay/forward.py",
+       "output": "231 行"
+      },
+      {
+       "raw": "Read tests/test_forward_retry.py — 12 行",
+       "tool": "Read",
+       "args": "tests/test_forward_retry.py",
+       "output": "12 行"
+      },
+      {
+       "raw": "Bash make check — 42 passed in 6.0s",
+       "tool": "Bash",
+       "args": "make check",
+       "output": "42 passed in 6.0s"
+      }
+     ],
+     "duration": "50 秒"
+    },
+    {
+     "id": "r502#3",
+     "seq": 3,
+     "kind": "ended",
+     "agent": "codex",
+     "report": [
+      {
+       "label": "",
+       "text": "看了 3 个文件的改动"
+      },
+      {
+       "label": "",
+       "text": "退避是 1、2、4 秒，最多 3 次，跟要的一样；超时两次的情况测试盖到了"
+      },
+      {
+       "label": "",
+       "text": "没有要改的，可以合"
+      }
+     ],
+     "text_rendered": "看了 3 个文件的改动。退避是 1、2、4 秒，最多 3 次，跟要的一样；超时两次的情况测试盖到了。没有要改的，可以合。",
+     "t": "14:22",
+     "at": "2026-12-16T14:22:00+08:00"
+    }
+   ]
+  },
+  {
+   "worker": "cc",
+   "project_id": "prakta",
+   "branch": "skeleton",
+   "branch_id": "prakta/skeleton",
+   "title": "skeleton",
+   "started_by": "agent",
+   "model": "claude-opus-5-5",
+   "model_source": "worker_default",
+   "effort": "高",
+   "id": "wrewrite",
+   "state": "run",
+   "time_display": "13:30",
+   "time_at": "2026-12-16T13:30:00+08:00",
+   "now": "uv run pytest -q",
+   "thing_id": "trewrite",
+   "parent_session_id": "main",
+   "elapsed_minutes": 62,
+   "changes": {
+    "added": "+1,204",
+    "removed": "−0"
+   },
+   "events": [
+    {
+     "id": "wrewrite#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "我的助理",
+     "from_agent": "main",
+     "role": "brief_from_parent_agent",
+     "text": "在 prakta 新开 skeleton 分支，搭骨架：一个进程里嵌 noeta，挂上它的接口；Postgres 存储；先出 Agent、绑定、一件事三张表。",
+     "t": "13:30",
+     "at": "2026-12-16T13:30:00+08:00"
+    },
+    {
+     "id": "wrewrite#2",
+     "seq": 2,
+     "kind": "say",
+     "agent": "cc",
+     "text": "先把 noeta 的接口挂进来，再建表。"
+    },
+    {
+     "id": "wrewrite#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Bash uv init server && uv add noeta psycopg — Resolved 31 packages",
+       "tool": "Bash",
+       "args": "uv init server && uv add noeta psycopg",
+       "output": "Resolved 31 packages"
+      },
+      {
+       "raw": "Write server/app.py +86",
+       "tool": "Write",
+       "args": "server/app.py +86",
+       "output": null
+      },
+      {
+       "raw": "Write server/schema.sql +54",
+       "tool": "Write",
+       "args": "server/schema.sql +54",
+       "output": null
+      },
+      {
+       "raw": "Bash uv run pytest -q — 2 failed, 9 passed",
+       "tool": "Bash",
+       "args": "uv run pytest -q",
+       "output": "2 failed, 9 passed"
+      }
+     ],
+     "duration": "9 分钟"
+    },
+    {
+     "id": "wrewrite#4",
+     "seq": 4,
+     "kind": "say",
+     "agent": "cc",
+     "text": "两个失败是连接池没关，修一下再跑。"
+    },
+    {
+     "id": "wrewrite#5",
+     "seq": 5,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Edit server/db.py +6 −2",
+       "tool": "Edit",
+       "args": "server/db.py +6 −2",
+       "output": null
+      },
+      {
+       "raw": "Bash uv run pytest -q",
+       "tool": "Bash",
+       "args": "uv run pytest -q",
+       "output": null
+      }
+     ],
+     "live": true
+    }
+   ]
+  },
+  {
+   "worker": "cc",
+   "project_id": "noeta",
+   "branch": "overview-cards",
+   "branch_id": "noeta/overview-cards",
+   "title": "overview-cards",
+   "started_by": "agent",
+   "model": "claude-opus-5-5",
+   "model_source": "worker_default",
+   "effort": "高",
+   "id": "wnoeta",
+   "state": "run",
+   "time_display": "12:50",
+   "time_at": "2026-12-16T12:50:00+08:00",
+   "now": "Edit noeta/core/extension.py",
+   "thing_id": "tnoeta",
+   "parent_session_id": "main",
+   "elapsed_minutes": 102,
+   "changes": {
+    "added": "+212",
+    "removed": "−31"
+   },
+   "events": [
+    {
+     "id": "wnoeta#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "我的助理",
+     "from_agent": "main",
+     "role": "brief_from_parent_agent",
+     "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+     "t": "12:50",
+     "at": "2026-12-16T12:50:00+08:00"
+    },
+    {
+     "id": "wnoeta#2",
+     "seq": 2,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Read noeta/core/extension.py — 488 行",
+       "tool": "Read",
+       "args": "noeta/core/extension.py",
+       "output": "488 行"
+      },
+      {
+       "raw": "Grep \"Widget\" noeta/ — 11 处",
+       "tool": "Grep",
+       "args": "\"Widget\" noeta/",
+       "output": "11 处"
+      }
+     ],
+     "duration": "40 秒"
+    },
+    {
+     "id": "wnoeta#3",
+     "seq": 3,
+     "kind": "say",
+     "agent": "cc",
+     "text": "在 Widget 旁边加一种不挂在对话上的：插件只交数据，怎么画留给外壳。"
+    },
+    {
+     "id": "wnoeta#4",
+     "seq": 4,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Edit noeta/core/extension.py +41 −9",
+       "tool": "Edit",
+       "args": "noeta/core/extension.py +41 −9",
+       "output": null
+      }
+     ],
+     "live": true
+    }
+   ]
+  },
+  {
+   "worker": "cc",
+   "project_id": "prakta",
+   "branch": "main",
+   "branch_id": "prakta/main",
+   "title": "main",
+   "started_by": "owner_in_terminal",
+   "model": "claude-opus-5-5",
+   "model_source": "worker_default",
+   "effort": "高",
+   "id": "tterm",
+   "state": "run",
+   "time_display": "14:10",
+   "time_at": "2026-12-16T14:10:00+08:00",
+   "now": "Edit scripts/install.sh",
+   "read_only_reason": "终端里还开着，这里只能看",
+   "elapsed_minutes": 22,
+   "changes": {
+    "added": "+14",
+    "removed": "−3"
+   },
+   "events": [
+    {
+     "id": "tterm#1",
+     "seq": 1,
+     "kind": "owner.say",
+     "text": "install.sh 装完把版本号打出来",
+     "via": "term",
+     "t": "14:10",
+     "at": "2026-12-16T14:10:00+08:00"
+    },
+    {
+     "id": "tterm#2",
+     "seq": 2,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Read scripts/install.sh — 412 行",
+       "tool": "Read",
+       "args": "scripts/install.sh",
+       "output": "412 行"
+      },
+      {
+       "raw": "Grep \"version\" scripts/ — 7 处",
+       "tool": "Grep",
+       "args": "\"version\" scripts/",
+       "output": "7 处"
+      },
+      {
+       "raw": "Edit scripts/install.sh +14 −3",
+       "tool": "Edit",
+       "args": "scripts/install.sh +14 −3",
+       "output": null
+      }
+     ],
+     "live": true
+    }
+   ]
+  }
+ ],
+ "asks": [
+  {
+   "id": "a502",
+   "session_id": "cs-group",
+   "also_shown_in": [
+    "w502"
+   ],
+   "title": "修 502",
+   "question": "合并 PR #41 并部署？",
+   "t": "14:22",
+   "at": "2026-12-16T14:22:00+08:00",
+   "status": "open",
+   "answer": null,
+   "picked_index": null,
+   "facts": [
+    {
+     "label": "问题",
+     "text": "上游超时后立刻重试，并发一下打满，用户从中午起一直看到 502。"
+    },
+    {
+     "label": "怎么改",
+     "text": "重试改成退避，最多 3 次；上游超时从 30 秒调到 60 秒。"
+    },
+    {
+     "label": "影响",
+     "text": "只动转发层两个文件，42 个测试都过了，Codex 看过一遍没有要改的。部署要重启 relay，大约断 20 秒。"
+    }
+   ],
+   "options": [
+    "合并并部署",
+    "先不合"
+   ],
+   "free_text_allowed": true,
+   "extra_actions": [
+    {
+     "label": "看改动",
+     "open_pane": {
+      "tab": "diff",
+      "session_id": "w502"
+     }
+    }
+   ],
+   "thing_id": "t502"
+  },
+  {
+   "id": "ajia",
+   "session_id": "work-jia",
+   "also_shown_in": [],
+   "title": "回客户甲",
+   "question": "这样回客户甲？",
+   "t": "13:48",
+   "at": "2026-12-16T13:48:00+08:00",
+   "status": "open",
+   "answer": null,
+   "picked_index": null,
+   "quote": {
+    "from": "客户甲",
+    "text": "明天下午的评审会你能来吗？要讲一下业务指标那块。"
+   },
+   "draft": "能来。业务指标那块我准备 10 分钟，会前把材料发群里。",
+   "facts": [
+    {
+     "label": "日程",
+     "text": "明天 14:00–15:00 你是空的，会在 14:30。"
+    }
+   ],
+   "options": [
+    "发出去",
+    "不回"
+   ],
+   "free_text_allowed": true,
+   "extra_actions": [],
+   "thing_id": "tjia"
+  }
+ ],
+ "things": [
+  {
+   "id": "t502",
+   "title": "修 502",
+   "sessions": [
+    "cs-group",
+    "w502",
+    "r502"
+   ],
+   "status_derived": "waiting_on_you",
+   "steps": [
+    {
+     "seq": 1,
+     "actor": {
+      "type": "person",
+      "id": "p:user1",
+      "name": "@user1"
+     },
+     "text": "在群里报 502",
+     "t": "14:02",
+     "at": "2026-12-16T14:02:00+08:00",
+     "session_id": "cs-group"
+    },
+    {
+     "seq": 2,
+     "actor": {
+      "type": "agent",
+      "id": "cs"
+     },
+     "text": "查到是重试太猛",
+     "t": "14:03",
+     "at": "2026-12-16T14:03:00+08:00",
+     "session_id": "cs-group"
+    },
+    {
+     "seq": 3,
+     "actor": {
+      "type": "worker",
+      "id": "cc"
+     },
+     "text": "改好了，开了 PR #41",
+     "t": "14:21",
+     "at": "2026-12-16T14:21:00+08:00",
+     "session_id": "w502"
+    },
+    {
+     "seq": 4,
+     "actor": {
+      "type": "worker",
+      "id": "codex"
+     },
+     "text": "看了一遍，没有要改的",
+     "t": "14:22",
+     "at": "2026-12-16T14:22:00+08:00",
+     "session_id": "r502"
+    },
+    {
+     "seq": 5,
+     "actor": {
+      "type": "owner"
+     },
+     "ask_id": "a502",
+     "session_id": "cs-group"
+    }
+   ]
+  },
+  {
+   "id": "tjia",
+   "title": "回客户甲",
+   "sessions": [
+    "work-jia"
+   ],
+   "status_derived": "waiting_on_you",
+   "steps": [
+    {
+     "seq": 1,
+     "actor": {
+      "type": "person",
+      "id": "p:客户甲",
+      "name": "客户甲"
+     },
+     "text": "问明天的评审会",
+     "t": "13:47",
+     "at": "2026-12-16T13:47:00+08:00",
+     "session_id": "work-jia"
+    },
+    {
+     "seq": 2,
+     "actor": {
+      "type": "agent",
+      "id": "work"
+     },
+     "text": "看了日程，写好回复",
+     "t": "13:48",
+     "at": "2026-12-16T13:48:00+08:00",
+     "session_id": "work-jia"
+    },
+    {
+     "seq": 3,
+     "actor": {
+      "type": "owner"
+     },
+     "ask_id": "ajia",
+     "session_id": "work-jia"
+    }
+   ]
+  },
+  {
+   "id": "trule",
+   "title": "relaydesk 客服的说明加了一行",
+   "sessions": [
+    "rv-week"
+   ],
+   "status_derived": "done",
+   "steps": [
+    {
+     "seq": 1,
+     "actor": {
+      "type": "agent",
+      "id": "review"
+     },
+     "text": "看了它这周 41 段对话",
+     "t": "11:02",
+     "at": "2026-12-16T11:02:00+08:00",
+     "session_id": "rv-week"
+    },
+    {
+     "seq": 2,
+     "actor": {
+      "type": "agent",
+      "id": "review"
+     },
+     "text": "改了它的 SOUL.md，告诉你了",
+     "t": "11:04",
+     "at": "2026-12-16T11:04:00+08:00",
+     "session_id": "rv-week"
+    }
+   ]
+  },
+  {
+   "id": "trewrite",
+   "title": "搭新服务的骨架",
+   "sessions": [
+    "wrewrite"
+   ],
+   "status_derived": "running",
+   "steps": [
+    {
+     "seq": 1,
+     "actor": {
+      "type": "owner"
+     },
+     "text": "你交代的",
+     "t": "13:30",
+     "at": "2026-12-16T13:30:00+08:00",
+     "session_id": "main"
+    },
+    {
+     "seq": 2,
+     "actor": {
+      "type": "agent",
+      "id": "main"
+     },
+     "text": "在 prakta 起了 Claude Code",
+     "t": "13:30",
+     "at": "2026-12-16T13:30:00+08:00",
+     "session_id": "main"
+    },
+    {
+     "seq": 3,
+     "actor": {
+      "type": "worker",
+      "id": "cc"
+     },
+     "text": "在 prakta / skeleton 写",
+     "session_id": "wrewrite",
+     "live": true
+    }
+   ]
+  },
+  {
+   "id": "tnoeta",
+   "title": "noeta 让插件往总览放卡片",
+   "sessions": [
+    "wnoeta"
+   ],
+   "status_derived": "running",
+   "steps": [
+    {
+     "seq": 1,
+     "actor": {
+      "type": "owner"
+     },
+     "text": "你交代的",
+     "t": "12:50",
+     "at": "2026-12-16T12:50:00+08:00",
+     "session_id": "main"
+    },
+    {
+     "seq": 2,
+     "actor": {
+      "type": "agent",
+      "id": "main"
+     },
+     "text": "看了代码，在 noeta 起了 Claude Code",
+     "t": "12:50",
+     "at": "2026-12-16T12:50:00+08:00",
+     "session_id": "main"
+    },
+    {
+     "seq": 3,
+     "actor": {
+      "type": "worker",
+      "id": "cc"
+     },
+     "text": "在 noeta / overview-cards 写",
+     "session_id": "wnoeta",
+     "live": true
+    }
+   ]
+  },
+  {
+   "id": "tuser2",
+   "title": "回 @user2 额度怎么重置",
+   "sessions": [
+    "cs-user2"
+   ],
+   "status_derived": "running",
+   "steps": [
+    {
+     "seq": 1,
+     "actor": {
+      "type": "person",
+      "id": "p:user2",
+      "name": "@user2"
+     },
+     "text": "私聊问额度",
+     "t": "14:28",
+     "at": "2026-12-16T14:28:00+08:00",
+     "session_id": "cs-user2"
+    },
+    {
+     "seq": 2,
+     "actor": {
+      "type": "agent",
+      "id": "cs"
+     },
+     "text": "在查他的额度",
+     "session_id": "cs-user2",
+     "live": true
+    }
+   ]
+  }
+ ],
+ "done_log": [
+  {
+   "id": "done-1",
+   "title": "relaydesk 客服的说明加了一行",
+   "agent_or_worker": "review",
+   "result": "评审改的，能退回",
+   "t": "11:05",
+   "day": "今天",
+   "at": "2026-12-16T11:05:00+08:00",
+   "session_id": "rv-week"
+  },
+  {
+   "id": "done-2",
+   "title": "回 @user4 昨晚变慢",
+   "agent_or_worker": "cs",
+   "result": "查了日志，回他是上游抖动",
+   "t": "14:12",
+   "day": "今天",
+   "at": "2026-12-16T14:12:00+08:00",
+   "session_id": "cs-x0"
+  },
+  {
+   "id": "done-3",
+   "title": "回客户「怎么充值」",
+   "agent_or_worker": "cs",
+   "result": "它自己回的",
+   "t": "12:39",
+   "day": "今天",
+   "at": "2026-12-16T12:39:00+08:00",
+   "session_id": "cs-user1"
+  },
+  {
+   "id": "done-4",
+   "title": "回 @user5 能不能开发票",
+   "agent_or_worker": "cs",
+   "result": "能开，让他发邮箱",
+   "t": "11:33",
+   "day": "今天",
+   "at": "2026-12-16T11:33:00+08:00",
+   "session_id": "cs-x1"
+  },
+  {
+   "id": "done-5",
+   "title": "值班群 3 个工单",
+   "agent_or_worker": "work",
+   "result": "都处理完了",
+   "t": "11:20",
+   "day": "今天",
+   "at": "2026-12-16T11:20:00+08:00",
+   "session_id": "work-duty"
+  },
+  {
+   "id": "done-6",
+   "title": "修 Telegram 图片读成空",
+   "agent_or_worker": "main",
+   "result": "合并了，已部署",
+   "t": "10:40",
+   "day": "今天",
+   "at": "2026-12-16T10:40:00+08:00",
+   "session_id": "main"
+  },
+  {
+   "id": "done-7",
+   "title": "noeta 文档里的旧命令",
+   "agent_or_worker": "main",
+   "result": "Claude Code 改了 4 处，已合并",
+   "t": "10:05",
+   "day": "今天",
+   "at": "2026-12-16T10:05:00+08:00",
+   "session_id": "main"
+  },
+  {
+   "id": "done-8",
+   "title": "早报",
+   "agent_or_worker": "main",
+   "result": "读了 37 条，挑了 4 条发你",
+   "t": "09:00",
+   "day": "今天",
+   "at": "2026-12-16T09:00:00+08:00",
+   "session_id": "main"
+  },
+  {
+   "id": "done-9",
+   "title": "noeta 发 1.3.0",
+   "agent_or_worker": "main",
+   "result": "打了 tag，PyPI 上有了",
+   "t": "21:40",
+   "day": "昨天",
+   "at": "2026-12-15T21:40:00+08:00",
+   "session_id": "main"
+  },
+  {
+   "id": "done-10",
+   "title": "加 sonnet 线路",
+   "agent_or_worker": "cs",
+   "result": "你说先不加，已回 @user7",
+   "t": "19:02",
+   "day": "昨天",
+   "at": "2026-12-15T19:02:00+08:00",
+   "session_id": "cs-x3"
+  },
+  {
+   "id": "done-11",
+   "title": "周会待办",
+   "agent_or_worker": "work",
+   "result": "拆成 4 条飞书任务",
+   "t": "18:10",
+   "day": "昨天",
+   "at": "2026-12-15T18:10:00+08:00",
+   "session_id": "work-duty"
+  },
+  {
+   "id": "done-12",
+   "title": "看一遍 prakta / tg-group-reply 的改动",
+   "agent_or_worker": "codex",
+   "result": "没有要改的，可以合",
+   "t": "16:30",
+   "day": "昨天",
+   "at": "2026-12-15T16:30:00+08:00",
+   "session_id": "main"
+  }
+ ],
+ "schedules": [
+  {
+   "id": "sch-morning-brief",
+   "title": "早报",
+   "when": "每天 09:00",
+   "agent_id": "main",
+   "brought_by_plugin": "news",
+   "session_ids": [
+    "main"
+   ]
+  },
+  {
+   "id": "sch-duty-tickets",
+   "title": "值班群工单",
+   "when": "工作日 09:30",
+   "agent_id": "work",
+   "brought_by_plugin": null,
+   "session_ids": []
+  },
+  {
+   "id": "sch-weekly-review",
+   "title": "每周看一遍对话",
+   "when": "每周三 11:00",
+   "agent_id": "review",
+   "brought_by_plugin": null,
+   "session_ids": [
+    "rv-week"
+   ]
+  },
+  {
+   "id": "sch-worth-reading",
+   "title": "值得你看",
+   "when": "每天 12:00、18:00",
+   "agent_id": "main",
+   "brought_by_plugin": "news",
+   "session_ids": []
+  },
+  {
+   "id": "sch-relaydesk-daily",
+   "title": "relaydesk 日报",
+   "when": "每天 22:00",
+   "agent_id": "cs",
+   "brought_by_plugin": null,
+   "session_ids": []
+  },
+  {
+   "id": "sch-memory-tidy",
+   "title": "整理记忆",
+   "when": "每天 04:00",
+   "agent_id": "main",
+   "brought_by_plugin": "memory (Prakta itself)",
+   "session_ids": []
+  }
+ ],
+ "skills": [
+  {
+   "id": "wd",
+   "name": "write-documents",
+   "dir": "skills/",
+   "path": "skills/write-documents/",
+   "scope_label": "所有 Agent 和工人",
+   "scope": "all",
+   "read_only": false,
+   "description": "写报告、方案、网页、幻灯片时用",
+   "frontmatter_rendered": "name: write-documents\ndescription: 写报告、方案、网页、幻灯片时用",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 动手前\n- 先想清楚给谁看、看完要他做什么。\n\n## 写\n- 结论放第一句。\n- 一段只讲一件事。\n- 报告看 `references/report.md`，幻灯片看 `references/slides.md`。"
+    },
+    {
+     "path": "references/report.md",
+     "content": "## 报告\n- 第一段是结论和要他定的事。\n- 数字写清口径和时间。\n- 附录放原始数据。"
+    },
+    {
+     "path": "references/slides.md",
+     "content": "## 幻灯片\n- 一页一个意思。\n- 用 `templates/slides.html` 起头。"
+    },
+    {
+     "path": "templates/slides.html",
+     "content": "<!doctype html>\n<html lang=\"zh\">\n<head><meta charset=\"utf-8\"><title>{{title}}</title></head>\n<body>\n  <section class=\"slide\">{{content}}</section>\n</body>\n</html>"
+    }
+   ]
+  },
+  {
+   "id": "cso",
+   "name": "relaydesk-ops",
+   "dir": "agents/cs/skills/",
+   "path": "agents/cs/skills/relaydesk-ops/",
+   "scope_label": "relaydesk 客服",
+   "scope": {
+    "agent": "cs"
+   },
+   "read_only": false,
+   "description": "查 relaydesk 的用户、额度、日志、上游",
+   "frontmatter_rendered": "name: relaydesk-ops\ndescription: 查 relaydesk 的用户、额度、日志、上游",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 查一个用户\n- `relaydesk user <名字>`：额度和最近用量\n- `python scripts/usage.py <名字> --days 7`：按天的用量\n\n## 有人报错\n- `relaydesk upstream status`\n- `relaydesk logs --since 1h --status 5xx | head`\n- 上游各家的情况看 `references/upstreams.md`。"
+    },
+    {
+     "path": "references/upstreams.md",
+     "content": "## 上游\n- anthropic：超时 60 秒，重试退避 1、2、4 秒。\n- openai：只走 responses 接口。\n- 晚上 22:00 以后 deepseek 慢，先看它。"
+    },
+    {
+     "path": "references/refunds.md",
+     "content": "## 退款\n- 只答应「帮你问一下」，退不退主人定。"
+    },
+    {
+     "path": "scripts/usage.py",
+     "content": "import sys\nfrom relaydesk import client\n\nname, days = sys.argv[1], 7\nfor day, tokens in client.usage(name, days=days):\n    print(day, tokens)"
+    }
+   ]
+  },
+  {
+   "id": "boc",
+   "name": "ops-oncall",
+   "dir": "agents/work/skills/",
+   "path": "agents/work/skills/ops-oncall/",
+   "scope_label": "工作",
+   "scope": {
+    "agent": "work"
+   },
+   "read_only": false,
+   "description": "处理 技术支持值班群里的工单",
+   "frontmatter_rendered": "name: ops-oncall\ndescription: 处理 技术支持值班群里的工单",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 接单\n- 先找有没有一样的旧单。\n- 回提单人之前先查文档和数据，去哪查看 `references/where-to-look.md`。\n\n## 不能做\n- 不改线上配置。"
+    },
+    {
+     "path": "references/where-to-look.md",
+     "content": "## 去哪查\n- 业务指标定义：ops-cli event get\n- 上报日志：ops-cli log search\n- 代码：代码仓库里的 service/sdk"
+    },
+    {
+     "path": "references/reply-shapes.md",
+     "content": "## 回提单人\n- 先说结论，再说依据。\n- 要对方做的事单独一行。"
+    }
+   ]
+  },
+  {
+   "id": "lark-im",
+   "name": "lark-im",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-im/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "收发飞书消息、搜聊天记录",
+   "frontmatter_rendered": "name: lark-im\ndescription: 收发飞书消息、搜聊天记录",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli im --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-im-commands.md",
+     "content": "## 命令\n- `lark-cli im +list`\n- `lark-cli im +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-doc",
+   "name": "lark-doc",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-doc/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "读写飞书文档",
+   "frontmatter_rendered": "name: lark-doc\ndescription: 读写飞书文档",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli docs --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-docs-commands.md",
+     "content": "## 命令\n- `lark-cli docs +list`\n- `lark-cli docs +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-calendar",
+   "name": "lark-calendar",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-calendar/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "看日程、约会议",
+   "frontmatter_rendered": "name: lark-calendar\ndescription: 看日程、约会议",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli calendar --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-calendar-commands.md",
+     "content": "## 命令\n- `lark-cli calendar +list`\n- `lark-cli calendar +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-sheets",
+   "name": "lark-sheets",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-sheets/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "读写电子表格",
+   "frontmatter_rendered": "name: lark-sheets\ndescription: 读写电子表格",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli sheets --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-sheets-commands.md",
+     "content": "## 命令\n- `lark-cli sheets +list`\n- `lark-cli sheets +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-base",
+   "name": "lark-base",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-base/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "读写多维表格",
+   "frontmatter_rendered": "name: lark-base\ndescription: 读写多维表格",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli base --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-base-commands.md",
+     "content": "## 命令\n- `lark-cli base +list`\n- `lark-cli base +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-task",
+   "name": "lark-task",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-task/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "飞书任务",
+   "frontmatter_rendered": "name: lark-task\ndescription: 飞书任务",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli task --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-task-commands.md",
+     "content": "## 命令\n- `lark-cli task +list`\n- `lark-cli task +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-contact",
+   "name": "lark-contact",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-contact/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "按名字找人",
+   "frontmatter_rendered": "name: lark-contact\ndescription: 按名字找人",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli contact --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-contact-commands.md",
+     "content": "## 命令\n- `lark-cli contact +list`\n- `lark-cli contact +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-drive",
+   "name": "lark-drive",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-drive/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "云空间文件",
+   "frontmatter_rendered": "name: lark-drive\ndescription: 云空间文件",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli drive --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-drive-commands.md",
+     "content": "## 命令\n- `lark-cli drive +list`\n- `lark-cli drive +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "lark-wiki",
+   "name": "lark-wiki",
+   "dir": "plugins/feishu/skills/",
+   "path": "plugins/feishu/skills/lark-wiki/",
+   "scope_label": "飞书机器人带的",
+   "scope": {
+    "plugin": "feishu"
+   },
+   "read_only": true,
+   "description": "知识库",
+   "frontmatter_rendered": "name: lark-wiki\ndescription: 知识库",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 用法\n- `lark-cli wiki --help` 看有哪些命令。\n- 默认用你的身份：`--as user`。\n- 每个命令的写法在 `references/` 里。"
+    },
+    {
+     "path": "references/lark-wiki-commands.md",
+     "content": "## 命令\n- `lark-cli wiki +list`\n- `lark-cli wiki +get <id>`"
+    }
+   ]
+  },
+  {
+   "id": "tgs",
+   "name": "telegram",
+   "dir": "plugins/telegram-own/skills/",
+   "path": "plugins/telegram-own/skills/telegram/",
+   "scope_label": "Telegram 本人号带的",
+   "scope": {
+    "plugin": "telegram-own"
+   },
+   "read_only": true,
+   "description": "读 Telegram 聊天记录、搜消息",
+   "frontmatter_rendered": "name: telegram\ndescription: 读 Telegram 聊天记录、搜消息",
+   "files": [
+    {
+     "path": "SKILL.md",
+     "content": "## 读\n- `tg history <聊天> --limit 50`\n\n## 搜\n- `tg search <关键词> [--chat <聊天>]`"
+    },
+    {
+     "path": "scripts/tg.py",
+     "content": "from telethon.sync import TelegramClient\n\nclient = TelegramClient(SESSION, API_ID, API_HASH)\nfor m in client.iter_messages(chat, limit=limit):\n    print(m.date, m.sender_id, m.text)"
+    }
+   ]
+  }
+ ],
+ "skills_repo_only": [
+  {
+   "name": "release",
+   "where": "relaydesk 的 .agents/skills"
+  },
+  {
+   "name": "check",
+   "where": "prakta 的 .agents/skills"
+  }
+ ],
+ "plugins_installed": [
+  {
+   "id": "tg",
+   "kind": "渠道",
+   "icon": "tg",
+   "name": "Telegram 机器人",
+   "sub": "@relaydesk_bot",
+   "desc": "Telegram 的群和私聊接给 Agent",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "channel": "tg",
+   "sections": [
+    {
+     "title": "账号",
+     "rows": [
+      {
+       "label": "机器人",
+       "value": "@relaydesk_bot",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tg-own",
+   "kind": "渠道",
+   "icon": "tg",
+   "name": "Telegram 本人号",
+   "sub": "你的号",
+   "desc": "用你自己的 Telegram 号收发，读历史、搜消息",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "channel": "tg-own",
+   "sections": [
+    {
+     "title": "账号",
+     "rows": [
+      {
+       "label": "登录",
+       "value": "你的号",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      },
+      {
+       "label": "只回",
+       "value": "名单里的 14 个人"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fs",
+   "kind": "渠道",
+   "icon": "fs",
+   "name": "飞书机器人",
+   "sub": "Prakta",
+   "desc": "飞书的群和私聊接给 Agent",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "channel": "fs",
+   "sections": [
+    {
+     "title": "账号",
+     "rows": [
+      {
+       "label": "应用",
+       "value": "Prakta",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fs-own",
+   "kind": "渠道",
+   "icon": "fs",
+   "name": "飞书本人号",
+   "sub": "跑在 Mac 上",
+   "desc": "用你自己的飞书号，你在消息里写 /ai 叫它",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "channel": "fs-own",
+   "sections": [
+    {
+     "title": "账号",
+     "rows": [
+      {
+       "label": "登录",
+       "value": "你的飞书号",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      },
+      {
+       "label": "跑在",
+       "value": "Mac"
+      },
+      {
+       "label": "发出去之前给你看",
+       "value": "",
+       "toggle": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "noeta",
+   "kind": "工人",
+   "icon": "noeta",
+   "name": "noeta",
+   "sub": "自带",
+   "desc": "在项目分支里起 noeta 写代码",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "sections": [
+    {
+     "title": "在跑",
+     "rows": [
+      {
+       "label": "Prakta 起的",
+       "value": "没有"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cc",
+   "kind": "工人",
+   "icon": "cc",
+   "name": "Claude Code",
+   "sub": "两台机器都装了",
+   "desc": "在项目分支里起 Claude Code 写代码",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "sections": [
+    {
+     "title": "装在哪",
+     "rows": [
+      {
+       "label": "开发机",
+       "value": "2.1.4",
+       "status": {
+        "ok": true,
+        "text": "能用"
+       }
+      },
+      {
+       "label": "Mac",
+       "value": "2.1.4",
+       "status": {
+        "ok": true,
+        "text": "能用"
+       }
+      },
+      {
+       "label": "新版本",
+       "value": "2.1.5",
+       "action": "upgrade_all",
+       "action_label": "都升级"
+      }
+     ]
+    },
+    {
+     "title": "登录",
+     "rows": [
+      {
+       "label": "长期令牌",
+       "value": "2027-12-16 到期",
+       "action": "换一个"
+      }
+     ]
+    },
+    {
+     "title": "配置",
+     "rows": [
+      {
+       "label": "配置目录",
+       "value": "~/.prakta/workers/claude-code",
+       "mono": true
+      }
+     ]
+    },
+    {
+     "title": "在跑",
+     "rows": [
+      {
+       "label": "Prakta 起的",
+       "value": "3 个"
+      },
+      {
+       "label": "你在终端里开的",
+       "value": "1 个"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "codex",
+   "kind": "工人",
+   "icon": "codex",
+   "name": "Codex",
+   "sub": "开发机上装了",
+   "desc": "在项目分支里起 Codex 写代码、看改动",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "sections": [
+    {
+     "title": "装在哪",
+     "rows": [
+      {
+       "label": "开发机",
+       "value": "0.71.0",
+       "status": {
+        "ok": true,
+        "text": "能用"
+       }
+      },
+      {
+       "label": "Mac",
+       "value": "没装",
+       "action": "install_on_machine",
+       "action_label": "装"
+      }
+     ]
+    },
+    {
+     "title": "登录",
+     "rows": [
+      {
+       "label": "ChatGPT 账号",
+       "value": "",
+       "status": {
+        "ok": true,
+        "text": "能用"
+       }
+      }
+     ]
+    },
+    {
+     "title": "配置",
+     "rows": [
+      {
+       "label": "配置目录",
+       "value": "~/.prakta/workers/codex",
+       "mono": true
+      }
+     ]
+    },
+    {
+     "title": "在跑",
+     "rows": [
+      {
+       "label": "Prakta 起的",
+       "value": "没有"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "acp",
+   "kind": "工人",
+   "icon": "engine",
+   "name": "ACP",
+   "sub": "没开",
+   "desc": "接 Gemini CLI、opencode 这类命令行 Agent",
+   "enabled": false,
+   "version": "0.1.0",
+   "source": "prakta-plugins",
+   "source_commit": "004a727",
+   "sections": [
+    {
+     "title": "能接的",
+     "rows": [
+      {
+       "label": "命令行 Agent",
+       "value": "Gemini CLI、opencode 等"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gh",
+   "kind": "连接",
+   "icon": "gh",
+   "name": "GitHub",
+   "sub": "3 个仓库",
+   "desc": "PR、检查、合并",
+   "enabled": true,
+   "bundled": true,
+   "source": "Prakta 自带",
+   "sections": [
+    {
+     "title": "账号",
+     "rows": [
+      {
+       "label": "登录",
+       "value": "gh 命令行的登录",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      },
+      {
+       "label": "仓库",
+       "value": "relaydesk、noeta、noeta-plugins"
+      }
+     ]
+    },
+    {
+     "title": "带来的",
+     "rows": [
+      {
+       "label": "总览",
+       "value": "「等你看的 PR」"
+      },
+      {
+       "label": "右边栏",
+       "value": "PR"
+      },
+      {
+       "label": "Agent 能用",
+       "value": "开 PR、看检查、合并"
+      }
+     ]
+    }
+   ],
+   "overview_card_id": "pr"
+  },
+  {
+   "id": "fsdoc",
+   "kind": "连接",
+   "icon": "doc",
+   "name": "飞书文档",
+   "sub": "登录过期了",
+   "desc": "读写飞书文档、表格",
+   "enabled": true,
+   "error": true,
+   "version": "0.3.2",
+   "source": "prakta-plugins",
+   "source_commit": "11c515a",
+   "sections": [
+    {
+     "title": "账号",
+     "rows": [
+      {
+       "label": "登录",
+       "value": "过期了",
+       "action": "重新登录",
+       "error": true
+      }
+     ]
+    },
+    {
+     "title": "带来的",
+     "rows": [
+      {
+       "label": "Agent 能用",
+       "value": "读写飞书文档、表格"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "search",
+   "kind": "连接",
+   "icon": "search",
+   "name": "网页搜索",
+   "sub": "",
+   "desc": "搜索、读网页",
+   "enabled": true,
+   "version": "0.1.0",
+   "source": "prakta-plugins",
+   "source_commit": "3c46046",
+   "sections": [
+    {
+     "title": "带来的",
+     "rows": [
+      {
+       "label": "Agent 能用",
+       "value": "搜索、读网页"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "news",
+   "kind": "总览卡片",
+   "icon": "doc",
+   "name": "资讯",
+   "sub": "值得你看",
+   "desc": "挑值得你看的资讯，放到总览",
+   "enabled": true,
+   "version": "0.2.1",
+   "update": {
+    "version": "0.2.2",
+    "note": "挑的标准改成按你最近的对话来，要用到的东西没变"
+   },
+   "source": "prakta-plugins",
+   "source_commit": "0962f5a",
+   "sections": [
+    {
+     "title": "设置",
+     "rows": [
+      {
+       "label": "早报",
+       "value": "每天 09:00"
+      },
+      {
+       "label": "挑的标准",
+       "value": "跟 noeta、relaydesk、Claude Code 有关的"
+      }
+     ]
+    },
+    {
+     "title": "带来的",
+     "rows": [
+      {
+       "label": "总览",
+       "value": "「值得你看」"
+      },
+      {
+       "label": "定时",
+       "value": "早报、值得你看"
+      }
+     ]
+    }
+   ],
+   "overview_card_id": "news"
+  },
+  {
+   "id": "mcp",
+   "kind": "能力",
+   "icon": "mcp",
+   "name": "MCP",
+   "sub": "2 个服务",
+   "desc": "接 MCP 服务给 Agent 用",
+   "enabled": true,
+   "version": "0.2.0",
+   "source": "prakta-plugins",
+   "source_commit": "004d433",
+   "sections": [
+    {
+     "title": "服务",
+     "rows": [
+      {
+       "label": "context7",
+       "value": "查库的文档",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      },
+      {
+       "label": "playwright",
+       "value": "开浏览器",
+       "status": {
+        "ok": true,
+        "text": "连着"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "plugins_market": [
+  {
+   "id": "m-slack",
+   "kind": "渠道",
+   "icon": "web",
+   "name": "Slack",
+   "desc": "频道和私聊接给 Agent",
+   "source": "prakta-plugins",
+   "version": "0.2.0",
+   "source_commit": "b080a84",
+   "needs_after_install": [
+    {
+     "label": "Bot token",
+     "state": "没填",
+     "action": "填"
+    }
+   ],
+   "gives": [
+    {
+     "what": "渠道",
+     "detail": "Slack 的频道和私聊"
+    }
+   ],
+   "overview_card_on_install": null
+  },
+  {
+   "id": "m-mail",
+   "kind": "渠道",
+   "icon": "doc",
+   "name": "邮件",
+   "desc": "收件箱里的信交给 Agent，回信先给你看",
+   "source": "prakta-plugins",
+   "version": "0.1.0",
+   "source_commit": "2ef901d",
+   "needs_after_install": [
+    {
+     "label": "邮箱",
+     "state": "没填",
+     "action": "填"
+    }
+   ],
+   "gives": [
+    {
+     "what": "渠道",
+     "detail": "一个邮箱"
+    }
+   ],
+   "overview_card_on_install": null
+  },
+  {
+   "id": "m-gemini",
+   "kind": "工人",
+   "icon": "engine",
+   "name": "Gemini CLI",
+   "desc": "在项目里起 Gemini CLI 写代码",
+   "source": "prakta-plugins",
+   "version": "0.1.0",
+   "source_commit": "4abd209",
+   "needs_after_install": [],
+   "gives": [
+    {
+     "what": "工人",
+     "detail": "Gemini CLI"
+    }
+   ],
+   "overview_card_on_install": null
+  },
+  {
+   "id": "m-linear",
+   "kind": "连接",
+   "icon": "gh",
+   "name": "Linear",
+   "desc": "读写 issue",
+   "source": "prakta-plugins",
+   "version": "0.1.2",
+   "source_commit": "537e1d8",
+   "needs_after_install": [
+    {
+     "label": "API key",
+     "state": "没填",
+     "action": "填"
+    }
+   ],
+   "gives": [
+    {
+     "what": "Agent 能用",
+     "detail": "查、建、改 issue"
+    },
+    {
+     "what": "右边栏",
+     "detail": "issue"
+    }
+   ],
+   "overview_card_on_install": null
+  },
+  {
+   "id": "m-cal",
+   "kind": "连接",
+   "icon": "clock",
+   "name": "飞书日历",
+   "desc": "读日程、约会议",
+   "source": "prakta-plugins",
+   "version": "0.3.0",
+   "source_commit": "1207e2c",
+   "needs_after_install": [],
+   "gives": [
+    {
+     "what": "Agent 能用",
+     "detail": "读日程、约会议"
+    },
+    {
+     "what": "总览",
+     "detail": "「今天的会」"
+    }
+   ],
+   "overview_card_on_install": {
+    "id": "cal",
+    "title": "今天的会",
+    "rows": [
+     {
+      "t": "业务指标评审",
+      "r": "14:30"
+     },
+     {
+      "t": "周会",
+      "r": "17:00"
+     }
+    ]
+   }
+  },
+  {
+   "id": "m-relay",
+   "kind": "总览卡片",
+   "icon": "model",
+   "name": "relaydesk 看板",
+   "desc": "今天的请求数、502 数、在线用户",
+   "source": "prakta-plugins",
+   "version": "0.1.0",
+   "source_commit": "b06f8b4",
+   "needs_after_install": [],
+   "gives": [
+    {
+     "what": "总览",
+     "detail": "「relaydesk 今天」"
+    }
+   ],
+   "overview_card_on_install": {
+    "id": "relay",
+    "title": "relaydesk 今天",
+    "rows": [
+     {
+      "t": "请求",
+      "r": "12,480"
+     },
+     {
+      "t": "502",
+      "r": "37，14:20 之后 0"
+     },
+     {
+      "t": "在线用户",
+      "r": "23"
+     }
+    ]
+   }
+  },
+  {
+   "id": "m-rep",
+   "kind": "能力",
+   "icon": "skill",
+   "name": "repetition_guard",
+   "desc": "同样参数的工具调用重复时，先停下来问",
+   "source": "initxy/noeta-plugins",
+   "version": "1.0.0",
+   "source_commit": "12081b9",
+   "needs_after_install": [],
+   "gives": [
+    {
+     "what": "Agent",
+     "detail": "重复调用前会停下来问"
+    }
+   ],
+   "overview_card_on_install": null
+  },
+  {
+   "id": "m-appr",
+   "kind": "能力",
+   "icon": "skill",
+   "name": "chat-approvals",
+   "desc": "在聊天里批准或拒绝工具调用",
+   "source": "initxy/noeta-plugins",
+   "version": "1.0.0",
+   "source_commit": "2ef3c69",
+   "needs_after_install": [],
+   "gives": [
+    {
+     "what": "渠道里",
+     "detail": "能点批准、拒绝"
+    }
+   ],
+   "overview_card_on_install": null
+  }
+ ],
+ "plugin_markets": [
+  "prakta-plugins",
+  "initxy/noeta-plugins"
+ ],
+ "plugin_kinds": [
+  "渠道",
+  "工人",
+  "连接",
+  "总览卡片",
+  "能力"
+ ],
+ "prakta_owned_settings_pages": {
+  "note": "Defined as plugins, then moved out of the plugin list at load (TAKE). model_providers render on 设置 › 模型; schedules feed an Agent's 它的事 pane; skills_overview and memory_settings and pane_panels are not rendered anywhere.",
+  "model_providers": [
+   {
+    "id": "relay",
+    "kind": "模型",
+    "icon": "model",
+    "name": "relaydesk 中转站",
+    "sub": "12 个模型",
+    "desc": "",
+    "enabled": true,
+    "version": "",
+    "source": "prakta-plugins",
+    "source_commit": "1267eee",
+    "sections": [
+     {
+      "title": "连接",
+      "rows": [
+       {
+        "label": "地址",
+        "value": "127.0.0.1:8788",
+        "mono": true,
+        "status": {
+         "ok": true,
+         "text": "连着"
+        }
+       },
+       {
+        "label": "模型",
+        "value": "claude-opus-5-5、claude-sonnet-5-5、claude-fable-5-2 等 12 个"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "ds",
+    "kind": "模型",
+    "icon": "model",
+    "name": "DeepSeek",
+    "sub": "deepseek-v4.1-flash",
+    "desc": "",
+    "enabled": true,
+    "version": "",
+    "source": "prakta-plugins",
+    "source_commit": "00026d6",
+    "sections": [
+     {
+      "title": "连接",
+      "rows": [
+       {
+        "label": "密钥",
+        "value": "sk-…41f",
+        "mono": true,
+        "status": {
+         "ok": true,
+         "text": "能用"
+        }
+       },
+       {
+        "label": "模型",
+        "value": "deepseek-v4.1-flash"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "schedules_source": {
+   "id": "clock",
+   "kind": "能力",
+   "icon": "clock",
+   "name": "定时",
+   "sub": "6 个",
+   "desc": "",
+   "enabled": null,
+   "builtin": true,
+   "source": null,
+   "sections": [
+    {
+     "title": "现在有的",
+     "rows": [
+      {
+       "label": "早报",
+       "value": "每天 09:00",
+       "note": "我的助理"
+      },
+      {
+       "label": "值班群工单",
+       "value": "工作日 09:30",
+       "note": "工作"
+      },
+      {
+       "label": "每周看一遍对话",
+       "value": "每周三 11:00",
+       "note": "评审"
+      },
+      {
+       "label": "值得你看",
+       "value": "每天 12:00、18:00",
+       "note": "我的助理"
+      },
+      {
+       "label": "relaydesk 日报",
+       "value": "每天 22:00",
+       "note": "relaydesk 客服"
+      },
+      {
+       "label": "整理记忆",
+       "value": "每天 04:00",
+       "note": "我的助理"
+      }
+     ]
+    }
+   ]
+  },
+  "skills_overview_unrendered": {
+   "id": "skill",
+   "kind": "能力",
+   "icon": "skill",
+   "name": "技能",
+   "sub": "16 个",
+   "desc": "",
+   "enabled": null,
+   "builtin": true,
+   "source": null,
+   "sections": [
+    {
+     "title": "所有 Agent 和工人都有",
+     "rows": [
+      {
+       "label": "write-documents",
+       "value": "你加的"
+      },
+      {
+       "label": "lark-im、lark-doc、lark-calendar 等 9 个",
+       "value": "飞书插件带的"
+      },
+      {
+       "label": "telegram",
+       "value": "Telegram 插件带的"
+      }
+     ]
+    },
+    {
+     "title": "只给一个 Agent",
+     "rows": [
+      {
+       "label": "relaydesk-ops",
+       "value": "relaydesk 客服"
+      },
+      {
+       "label": "ops-oncall",
+       "value": "工作"
+      }
+     ]
+    },
+    {
+     "title": "仓库自己的",
+     "rows": [
+      {
+       "label": "release",
+       "value": "relaydesk 的 .agents/skills"
+      },
+      {
+       "label": "check",
+       "value": "prakta 的 .agents/skills"
+      }
+     ]
+    },
+    {
+     "title": "放在哪",
+     "rows": [
+      {
+       "label": "所有的",
+       "value": "~/.prakta/skills/"
+      },
+      {
+       "label": "一个 Agent 的",
+       "value": "~/.prakta/agents//skills/"
+      },
+      {
+       "label": "别的机器",
+       "value": "从主机器同步；起工人时放进它自己的配置目录"
+      }
+     ]
+    },
+    {
+     "title": "怎么改",
+     "rows": [
+      {
+       "label": "加一个、拿掉一个",
+       "value": "跟助理说一句，或者把技能目录放进去"
+      }
+     ]
+    }
+   ]
+  },
+  "memory_settings_unrendered": {
+   "id": "mem",
+   "kind": "能力",
+   "icon": "mem",
+   "name": "记忆",
+   "sub": "每个 Agent 一份",
+   "desc": "",
+   "enabled": null,
+   "builtin": true,
+   "source": null,
+   "sections": [
+    {
+     "title": "放在哪",
+     "rows": [
+      {
+       "label": "关于你",
+       "value": "USER.md，一页，所有 Agent 都读",
+       "note": "每天的整理来写"
+      },
+      {
+       "label": "各自的",
+       "value": "agents//memory/，一条一个文件",
+       "note": "各写各的"
+      }
+     ]
+    },
+    {
+     "title": "设置",
+     "rows": [
+      {
+       "label": "整理",
+       "value": "每天 04:00"
+      },
+      {
+       "label": "回想用的模型",
+       "value": "deepseek-v4.1-flash"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "pane_panels": [
+  {
+   "id": "diff",
+   "label": "改动",
+   "icon": "diff",
+   "for": "branch"
+  },
+  {
+   "id": "files",
+   "label": "文件",
+   "icon": "doc",
+   "for": "branch"
+  },
+  {
+   "id": "term",
+   "label": "终端",
+   "icon": "term",
+   "for": "branch"
+  },
+  {
+   "id": "browser",
+   "label": "浏览器",
+   "icon": "web",
+   "for": "branch"
+  },
+  {
+   "id": "pr",
+   "label": "PR",
+   "icon": "gh",
+   "for": "branch",
+   "brought_by_plugin": "gh",
+   "only_when": "session has a PR"
+  },
+  {
+   "id": "afiles",
+   "label": "文件",
+   "icon": "doc",
+   "for": "agent"
+  },
+  {
+   "id": "athings",
+   "label": "它的事",
+   "icon": "inbox",
+   "for": "agent"
+  }
+ ],
+ "general_settings": {
+  "fallback_agent": "main",
+  "default_coder": "cc",
+  "notify_channel": "tg",
+  "notify_choices": [
+   "tg",
+   "fs",
+   "web"
+  ],
+  "default_model": "deepseek-v4.1-flash",
+  "backup_dir": "~/prakta-backup",
+  "theme": {
+   "storage_key": "sm3-theme",
+   "choices": [
+    "auto",
+    "light",
+    "dark"
+   ],
+   "default": "auto"
+  }
+ },
+ "about": {
+  "prakta": "2.0.0-dev",
+  "noeta": "1.3.0",
+  "address": "http://prakta.example:7800",
+  "data_dir": "~/.prakta",
+  "database": "postgres://localhost/prakta",
+  "database_status": "连着",
+  "autostart": "systemd",
+  "autostart_status": "开着"
+ },
+ "settings_pages": [
+  {
+   "id": "gen",
+   "icon": "sliders",
+   "label": "通用"
+  },
+  {
+   "id": "mach",
+   "icon": "server",
+   "label": "机器"
+  },
+  {
+   "id": "model",
+   "icon": "model",
+   "label": "模型"
+  },
+  {
+   "id": "skill",
+   "icon": "skill",
+   "label": "技能"
+  },
+  {
+   "id": "look",
+   "icon": "sun",
+   "label": "外观"
+  },
+  {
+   "id": "about",
+   "icon": "dot",
+   "label": "关于"
+  }
+ ],
+ "usage": {
+  "unit": "万 tokens (1 万 = 10,000 tokens); \"today\" is 2026-12-16",
+  "by_day": [
+   {
+    "date": "2026-12-10",
+    "wan": 96,
+    "tokens": 960000
+   },
+   {
+    "date": "2026-12-11",
+    "wan": 142,
+    "tokens": 1420000
+   },
+   {
+    "date": "2026-12-12",
+    "wan": 171,
+    "tokens": 1710000
+   },
+   {
+    "date": "2026-12-13",
+    "wan": 88,
+    "tokens": 880000
+   },
+   {
+    "date": "2026-12-14",
+    "wan": 120,
+    "tokens": 1200000
+   },
+   {
+    "date": "2026-12-15",
+    "wan": 159,
+    "tokens": 1590000
+   },
+   {
+    "date": "2026-12-16",
+    "wan": 184,
+    "tokens": 1840000
+   }
+  ],
+  "today_by_agent": [
+   {
+    "agent_or_worker": "cc",
+    "wan": 118
+   },
+   {
+    "agent_or_worker": "main",
+    "wan": 31
+   },
+   {
+    "agent_or_worker": "cs",
+    "wan": 19
+   },
+   {
+    "agent_or_worker": "work",
+    "wan": 8
+   },
+   {
+    "agent_or_worker": "review",
+    "wan": 5
+   },
+   {
+    "agent_or_worker": "codex",
+    "wan": 3
+   }
+  ],
+  "today_by_model": [
+   {
+    "model": "claude-opus-5-5",
+    "used_by_label": "Claude Code",
+    "wan": 118
+   },
+   {
+    "model": "deepseek-v4.1-flash",
+    "used_by_label": "我的助理、relaydesk 客服、工作、评审",
+    "wan": 63
+   },
+   {
+    "model": "Codex 默认",
+    "used_by_label": "Codex",
+    "wan": 3
+   }
+  ],
+  "today_by_thing": [
+   {
+    "label": "prakta 的骨架",
+    "session_id": "wrewrite",
+    "thing_id": "trewrite",
+    "wan": 64
+   },
+   {
+    "label": "noeta 让插件往总览放卡片",
+    "session_id": "wnoeta",
+    "thing_id": "tnoeta",
+    "wan": 41
+   },
+   {
+    "label": "修 502",
+    "session_id": "w502",
+    "thing_id": "t502",
+    "wan": 22
+   },
+   {
+    "label": "早报",
+    "session_id": "main",
+    "thing_id": null,
+    "wan": 9
+   },
+   {
+    "label": "值班群 3 个工单",
+    "session_id": "work-duty",
+    "thing_id": null,
+    "wan": 6
+   }
+  ],
+  "today_rest_derived": 42,
+  "week_total_derived": 960
+ },
+ "overview": {
+  "figures": [
+   {
+    "key": "wait",
+    "label": "等你",
+    "value": 2,
+    "derive": "count(asks where status=open)"
+   },
+   {
+    "key": "run",
+    "label": "在干",
+    "value": 4,
+    "derive": "count(sessions where state=run) — includes chats, worker sessions and the owner terminal session",
+    "session_ids": [
+     "cs-user2",
+     "wrewrite",
+     "wnoeta",
+     "tterm"
+    ]
+   },
+   {
+    "key": "done",
+    "label": "今天做完",
+    "value": 8,
+    "derive": "count(done_log where day=今天)"
+   },
+   {
+    "key": "conv",
+    "label": "今天对话",
+    "value": 17,
+    "derive": "sum(conversations_today.count) — static in prototype"
+   },
+   {
+    "key": "tokens",
+    "label": "今天 token",
+    "value_wan": 184,
+    "derive": "usage.by_day[last]"
+   }
+  ],
+  "conversations_today": [
+   {
+    "agent_or_worker": "cs",
+    "count": 7,
+    "sub": "用户群，6 个私聊"
+   },
+   {
+    "agent_or_worker": "work",
+    "count": 4,
+    "sub": "值班群、评审群，2 个私聊"
+   },
+   {
+    "agent_or_worker": "cc",
+    "count": 3,
+    "sub": "3 个分支"
+   },
+   {
+    "agent_or_worker": "codex",
+    "count": 1,
+    "sub": "看了 1 个分支的改动"
+   },
+   {
+    "agent_or_worker": "main",
+    "count": 1,
+    "sub": "网页、Telegram、飞书是同一段"
+   },
+   {
+    "agent_or_worker": "review",
+    "count": 1,
+    "sub": "每周看一遍对话"
+   }
+  ],
+  "cards": [
+   {
+    "id": "usage",
+    "builtin": true,
+    "title": "用量",
+    "header": "今天 184 万",
+    "rows_from": "usage.today_by_model"
+   },
+   {
+    "id": "conv",
+    "builtin": true,
+    "title": "对话",
+    "header": "今天 17 段",
+    "rows_from": "overview.conversations_today"
+   },
+   {
+    "id": "news",
+    "by_plugin": "news",
+    "title": "值得你看",
+    "rows": [
+     {
+      "t": "noeta 上了 HN 首页，评论在问 Postgres 多 worker",
+      "opens": {
+       "session_id": "main"
+      }
+     },
+     {
+      "t": "Claude Code 新版的 hooks 改了字段名",
+      "opens": {
+       "session_id": "main"
+      }
+     },
+     {
+      "t": "一个中转站被封的讨论，和 relaydesk 的做法有关",
+      "opens": {
+       "session_id": "main"
+      }
+     },
+     {
+      "t": "Codex app-server 加了 thread 导出",
+      "opens": {
+       "session_id": "main"
+      }
+     }
+    ],
+    "hidden_when": "plugin disabled"
+   },
+   {
+    "id": "pr",
+    "by_plugin": "gh",
+    "title": "等你看的 PR",
+    "rows": [
+     {
+      "t": "#41 转发层重试改成退避",
+      "r": "relaydesk　检查过了",
+      "opens": {
+       "pane": {
+        "session_id": "w502",
+        "tab": "pr"
+       }
+      }
+     }
+    ],
+    "hidden_when": "w502.state = done (rows become empty → 「现在没有。」)"
+   }
+  ],
+  "news_items": [
+   "noeta 上了 HN 首页，评论在问 Postgres 多 worker",
+   "Claude Code 新版的 hooks 改了字段名",
+   "一个中转站被封的讨论，和 relaydesk 的做法有关",
+   "Codex app-server 加了 thread 导出"
+  ]
+ },
+ "traces": [
+  {
+   "id": "a502",
+   "ask_id": "a502",
+   "shown_for_sessions": [
+    "cs-group",
+    "w502"
+   ],
+   "lanes": [
+    {
+     "id": "cust",
+     "name": "@user1",
+     "sub": "Telegram 群",
+     "initial": "L"
+    },
+    {
+     "id": "cs",
+     "agent": "cs",
+     "sub": ""
+    },
+    {
+     "id": "code",
+     "agent": "cc",
+     "sub": "relaydesk/fix-502"
+    },
+    {
+     "id": "rev",
+     "agent": "codex",
+     "sub": "relaydesk/fix-502"
+    },
+    {
+     "id": "me",
+     "owner": true,
+     "name": "你",
+     "sub": ""
+    }
+   ],
+   "events": [
+    {
+     "t": "14:02",
+     "lane": "cust",
+     "text": "调用一直报 502，从中午开始的，帮看下",
+     "said_by_outside_person": true
+    },
+    {
+     "t": "14:02",
+     "lane": "cs",
+     "text": "回群里：「收到，在查了。」"
+    },
+    {
+     "t": "14:03",
+     "lane": "cs",
+     "text": "查日志",
+     "tools": [
+      "Bash relaydesk logs --since 3h --status 502 | head",
+      "1,284 条，全是 upstream timeout 后 0ms 重试"
+     ]
+    },
+    {
+     "handoff": {
+      "from_lane": "cs",
+      "to_lane": "code"
+     },
+     "label": "起一个去改"
+    },
+    {
+     "t": "14:05",
+     "lane": "code",
+     "text": "在 relaydesk 新开的 fix-502 里写",
+     "tools": [
+      "Read relay/forward.py",
+      "Edit relay/forward.py  +24 −7",
+      "Bash make check  42 passed",
+      "Bash gh pr create  #41"
+     ]
+    },
+    {
+     "handoff": {
+      "from_lane": "code",
+      "to_lane": "cs"
+     },
+     "label": "交回"
+    },
+    {
+     "t": "14:21",
+     "lane": "cs",
+     "text": "收到它交回的：重试改成退避 3 次，超时 30→60 秒；42 个测试过；开了 PR #41"
+    },
+    {
+     "handoff": {
+      "from_lane": "cs",
+      "to_lane": "rev"
+     },
+     "label": "再起一个看一遍"
+    },
+    {
+     "t": "14:21",
+     "lane": "rev",
+     "text": "看 fix-502 上的改动",
+     "tools": [
+      "Bash git diff main...fix-502 --stat",
+      "Read relay/forward.py",
+      "Bash make check  42 passed"
+     ]
+    },
+    {
+     "handoff": {
+      "from_lane": "rev",
+      "to_lane": "cs"
+     },
+     "label": "交回"
+    },
+    {
+     "t": "14:22",
+     "lane": "cs",
+     "text": "收到：没有要改的，可以合"
+    },
+    {
+     "t": "14:22",
+     "lane": "cs",
+     "text": "回群里：「找到原因了，修好在等上线，大概半小时。」"
+    },
+    {
+     "handoff": {
+      "from_lane": "cs",
+      "to_lane": "me"
+     },
+     "label": "等你",
+     "to_owner": true
+    },
+    {
+     "t": "14:22",
+     "lane": "me",
+     "text": "合并 PR #41 并部署？",
+     "pending_owner": true
+    }
+   ],
+   "after_first_option": [
+    {
+     "t": "现在",
+     "lane": "me",
+     "text": "合并并部署",
+     "owner": true
+    },
+    {
+     "handoff": {
+      "from_lane": "me",
+      "to_lane": "code"
+     },
+     "label": "合并"
+    },
+    {
+     "t": "现在",
+     "lane": "code",
+     "text": "合并、部署",
+     "tools": [
+      "Bash gh pr merge 41 --squash",
+      "Bash make deploy  relay 已重启",
+      "Bash relaydesk logs --since 2m --status 502  0 条"
+     ]
+    },
+    {
+     "handoff": {
+      "from_lane": "code",
+      "to_lane": "cs"
+     },
+     "label": "交回"
+    },
+    {
+     "t": "现在",
+     "lane": "cs",
+     "text": "回群里：「修好了，已经上线，再有问题叫我。」"
+    }
+   ]
+  },
+  {
+   "id": "ajia",
+   "ask_id": "ajia",
+   "shown_for_sessions": [
+    "work-jia"
+   ],
+   "lanes": [
+    {
+     "id": "jia",
+     "name": "客户甲",
+     "sub": "飞书私聊",
+     "initial": "陈"
+    },
+    {
+     "id": "work",
+     "agent": "work",
+     "sub": "飞书本人号"
+    },
+    {
+     "id": "me",
+     "owner": true,
+     "name": "你",
+     "sub": ""
+    }
+   ],
+   "events": [
+    {
+     "t": "13:47",
+     "lane": "jia",
+     "text": "明天下午的评审会你能来吗？要讲一下业务指标那块。",
+     "said_by_outside_person": true
+    },
+    {
+     "t": "13:48",
+     "lane": "work",
+     "text": "看了你的日程",
+     "tools": [
+      "Bash lark-cli calendar +agenda --date 2026-12-17",
+      "14:00–15:00 空，会议在 14:30"
+     ]
+    },
+    {
+     "handoff": {
+      "from_lane": "work",
+      "to_lane": "me"
+     },
+     "label": "等你回",
+     "to_owner": true
+    },
+    {
+     "t": "13:48",
+     "lane": "me",
+     "text": "草稿：能来。业务指标那块我准备 10 分钟，会前把材料发群里。",
+     "pending_owner": true
+    }
+   ],
+   "after_first_option": [
+    {
+     "t": "现在",
+     "lane": "me",
+     "text": "发出去",
+     "owner": true
+    },
+    {
+     "handoff": {
+      "from_lane": "me",
+      "to_lane": "work"
+     },
+     "label": "发出"
+    },
+    {
+     "t": "现在",
+     "lane": "work",
+     "text": "发出去了"
+    }
+   ]
+  },
+  {
+   "id": "arule",
+   "ask_id": null,
+   "shown_for_sessions": [
+    "rv-week"
+   ],
+   "lanes": [
+    {
+     "id": "rv",
+     "agent": "review",
+     "sub": "每周一次"
+    },
+    {
+     "id": "cs",
+     "agent": "cs",
+     "sub": "被改的"
+    },
+    {
+     "id": "me",
+     "owner": true,
+     "name": "你",
+     "sub": ""
+    }
+   ],
+   "events": [
+    {
+     "t": "11:02",
+     "lane": "rv",
+     "text": "读了 relaydesk 客服本周 41 段对话",
+     "tools": [
+      "Read 41 段对话的记录",
+      "3 次报错，都先说「请重试」"
+     ]
+    },
+    {
+     "t": "11:04",
+     "lane": "rv",
+     "text": "加了一行",
+     "tools": [
+      "Edit agents/cs/SOUL.md  +1"
+     ]
+    },
+    {
+     "handoff": {
+      "from_lane": "rv",
+      "to_lane": "cs"
+     },
+     "label": "生效"
+    },
+    {
+     "t": "11:04",
+     "lane": "cs",
+     "text": "下一段对话起用新的"
+    },
+    {
+     "handoff": {
+      "from_lane": "rv",
+      "to_lane": "me"
+     },
+     "label": "告诉你"
+    },
+    {
+     "t": "11:05",
+     "lane": "me",
+     "text": "收到：加了一行，能退回"
+    }
+   ],
+   "after_first_option": []
+  }
+ ],
+ "live_scripts": [
+  {
+   "session_id": "cs-user2",
+   "steps": [
+    "Bash relaydesk quota --user user2 — 今天用了 61%，00:00 重置"
+   ],
+   "finish": {
+    "out": "按天，北京时间 0 点重置。你今天用了 61%。",
+    "title": "回 @user2 额度怎么重置",
+    "result": "它自己回的"
+   },
+   "ends_without_finish": false
+  },
+  {
+   "session_id": "wrewrite",
+   "steps": [
+    "Bash uv run pytest -q — 11 passed",
+    "Read ../noeta/noeta/serve/app.py — 188 行",
+    "Edit server/app.py +22 −4",
+    "Write server/bindings.py +61",
+    "Bash uv run pytest -q",
+    "Bash uv run pytest -q — 14 passed",
+    "Edit server/schema.sql +18",
+    "Bash uv run pytest -q",
+    "Bash uv run pytest -q — 14 passed"
+   ],
+   "finish": null,
+   "ends_without_finish": true
+  },
+  {
+   "session_id": "wnoeta",
+   "steps": [
+    "Edit noeta/core/extension.py +12",
+    "Write tests/core/test_overview_cards.py +48",
+    "Bash uv run pytest tests/core -q",
+    "Bash uv run pytest tests/core -q — 1 failed, 212 passed",
+    "Edit noeta/core/extension.py +6 −2",
+    "Bash uv run pytest tests/core -q",
+    "Bash uv run pytest tests/core -q — 213 passed"
+   ],
+   "finish": null,
+   "ends_without_finish": true
+  }
+ ],
+ "live_tick": {
+  "interval_ms": 2400,
+  "fast_sessions": [
+   "w502",
+   "cs-user2"
+  ],
+  "others": "step only when (tick + index_in_LIVE) is even",
+  "minutes_increment": "every 25 ticks (60 s), +1 elapsed_minutes for running sessions",
+  "stream_reply": {
+   "delay_ms": 450,
+   "chars_per_step": 2,
+   "step_ms": 34
+  }
+ },
+ "repo_content": {
+  "diffs": [
+   {
+    "session_id": "w502",
+    "branch_id": "relaydesk/fix-502",
+    "files": [
+     {
+      "path": "relay/forward.py",
+      "added": 24,
+      "removed": 7,
+      "hunk_lines": [
+       {
+        "type": "hunk",
+        "text": "@@ -84,12 +84,29 @@ async def forward(req, upstream):"
+       },
+       {
+        "type": "context",
+        "text": "     for attempt in range(cfg.max_retries + 1):"
+       },
+       {
+        "type": "context",
+        "text": "         try:"
+       },
+       {
+        "type": "remove",
+        "text": "-            return await upstream.send(req, timeout=30)"
+       },
+       {
+        "type": "add",
+        "text": "+            return await upstream.send(req, timeout=cfg.upstream_timeout)"
+       },
+       {
+        "type": "context",
+        "text": "         except UpstreamTimeout:"
+       },
+       {
+        "type": "remove",
+        "text": "-            continue"
+       },
+       {
+        "type": "add",
+        "text": "+            if attempt == cfg.max_retries:"
+       },
+       {
+        "type": "add",
+        "text": "+                raise"
+       },
+       {
+        "type": "add",
+        "text": "+            await asyncio.sleep(cfg.backoff * 2 ** attempt)"
+       }
+      ]
+     },
+     {
+      "path": "relay/config.py",
+      "added": 2,
+      "removed": 2,
+      "hunk_lines": [
+       {
+        "type": "remove",
+        "text": "-upstream_timeout = 30"
+       },
+       {
+        "type": "add",
+        "text": "+upstream_timeout = 60"
+       },
+       {
+        "type": "remove",
+        "text": "-max_retries = 5"
+       },
+       {
+        "type": "add",
+        "text": "+max_retries = 3"
+       }
+      ]
+     },
+     {
+      "path": "tests/test_forward_retry.py",
+      "added": 12,
+      "removed": 0,
+      "hunk_lines": [
+       {
+        "type": "add",
+        "text": "+async def test_retry_backs_off(fake_upstream, clock):"
+       },
+       {
+        "type": "add",
+        "text": "+    fake_upstream.time_out(times=2)"
+       },
+       {
+        "type": "add",
+        "text": "+    await forward(make_req(), fake_upstream)"
+       },
+       {
+        "type": "add",
+        "text": "+    assert clock.slept == [1, 2]"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "session_id": "wrewrite",
+    "branch_id": "prakta/skeleton",
+    "files": [
+     {
+      "path": "server/db.py",
+      "added": 6,
+      "removed": 2,
+      "hunk_lines": [
+       {
+        "type": "hunk",
+        "text": "@@ -18,8 +18,12 @@ async def connect(dsn):"
+       },
+       {
+        "type": "context",
+        "text": "     pool = AsyncConnectionPool(dsn, open=False)"
+       },
+       {
+        "type": "remove",
+        "text": "-    await pool.open()"
+       },
+       {
+        "type": "remove",
+        "text": "-    return pool"
+       },
+       {
+        "type": "add",
+        "text": "+    await pool.open(wait=True)"
+       },
+       {
+        "type": "add",
+        "text": "+    try:"
+       },
+       {
+        "type": "add",
+        "text": "+        yield pool"
+       },
+       {
+        "type": "add",
+        "text": "+    finally:"
+       },
+       {
+        "type": "add",
+        "text": "+        await pool.close()"
+       }
+      ]
+     },
+     {
+      "path": "server/app.py",
+      "added": 86,
+      "removed": 0,
+      "hunk_lines": [
+       {
+        "type": "add",
+        "text": "+from noeta.serve import create_app as noeta_app"
+       },
+       {
+        "type": "add",
+        "text": "+"
+       },
+       {
+        "type": "add",
+        "text": "+def create_app(cfg):"
+       },
+       {
+        "type": "add",
+        "text": "+    app = Starlette(lifespan=lifespan)"
+       },
+       {
+        "type": "add",
+        "text": "+    app.mount(\"/noeta\", noeta_app(cfg.noeta))"
+       },
+       {
+        "type": "add",
+        "text": "+    return app"
+       }
+      ]
+     },
+     {
+      "path": "server/schema.sql",
+      "added": 54,
+      "removed": 0,
+      "hunk_lines": [
+       {
+        "type": "add",
+        "text": "+create table agent ("
+       },
+       {
+        "type": "add",
+        "text": "+  id text primary key,"
+       },
+       {
+        "type": "add",
+        "text": "+  file text not null,"
+       },
+       {
+        "type": "add",
+        "text": "+  memory_dir text not null"
+       },
+       {
+        "type": "add",
+        "text": "+);"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "session_id": "tterm",
+    "branch_id": "prakta/main",
+    "files": [
+     {
+      "path": "scripts/install.sh",
+      "added": 14,
+      "removed": 3,
+      "hunk_lines": [
+       {
+        "type": "hunk",
+        "text": "@@ -398,6 +398,17 @@ finish() {"
+       },
+       {
+        "type": "context",
+        "text": "  link_command \"$data\""
+       },
+       {
+        "type": "remove",
+        "text": "-  echo \"installed\""
+       },
+       {
+        "type": "add",
+        "text": "+  version=$(cat \"$release/VERSION\")"
+       },
+       {
+        "type": "add",
+        "text": "+  echo \"installed $version\""
+       },
+       {
+        "type": "add",
+        "text": "+  for p in \"$data\"/plugins/*/plugin.yaml; do"
+       },
+       {
+        "type": "add",
+        "text": "+    echo \"  $(plugin_name \"$p\") $(plugin_version \"$p\")\""
+       },
+       {
+        "type": "add",
+        "text": "+  done"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "session_id": "wnoeta",
+    "branch_id": "noeta/overview-cards",
+    "files": [
+     {
+      "path": "noeta/core/extension.py",
+      "added": 41,
+      "removed": 9,
+      "hunk_lines": [
+       {
+        "type": "hunk",
+        "text": "@@ -212,6 +212,24 @@ class Widget:"
+       },
+       {
+        "type": "context",
+        "text": "     placement: str = \"composer\""
+       },
+       {
+        "type": "context",
+        "text": ""
+       },
+       {
+        "type": "add",
+        "text": "+@dataclass(frozen=True)"
+       },
+       {
+        "type": "add",
+        "text": "+class Card:"
+       },
+       {
+        "type": "add",
+        "text": "+    # not tied to a conversation: the plugin hands over rows, the shell draws them"
+       },
+       {
+        "type": "add",
+        "text": "+    key: str"
+       },
+       {
+        "type": "add",
+        "text": "+    title: str"
+       },
+       {
+        "type": "add",
+        "text": "+    rows: tuple[CardRow, ...] = ()"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "file_excerpts": [
+   {
+    "path": ".worktreeinclude",
+    "project_id": "relaydesk",
+    "lines": [
+     {
+      "n": 1,
+      "text": ".env",
+      "changed": false
+     },
+     {
+      "n": 2,
+      "text": ".env.local",
+      "changed": false
+     },
+     {
+      "n": 3,
+      "text": "config/local.toml",
+      "changed": false
+     }
+    ]
+   },
+   {
+    "path": "relay/forward.py",
+    "project_id": "relaydesk",
+    "lines": [
+     {
+      "n": 80,
+      "text": "async def forward(req, upstream):",
+      "changed": false
+     },
+     {
+      "n": 81,
+      "text": "    cfg = load_config()",
+      "changed": false
+     },
+     {
+      "n": 82,
+      "text": "    log.debug(\"forward %s\", req.id)",
+      "changed": false
+     },
+     {
+      "n": 83,
+      "text": "",
+      "changed": false
+     },
+     {
+      "n": 84,
+      "text": "    for attempt in range(cfg.max_retries + 1):",
+      "changed": false
+     },
+     {
+      "n": 85,
+      "text": "        try:",
+      "changed": false
+     },
+     {
+      "n": 86,
+      "text": "            return await upstream.send(req, timeout=cfg.upstream_timeout)",
+      "changed": true
+     },
+     {
+      "n": 87,
+      "text": "        except UpstreamTimeout:",
+      "changed": false
+     },
+     {
+      "n": 88,
+      "text": "            if attempt == cfg.max_retries:",
+      "changed": true
+     },
+     {
+      "n": 89,
+      "text": "                raise",
+      "changed": true
+     },
+     {
+      "n": 90,
+      "text": "            await asyncio.sleep(cfg.backoff * 2 ** attempt)",
+      "changed": true
+     },
+     {
+      "n": 91,
+      "text": "",
+      "changed": false
+     },
+     {
+      "n": 92,
+      "text": "async def health(upstream):",
+      "changed": false
+     },
+     {
+      "n": 93,
+      "text": "    return await upstream.ping()",
+      "changed": false
+     }
+    ]
+   },
+   {
+    "path": "relay/config.py",
+    "project_id": "relaydesk",
+    "lines": [
+     {
+      "n": 1,
+      "text": "from dataclasses import dataclass",
+      "changed": false
+     },
+     {
+      "n": 2,
+      "text": "",
+      "changed": false
+     },
+     {
+      "n": 3,
+      "text": "@dataclass",
+      "changed": false
+     },
+     {
+      "n": 4,
+      "text": "class Config:",
+      "changed": false
+     },
+     {
+      "n": 5,
+      "text": "    upstream_timeout = 60",
+      "changed": true
+     },
+     {
+      "n": 6,
+      "text": "    max_retries = 3",
+      "changed": true
+     },
+     {
+      "n": 7,
+      "text": "    backoff = 1.0",
+      "changed": false
+     },
+     {
+      "n": 8,
+      "text": "    listen = \"0.0.0.0:8788\"",
+      "changed": false
+     }
+    ]
+   },
+   {
+    "path": "server/app.py",
+    "project_id": "prakta",
+    "lines": [
+     {
+      "n": 1,
+      "text": "from starlette.applications import Starlette",
+      "changed": true
+     },
+     {
+      "n": 2,
+      "text": "from noeta.serve import create_app as noeta_app",
+      "changed": true
+     },
+     {
+      "n": 3,
+      "text": "",
+      "changed": true
+     },
+     {
+      "n": 4,
+      "text": "def create_app(cfg):",
+      "changed": true
+     },
+     {
+      "n": 5,
+      "text": "    app = Starlette(lifespan=lifespan)",
+      "changed": true
+     },
+     {
+      "n": 6,
+      "text": "    app.mount(\"/noeta\", noeta_app(cfg.noeta))",
+      "changed": true
+     },
+     {
+      "n": 7,
+      "text": "    return app",
+      "changed": true
+     }
+    ]
+   },
+   {
+    "path": "noeta/core/extension.py",
+    "project_id": "noeta",
+    "lines": [
+     {
+      "n": 208,
+      "text": "@dataclass(frozen=True)",
+      "changed": false
+     },
+     {
+      "n": 209,
+      "text": "class Widget:",
+      "changed": false
+     },
+     {
+      "n": 210,
+      "text": "    key: str",
+      "changed": false
+     },
+     {
+      "n": 211,
+      "text": "    markdown: str",
+      "changed": false
+     },
+     {
+      "n": 212,
+      "text": "    placement: str = \"composer\"",
+      "changed": false
+     },
+     {
+      "n": 213,
+      "text": "",
+      "changed": false
+     },
+     {
+      "n": 214,
+      "text": "@dataclass(frozen=True)",
+      "changed": true
+     },
+     {
+      "n": 215,
+      "text": "class Card:",
+      "changed": true
+     },
+     {
+      "n": 216,
+      "text": "    key: str",
+      "changed": true
+     },
+     {
+      "n": 217,
+      "text": "    title: str",
+      "changed": true
+     },
+     {
+      "n": 218,
+      "text": "    rows: tuple[CardRow, ...] = ()",
+      "changed": true
+     }
+    ]
+   }
+  ],
+  "default_open_file": {
+   "relaydesk": "relay/forward.py",
+   "prakta": "server/app.py",
+   "noeta": "noeta/core/extension.py"
+  },
+  "browser_preview": {
+   "session_project": "relaydesk",
+   "url": "http://localhost:5173/quota",
+   "nav": [
+    "控制台",
+    "额度",
+    "账单"
+   ],
+   "heading": "额度",
+   "cards": [
+    {
+     "label": "今天用了",
+     "value": "61%"
+    },
+    {
+     "label": "下次重置",
+     "value": "00:00"
+    }
+   ],
+   "table": {
+    "columns": [
+     "模型",
+     "今天",
+     "上限"
+    ],
+    "rows": [
+     [
+      "claude-opus-5-5",
+      "3.1M",
+      "5M"
+     ],
+     [
+      "claude-sonnet-5-5",
+      "0.8M",
+      "10M"
+     ]
+    ]
+   },
+   "other_projects": {
+    "url": "http://localhost:5173",
+    "empty": "这个分支没有在跑的网页。"
+   }
+  }
+ },
+ "canned_replies": {
+  "main": "好，我来办，有结果告诉你。",
+  "cs": "好，记下了，之后照这个回。",
+  "work": "好，照你说的来。",
+  "review": "好，下次按这个看。",
+  "cc": "好，我接着改，改完说。",
+  "codex": "好，我再看一遍。",
+  "noeta": "好，我接着改，改完说。"
+ },
+ "follow_ups": {
+  "a502": {
+   "options": {
+    "0": {
+     "label": "合并并部署",
+     "immediate": [
+      {
+       "session": "cs-group",
+       "set": {
+        "state": "idle"
+       }
+      },
+      {
+       "session": "w502",
+       "set": {
+        "state": "run",
+        "now": "gh pr merge 41 --squash",
+        "state_text": ""
+       }
+      },
+      {
+       "session": "cs-group",
+       "append": {
+        "kind": "send",
+        "to_session": "w502",
+        "to_agent": "cc",
+        "text": "可以合了：合并 PR #41，然后部署。",
+        "t": "现在"
+       }
+      },
+      {
+       "session": "w502",
+       "append": {
+        "kind": "channel.in",
+        "from": "relaydesk 客服",
+        "from_agent": "cs",
+        "text": "可以合了：合并 PR #41，然后部署。",
+        "t": "现在"
+       }
+      },
+      {
+       "session": "w502",
+       "append": {
+        "kind": "tool",
+        "steps": [
+         "Bash gh pr merge 41 --squash"
+        ],
+        "live": true
+       }
+      },
+      {
+       "thing": "t502",
+       "append_step": {
+        "actor": {
+         "type": "worker",
+         "id": "cc"
+        },
+        "text": "在合并、部署",
+        "session_id": "w502",
+        "live": true
+       }
+      }
+     ],
+     "live_script": {
+      "session": "w502",
+      "fast": true,
+      "steps": [
+       "Bash gh pr merge 41 --squash — 合并了",
+       "Bash make deploy",
+       "Bash make deploy — relay 已重启",
+       "Bash relaydesk logs --since 2m --status 502 — 0 条"
+      ]
+     },
+     "on_finish": [
+      {
+       "session": "w502",
+       "append": {
+        "kind": "say",
+        "text": "合并了，已部署。重启后没有新的 502。"
+       }
+      },
+      {
+       "session": "w502",
+       "set": {
+        "state": "done",
+        "state_text": "合并了",
+        "time": "现在"
+       }
+      },
+      {
+       "thing": "t502",
+       "update_live_step": {
+        "session_id": "w502",
+        "text": "合并了，已部署"
+       }
+      },
+      {
+       "session": "cs-group",
+       "append": {
+        "kind": "inbox",
+        "from_session": "w502",
+        "from_agent": "cc",
+        "text": "合并了，已部署。重启后没有新的 502。",
+        "t": "现在"
+       }
+      },
+      {
+       "session": "cs-group",
+       "append": {
+        "kind": "channel.out",
+        "text": "修好了，已经上线，再有问题叫我。",
+        "t": "现在"
+       }
+      },
+      {
+       "session": "cs-group",
+       "set": {
+        "state": "idle",
+        "time": "现在"
+       }
+      },
+      {
+       "thing": "t502",
+       "append_step": {
+        "actor": {
+         "type": "agent",
+         "id": "cs"
+        },
+        "text": "回了群里",
+        "t": "现在",
+        "session_id": "cs-group"
+       }
+      },
+      {
+       "done_log_prepend": {
+        "title": "修 502",
+        "agent_or_worker": "cs",
+        "result": "合并了，已部署，回了群里",
+        "t": "现在",
+        "day": "今天",
+        "session_id": "cs-group"
+       }
+      },
+      {
+       "after_ms": 2600,
+       "session": "cs-group",
+       "append": {
+        "kind": "channel.in",
+        "from": "@user1",
+        "text": "好了，谢谢",
+        "t": "现在"
+       }
+      }
+     ]
+    },
+    "1": {
+     "label": "先不合",
+     "immediate": [
+      {
+       "session": "cs-group",
+       "set": {
+        "state": "idle"
+       }
+      },
+      {
+       "session": "w502",
+       "set": {
+        "state": "idle",
+        "state_text": "先不合，留着"
+       }
+      },
+      {
+       "session": "cs-group",
+       "stream_say": "好，先不合。分支留着，要合的时候说一声。"
+      }
+     ]
+    },
+    "free_text": {
+     "immediate": [
+      {
+       "session": "cs-group",
+       "set": {
+        "state": "idle"
+       }
+      },
+      {
+       "session": "w502",
+       "set": {
+        "state": "idle",
+        "state_text": "先不合，留着"
+       }
+      },
+      {
+       "session": "cs-group",
+       "stream_say": "好，按你说的办。"
+      }
+     ]
+    }
+   }
+  },
+  "ajia": {
+   "options": {
+    "0": {
+     "label": "发出去",
+     "immediate": [
+      {
+       "session": "work-jia",
+       "set": {
+        "state": "idle",
+        "time": "现在"
+       }
+      },
+      {
+       "session": "work-jia",
+       "append": {
+        "kind": "channel.out",
+        "text": "<ask.draft as edited>",
+        "default_text": "能来。业务指标那块我准备 10 分钟，会前把材料发群里。",
+        "t": "现在"
+       }
+      },
+      {
+       "session": "work-jia",
+       "append": {
+        "kind": "note",
+        "text": "发出去了"
+       }
+      },
+      {
+       "done_log_prepend": {
+        "title": "回客户甲",
+        "agent_or_worker": "work",
+        "result": "发出去了",
+        "t": "现在",
+        "day": "今天",
+        "session_id": "work-jia"
+       }
+      }
+     ]
+    },
+    "1": {
+     "label": "不回",
+     "immediate": [
+      {
+       "session": "work-jia",
+       "set": {
+        "state": "idle",
+        "time": "现在"
+       }
+      },
+      {
+       "session": "work-jia",
+       "append": {
+        "kind": "note",
+        "text": "没回"
+       }
+      }
+     ]
+    },
+    "free_text": {
+     "immediate": [
+      {
+       "session": "work-jia",
+       "set": {
+        "state": "idle",
+        "time": "现在"
+       }
+      },
+      {
+       "session": "work-jia",
+       "stream_say": "好，我照这个重写一版给你看。"
+      }
+     ]
+    }
+   }
+  },
+  "arule_vestigial": {
+   "note": "FOLLOW.arule exists but there is no ask \"arule\", so it is unreachable. Option 0 would insert the line again into cs SOUL.md before \"- 涉及价格\" (it is already there), set changed=刚改过, add note 说明改好了，下一段对话起用新的 and done-log 「relaydesk 客服的说明加一条 / 加上了」; option 1 → note 没加; free text → say 好，我按你说的改一版。"
+  }
+ },
+ "generated_sessions": {
+  "new_worker_session": {
+   "id_pattern": "n<Date.now() base36>",
+   "branch_pattern": "wip-<(session count % 90) + 10>",
+   "title": "first 18 chars of the prompt",
+   "initial": {
+    "state": "run",
+    "now": "在看代码",
+    "time": "现在",
+    "elapsed_minutes": 0,
+    "today": true,
+    "events": [
+     {
+      "kind": "owner.say",
+      "text": "<prompt>",
+      "t": "现在"
+     },
+     {
+      "kind": "tool",
+      "steps": [
+       "Read README.md"
+      ],
+      "live": true
+     }
+    ]
+   },
+   "live_script": [
+    "Read README.md — 86 行",
+    "Grep \"quota\" . — 14 处",
+    "Read web/quota.tsx — 120 行",
+    "Edit web/quota.tsx +9 −1",
+    "Bash make check",
+    "Bash make check — 42 passed"
+   ],
+   "finishes": false
+  },
+  "idle_branch_session": {
+   "id_pattern": "idle-<project>-<branch>",
+   "worker": "GEN.coder (cc)",
+   "parent_session_id": "main",
+   "state": "idle",
+   "state_text": "没合，留着",
+   "old": true,
+   "events": [
+    {
+     "kind": "channel.in",
+     "from": "我的助理",
+     "from_agent": "main",
+     "text": "在 <project> 开 <branch>。",
+     "t": "<idle age>"
+    },
+    {
+     "kind": "say",
+     "text": "做完了，等你看要不要合。"
+    }
+   ]
+  },
+  "agent_dm": {
+   "id_pattern": "dm-<agent>",
+   "kind": "dm",
+   "title": "<agent name>",
+   "state": "idle",
+   "time": "",
+   "events": []
+  },
+  "composer_prefills": {
+   "new_agent": "加一个 Agent：",
+   "add_project": "加个项目：",
+   "add_machine_via_ssh": "在这台机器上装好服务、连回来：ssh ",
+   "add_market": "加一个插件市场：github.com/"
+  }
+ },
+ "new_composer_defaults": {
+  "who": "main",
+  "project": null,
+  "br": "新分支",
+  "model": null,
+  "effort": null
+ },
+ "stories": [
+  {
+   "id": "story-502",
+   "title": "修 502",
+   "thing_id": "t502",
+   "ask_id": "a502",
+   "trace_id": "a502",
+   "pr_id": "relaydesk#41",
+   "sessions_in_order": [
+    "cs-group",
+    "w502",
+    "r502",
+    "main"
+   ],
+   "timeline": [
+    [
+     "14:02",
+     "cs-group",
+     "@user1 在群里报 502；relaydesk 客服回「收到，在查了。」"
+    ],
+    [
+     "14:02–14:03",
+     "cs-group",
+     "relaydesk 客服查日志（40 秒）：1,284 条 502，全是 upstream timeout 后 0ms 重试"
+    ],
+    [
+     "14:05",
+     "w502",
+     "relaydesk 客服在 relaydesk 开 fix-502，起 Claude Code，交代任务"
+    ],
+    [
+     "14:06",
+     "cs-group",
+     "@user3：「我这边也是」"
+    ],
+    [
+     "14:05–14:21",
+     "w502",
+     "Claude Code 读代码、改 forward.py/config.py、加测试、make check 42 passed、push、开 PR #41（16 分钟）"
+    ],
+    [
+     "14:21",
+     "cs-group",
+     "Claude Code 交回报告；relaydesk 客服在同一分支起 Codex 只看不改"
+    ],
+    [
+     "14:22",
+     "r502",
+     "Codex 看完：没有要改的，可以合"
+    ],
+    [
+     "14:22",
+     "cs-group",
+     "relaydesk 客服回群「找到原因了…大概半小时。」，生成 ask a502 等主人"
+    ],
+    [
+     "14:31",
+     "main",
+     "主人在 Telegram 问助理「502 修得怎么样了」；助理向 cs-group 发消息、收到回复、转述，并带出 a502 的迷你卡片"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+{
+  "name": "codex",
+  "title": "Codex",
+  "icon": "codex",
+  "version": "0.0.0",
+  "description": "在项目分支里起 Codex 写代码，只改分支目录里的文件",
+  "api": 1,
+  "brings": { "workers": ["prakta_plugin_codex:CodexWorker"] },
+  "settings": [
+    {
+      "key": "command",
+      "title": "命令",
+      "description": "那台机器上的 codex 命令。",
+      "type": "string",
+      "default": "codex"
+    },
+    {
+      "key": "home",
+      "title": "CODEX_HOME",
+      "description": "Agent 运行时的配置、登录和对话记录，不能放在临时目录下。",
+      "type": "string",
+      "default": "~/.prakta/workers/codex"
+    },
+    { "key": "model", "title": "默认模型", "type": "string", "default": "" },
+    {
+      "key": "effort",
+      "title": "默认强度",
+      "type": "choice",
+      "options": [
+        { "value": "minimal", "label": "最低" },
+        { "value": "low", "label": "低" },
+        { "value": "medium", "label": "中" },
+        { "value": "high", "label": "高" },
+        { "value": "xhigh", "label": "更高" }
+      ],
+      "default": "medium"
+    },
+    {
+      "key": "approval_policy",
+      "title": "审批策略",
+      "type": "choice",
+      "options": [
+        { "value": "on-request", "label": "需要时问（它自己判断）" },
+        { "value": "untrusted", "label": "跑没把握的命令前问" },
+        { "value": "never", "label": "从不问" }
+      ],
+      "default": "on-request"
+    },
+    {
+      "key": "features",
+      "title": "额外功能",
+      "description": "要用 --enable 打开的 codex 功能，空格分隔。",
+      "type": "string",
+      "default": "default_mode_request_user_input"
+    }
+  ],
+  "secrets": [
+    { "key": "OPENAI_API_KEY", "title": "OpenAI API Key" },
+    {
+      "key": "CODEX_AUTH_JSON",
+      "title": "Codex 登录文件 auth.json",
+      "description": "codex login 后 ~/.codex/auth.json 的完整内容；与 OpenAI API Key 二选一。"
+    }
+  ]
+}

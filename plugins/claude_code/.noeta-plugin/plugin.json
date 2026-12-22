@@ -1,0 +1,71 @@
+{
+  "name": "claude_code",
+  "title": "Claude Code",
+  "icon": "cc",
+  "version": "0.0.0",
+  "description": "在项目分支里起 Claude Code 写代码，它的提问回到 Prakta",
+  "api": 1,
+  "brings": { "workers": ["prakta_plugin_claude_code:ClaudeCodeWorker"] },
+  "settings": [
+    {
+      "key": "command",
+      "title": "命令",
+      "description": "那台机器上的 claude 命令。",
+      "type": "string",
+      "default": "claude"
+    },
+    {
+      "key": "config_dir",
+      "title": "配置目录",
+      "description": "Agent 运行时用的 CLAUDE_CONFIG_DIR，和你自己的分开。",
+      "type": "string",
+      "default": "~/.prakta/workers/claude-code"
+    },
+    {
+      "key": "model",
+      "title": "默认模型",
+      "type": "string",
+      "default": "sonnet",
+      "description": "opus、sonnet 或 haiku；用中转站（API 地址）时写中转站的模型名。"
+    },
+    {
+      "key": "effort",
+      "title": "默认强度",
+      "type": "choice",
+      "options": [
+        { "value": "low", "label": "低" },
+        { "value": "medium", "label": "中" },
+        { "value": "high", "label": "高" },
+        { "value": "max", "label": "最高" }
+      ],
+      "default": "medium"
+    },
+    {
+      "key": "plugin_dirs",
+      "title": "技能插件目录",
+      "description": "每行一个路径，各自作为 --plugin-dir 传入。",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "base_url",
+      "title": "API 地址",
+      "description": "中转站的 ANTHROPIC_BASE_URL；直连 Anthropic 留空。",
+      "type": "string",
+      "default": ""
+    }
+  ],
+  "secrets": [
+    {
+      "key": "CLAUDE_CODE_OAUTH_TOKEN",
+      "title": "Claude 订阅令牌",
+      "description": "运行 `claude setup-token` 得到。"
+    },
+    { "key": "ANTHROPIC_API_KEY", "title": "Anthropic API Key" },
+    {
+      "key": "ANTHROPIC_AUTH_TOKEN",
+      "title": "中转站令牌",
+      "description": "API 地址用的 Bearer 令牌。"
+    }
+  ]
+}

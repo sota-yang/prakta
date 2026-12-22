@@ -1,0 +1,19 @@
+{
+  "id": "m-rep",
+  "kind": "capability",
+  "icon": "skill",
+  "name": "repetition_guard",
+  "desc": "同样参数的工具调用重复时，先停下来问",
+  "source": "initxy/noeta-plugins",
+  "version": "1.0.0",
+  "source_commit": "12081b9",
+  "needs_after_install": [],
+  "gives": [
+    {
+      "what": "Agent",
+      "detail": "重复调用前会停下来问"
+    }
+  ],
+  "overview_card_on_install": null,
+  "installed": false
+}

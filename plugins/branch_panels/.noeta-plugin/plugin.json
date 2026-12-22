@@ -1,0 +1,30 @@
+{
+  "name": "branch_panels",
+  "title": "改动和文件",
+  "version": "0.1.0",
+  "description": "右边栏里分支的改动和文件",
+  "icon": "diff",
+  "kind": "capability",
+  "api": 1,
+  "brings": {
+    "panels": [
+      "prakta_plugin_branch_panels:ChangesPanel",
+      "prakta_plugin_branch_panels:FilesPanel"
+    ]
+  },
+  "settings": [
+    {
+      "key": "default_base",
+      "title": "默认的基准分支",
+      "description": "分支没说从哪切出来时，改动跟它比。",
+      "type": "string",
+      "default": "main"
+    },
+    {
+      "key": "max_patch_lines",
+      "title": "每个文件最多显示几行改动",
+      "type": "number",
+      "default": 2000
+    }
+  ]
+}

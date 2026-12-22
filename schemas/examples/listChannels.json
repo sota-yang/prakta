@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "id": "tg",
+      "label": "Telegram",
+      "name": "Telegram 机器人",
+      "account": "@relaydesk_bot",
+      "plugin_id": "tg",
+      "fallback_agent_applies": true,
+      "enabled": true
+    },
+    {
+      "id": "tg-own",
+      "label": "Telegram 本人号",
+      "name": "Telegram 本人号",
+      "account": "你的号",
+      "plugin_id": "tg-own",
+      "fallback_agent_applies": false,
+      "enabled": true
+    },
+    {
+      "id": "fs",
+      "label": "飞书",
+      "name": "飞书机器人",
+      "account": "Prakta",
+      "plugin_id": "fs",
+      "fallback_agent_applies": true,
+      "enabled": true
+    },
+    {
+      "id": "fs-own",
+      "label": "飞书本人号",
+      "name": "飞书本人号",
+      "account": "跑在你的 Mac 上",
+      "plugin_id": "fs-own",
+      "fallback_agent_applies": false,
+      "enabled": true
+    },
+    {
+      "id": "web",
+      "label": "网页",
+      "name": "网页",
+      "account": null,
+      "plugin_id": null,
+      "fallback_agent_applies": false,
+      "enabled": true
+    }
+  ]
+}

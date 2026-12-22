@@ -1,0 +1,27 @@
+[project]
+name = "prakta"
+version = "0.0.0"
+description = "Self-hosted service where agents with memory talk in your chat channels and start coding workers."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "noeta[postgres]==1.2.5",
+    "starlette",
+    "uvicorn[standard]",
+    "psycopg[binary,pool]>=3.2",
+    "prakta-sdk",
+    "jsonschema>=4.26.0",
+]
+
+[project.scripts]
+prakta = "prakta.cli:main"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

@@ -1,0 +1,62 @@
+{
+  "id": "main",
+  "name": "我的助理",
+  "icon": "person",
+  "color": "violet",
+  "color_label": "紫",
+  "hue": 290,
+  "model": "deepseek-v4.1-flash",
+  "order": 0,
+  "is_owner_assistant": true,
+  "description": "你的助理。网页、Telegram、飞书跟它说的是同一段对话",
+  "dm_session_id": "main",
+  "skills": [],
+  "open_asks": 0,
+  "busy": false,
+  "soul": {
+    "id": "agent",
+    "path": "agents/main/SOUL.md",
+    "kind": "soul",
+    "changed": "12-15",
+    "frontmatter": {
+      "name": "我的助理",
+      "description": "主人的助理",
+      "model": "deepseek-v4.1-flash",
+      "color": "violet"
+    },
+    "frontmatter_raw": "name: 我的助理\ndescription: 主人的助理\nmodel: deepseek-v4.1-flash\ncolor: violet",
+    "body_md": "## 你是谁\n你是主人的助理。他在网页、Telegram、飞书跟你说的话是同一段对话。\n\n## 怎么办事\n- 小事自己办，办完说结果。\n- 写代码的活，在对应项目开个分支，起 Claude Code 或 Codex 去写。\n- 要合并的改动，来问他之前，在同一个分支换一个工人再看一遍，只看不改。\n- 影响大的先问他，只说问题、怎么改、影响。",
+    "content": "---\nname: 我的助理\ndescription: 主人的助理\nmodel: deepseek-v4.1-flash\ncolor: violet\n---\n\n## 你是谁\n你是主人的助理。他在网页、Telegram、飞书跟你说的话是同一段对话。\n\n## 怎么办事\n- 小事自己办，办完说结果。\n- 写代码的活，在对应项目开个分支，起 Claude Code 或 Codex 去写。\n- 要合并的改动，来问他之前，在同一个分支换一个工人再看一遍，只看不改。\n- 影响大的先问他，只说问题、怎么改、影响。\n",
+    "read_only": false,
+    "reviewer_change": null
+  },
+  "memory": {
+    "total_count": 86,
+    "entries": [
+      {
+        "id": "relay-ban-risk-signal",
+        "path": "agents/main/memory/relay-ban-risk-signal.md",
+        "date": "2026-12-16",
+        "date_display": "12-16",
+        "text": "中转站被封的讨论里，有一条风控特征和 relaydesk 的重试方式像",
+        "source": "早报"
+      },
+      {
+        "id": "prakta-shape",
+        "path": "agents/main/memory/prakta-shape.md",
+        "date": "2026-12-15",
+        "date_display": "12-15",
+        "text": "Prakta：自己当服务，嵌 noeta，Postgres，不登录",
+        "source": "你说的"
+      },
+      {
+        "id": "relaydesk-monthly-later",
+        "path": "agents/main/memory/relaydesk-monthly-later.md",
+        "date": "2026-12-14",
+        "date_display": "12-14",
+        "text": "relaydesk 月付先不做",
+        "source": "你说的"
+      }
+    ]
+  }
+}

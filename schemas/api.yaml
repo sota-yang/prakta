@@ -1,0 +1,6937 @@
+openapi: 3.1.0
+info:
+  title: Prakta HTTP + WebSocket API
+  version: 0.1.0
+  summary: Contract for the Prakta web shell and seed team.
+  description: "Prakta is a self-hosted service where agents talk in chat channels and start coding workers. The web shell\
+    \ knows only one domain object: a Session (Decision 30). Every screen is a projection of sessions, their timeline entries,\
+    \ asks and things.\nConventions: * All ids are opaque strings. Demo seed ids (e.g. `w502`, `cs-group`) are stable slugs.\
+    \ * All timestamps are RFC 3339 (`date-time`). Display strings such as `14:22` are a client\n  formatting concern; servers\
+    \ never return display-only time strings as data.\n* Timelines are cursor paginated: `?cursor=<opaque>&limit=<n>` and\
+    \ a `next_cursor`. * Errors are `{ \"error\": { \"code\", \"message\", \"details?\" } }`. * Authentication (Decision 11):\
+    \ `POST /api/auth/login` exchanges the owner token for an\n  HttpOnly, SameSite=Strict cookie. Every `/api` operation\
+    \ except `/api/auth/*` and the open `/api/health` readiness probe requires the cookie or a bearer token and documents\
+    \ `401`.\n* Cards and panels return a descriptor plus `data` shaped by\n  `schemas/events.schema.json#/$defs/Shape` (Decision 27). Raw\
+    \ worker event logs use `WorkerEventRecord` wrappers around\n  `schemas/events.schema.json#/$defs/WorkerEvent` (Decision 16); `seq` and `at` live on the record, never inside the event.\n"
+servers:
+- url: /
+  description: Same origin as the web shell.
+tags:
+- name: auth
+- name: meta
+- name: tree
+- name: overview
+- name: search
+- name: agents
+- name: owner
+- name: workers
+- name: models
+- name: machines
+- name: projects
+- name: sessions
+- name: asks
+- name: things
+- name: channels
+- name: schedules
+- name: skills
+- name: plugins
+- name: market
+- name: cards
+- name: settings
+- name: usage
+- name: live
+security:
+- cookieAuth: []
+- bearerAuth: []
+paths:
+  /api/auth/login:
+    post:
+      tags:
+      - auth
+      operationId: postAuthLogin
+      summary: Exchange the owner token for a session cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              token:
+                value:
+                  token: ptok_owner_token_from_secrets_file
+      responses:
+        '200':
+          description: Cookie set; session established.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: HttpOnly; SameSite=Strict; Path=/; `prakta_session=<opaque>`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/logout:
+    post:
+      tags:
+      - auth
+      operationId: postAuthLogout
+      summary: Clear the session cookie.
+      security: []
+      responses:
+        '204':
+          description: Cookie cleared.
+  /api/auth/session:
+    get:
+      tags:
+      - auth
+      operationId: getAuthSession
+      summary: Current authentication state (used by the login screen to probe).
+      security: []
+      responses:
+        '200':
+          description: Always 200; `authenticated` is false when no valid credential is present.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+  /api/health:
+    get:
+      tags:
+      - meta
+      operationId: getHealth
+      summary: Liveness probe; open so installers and supervisors can poll readiness without the token.
+      security: []
+      responses:
+        '200':
+          description: Process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+  /api/tree:
+    get:
+      tags:
+      - tree
+      operationId: getTree
+      summary: 'Sidebar tree projection: agents with their sessions and projects with branches.'
+      description: 'One read model for the whole left rail. It is refreshed by `tree` live frames. Counts (`open_asks`, `busy`)
+        are derived server-side; the client only renders.
+
+        '
+      responses:
+        '200':
+          description: Tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tree'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/overview:
+    get:
+      tags:
+      - overview
+      operationId: getOverview
+      summary: 'Overview screen: numbers, waiting asks, running sessions, done log (cards come from listCards).'
+      parameters:
+      - $ref: '#/components/parameters/Day'
+      responses:
+        '200':
+          description: Full overview payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/search:
+    get:
+      tags:
+      - search
+      operationId: getSearch
+      summary: Unified palette index (asks, sessions, agents, plugins, market, settings, actions).
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          default: ''
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 40
+      responses:
+        '200':
+          description: Ranked results grouped by kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/agents:
+    get:
+      tags:
+      - agents
+      operationId: listAgents
+      summary: All agents (role directories under `agents/<id>/`).
+      responses:
+        '200':
+          description: Agents in display order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Agent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - agents
+      operationId: createAgent
+      summary: Create an agent (`agents/<id>/` with SOUL.md, memory index and skills folder); colour defaults to an unused
+        one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCreate'
+      responses:
+        '201':
+          description: Created agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: getAgent
+      summary: Agent detail (SOUL frontmatter, model, colour, counts).
+      responses:
+        '200':
+          description: Agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - agents
+      operationId: updateAgent
+      summary: Update agent settings. Colour/model rewrites the SOUL.md frontmatter (Decision 8).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentUpdate'
+      responses:
+        '200':
+          description: Updated agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/things:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: getAgentThings
+      summary: 'The agent''s 它的事 pane: asks, running sessions, done entries, schedules.'
+      responses:
+        '200':
+          description: Agent-scoped work.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentThings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/files:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: listAgentFiles
+      summary: Agent file tree (SOUL.md, MEMORY.md, memory entries, agent skills, USER.md node).
+      responses:
+        '200':
+          description: Tree plus flat metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileTree'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/files/{fileId}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: fileId
+      in: path
+      required: true
+      description: '`agent` = SOUL.md, `index` = MEMORY.md, `m0..mN` = memory entries, `owner` = shared USER.md, or a slash-separated
+        path under the agent directory.
+
+        '
+      schema:
+        type: string
+    get:
+      tags:
+      - agents
+      operationId: getAgentFile
+      summary: One agent file (frontmatter, body/markdown, memory metadata).
+      responses:
+        '200':
+          description: File.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - agents
+      operationId: updateAgentFile
+      summary: Save an editable file (SOUL.md body or USER.md). Committed to the agents git repo.
+      description: 'A SOUL.md write is validated before it replaces the live agent (Decision 9); an invalid file is rejected
+        with `422` and the last good file stays in effect.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileWrite'
+      responses:
+        '200':
+          description: Saved file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/files/{fileId}/history:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: fileId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - agents
+      operationId: listAgentFileHistory
+      summary: Git history of an agent file (the agents/ directory is a git repo, Decision 7).
+      responses:
+        '200':
+          description: Commits newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FileCommit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/files/{fileId}/history/{commitId}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: fileId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: commitId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: A commit id or a prefix of at least 4 characters.
+    get:
+      tags:
+      - agents
+      operationId: getAgentFileCommit
+      summary: One commit of an agent file's history with its diff to that file.
+      responses:
+        '200':
+          description: The commit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCommit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/files/{fileId}/history/{commitId}/revert:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: fileId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: commitId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - agents
+      operationId: revertAgentFile
+      summary: Revert an agent-file change to a git commit (the prototype's "退回" action).
+      responses:
+        '200':
+          description: File after revert, with a new commit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/owner/profile:
+    get:
+      tags:
+      - owner
+      operationId: getOwnerProfile
+      summary: Shared USER.md read by every agent (Decision 10).
+      responses:
+        '200':
+          description: Owner profile file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+      - owner
+      operationId: updateOwnerProfile
+      summary: Edit USER.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileWrite'
+      responses:
+        '200':
+          description: Saved profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/workers:
+    get:
+      tags:
+      - workers
+      operationId: listWorkers
+      summary: Coding engines (Claude Code, Codex, noeta) and their defaults/choices.
+      responses:
+        '200':
+          description: Workers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Worker'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/workers/{workerId}:
+    parameters:
+    - $ref: '#/components/parameters/WorkerId'
+    patch:
+      tags:
+      - workers
+      operationId: updateWorker
+      summary: Change a worker's default model/effort (plugin page 默认 section).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerUpdate'
+      responses:
+        '200':
+          description: Updated worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/models:
+    get:
+      tags:
+      - models
+      operationId: getModels
+      summary: Default model, selectable model lists and providers.
+      responses:
+        '200':
+          description: Model configuration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/models/default:
+    put:
+      tags:
+      - models
+      operationId: setDefaultModel
+      summary: Set the global default model (设置 › 模型).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - model
+              properties:
+                model:
+                  type: string
+      responses:
+        '200':
+          description: Updated model config.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/providers:
+    get:
+      tags:
+      - models
+      operationId: listProviders
+      summary: Model providers with masked credentials and status.
+      responses:
+        '200':
+          description: Providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelProvider'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - models
+      operationId: createProvider
+      summary: Add a model provider ("+ 加一个").
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderCreate'
+      responses:
+        '201':
+          description: Created provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/providers/{providerId}:
+    parameters:
+    - name: providerId
+      in: path
+      required: true
+      schema:
+        type: string
+    patch:
+      tags:
+      - models
+      operationId: updateProvider
+      summary: Update a provider endpoint, key or enabled state. The key is write-only; responses mask it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderUpdate'
+      responses:
+        '200':
+          description: Updated provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/machines:
+    get:
+      tags:
+      - machines
+      operationId: listMachines
+      summary: Machines running the prakta_machine daemon.
+      responses:
+        '200':
+          description: Machines.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Machine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - machines
+      operationId: createMachine
+      summary: Register a new machine and return its join command (add-a-machine flow).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                projects_root:
+                  type: string
+                server_url:
+                  type: string
+                  format: uri
+                  description: External HTTP(S) origin the new daemon should use; defaults to the request origin.
+      responses:
+        '201':
+          description: Pending machine with a one-time join token/command.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineJoin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/machines/{machineId}:
+    parameters:
+    - $ref: '#/components/parameters/MachineId'
+    get:
+      tags:
+      - machines
+      operationId: getMachine
+      summary: Machine detail including installed workers and project count.
+      responses:
+        '200':
+          description: Machine.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - machines
+      operationId: updateMachine
+      summary: Update a machine's name or the directory new projects are cloned/created in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                projects_root:
+                  type: string
+                  description: Absolute path; empty resets to the default (~/prakta-projects).
+                claude_config_dir:
+                  type: string
+      responses:
+        '200':
+          description: Updated machine.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/machines/{machineId}/workers/{workerId}/install:
+    parameters:
+    - $ref: '#/components/parameters/MachineId'
+    - $ref: '#/components/parameters/WorkerId'
+    post:
+      tags:
+      - machines
+      operationId: installWorkerOnMachine
+      summary: Install a worker engine on a machine ("装到 Mac").
+      responses:
+        '202':
+          description: Install started; poll the machine/plugin install state via live frames or GET.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerInstall'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/machines/{machineId}/workers/{workerId}/upgrade:
+    parameters:
+    - $ref: '#/components/parameters/MachineId'
+    - $ref: '#/components/parameters/WorkerId'
+    post:
+      tags:
+      - machines
+      operationId: upgradeWorkerOnMachine
+      summary: Upgrade a worker on a machine ("都升级").
+      responses:
+        '200':
+          description: Updated install state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerInstall'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects:
+    get:
+      tags:
+      - projects
+      operationId: listProjects
+      summary: Projects with machine, tier and branches.
+      responses:
+        '200':
+          description: Projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - projects
+      operationId: createProject
+      summary: Add a project (local path or clone URL) on a machine.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Created project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/projects/repo-scan:
+    get:
+      tags:
+      - projects
+      operationId: scanProjectRepos
+      summary: First-run scan for git repositories not yet added, under the main machine's home or `root`.
+      parameters:
+      - name: machine_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: root
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Candidate repositories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RepoCandidate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/MachineOffline'
+  /api/projects/{projectId}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags:
+      - projects
+      operationId: getProject
+      summary: Project detail including branches and sample tree.
+      responses:
+        '200':
+          description: Project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - projects
+      operationId: deleteProject
+      summary: Forget a project and remove Prakta-managed worktrees; the owner checkout and adopted worktrees stay.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{projectId}/branches:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags:
+      - projects
+      operationId: listBranches
+      summary: Branches/worktrees of a project.
+      responses:
+        '200':
+          description: Branches.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Branch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - projects
+      operationId: createBranch
+      summary: Create a branch (and worktree) from a base branch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchCreate'
+      responses:
+        '201':
+          description: Created branch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Branch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{projectId}/branches/{branchName}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    delete:
+      tags:
+      - projects
+      operationId: deleteBranch
+      summary: Delete a branch and its worktree.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    patch:
+      tags:
+      - projects
+      operationId: updateBranch
+      summary: Rename a branch workspace (its display title; the git branch keeps its name).
+      description: An empty title clears it, so the rail falls back to the first run's title. The @base checkout answers 422 `invalid`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchUpdate'
+      responses:
+        '200':
+          description: The branch with its new title.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Branch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/projects/{projectId}/branches/{branchName}/status:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    get:
+      tags:
+      - projects
+      operationId: getBranchStatus
+      summary: A workspace's state against its base, uncommitted files and its pull request.
+      description: Runs git on the machine and reads the pull request through `gh` (reused for a short while per branch); the tree stays cheap and never calls this.
+      responses:
+        '200':
+          description: Workspace status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/MachineOffline'
+  /api/projects/{projectId}/branches/{branchName}/commit:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    post:
+      tags:
+      - projects
+      operationId: commitBranch
+      summary: Stage every change in the worktree and commit it.
+      description: >-
+        Refusals: 409 `busy` (a run is live in the worktree;
+        details[0].session_id), 409 `clean` (nothing to commit), 422 `invalid`
+        (empty message, or the @base checkout), 503 `machine_offline`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchCommit'
+      responses:
+        '200':
+          description: The commit made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '503':
+          $ref: '#/components/responses/MachineOffline'
+  /api/projects/{projectId}/branches/{branchName}/pr:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    post:
+      tags:
+      - projects
+      operationId: openPullRequest
+      summary: Push the branch and open its GitHub pull request into its base.
+      description: >-
+        Titled with `title`, else the workspace title. An open pull request for
+        the branch is returned as is. Refusals: 409 `dirty` (uncommitted
+        changes; details[0].branch), 409 `clean` (no commits ahead of the
+        base), 422 `invalid` (no GitHub origin or no `gh`, or the @base
+        checkout), 422 `git_failed` (push or `gh` failed), 503
+        `machine_offline`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PullRequestCreate'
+      responses:
+        '200':
+          description: The pull request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '503':
+          $ref: '#/components/responses/MachineOffline'
+  /api/projects/{projectId}/branches/{branchName}/sessions:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    get:
+      tags:
+      - projects
+      operationId: listBranchSessions
+      summary: Older worker runs for one current workspace incarnation, newest first. Use the tree row's sessions_next_cursor for the next page.
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: cursor
+        in: query
+        required: false
+        description: Opaque cursor from the previous page's next_cursor.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A page of worker sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSessionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{projectId}/branches/{branchName}/merge:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    post:
+      tags:
+      - projects
+      operationId: mergeBranch
+      summary: Merge a branch into its base (the ask-driven "合并并部署" path may also deploy).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchMerge'
+      responses:
+        '200':
+          description: Merge result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergeResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '503':
+          $ref: '#/components/responses/MachineOffline'
+  /api/projects/{projectId}/branches/{branchName}/diff:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    - name: base
+      in: query
+      required: false
+      schema:
+        type: string
+    get:
+      tags:
+      - projects
+      operationId: getBranchDiff
+      summary: Unified diff of a branch against its base.
+      responses:
+        '200':
+          description: Diff files with hunks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Diff'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{projectId}/branches/{branchName}/files:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    - name: path
+      in: query
+      required: false
+      schema:
+        type: string
+    get:
+      tags:
+      - projects
+      operationId: listBranchFiles
+      summary: File tree of a branch worktree with add/modify marks.
+      responses:
+        '200':
+          description: Tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileTreeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{projectId}/branches/{branchName}/files/{path}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    - $ref: '#/components/parameters/BranchName'
+    - name: path
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - projects
+      operationId: getBranchFile
+      summary: File contents with changed-line flags.
+      responses:
+        '200':
+          description: File.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - projects
+      operationId: updateBranchFile
+      summary: Edit and save a file in the worktree.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileWrite'
+      responses:
+        '200':
+          description: Saved file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions:
+    get:
+      tags:
+      - sessions
+      operationId: listSessions
+      summary: List sessions with filters (used by search, agent panes and project rows).
+      parameters:
+      - name: agent_id
+        in: query
+        schema:
+          type: string
+      - name: worker
+        in: query
+        schema:
+          type: string
+      - name: project_id
+        in: query
+        schema:
+          type: string
+      - name: branch
+        in: query
+        schema:
+          type: string
+      - name: kind
+        in: query
+        schema:
+          $ref: '#/components/schemas/SessionKind'
+      - name: state
+        in: query
+        schema:
+          $ref: '#/components/schemas/SessionStatus'
+      - name: include_old
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        description: Optional page size. Supplying limit or cursor returns next_cursor and total.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Sessions ordered by last activity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Session'
+                  total:
+                    type: integer
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - sessions
+      operationId: createSession
+      summary: 'Start a new session: either message an agent (conversation) or start a worker in a project branch (new or
+        existing). This is the "新的" screen action.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreate'
+      responses:
+        '201':
+          description: Created session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/sessions/{sessionId}:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: getSession
+      summary: Session metadata.
+      responses:
+        '200':
+          description: Session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - sessions
+      operationId: updateSession
+      summary: Change session settings such as the model override (composer model picker).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionUpdate'
+      responses:
+        '200':
+          description: Updated session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/sessions/{sessionId}/context:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: getSessionContext
+      summary: How full the context of a conversation's last model call was (composer context indicator).
+      responses:
+        '200':
+          description: Last prompt size and its model's window; either is null when unknown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionContext'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/stop:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - sessions
+      operationId: stopSession
+      summary: Stop a running worker (SIGTERM then SIGKILL after 10s via the machine daemon), or a conversation's current
+        turn (what streamed so far stays; the conversation goes on with the next message).
+      responses:
+        '200':
+          description: Stop requested; a worker moves to `cancelled`, a conversation to `idle` once the turn closes. 409
+            when nothing runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/sessions/{sessionId}/read:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - sessions
+      operationId: markSessionRead
+      summary: Mark a session read (the owner has seen everything up to now) or unread (it stays unread until read again).
+        The change reaches every client through the `tree` and `session:<id>` topics.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRead'
+      responses:
+        '200':
+          description: The session with its new `unread`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/sessions/{sessionId}/entries:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    - $ref: '#/components/parameters/Cursor'
+    - name: before
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Opaque cursor; return the page immediately older than this seq.
+    - name: after
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Opaque cursor; return the page immediately newer than this seq.
+    - $ref: '#/components/parameters/Limit'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionEntries
+      summary: Normalized timeline entries for a session, cursor paginated by seq.
+      responses:
+        '200':
+          description: Page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionEntryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/entries/{seq}/tools/{index}:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    - name: seq
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: The tool entry's `seq`.
+    - name: index
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: The step's position in the entry's `tools`.
+    get:
+      tags:
+      - sessions
+      operationId: getSessionToolCall
+      summary: One step of a tool entry with its input and result whole (an entry cuts long ones, `ToolCall.cut`).
+      responses:
+        '200':
+          description: The call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolCall'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/messages:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - sessions
+      operationId: sendSessionMessage
+      summary: 'Send a message to the session (owner typing in the composer). If the session has an open ask, the client should
+        call `answerAsk` instead; this endpoint always appends an owner message and wakes the actor.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageSend'
+      responses:
+        '201':
+          description: Appended owner entry and accepted turn.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - entry
+                properties:
+                  entry:
+                    $ref: '#/components/schemas/SessionEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/sessions/{sessionId}/worker-events:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionWorkerEvents
+      summary: Raw unified worker event log (six event types, Decision 16) for the raw view.
+      description: |
+        Each item is a `WorkerEventRecord`: the ordering/timing envelope
+        (`seq`, `at`) wraps the canonical `WorkerEvent` payload. Timing fields
+        never live inside the event itself.
+      responses:
+        '200':
+          description: Worker events in order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkerEventRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/diff:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: getSessionDiff
+      summary: All branch changes of a worker session (the diff tab in the middle).
+      responses:
+        '200':
+          description: Diff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Diff'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/files/{path}:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    - name: path
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - sessions
+      operationId: getSessionFile
+      summary: Worktree file contents.
+      responses:
+        '200':
+          description: File.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/preview:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: getSessionPreview
+      summary: 'Browser pane descriptor: the last local dev-server URL (localhost, 127.0.0.1, 0.0.0.0) the worker printed,
+        if any.'
+      responses:
+        '200':
+          description: Preview descriptor (url null when no dev server is detected).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/trace:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - things
+      operationId: getSessionTrace
+      summary: Trace view for the thing owning a session (`#/trace/<sid>`).
+      description: 'Sessions without lane data return `lanes: []` and the client shows raw records only.'
+      responses:
+        '200':
+          description: Thing plus its lane trace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTrace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/panels:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionPanels
+      summary: The plugin panels of the session's right pane, in order (Decision 27).
+      description: A worker session on a branch gets the active panels that apply to a branch, a conversation those that
+        apply to an agent. The shell adds its own terminal and browser (branch) or its work and files (agent).
+      responses:
+        '200':
+          description: Panel descriptors.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PanelDescriptor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/panels/{panelId}:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    - name: panelId
+      in: path
+      required: true
+      description: A panel id from `listSessionPanels`.
+      schema:
+        type: string
+    get:
+      tags:
+      - sessions
+      operationId: getSessionPanel
+      summary: 'One plugin panel for the session: its descriptor plus a `Shape` payload (Decision 27). A failing plugin
+        yields a Markdown shape saying so.
+
+        '
+      responses:
+        '200':
+          description: Panel descriptor and shape data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PanelData'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/asks:
+    get:
+      tags:
+      - asks
+      operationId: listAsks
+      summary: List asks; default returns open asks.
+      parameters:
+      - name: state
+        in: query
+        schema:
+          $ref: '#/components/schemas/AskState'
+      - name: session_id
+        in: query
+        schema:
+          type: string
+      - name: thing_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Asks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Ask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/asks/{askId}:
+    parameters:
+    - $ref: '#/components/parameters/AskId'
+    get:
+      tags:
+      - asks
+      operationId: getAsk
+      summary: Ask detail.
+      responses:
+        '200':
+          description: Ask.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - asks
+      operationId: updateAsk
+      summary: Edit the inline draft (T6).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - draft
+              properties:
+                draft:
+                  type: string
+      responses:
+        '200':
+          description: Updated ask.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/asks/{askId}/answer:
+    parameters:
+    - $ref: '#/components/parameters/AskId'
+    post:
+      tags:
+      - asks
+      operationId: answerAsk
+      summary: 'Answer an ask from any surface (overview, conversation card, mini card, PR pane or composer). Either `option_index`
+        (numbered option) or free `text`.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskAnswer'
+      responses:
+        '200':
+          description: Answered ask plus the follow-up entries/effects produced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskAnswerResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/things:
+    get:
+      tags:
+      - things
+      operationId: listThings
+      summary: Things (closure from a root cause over handoffs).
+      responses:
+        '200':
+          description: Things.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Thing'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/things/{thingId}:
+    parameters:
+    - $ref: '#/components/parameters/ThingId'
+    get:
+      tags:
+      - things
+      operationId: getThing
+      summary: Thing detail.
+      responses:
+        '200':
+          description: Thing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Thing'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/things/{thingId}/trace:
+    parameters:
+    - $ref: '#/components/parameters/ThingId'
+    get:
+      tags:
+      - things
+      operationId: getThingTrace
+      summary: Lane/handoff trace of a thing.
+      responses:
+        '200':
+          description: Trace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThingTrace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/channels:
+    get:
+      tags:
+      - channels
+      operationId: listChannels
+      summary: Channel types (web built in; telegram/feishu bot and own-account).
+      responses:
+        '200':
+          description: Channels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Channel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/bindings:
+    get:
+      tags:
+      - channels
+      operationId: listBindings
+      summary: Channel-to-agent routing bindings.
+      parameters:
+      - name: channel
+        in: query
+        schema:
+          type: string
+      - name: agent_id
+        in: query
+        description: Only the bindings routed to this agent.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Bindings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Binding'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - channels
+      operationId: createBinding
+      summary: Create a routing binding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BindingCreate'
+      responses:
+        '201':
+          description: Created binding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Binding'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/bindings/unbound:
+    get:
+      tags:
+      - channels
+      operationId: listUnboundChats
+      summary: Chats messages came from without a binding, latest first; bind one with createBinding.
+      responses:
+        '200':
+          description: Unbound chats.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UnboundChat'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/bindings/{bindingId}:
+    parameters:
+    - $ref: '#/components/parameters/BindingId'
+    patch:
+      tags:
+      - channels
+      operationId: updateBinding
+      summary: Change a binding's agent or wake mode (pickroute/pickwake).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BindingUpdate'
+      responses:
+        '200':
+          description: Updated binding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Binding'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - channels
+      operationId: deleteBinding
+      summary: Remove a binding.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/people:
+    get:
+      tags:
+      - channels
+      operationId: listPeople
+      summary: Outside people known from inbound messages.
+      responses:
+        '200':
+          description: People.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Person'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/schedules:
+    get:
+      tags:
+      - schedules
+      operationId: listSchedules
+      summary: Scheduled jobs.
+      responses:
+        '200':
+          description: Schedules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Schedule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - schedules
+      operationId: createSchedule
+      summary: Create a schedule.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+      responses:
+        '201':
+          description: Created schedule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/schedules/{scheduleId}:
+    parameters:
+    - $ref: '#/components/parameters/ScheduleId'
+    patch:
+      tags:
+      - schedules
+      operationId: updateSchedule
+      summary: Update a schedule (cron, enabled, target agent/session).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpdate'
+      responses:
+        '200':
+          description: Updated schedule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - schedules
+      operationId: deleteSchedule
+      summary: Delete a schedule.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/skills:
+    get:
+      tags:
+      - skills
+      operationId: listSkills
+      summary: Skills with the merged skills tree for the settings page.
+      responses:
+        '200':
+          description: Skills and tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/skills/{skillId}:
+    parameters:
+    - $ref: '#/components/parameters/SkillId'
+    get:
+      tags:
+      - skills
+      operationId: getSkill
+      summary: Skill detail including its file list.
+      responses:
+        '200':
+          description: Skill.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/skills/{skillId}/files/{path}:
+    parameters:
+    - $ref: '#/components/parameters/SkillId'
+    - name: path
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - skills
+      operationId: getSkillFile
+      summary: Skill file content.
+      responses:
+        '200':
+          description: File.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - skills
+      operationId: updateSkillFile
+      summary: Write a skill file (read-only plugin skills are rejected with 409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileWrite'
+      responses:
+        '200':
+          description: Saved file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/plugins:
+    get:
+      tags:
+      - plugins
+      operationId: listPlugins
+      summary: Installed plugins.
+      parameters:
+      - name: kind
+        in: query
+        schema:
+          $ref: '#/components/schemas/PluginKind'
+      - name: q
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Plugins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Plugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/plugins/{pluginId}:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    get:
+      tags:
+      - plugins
+      operationId: getPlugin
+      summary: 'Plugin page: sections, routes, worker defaults, machine installs, version.'
+      responses:
+        '200':
+          description: Plugin detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - plugins
+      operationId: uninstallPlugin
+      summary: Uninstall a plugin (not allowed for bundled/builtin).
+      responses:
+        '204':
+          description: Uninstalled.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/plugins/{pluginId}/enable:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    post:
+      tags:
+      - plugins
+      operationId: enablePlugin
+      summary: Enable a plugin.
+      responses:
+        '200':
+          description: Enabled plugin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/plugins/{pluginId}/disable:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    post:
+      tags:
+      - plugins
+      operationId: disablePlugin
+      summary: Disable a plugin (its cards/panels disappear).
+      responses:
+        '200':
+          description: Disabled plugin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/plugins/{pluginId}/update:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    post:
+      tags:
+      - plugins
+      operationId: updatePlugin
+      summary: Apply an available update (pins the new market commit, Decision 29).
+      responses:
+        '200':
+          description: Updated plugin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/plugins/{pluginId}/check-update:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    post:
+      tags:
+      - plugins
+      operationId: checkPluginUpdate
+      summary: Check the market for a newer version ("检查更新").
+      responses:
+        '200':
+          description: Update state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current_version:
+                    type: string
+                  update:
+                    anyOf:
+                    - allOf:
+                      - $ref: '#/components/schemas/PluginUpdate'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/plugins/{pluginId}/settings:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    get:
+      tags:
+      - plugins
+      operationId: getPluginSettings
+      summary: Plugin settings values (secrets are never returned).
+      responses:
+        '200':
+          description: Settings key/value map plus declared fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - plugins
+      operationId: updatePluginSettings
+      summary: Save plugin settings/secrets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Saved settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/plugins/{pluginId}/actions/{actionId}:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    - name: actionId
+      in: path
+      required: true
+      description: Row action code, e.g. `relogin`, `fill`, `change`, `check_update`.
+      schema:
+        type: string
+    post:
+      tags:
+      - plugins
+      operationId: runPluginAction
+      summary: Invoke a plugin row action (re-login, fill credential, etc.).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Action result (may carry an updated plugin or a toast message).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginActionResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/market/sources:
+    get:
+      tags:
+      - market
+      operationId: listMarketSources
+      summary: Market repositories (`marketplace.json` in a git repo).
+      responses:
+        '200':
+          description: Sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MarketSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - market
+      operationId: addMarketSource
+      summary: Add a market source ("加一个插件市场").
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketSourceCreate'
+      responses:
+        '201':
+          description: Added source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/market/entries:
+    get:
+      tags:
+      - market
+      operationId: listMarketEntries
+      summary: Market catalogue, filterable by source/kind/q.
+      parameters:
+      - name: source
+        in: query
+        schema:
+          type: string
+      - name: kind
+        in: query
+        schema:
+          $ref: '#/components/schemas/PluginKind'
+      - name: q
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MarketEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/market/entries/{entryId}:
+    parameters:
+    - $ref: '#/components/parameters/MarketEntryId'
+    get:
+      tags:
+      - market
+      operationId: getMarketEntry
+      summary: Market entry detail.
+      responses:
+        '200':
+          description: Entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/market/entries/{entryId}/install:
+    parameters:
+    - $ref: '#/components/parameters/MarketEntryId'
+    post:
+      tags:
+      - market
+      operationId: installMarketEntry
+      summary: Install a market plugin (copies code at the pinned commit; runs nothing, Decision 29).
+      responses:
+        '201':
+          description: Installed plugin; may require settings (`needs_configuration`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/cards:
+    get:
+      tags:
+      - cards
+      operationId: listCards
+      summary: All overview cards (built-in and plugin) with Shape data.
+      responses:
+        '200':
+          description: Cards.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/settings/general:
+    get:
+      tags:
+      - settings
+      operationId: getGeneralSettings
+      summary: General settings page.
+      responses:
+        '200':
+          description: General settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneralSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+      - settings
+      operationId: updateGeneralSettings
+      summary: Update fallback agent, default coder, notify channel, default model, backup dir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeneralSettingsUpdate'
+      responses:
+        '200':
+          description: Updated settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneralSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/settings/appearance:
+    get:
+      tags:
+      - settings
+      operationId: getAppearanceSettings
+      summary: Appearance preference (theme). The shell also keeps a localStorage copy.
+      responses:
+        '200':
+          description: Appearance settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppearanceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+      - settings
+      operationId: updateAppearanceSettings
+      summary: Set theme (`auto` follows the OS).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppearanceSettings'
+      responses:
+        '200':
+          description: Updated appearance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppearanceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/settings/about:
+    get:
+      tags:
+      - settings
+      operationId: getAbout
+      summary: About page versions, address, data dir, database and autostart status.
+      responses:
+        '200':
+          description: About info.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AboutInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/ops/status:
+    get:
+      tags:
+      - settings
+      operationId: getOpsStatus
+      summary: Read-only server, database, systemd, main-daemon and backup health; unavailable probes are unknown.
+      responses:
+        '200':
+          description: Ops health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/usage:
+    get:
+      tags:
+      - usage
+      operationId: getUsage
+      summary: Token usage by day, agent/worker, model and thing.
+      parameters:
+      - name: days
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 90
+          default: 7
+      - $ref: '#/components/parameters/Day'
+      responses:
+        '200':
+          description: Usage breakdowns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/live:
+    get:
+      tags:
+      - live
+      operationId: liveStream
+      summary: 'One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`;
+        server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`,
+        `thing:<id>`, `terminal:<id>`.
+
+        Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}`
+        → `{"op":"pong"}`.
+
+        Data frames: `{"topic":"asks","op":"snapshot|upsert|append|remove","data":...}`.
+
+        Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch
+        worktree on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client
+        `{"op":"input","topic":...,"data":"..."}`, `{"op":"resize","topic":...,"cols":120,"rows":30}`; server
+        `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`. Unsubscribing leaves the shell
+        running; one nobody watches is closed after a while.
+
+        '
+      security:
+      - cookieAuth: []
+      responses:
+        '101':
+          description: Switching Protocols.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: prakta_session
+      description: HttpOnly session cookie set by `POST /api/auth/login`.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+      description: 'Owner token from the secrets file; accepted as `Authorization: Bearer <token>`.'
+  parameters:
+    AgentId:
+      name: agentId
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkerId:
+      name: workerId
+      in: path
+      required: true
+      schema:
+        type: string
+    MachineId:
+      name: machineId
+      in: path
+      required: true
+      schema:
+        type: string
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+    BranchName:
+      name: branchName
+      in: path
+      required: true
+      schema:
+        type: string
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+    AskId:
+      name: askId
+      in: path
+      required: true
+      schema:
+        type: string
+    ThingId:
+      name: thingId
+      in: path
+      required: true
+      schema:
+        type: string
+    BindingId:
+      name: bindingId
+      in: path
+      required: true
+      schema:
+        type: string
+    ScheduleId:
+      name: scheduleId
+      in: path
+      required: true
+      schema:
+        type: string
+    SkillId:
+      name: skillId
+      in: path
+      required: true
+      schema:
+        type: string
+    PluginId:
+      name: pluginId
+      in: path
+      required: true
+      schema:
+        type: string
+    MarketEntryId:
+      name: entryId
+      in: path
+      required: true
+      schema:
+        type: string
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Opaque cursor from the previous page's `next_cursor`.
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 100
+    Day:
+      name: day
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+      description: Local day (YYYY-MM-DD); defaults to the server's current day.
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: Malformed request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Unknown id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: State conflict (already answered, read-only, busy).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unprocessable:
+      description: Validation failed (e.g. invalid SOUL.md frontmatter).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MachineOffline:
+      description: The machine daemon is not connected.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+              example: not_found
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+    LoginRequest:
+      type: object
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          minLength: 1
+    AuthSession:
+      type: object
+      required:
+      - authenticated
+      properties:
+        authenticated:
+          type: boolean
+        owner:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ActorRef'
+          - type: 'null'
+    ActorRef:
+      type: object
+      description: A person, agent, worker or the owner. The shared vocabulary used everywhere.
+      required:
+      - kind
+      - id
+      - name
+      properties:
+        kind:
+          type: string
+          enum:
+          - owner
+          - agent
+          - worker
+          - person
+          - system
+        id:
+          type: string
+        name:
+          type: string
+        color:
+          type:
+          - string
+          - 'null'
+          description: Colour id (e.g. `teal`, `violet`) from the SOUL frontmatter.
+        icon:
+          type:
+          - string
+          - 'null'
+          description: Icon key (e.g. `headset`, `cc`, `codex`).
+    Place:
+      type: object
+      description: Where a session happens. `job` is the scheduled-run extension of the brief's web|chat|branch.
+      required:
+      - kind
+      properties:
+        kind:
+          type: string
+          enum:
+          - web
+          - chat
+          - branch
+          - job
+        channel:
+          type:
+          - string
+          - 'null'
+          example: tg
+        icon:
+          type:
+          - string
+          - 'null'
+          description: Shell icon key of the plugin bringing the channel (e.g. `tg`, `fs-own`).
+        chat_id:
+          type:
+          - string
+          - 'null'
+        chat_title:
+          type:
+          - string
+          - 'null'
+        project_id:
+          type:
+          - string
+          - 'null'
+        branch:
+          type:
+          - string
+          - 'null'
+    SessionKind:
+      type: string
+      enum:
+      - conversation
+      - worker
+    SessionStatus:
+      type: string
+      description: '`idle` = finished/quiet; `running` = active; `waiting` = blocked on the owner (ask); `done` = completed
+        with a result; `failed`/`cancelled`/`interrupted` are the real runtime states the prototype could not show.
+
+        '
+      enum:
+      - idle
+      - running
+      - waiting
+      - done
+      - failed
+      - cancelled
+      - interrupted
+    Effort:
+      type: string
+      enum:
+      - low
+      - medium
+      - high
+    WorkspaceSessionPage:
+      type: object
+      required:
+      - items
+      - total
+      - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+        total:
+          type: integer
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    Session:
+      type: object
+      required:
+      - id
+      - kind
+      - title
+      - actor
+      - place
+      - status
+      - started_by
+      - thing_id
+      - created_at
+      - updated_at
+      - open_asks
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/SessionKind'
+        title:
+          type: string
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        place:
+          $ref: '#/components/schemas/Place'
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        state_text:
+          type:
+          - string
+          - 'null'
+          description: Human status override such as `等你合` / `看完了`.
+        started_by:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ActorRef'
+          - type: 'null'
+        start_source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - owner
+          - agent
+          - terminal
+          - schedule
+          - system
+          - null
+        thing_id:
+          type:
+          - string
+          - 'null'
+        parent_session_id:
+          type:
+          - string
+          - 'null'
+        root_session_id:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        open_asks:
+          type: array
+          items:
+            type: string
+          description: Ids of open asks visible in this session.
+        agent_id:
+          type:
+          - string
+          - 'null'
+        channel:
+          type:
+          - string
+          - 'null'
+        is_group:
+          type:
+          - boolean
+          - 'null'
+        outsider:
+          type: boolean
+          description: A conversation with people other than the owner (a chat, or an agent-to-agent conversation one led to); its text is outside content, not the owner's.
+        trigger:
+          type:
+          - string
+          - 'null'
+          description: "Schedule trigger display, e.g. 每周三 11:00."
+        schedule_id:
+          type:
+          - string
+          - 'null'
+        today:
+          type: boolean
+          description: Has activity on the current day.
+        old_search_only:
+          type: boolean
+        unread:
+          type: boolean
+          description: Active since the owner last read it, or marked unread. Never true for the owner's own terminal sessions.
+        worker:
+          type:
+          - string
+          - 'null'
+        project_id:
+          type:
+          - string
+          - 'null'
+        branch:
+          type:
+          - string
+          - 'null'
+        branch_id:
+          type:
+          - string
+          - 'null'
+        cwd:
+          type:
+          - string
+          - 'null'
+          description: The authoritative working directory the worker process runs in (the main checkout for branch_id-null in-place sessions).
+        workspace_gone:
+          type: boolean
+          description: The named worktree was deleted or detached. Events remain readable, but cwd must not be rebound to a same-name recreation.
+        workspace_gone_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        can_continue:
+          type: boolean
+          description: This session can accept another message in its existing workspace. False for gone workspaces and read-only owner terminals.
+        can_merge:
+          type: boolean
+          description: The session is pinned to an existing named branch incarnation with no running/waiting worker in that branch. Dirty/change checks still apply.
+        base:
+          type:
+          - string
+          - 'null'
+          description: The branch's current merge target from its branch row; null for the @base checkout and detached workspaces.
+        machine_id:
+          type:
+          - string
+          - 'null'
+        model:
+          type:
+          - string
+          - 'null'
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+        read_only:
+          type: boolean
+          description: Review mode (plan / codex read-only).
+        own_terminal:
+          type: boolean
+          description: Owner-opened terminal session discovered from session files; read-only here.
+        read_only_reason:
+          type:
+          - string
+          - 'null'
+        now:
+          type:
+          - string
+          - 'null'
+          description: Current activity while running.
+        elapsed_minutes:
+          type:
+          - integer
+          - 'null'
+        changes:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ChangeStat'
+          - type: 'null'
+        pr_id:
+          type:
+          - string
+          - 'null'
+        report:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/ReportLine'
+    ChangeStat:
+      type: object
+      properties:
+        added:
+          type:
+          - string
+          - 'null'
+          description: "Display with plus, e.g. `+38` or `+1,204`."
+        removed:
+          type:
+          - string
+          - 'null'
+          description: "Display with minus, e.g. `−9` (Unicode minus)."
+        added_count:
+          type:
+          - integer
+          - 'null'
+        removed_count:
+          type:
+          - integer
+          - 'null'
+    ReportLine:
+      type: object
+      required:
+      - text
+      properties:
+        label:
+          type: string
+          description: '`做了` / `验过` / `没做` / `下一步`; empty for unlabeled.'
+        text:
+          type: string
+    SessionRead:
+      type: object
+      required:
+      - read
+      properties:
+        read:
+          type: boolean
+          description: '`true` marks it read as of now; `false` marks it unread.'
+    SessionUpdate:
+      type: object
+      properties:
+        model:
+          type:
+          - string
+          - 'null'
+    SessionContext:
+      type: object
+      required:
+      - model
+      - input_tokens
+      - context_window
+      properties:
+        model:
+          type:
+          - string
+          - 'null'
+          description: Model of the conversation's newest agent model call.
+        input_tokens:
+          type:
+          - integer
+          - 'null'
+          description: That call's prompt size (uncached + cache read + cache write tokens).
+        context_window:
+          type:
+          - integer
+          - 'null'
+          description: The model's configured context window; null when unknown.
+    SessionCreate:
+      type: object
+      description: 'Discriminated by `kind`. For `conversation`, `agent_id` is required and `prompt` is the first owner message.
+        Set `task: true` to open a fresh web task conversation with its own context instead of the agent permanent owner DM.
+        For `worker`, provide `worker` and the project/branch target.
+
+        '
+      required:
+      - kind
+      - prompt
+      properties:
+        kind:
+          $ref: '#/components/schemas/SessionKind'
+        prompt:
+          type: string
+          minLength: 1
+        agent_id:
+          type:
+          - string
+          - 'null'
+        task:
+          type: boolean
+          default: false
+          description: For conversation kind, start an independent titled web task.
+        worker:
+          type:
+          - string
+          - 'null'
+          example: cc
+        project_id:
+          type:
+          - string
+          - 'null'
+        branch:
+          oneOf:
+          - type: object
+            required:
+            - mode
+            properties:
+              mode:
+                type: string
+                enum:
+                - new
+              name:
+                type:
+                - string
+                - 'null'
+                description: Omit for server-generated `wip-NN`.
+              base:
+                type:
+                - string
+                - 'null'
+                description: Base ref for this new branch; same meaning as the top-level `base`.
+          - type: object
+            required:
+            - mode
+            - name
+            properties:
+              mode:
+                type: string
+                enum:
+                - existing
+              name:
+                type: string
+        model:
+          type:
+          - string
+          - 'null'
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+        read_only:
+          type: boolean
+          default: false
+        in_place:
+          type: boolean
+          description: Run a read-only worker in the project's main checkout without creating a branch or worktree. Requires read_only.
+        base:
+          type:
+          - string
+          - 'null'
+          description: Actual base git ref for a new branch. `@base` means the branch currently checked out in the owner checkout; omitted uses the project canonical default.
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          description: For worker kind, the existing conversation that owns the worker and receives its hand-back. Empty, unknown or outsider (non owner-only) ids are rejected before the worker starts; a continuation segment id is stored as its conversation id. This is delivery metadata, not an authorization grant.
+        machine_id:
+          type:
+          - string
+          - 'null'
+    MessageSend:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+        via:
+          type:
+          - string
+          - 'null'
+          example: web
+        mentions:
+          type: array
+          items:
+            type: string
+    ToolCall:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          example: Bash
+        arg:
+          type: string
+          description: Tool arguments as rendered (command/path/query).
+        status:
+          type: string
+          enum:
+          - pending
+          - running
+          - completed
+          - error
+        result:
+          type:
+          - string
+          - 'null'
+          description: What the call returned; in an entry, cut to 1500 characters (`cut`).
+        input:
+          type: object
+          additionalProperties: true
+          description: The call's input as the tool got it; in an entry, strings longer than 1500 characters are cut (`cut`).
+        result_lines:
+          type: integer
+          description: Lines in the whole result.
+        cut:
+          type: boolean
+          description: The entry carries a shortened input or result; `getSessionToolCall` returns the call whole.
+        duration_ms:
+          type:
+          - integer
+          - 'null'
+    SessionEntry:
+      type: object
+      description: One normalized timeline item shared by conversation and worker sessions.
+      required:
+      - id
+      - seq
+      - at
+      - speaker
+      - kind
+      properties:
+        id:
+          type: string
+        seq:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        speaker:
+          $ref: '#/components/schemas/ActorRef'
+        kind:
+          type: string
+          enum:
+          - message
+          - tool
+          - thought
+          - ask
+          - note
+          - handoff
+          - divider
+          description: '`thought`: the model''s reasoning (`text`), shown folded.'
+        session_id:
+          type:
+          - string
+          - 'null'
+          description: The session this entry belongs to; present on every entry returned through a session route or an answer result.
+        side_talk:
+          type: boolean
+          description: True when the item is invisible to the external chat (the grey band).
+        text:
+          type:
+          - string
+          - 'null'
+        tool:
+          $ref: '#/components/schemas/ToolCall'
+        tools:
+          type: array
+          description: All steps of a multi-step tool card (the first/last also mirror `tool`).
+          items:
+            $ref: '#/components/schemas/ToolCall'
+        thoughts:
+          type: array
+          description: A tool card's reasoning between its steps, each before step `after` (`tools.length` for after the last).
+          items:
+            type: object
+            required:
+            - after
+            - text
+            properties:
+              after:
+                type: integer
+              text:
+                type: string
+        duration:
+          type:
+          - string
+          - 'null'
+          example: 25 秒
+        live:
+          type: boolean
+        ask_id:
+          type:
+          - string
+          - 'null'
+          description: The ask an `ask` entry shows, or that an owner `message` answers (an agent's question gets its answer as a message).
+        quote:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Quote'
+          - type: 'null'
+        mentions:
+          type: array
+          items:
+            type: string
+        signature:
+          type:
+          - object
+          - 'null'
+          properties:
+            sent_as_owner_account:
+              type: boolean
+            via:
+              type:
+              - string
+              - 'null'
+        via:
+          type:
+          - string
+          - 'null'
+        visible_in_chat:
+          type:
+          - boolean
+          - 'null'
+        handoff:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/HandoffPayload'
+          - type: 'null'
+        report:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/ReportLine'
+        label:
+          type:
+          - string
+          - 'null'
+          description: "Divider label, e.g. `今天`."
+        icon:
+          type:
+          - string
+          - 'null'
+    Quote:
+      type: object
+      required:
+      - from
+      - text
+      properties:
+        from:
+          type: string
+        text:
+          type: string
+    HandoffPayload:
+      type: object
+      description: Payload for spawn/send/inbox/child-ended grey-band rows.
+      properties:
+        direction:
+          type: string
+          enum:
+          - spawn
+          - send
+          - inbox
+          - child_ended
+        to_session_id:
+          type:
+          - string
+          - 'null'
+        from_session_id:
+          type:
+          - string
+          - 'null'
+        to_agent_id:
+          type:
+          - string
+          - 'null'
+        from_agent_id:
+          type:
+          - string
+          - 'null'
+        child_session_id:
+          type:
+          - string
+          - 'null'
+        child_worker:
+          type:
+          - string
+          - 'null'
+        cwd:
+          type:
+          - string
+          - 'null'
+        report:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportLine'
+    SessionEntryPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionEntry'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: Cursor for the next (newer) page; null when no newer entries exist.
+        prev_cursor:
+          type:
+          - string
+          - 'null'
+          description: Cursor for the previous (older) page; null when no older entries exist.
+    AskOption:
+      type: object
+      required:
+      - label
+      properties:
+        label:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+    AskFact:
+      type: object
+      required:
+      - label
+      - text
+      properties:
+        label:
+          type: string
+          example: 问题
+        text:
+          type: string
+    AskExtraAction:
+      type: object
+      required:
+      - label
+      properties:
+        label:
+          type: string
+        open_pane:
+          type:
+          - object
+          - 'null'
+          properties:
+            tab:
+              type: string
+            session_id:
+              type: string
+        open_doc:
+          type:
+          - object
+          - 'null'
+          properties:
+            agent_id:
+              type: string
+            file_id:
+              type: string
+    AskState:
+      type: string
+      enum:
+      - open
+      - answered
+    AskAnswer:
+      type: object
+      description: Exactly one of `option_index` or `text`.
+      properties:
+        option_index:
+          type: integer
+          minimum: 0
+        text:
+          type: string
+      additionalProperties: false
+    AskAnswerRecord:
+      type: object
+      required:
+      - kind
+      properties:
+        kind:
+          type: string
+          enum:
+          - option
+          - text
+        option_index:
+          type:
+          - integer
+          - 'null'
+        text:
+          type:
+          - string
+          - 'null'
+        at:
+          type: string
+          format: date-time
+        by:
+          $ref: '#/components/schemas/ActorRef'
+    Ask:
+      type: object
+      required:
+      - id
+      - source
+      - session_id
+      - thing_id
+      - question
+      - options
+      - allow_text
+      - state
+      - created_at
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          enum:
+          - conversation
+          - worker
+          - system
+        session_id:
+          type: string
+        also_shown_in:
+          type: array
+          items:
+            type: string
+        thing_id:
+          type:
+          - string
+          - 'null'
+        title:
+          type: string
+        question:
+          type: string
+          description: Markdown question; facts carry problem/change/impact.
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskFact'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskOption'
+        allow_text:
+          type: boolean
+        draft:
+          type:
+          - string
+          - 'null'
+        quote:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Quote'
+          - type: 'null'
+        extra_actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskExtraAction'
+        state:
+          $ref: '#/components/schemas/AskState'
+        answer:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/AskAnswerRecord'
+          - type: 'null'
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        notified_channels:
+          type: array
+          items:
+            type: string
+        chain:
+          type: array
+          description: Actors the thing passed through before this ask, in order, with consecutive repeats collapsed.
+          items:
+            $ref: '#/components/schemas/ActorRef'
+    AskAnswerResult:
+      type: object
+      required:
+      - ask
+      properties:
+        ask:
+          $ref: '#/components/schemas/Ask'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionEntry'
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+        thing:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Thing'
+          - type: 'null'
+    ThingStatus:
+      type: string
+      enum:
+      - waiting
+      - running
+      - done
+    Thing:
+      type: object
+      required:
+      - id
+      - title
+      - status
+      - root_session_id
+      - created_at
+      - session_ids
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/ThingStatus'
+        root_session_id:
+          type: string
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        result:
+          type:
+          - string
+          - 'null'
+        session_ids:
+          type: array
+          items:
+            type: string
+    TraceLane:
+      type: object
+      required:
+      - id
+      - actor
+      properties:
+        id:
+          type: string
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        subtitle:
+          type:
+          - string
+          - 'null'
+        initial:
+          type:
+          - string
+          - 'null'
+    TraceStep:
+      type: object
+      required:
+      - lane
+      - kind
+      properties:
+        lane:
+          type: string
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        kind:
+          type: string
+          enum:
+          - message
+          - tool
+          - handoff
+          - ask
+          - note
+        text:
+          type:
+          - string
+          - 'null'
+        session_id:
+          type:
+          - string
+          - 'null'
+        entry_id:
+          type:
+          - string
+          - 'null'
+        handoff_to_lane:
+          type:
+          - string
+          - 'null'
+        handoff_label:
+          type:
+          - string
+          - 'null'
+        tools:
+          type: array
+          items:
+            type: string
+        pending:
+          type: boolean
+        owner:
+          type: boolean
+    ThingTrace:
+      type: object
+      required:
+      - thing_id
+      - lanes
+      - steps
+      properties:
+        thing_id:
+          type: string
+        lanes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceLane'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceStep'
+    SessionTrace:
+      type: object
+      required:
+      - thing
+      - trace
+      properties:
+        thing:
+          $ref: '#/components/schemas/Thing'
+        trace:
+          $ref: '#/components/schemas/ThingTrace'
+        raw_entries:
+          type: array
+          description: Raw-record view for sessions without lane data.
+          items:
+            $ref: '#/components/schemas/SessionEntry'
+    TreeNode:
+      type: object
+      required:
+      - name
+      - type
+      properties:
+        name:
+          type: string
+        path:
+          type:
+          - string
+          - 'null'
+        type:
+          type: string
+          enum:
+          - file
+          - dir
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - added
+          - modified
+          - deleted
+          - renamed
+          - null
+        note:
+          type:
+          - string
+          - 'null'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeNode'
+    Agent:
+      type: object
+      required:
+      - id
+      - name
+      - color
+      - model
+      - order
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+        color_label:
+          type:
+          - string
+          - 'null'
+        hue:
+          type:
+          - integer
+          - 'null'
+        model:
+          type: string
+        order:
+          type: integer
+        is_owner_assistant:
+          type: boolean
+        description:
+          type:
+          - string
+          - 'null'
+        dm_session_id:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        open_asks:
+          type: integer
+        busy:
+          type: boolean
+    AgentDetail:
+      allOf:
+      - $ref: '#/components/schemas/Agent'
+      - type: object
+        properties:
+          soul:
+            $ref: '#/components/schemas/AgentFile'
+          memory:
+            $ref: '#/components/schemas/MemorySummary'
+    AgentCreate:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+        name:
+          type: string
+        description:
+          type: string
+        model:
+          type: string
+        color:
+          type: string
+        persona:
+          type: string
+          description: SOUL.md body (what follows the frontmatter).
+    AgentUpdate:
+      type: object
+      properties:
+        color:
+          type: string
+        icon:
+          type: string
+        model:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        persona:
+          type: string
+          description: Replaces the SOUL.md body; the header stays as is.
+    MemoryEntry:
+      type: object
+      required:
+      - id
+      - date
+      - text
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+        date:
+          type: string
+          format: date
+        date_display:
+          type: string
+        text:
+          type: string
+        source:
+          type:
+          - string
+          - 'null'
+    MemorySummary:
+      type: object
+      properties:
+        total_count:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemoryEntry'
+    AgentFile:
+      type: object
+      required:
+      - id
+      - path
+      - kind
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+        kind:
+          type: string
+          enum:
+          - soul
+          - memory_index
+          - memory
+          - user
+          - skill
+          - other
+        changed:
+          type:
+          - string
+          - 'null'
+          description: Display change label.
+        frontmatter:
+          type: object
+          additionalProperties:
+            type: string
+        frontmatter_raw:
+          type:
+          - string
+          - 'null'
+        body_md:
+          type: string
+        content:
+          type:
+          - string
+          - 'null'
+        memory:
+          anyOf:
+          - $ref: '#/components/schemas/MemoryEntry'
+          - type: 'null'
+        reviewer_change:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/FileChange'
+          - type: 'null'
+        read_only:
+          type: boolean
+    FileChange:
+      type: object
+      description: A pending reviewer change notice with revert.
+      required:
+      - id
+      - author
+      - at
+      - summary
+      properties:
+        id:
+          type: string
+        author:
+          $ref: '#/components/schemas/ActorRef'
+        at:
+          type: string
+          format: date-time
+        summary:
+          type: string
+        added_line:
+          type:
+          - string
+          - 'null'
+        commit_id:
+          type:
+          - string
+          - 'null'
+    FileCommit:
+      type: object
+      required:
+      - id
+      - at
+      - author
+      - message
+      properties:
+        id:
+          type: string
+        short_id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        author:
+          $ref: '#/components/schemas/ActorRef'
+        message:
+          type: string
+        summary:
+          type: string
+          description: What a commit Prakta made did, in Chinese (`message` is its English subject); absent for a message
+            someone wrote.
+        files:
+          type: array
+          items:
+            type: string
+        diff:
+          type:
+          - string
+          - 'null'
+          description: Unified diff of this commit's change to the file; only `getAgentFileCommit` returns it.
+    AgentFileTree:
+      type: object
+      required:
+      - tree
+      properties:
+        tree:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeNode'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentFile'
+    OwnerProfile:
+      type: object
+      required:
+      - path
+      - body_md
+      properties:
+        path:
+          type: string
+        changed:
+          type:
+          - string
+          - 'null'
+        body_md:
+          type: string
+    AgentThings:
+      type: object
+      properties:
+        asks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ask'
+        running:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+        done:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoneEntry'
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Schedule'
+    DoneEntry:
+      type: object
+      required:
+      - id
+      - title
+      - actor
+      - result
+      - at
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        result:
+          type: string
+        at:
+          type: string
+          format: date-time
+        day:
+          type: string
+          enum:
+          - today
+          - yesterday
+        session_id:
+          type:
+          - string
+          - 'null'
+    Worker:
+      type: object
+      required:
+      - id
+      - name
+      - model_choices
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+        default_model:
+          type: string
+        default_effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+        model_choices:
+          type: array
+          items:
+            type: string
+        effort_choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Effort'
+        enabled:
+          type: boolean
+        plugin_id:
+          type: string
+        canned_reply:
+          type:
+          - string
+          - 'null'
+          description: Demo only; not a real-server field.
+    WorkerUpdate:
+      type: object
+      properties:
+        default_model:
+          type: string
+        default_effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+    WorkerEventRecord:
+      description: 'One stored worker-event row: per-run sequence and timestamp wrap the canonical event payload.'
+      type: object
+      required:
+      - seq
+      - at
+      - event
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+        at:
+          type: string
+          format: date-time
+        event:
+          $ref: ./events.schema.json#/$defs/WorkerEvent
+    ModelsConfig:
+      type: object
+      required:
+      - default_model
+      - agent_model_choices
+      - worker_model_choices
+      - effort_choices
+      - providers
+      properties:
+        default_model:
+          type: string
+        agent_model_choices:
+          type: array
+          items:
+            type: string
+        worker_model_choices:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        effort_choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Effort'
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelProvider'
+    ProviderKind:
+      type: string
+      description: The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need
+        an endpoint; `openai_responses` also an API key. `scripted` serves canned replies (tests and the demo seed) and is
+        accepted only when the server registered a factory for it.
+      enum:
+      - openai_compat
+      - anthropic
+      - openai_responses
+      - scripted
+    ModelProvider:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ProviderKind'
+        endpoint:
+          type:
+          - string
+          - 'null'
+        key_masked:
+          type:
+          - string
+          - 'null'
+          example: sk-…41f
+        enabled:
+          type: boolean
+        status:
+          type: string
+          enum:
+          - ok
+          - error
+          - unknown
+        status_text:
+          type: string
+        models:
+          type: array
+          items:
+            type: string
+        model_count:
+          type:
+          - integer
+          - 'null'
+    ProviderCreate:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/ProviderKind'
+          default: openai_compat
+        endpoint:
+          type: string
+        api_key:
+          type: string
+        models:
+          type: array
+          items:
+            type: string
+    ProviderUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ProviderKind'
+        endpoint:
+          type: string
+        api_key:
+          type: string
+          description: Write-only; an empty string removes the key.
+        enabled:
+          type: boolean
+        models:
+          type: array
+          items:
+            type: string
+    Machine:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - is_main
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        is_main:
+          type: boolean
+        status:
+          type: string
+          enum:
+          - online
+          - offline
+          - connecting
+        status_text:
+          type: string
+        service_version:
+          type:
+          - string
+          - 'null'
+        projects_root:
+          type: string
+        project_count:
+          type: integer
+        os:
+          type:
+          - string
+          - 'null'
+        heartbeat_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkerInstall'
+    MachineJoin:
+      allOf:
+      - $ref: '#/components/schemas/Machine'
+      - type: object
+        required:
+        - join_command
+        - join_token
+        properties:
+          join_token:
+            type: string
+          join_command:
+            type: string
+            description: Shell command containing the one-time token.
+          install_command:
+            type: string
+            description: '`prakta-machine install --server ... --token ...` for a persistent user service.'
+    WorkerInstall:
+      type: object
+      required:
+      - worker_id
+      - machine_id
+      - state
+      properties:
+        worker_id:
+          type: string
+        machine_id:
+          type: string
+        name:
+          type: string
+        version:
+          type:
+          - string
+          - 'null'
+        state:
+          type: string
+          enum:
+          - installed
+          - available
+          - installing
+          - missing
+          - error
+        status_text:
+          type:
+          - string
+          - 'null'
+        logged_in:
+          type: boolean
+        latest_version:
+          type:
+          - string
+          - 'null'
+        install_code:
+          type:
+          - integer
+          - 'null'
+          description: Exit code of the plugin's install/upgrade command when one ran.
+        install_output:
+          type:
+          - string
+          - 'null'
+          description: Tail of the install/upgrade command output for the UI.
+    Project:
+      type: object
+      required:
+      - id
+      - machine_id
+      - tier
+      properties:
+        id:
+          type: string
+        machine_id:
+          type: string
+        machine_name:
+          type:
+          - string
+          - 'null'
+        path:
+          type:
+          - string
+          - 'null'
+        remote_url:
+          type:
+          - string
+          - 'null'
+        default_branch:
+          type:
+          - string
+          - 'null'
+        check_command:
+          type:
+          - string
+          - 'null'
+        tier:
+          type: string
+          enum:
+          - active
+          - quiet
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_active_display:
+          type:
+          - string
+          - 'null'
+        live_session_ids:
+          type: array
+          items:
+            type: string
+        idle_branch_names:
+          type: array
+          items:
+            type: string
+        branch_count:
+          type: integer
+    ProjectCreate:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          description: Repo name / slug.
+        machine_id:
+          type: string
+        path:
+          type:
+          - string
+          - 'null'
+        remote_url:
+          type:
+          - string
+          - 'null'
+        check_command:
+          type:
+          - string
+          - 'null'
+    RepoCandidate:
+      type: object
+      required:
+      - path
+      - name
+      properties:
+        path:
+          type: string
+          description: Absolute path of the discovered git repository on the machine.
+        name:
+          type: string
+        parent:
+          type: string
+          description: Display form of the parent directory, with the machine home abbreviated.
+        last_commit_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Committer time of the checked-out commit; null without commits.
+        machine_id:
+          type:
+          - string
+          - 'null'
+    ProjectDetail:
+      allOf:
+      - $ref: '#/components/schemas/Project'
+      - type: object
+        properties:
+          branches:
+            type: array
+            items:
+              $ref: '#/components/schemas/Branch'
+          tree_sample:
+            type: array
+            items:
+              $ref: '#/components/schemas/TreeNode'
+    Branch:
+      type: object
+      required:
+      - id
+      - project_id
+      - name
+      - listed_as
+      properties:
+        id:
+          type: string
+          example: relaydesk/fix-502
+        project_id:
+          type: string
+        name:
+          type: string
+        title:
+          type:
+          - string
+          - 'null'
+          description: The owner's display name for the workspace; null when never set.
+        listed_as:
+          type: string
+          enum:
+          - live
+          - idle
+        session_ids:
+          type: array
+          items:
+            type: string
+        changes:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ChangeStat'
+          - type: 'null'
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_active_display:
+          type:
+          - string
+          - 'null'
+        pr_id:
+          type:
+          - string
+          - 'null'
+        worktree_path:
+          type: string
+        base:
+          type: string
+          description: Actual merge target recorded when this branch/workspace was created.
+        live_branch:
+          type:
+          - string
+          - 'null'
+          description: For the synthetic @base row, the git branch currently checked out in the owner checkout.
+        ahead:
+          type:
+          - integer
+          - 'null'
+        behind:
+          type:
+          - integer
+          - 'null'
+        dirty:
+          type: boolean
+    BranchCreate:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        base:
+          type:
+          - string
+          - 'null'
+        worktree:
+          type: boolean
+          default: true
+    BranchUpdate:
+      type: object
+      required:
+      - title
+      properties:
+        title:
+          type: string
+          description: New display title; empty clears it.
+    BranchCommit:
+      type: object
+      required:
+      - message
+      properties:
+        message:
+          type: string
+    CommitResult:
+      type: object
+      required:
+      - commit
+      - subject
+      - files
+      - branch
+      properties:
+        commit:
+          type: string
+          description: The new head sha.
+        subject:
+          type: string
+        files:
+          type: integer
+          description: How many paths the commit took in.
+        branch:
+          $ref: '#/components/schemas/Branch'
+    PullRequestCreate:
+      type: object
+      properties:
+        title:
+          type:
+          - string
+          - 'null'
+    PullRequest:
+      type: object
+      required:
+      - number
+      - url
+      - state
+      - checks
+      properties:
+        number:
+          type: integer
+        url:
+          type: string
+        state:
+          type: string
+          enum:
+          - open
+          - draft
+          - merged
+          - closed
+        title:
+          type: string
+        checks:
+          type: string
+          enum:
+          - unknown
+          - running
+          - passed
+          - failed
+          description: Aggregate of the PR's status checks; unknown when it has none.
+        checks_total:
+          type: integer
+        checks_failed:
+          type: integer
+    WorkspaceStatus:
+      type: object
+      required:
+      - id
+      - name
+      - main_checkout
+      - base
+      - dirty_count
+      - busy
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+          description: The workspace's directory on its machine.
+        title:
+          type:
+          - string
+          - 'null'
+        main_checkout:
+          type: boolean
+        base:
+          type: string
+        ahead:
+          type:
+          - integer
+          - 'null'
+          description: Commits on the branch not in its base; null for @base or when git cannot count.
+        behind:
+          type:
+          - integer
+          - 'null'
+        dirty_count:
+          type: integer
+          description: Uncommitted paths (tool caches excluded), what 提交 would take in.
+        dirty_files:
+          type: array
+          items:
+            type: string
+          description: The first uncommitted paths.
+        last_commit:
+          anyOf:
+          - type: object
+            required:
+            - sha
+            - subject
+            properties:
+              sha:
+                type: string
+              subject:
+                type: string
+              at:
+                type: string
+                format: date-time
+          - type: 'null'
+        busy:
+          type: boolean
+          description: A run is live in this worktree; commit, merge and delete are refused.
+        busy_session_id:
+          type:
+          - string
+          - 'null'
+        github:
+          type: boolean
+          description: The project has a GitHub origin and the machine has `gh`, so 开 PR can work.
+        pr:
+          anyOf:
+          - $ref: '#/components/schemas/PullRequest'
+          - type: 'null'
+    BranchMerge:
+      type: object
+      properties:
+        base:
+          type:
+          - string
+          - 'null'
+        session_id:
+          type:
+          - string
+          - 'null'
+          description: Pin the merge to this worker's branch incarnation. A detached historical session cannot merge a same-name recreation.
+        strategy:
+          type: string
+          enum:
+          - merge
+          - squash
+          - rebase
+          default: squash
+        deploy:
+          type: boolean
+          default: false
+    MergeResult:
+      type: object
+      description: >-
+        A merge that ran. merged=false means it hit conflicts: nothing changed
+        and the branch stays. Refusals are errors instead: 409 `dirty`
+        (details[0] lists uncommitted files under `branch`, the branch
+        worktree; `main`, the project's checkout that has the base checked
+        out; or `base`, another worktree that has it), 409 `busy` (a worker
+        session still runs in the branch; details[0].session_id), 409
+        `merge_refused` (GitHub would not merge the pull request, e.g.
+        branch protection or required checks; nothing changed), 422
+        `invalid` (unknown strategy or base), 422 `git_failed` (git or gh
+        failed; message has its output), 404 `not_found`, 503
+        `machine_offline`. A GitHub-ready project merges the open pull
+        request 开 PR recorded, else creates one and merges it.
+      required:
+      - merged
+      - branch
+      properties:
+        merged:
+          type: boolean
+        commit:
+          type:
+          - string
+          - 'null'
+          description: The base branch's new head.
+        base:
+          type: string
+          description: The actual target used by this merge.
+        conflicts:
+          type: array
+          items:
+            type: string
+          description: Files in conflict when merged is false.
+        via:
+          type: string
+          enum:
+          - local
+          - github
+          description: Merged locally, or through the branch's pull request.
+        pr_number:
+          type:
+          - integer
+          - 'null'
+          description: The recorded pull request a github merge used; null when it made its own.
+        branch:
+          $ref: '#/components/schemas/Branch'
+          description: The branch as it was before the merge.
+        deploy:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/DeployResult'
+          - type: 'null'
+    DeployResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - started
+          - succeeded
+          - failed
+        message:
+          type:
+          - string
+          - 'null'
+    DiffFile:
+      type: object
+      required:
+      - path
+      - hunks
+      properties:
+        path:
+          type: string
+        added:
+          type: integer
+        removed:
+          type: integer
+        status:
+          type: string
+          enum:
+          - added
+          - modified
+          - deleted
+          - renamed
+        hunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffLine'
+    DiffLine:
+      type: object
+      required:
+      - type
+      - text
+      properties:
+        type:
+          type: string
+          enum:
+          - hunk
+          - context
+          - add
+          - remove
+        text:
+          type: string
+        old_line:
+          type:
+          - integer
+          - 'null'
+        new_line:
+          type:
+          - integer
+          - 'null'
+    Diff:
+      type: object
+      required:
+      - files
+      properties:
+        base:
+          type:
+          - string
+          - 'null'
+        head:
+          type:
+          - string
+          - 'null'
+        added:
+          type: integer
+        removed:
+          type: integer
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffFile'
+    FileTreeResponse:
+      type: object
+      required:
+      - tree
+      properties:
+        root:
+          type:
+          - string
+          - 'null'
+        tree:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeNode'
+    FileContent:
+      type: object
+      required:
+      - path
+      - content
+      - sha256
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        sha256:
+          type: string
+          description: Content fingerprint for optimistic save (base_sha).
+        language:
+          type:
+          - string
+          - 'null'
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - n
+            - text
+            properties:
+              n:
+                type: integer
+              text:
+                type: string
+              changed:
+                type: boolean
+        changed_lines:
+          type: array
+          items:
+            type: integer
+    FileWrite:
+      type: object
+      required:
+      - content
+      properties:
+        content:
+          type: string
+        base_commit:
+          type:
+          - string
+          - 'null'
+          description: Optimistic concurrency.
+        base_sha:
+          type:
+          - string
+          - 'null'
+          description: FileContent.sha256 the editor loaded; mismatch returns 409 conflict.
+        force:
+          type: boolean
+          description: Overwrite despite a stale base_sha (explicit user choice).
+    Preview:
+      type: object
+      properties:
+        url:
+          type:
+          - string
+          - 'null'
+          format: uri
+        title:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - running
+          - stopped
+          - unknown
+    Channel:
+      type: object
+      required:
+      - id
+      - label
+      properties:
+        id:
+          type: string
+          example: tg
+        label:
+          type: string
+        name:
+          type: string
+        account:
+          type:
+          - string
+          - 'null'
+        plugin_id:
+          type:
+          - string
+          - 'null'
+        fallback_agent_applies:
+          type: boolean
+        enabled:
+          type: boolean
+    WakeMode:
+      type: string
+      enum:
+      - mention
+      - every_message
+    Binding:
+      type: object
+      required:
+      - id
+      - channel
+      - match
+      - match_type
+      - agent_id
+      properties:
+        id:
+          type: string
+        channel:
+          type: string
+        match:
+          type: string
+        match_type:
+          type: string
+          enum:
+          - owner_dm
+          - group
+          - allowlist_dms
+          - owner_slash_ai
+          - web
+          - custom
+        agent_id:
+          type: string
+        wake_mode:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/WakeMode'
+          - type: 'null'
+        session_ids:
+          type: array
+          items:
+            type: string
+        allowlist_size:
+          type:
+          - integer
+          - 'null'
+        enabled:
+          type: boolean
+        chat_id:
+          type: string
+          description: Platform chat id of a group binding; empty for channel-wide rules.
+        chat_title:
+          type: string
+        chat_kind:
+          type: string
+          enum:
+          - dm
+          - group
+        group_note:
+          type: string
+          description: The owner's note for the chat, given to the agent at a conversation's start
+            and again when it changes.
+        note_version:
+          type: integer
+          description: Bumped on every note change.
+        allowlist:
+          type: array
+          description: Sender (or DM chat) ids an allowlist_dms binding answers.
+          items:
+            type: string
+    BindingCreate:
+      type: object
+      required:
+      - channel
+      - match
+      - agent_id
+      properties:
+        channel:
+          type: string
+        match:
+          type: string
+        match_type:
+          type: string
+          enum:
+          - owner_dm
+          - group
+          - allowlist_dms
+          - owner_slash_ai
+          - web
+          - custom
+        agent_id:
+          type: string
+        wake_mode:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/WakeMode'
+          - type: 'null'
+        chat_id:
+          type: string
+        chat_title:
+          type: string
+        group_note:
+          type: string
+        allowlist:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+    UnboundChat:
+      type: object
+      description: A chat Prakta saw a message from without a binding.
+      required:
+      - channel
+      - chat_id
+      - chat_title
+      - chat_kind
+      - last_sender_id
+      - last_sender_name
+      - last_sender_is_owner
+      - last_seen_at
+      properties:
+        channel:
+          type: string
+        chat_id:
+          type: string
+        chat_title:
+          type: string
+        chat_kind:
+          type: string
+          enum:
+          - dm
+          - group
+        last_sender_id:
+          type: string
+        last_sender_name:
+          type: string
+        last_sender_is_owner:
+          type: boolean
+        last_seen_at:
+          type: string
+          format: date-time
+    BindingUpdate:
+      type: object
+      properties:
+        agent_id:
+          type: string
+        wake_mode:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/WakeMode'
+          - type: 'null'
+        match:
+          type: string
+        enabled:
+          type: boolean
+        chat_title:
+          type: string
+        group_note:
+          type: string
+        allowlist:
+          type: array
+          items:
+            type: string
+    Person:
+      type: object
+      required:
+      - id
+      - display_name
+      properties:
+        id:
+          type: string
+        display_name:
+          type: string
+        channels:
+          type: array
+          items:
+            type: string
+        allowlisted:
+          type: boolean
+    Schedule:
+      type: object
+      required:
+      - id
+      - title
+      - agent_id
+      - enabled
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        when:
+          type: string
+          description: "Human schedule text, e.g. 每天 09:00."
+        cron:
+          type:
+          - string
+          - 'null'
+        timezone:
+          type:
+          - string
+          - 'null'
+        agent_id:
+          type: string
+        agent:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ActorRef'
+          - type: 'null'
+        kind:
+          type: string
+          enum:
+          - message
+          - job
+          description: '`message` sends `message` to the agent; `job` runs the plugin job `job` of `plugin_id` (edited on
+            the plugin page).'
+        message:
+          type: string
+          description: What a `message` schedule says to its agent.
+        plugin_id:
+          type:
+          - string
+          - 'null'
+        job:
+          type:
+          - string
+          - 'null'
+        enabled:
+          type: boolean
+        session_id:
+          type:
+          - string
+          - 'null'
+          description: Conversation each run is delivered to; null means the schedule's own job conversation.
+        session_ids:
+          type: array
+          items:
+            type: string
+        last_run_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        next_run_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ScheduleCreate:
+      type: object
+      description: A cron expression or a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`), and either a `message`
+        for the agent or a plugin's `plugin_id` + `job`.
+      required:
+      - title
+      - agent_id
+      properties:
+        title:
+          type: string
+        when:
+          type: string
+        cron:
+          type: string
+        timezone:
+          type: string
+        agent_id:
+          type: string
+        message:
+          type: string
+        plugin_id:
+          type: string
+        job:
+          type: string
+        session_id:
+          type: string
+          description: Conversation each run is delivered to (e.g. `dm-review`); omitted or empty means the schedule's
+            own job conversation.
+        enabled:
+          type: boolean
+          default: true
+    ScheduleUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        when:
+          type: string
+        cron:
+          type: string
+        enabled:
+          type: boolean
+        agent_id:
+          type: string
+        message:
+          type: string
+          description: A `message` schedule's text; it cannot be emptied.
+        session_id:
+          type: string
+          description: Conversation each run is delivered to; empty clears it back to the schedule's own job conversation.
+    Skill:
+      type: object
+      required:
+      - id
+      - name
+      - scope
+      - read_only
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        dir:
+          type: string
+        scope:
+          type: string
+          enum:
+          - all
+          - agent
+          - plugin
+          - repo
+        scope_label:
+          type: string
+        owner_agent_id:
+          type:
+          - string
+          - 'null'
+        plugin_id:
+          type:
+          - string
+          - 'null'
+        read_only:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillFileMeta'
+    SkillFileMeta:
+      type: object
+      required:
+      - path
+      properties:
+        path:
+          type: string
+        language:
+          type:
+          - string
+          - 'null'
+        size:
+          type:
+          - integer
+          - 'null'
+    SkillFile:
+      allOf:
+      - $ref: '#/components/schemas/SkillFileMeta'
+      - type: object
+        required:
+        - content
+        properties:
+          content:
+            type: string
+          frontmatter:
+            type: object
+            additionalProperties:
+              type: string
+          editable:
+            type: boolean
+    SkillList:
+      type: object
+      required:
+      - items
+      - tree
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Skill'
+        tree:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeNode'
+    PluginKind:
+      type: string
+      description: Stable codes; the shell localizes to the prototype's Chinese group labels.
+      enum:
+      - channel
+      - worker
+      - connection
+      - card
+      - capability
+    PluginRowStatus:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        text:
+          type: string
+    PluginRow:
+      type: object
+      required:
+      - label
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        mono:
+          type: boolean
+        status:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/PluginRowStatus'
+          - type: 'null'
+        action:
+          type:
+          - string
+          - 'null'
+          description: Action code (`relogin`, `fill`, `change`, `install_on_machine`, `upgrade_all`, ...).
+        action_label:
+          type:
+          - string
+          - 'null'
+        toggle:
+          type: boolean
+        toggle_value:
+          type: boolean
+        note:
+          type:
+          - string
+          - 'null'
+        error:
+          type: boolean
+    PluginSection:
+      type: object
+      required:
+      - title
+      - rows
+      properties:
+        title:
+          type: string
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginRow'
+    PluginUpdate:
+      type: object
+      required:
+      - version
+      properties:
+        version:
+          type: string
+        note:
+          type:
+          - string
+          - 'null'
+        gives:
+          description: What the new version's manifest declares, for the update's trust confirmation.
+            Absent when the market was last read before entries carried it; check for updates
+            again to get it.
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketGive'
+    Plugin:
+      type: object
+      required:
+      - id
+      - kind
+      - name
+      - enabled
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/PluginKind'
+        icon:
+          type: string
+        name:
+          type: string
+        sub:
+          type: string
+        desc:
+          type: string
+        enabled:
+          type: boolean
+        bundled:
+          type: boolean
+        builtin:
+          type: boolean
+        error:
+          type: boolean
+        version:
+          type:
+          - string
+          - 'null'
+        update:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/PluginUpdate'
+          - type: 'null'
+        source:
+          type:
+          - string
+          - 'null'
+        source_commit:
+          type:
+          - string
+          - 'null'
+        channel:
+          type:
+          - string
+          - 'null'
+        overview_card_id:
+          type:
+          - string
+          - 'null'
+        has_settings:
+          type: boolean
+        needs_configuration:
+          type: boolean
+          description: A required setting or secret is still empty, so the plugin cannot work yet.
+        restart_required:
+          type: boolean
+          description: The plugin's state changed in a way that takes effect after a restart (its noeta extensions).
+    PluginDetail:
+      allOf:
+      - $ref: '#/components/schemas/Plugin'
+      - type: object
+        properties:
+          sections:
+            type: array
+            items:
+              $ref: '#/components/schemas/PluginSection'
+          routes:
+            type: array
+            items:
+              $ref: '#/components/schemas/Binding'
+          worker:
+            anyOf:
+            - allOf:
+              - $ref: '#/components/schemas/Worker'
+            - type: 'null'
+          installs:
+            type: array
+            items:
+              $ref: '#/components/schemas/WorkerInstall'
+          settings_schema:
+            type: array
+            items:
+              type: object
+              additionalProperties: true
+    PluginSettings:
+      type: object
+      required:
+      - values
+      properties:
+        values:
+          type: object
+          additionalProperties: true
+        secrets_configured:
+          type: array
+          items:
+            type: string
+        fields:
+          type: array
+          description: The manifest's `settings` declarations (plugin.schema.json `Setting`).
+          items:
+            type: object
+            additionalProperties: true
+        secret_fields:
+          type: array
+          description: The manifest's `secrets` declarations (plugin.schema.json `Secret`); values are never returned.
+          items:
+            type: object
+            additionalProperties: true
+    PluginActionResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        message:
+          type:
+          - string
+          - 'null'
+        plugin:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Plugin'
+          - type: 'null'
+    MarketSource:
+      type: object
+      required:
+      - id
+      - repo
+      properties:
+        id:
+          type: string
+        repo:
+          type: string
+          example: github.com/prakta/plugins
+        url:
+          type:
+          - string
+          - 'null'
+        entries_count:
+          type:
+          - integer
+          - 'null'
+        default_branch:
+          type:
+          - string
+          - 'null'
+    MarketSourceCreate:
+      type: object
+      required:
+      - repo
+      properties:
+        repo:
+          type: string
+        url:
+          type: string
+    MarketNeed:
+      type: object
+      required:
+      - label
+      properties:
+        label:
+          type: string
+        state:
+          type: string
+        action:
+          type: string
+        kind:
+          type: string
+          enum:
+          - setting
+          - secret
+    MarketGive:
+      type: object
+      required:
+      - what
+      - detail
+      properties:
+        what:
+          type: string
+        detail:
+          type: string
+    MarketEntry:
+      type: object
+      required:
+      - id
+      - kind
+      - name
+      - source
+      - version
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/PluginKind'
+        icon:
+          type: string
+        name:
+          type: string
+        desc:
+          type: string
+        source:
+          type: string
+        version:
+          type: string
+        source_commit:
+          type: string
+        needs_after_install:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketNeed'
+        gives:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketGive'
+        overview_card_on_install:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Card'
+          - type: 'null'
+        installed:
+          type: boolean
+    InstallResult:
+      type: object
+      required:
+      - plugin
+      properties:
+        plugin:
+          $ref: '#/components/schemas/Plugin'
+        needs_configuration:
+          type: boolean
+        card_added:
+          type: boolean
+        message:
+          type:
+          - string
+          - 'null'
+    CardDescriptor:
+      type: object
+      required:
+      - id
+      - title
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        plugin_id:
+          type:
+          - string
+          - 'null'
+        plugin_name:
+          type:
+          - string
+          - 'null'
+          description: Display name of the plugin that owns this card; null for built-in cards.
+        kind:
+          type:
+          - string
+          - 'null'
+    Card:
+      type: object
+      required:
+      - descriptor
+      - data
+      properties:
+        descriptor:
+          $ref: '#/components/schemas/CardDescriptor'
+        data:
+          $ref: ./events.schema.json#/$defs/Shape
+    PanelDescriptor:
+      type: object
+      required:
+      - id
+      - title
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        plugin_id:
+          type:
+          - string
+          - 'null'
+    PanelData:
+      type: object
+      required:
+      - id
+      - title
+      - data
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        data:
+          $ref: ./events.schema.json#/$defs/Shape
+    GeneralSettings:
+      type: object
+      required:
+      - fallback_agent
+      - default_coder
+      - notify_channel
+      - default_model
+      - backup_dir
+      properties:
+        fallback_agent:
+          type: string
+        default_coder:
+          type: string
+        notify_channel:
+          type: string
+        notify_choices:
+          type: array
+          items:
+            type: string
+        notify_unreachable:
+          type: array
+          items:
+            type: string
+          description: Choices with no chat to notify yet (the owner has never written to the bot
+            there); asks are notified there once they do.
+        default_model:
+          type: string
+        backup_dir:
+          type: string
+        timezone:
+          type: string
+          description: IANA zone the schedules and day boundaries use.
+        self_upgrade:
+          type: boolean
+          description: Prakta may merge and upgrade itself without asking (Decision 15).
+        rollback_verified:
+          type: boolean
+          description: '`self_upgrade` can be switched on only once rollback has been verified.'
+    GeneralSettingsUpdate:
+      type: object
+      properties:
+        fallback_agent:
+          type: string
+        default_coder:
+          type: string
+        notify_channel:
+          type: string
+        default_model:
+          type: string
+        backup_dir:
+          type: string
+        timezone:
+          type: string
+        self_upgrade:
+          type: boolean
+    AppearanceSettings:
+      type: object
+      required:
+      - theme
+      properties:
+        theme:
+          type: string
+          enum:
+          - auto
+          - light
+          - dark
+        storage_key:
+          type:
+          - string
+          - 'null'
+    AboutInfo:
+      type: object
+      required:
+      - prakta
+      - noeta
+      - address
+      - data_dir
+      - database
+      - database_status
+      - autostart
+      - autostart_status
+      properties:
+        prakta:
+          type: string
+        noeta:
+          type: string
+        address:
+          type: string
+          format: uri
+        data_dir:
+          type: string
+        database:
+          type: string
+        database_status:
+          type: string
+        autostart:
+          type: string
+        autostart_status:
+          type: string
+        ops:
+          $ref: '#/components/schemas/OpsStatus'
+    OpsStatus:
+      type: object
+      required:
+      - checked_at
+      - server
+      - database
+      - service
+      - linger
+      - machine
+      - backup
+      properties:
+        checked_at:
+          type: string
+          format: date-time
+        server:
+          type: object
+          required: [version, commit, kind]
+          properties:
+            version:
+              type: string
+            commit:
+              type: [string, 'null']
+            kind:
+              type: string
+        database:
+          type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [connected, disconnected]
+        service:
+          type: object
+          required: [unit, active, enabled]
+          properties:
+            unit:
+              type: string
+            active:
+              type: string
+            enabled:
+              type: string
+        linger:
+          type: string
+          description: yes/no when loginctl answered, otherwise unknown.
+        machine:
+          type: object
+          required: [id, name, status, connected, protocol, version, last_heartbeat, heartbeat_age_seconds]
+          properties:
+            id:
+              type: [string, 'null']
+            name:
+              type: [string, 'null']
+            status:
+              type: string
+              enum: [online, offline, connecting, unknown, not_registered]
+            connected:
+              type: [boolean, 'null']
+              description: Live socket state in the API process; null for the standalone CLI.
+            protocol:
+              type: [integer, 'null']
+            version:
+              type: [string, 'null']
+            last_heartbeat:
+              type: [string, 'null']
+              format: date-time
+            heartbeat_age_seconds:
+              type: [integer, 'null']
+        backup:
+          type: object
+          required: [dir, dir_known, last_path, last_at, age_seconds, status, last_success]
+          properties:
+            dir:
+              type: string
+            dir_known:
+              type: boolean
+            last_path:
+              type: [string, 'null']
+            last_at:
+              type: [string, 'null']
+              format: date-time
+            age_seconds:
+              type: [integer, 'null']
+            status:
+              type: string
+              enum: [success, failed, none, unknown]
+            last_success:
+              type: [boolean, 'null']
+    UsageDay:
+      type: object
+      required:
+      - date
+      - tokens
+      properties:
+        date:
+          type: string
+          format: date
+        wan:
+          type: integer
+          description: 万 tokens.
+        tokens:
+          type: integer
+    UsageAgent:
+      type: object
+      required:
+      - actor
+      - tokens
+      properties:
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        wan:
+          type: integer
+        tokens:
+          type: integer
+    UsageModel:
+      type: object
+      required:
+      - model
+      - tokens
+      properties:
+        model:
+          type: string
+        used_by_label:
+          type: string
+        wan:
+          type: integer
+        tokens:
+          type: integer
+    UsageThing:
+      type: object
+      required:
+      - label
+      - tokens
+      properties:
+        label:
+          type: string
+        session_id:
+          type:
+          - string
+          - 'null'
+        thing_id:
+          type:
+          - string
+          - 'null'
+        wan:
+          type: integer
+        tokens:
+          type: integer
+    Usage:
+      type: object
+      required:
+      - by_day
+      - today_by_agent
+      - today_by_model
+      - today_by_thing
+      properties:
+        unit:
+          type: string
+        by_day:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageDay'
+        today_by_agent:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageAgent'
+        today_by_model:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageModel'
+        today_by_thing:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageThing'
+        today_rest_tokens:
+          type: integer
+        week_total_tokens:
+          type: integer
+    OverviewFigure:
+      type: object
+      required:
+      - key
+      - label
+      - value
+      properties:
+        key:
+          type: string
+          enum:
+          - wait
+          - run
+          - done
+          - conv
+          - tokens
+        label:
+          type: string
+        value:
+          type: integer
+        unit:
+          type:
+          - string
+          - 'null'
+    OverviewRunningRow:
+      type: object
+      required:
+      - session
+      - title
+      properties:
+        session:
+          $ref: '#/components/schemas/Session'
+        title:
+          type: string
+        thing_id:
+          type:
+          - string
+          - 'null'
+        chain:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActorRef'
+    ConversationCount:
+      type: object
+      required:
+      - actor
+      - count
+      properties:
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        count:
+          type: integer
+        sub:
+          type: string
+    Overview:
+      type: object
+      required:
+      - figures
+      - open_asks
+      - running
+      - done_today
+      - conversations_today
+      properties:
+        day:
+          type: string
+          format: date
+        figures:
+          type: array
+          items:
+            $ref: '#/components/schemas/OverviewFigure'
+        open_asks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ask'
+        running:
+          type: array
+          items:
+            $ref: '#/components/schemas/OverviewRunningRow'
+        done_today:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoneEntry'
+        done_yesterday:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoneEntry'
+        conversations_today:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationCount'
+    SearchResult:
+      type: object
+      required:
+      - groups
+      properties:
+        query:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchGroup'
+    SearchGroup:
+      type: object
+      required:
+      - kind
+      - items
+      properties:
+        kind:
+          type: string
+          enum:
+          - ask
+          - session
+          - agent
+          - worker
+          - action
+          - plugin
+          - market
+          - settings
+        label:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchItem'
+    SearchItem:
+      type: object
+      required:
+      - id
+      - title
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type:
+          - string
+          - 'null'
+        icon:
+          type:
+          - string
+          - 'null'
+        state:
+          type:
+          - string
+          - 'null'
+        action:
+          type: string
+          description: Client navigation target, e.g. `session:w502`, `settings:gen`, `plugin:cc`.
+    TreeAgentSession:
+      type: object
+      required:
+      - id
+      - title
+      - status
+      - kind
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        kind:
+          $ref: '#/components/schemas/SessionKind'
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        state_text:
+          type:
+          - string
+          - 'null'
+        channel:
+          type:
+          - string
+          - 'null'
+        is_group:
+          type: boolean
+        icon:
+          type:
+          - string
+          - 'null'
+        time_label:
+          type:
+          - string
+          - 'null'
+          description: Deprecated display-only HH:MM; clients format `updated_at` themselves.
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Raw last-activity timestamp.
+        today:
+          type: boolean
+        open_asks:
+          type: integer
+        worker:
+          type:
+          - string
+          - 'null'
+        branch:
+          type:
+          - string
+          - 'null'
+        now:
+          type:
+          - string
+          - 'null'
+        own_terminal:
+          type: boolean
+          description: Owner-opened terminal session discovered from session files; read-only in the shell.
+        trigger:
+          type:
+          - string
+          - 'null'
+          description: Raw schedule trigger code (e.g. `weekly:wed:11:00`); the client renders the localized label.
+        changes:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ChangeStat'
+          - type: 'null'
+        unread:
+          type: boolean
+          description: Same as `Session.unread`.
+    TreeAgent:
+      type: object
+      required:
+      - agent
+      - sessions
+      - open_asks
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeAgentSession'
+        worker_sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeAgentSession'
+        scheduled_sessions:
+          type: array
+          description: The agent's scheduled-run (job) conversations, newest first; kept out of `sessions`.
+          items:
+            $ref: '#/components/schemas/TreeAgentSession'
+        open_asks:
+          type: integer
+        busy:
+          type: boolean
+        dm_unread:
+          type: boolean
+          description: The owner DM (`agent.dm_session_id`, not listed in `sessions`) is unread.
+        overflow_count:
+          type: integer
+          description: How many of `sessions` (the last ones) the tree folds under "更多".
+    TreeProjectBranch:
+      type: object
+      required:
+      - id
+      - name
+      - listed_as
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        title:
+          type:
+          - string
+          - 'null'
+          description: Display name shown before the branch name — the owner's title, else the first run's title; null for @base.
+        listed_as:
+          type: string
+          enum:
+          - live
+          - idle
+        main_checkout:
+          type: boolean
+          description: The stable owner-checkout workspace. Its id/name are `@base`; live_branch names the branch currently checked out there.
+        live_branch:
+          type:
+          - string
+          - 'null'
+          description: Actual live git branch for @base.
+        base:
+          type:
+          - string
+          - 'null'
+          description: Actual merge target for a named branch; for @base this is the live HEAD used for diffs.
+        workspace_gone:
+          type: boolean
+          description: Historical detached incarnation; its id is non-resolvable and its sessions cannot continue or merge.
+        can_merge:
+          type: boolean
+        session_count:
+          type: integer
+          description: Total worker sessions in this workspace incarnation, not only the embedded recent page.
+        older_sessions_count:
+          type: integer
+        has_more_sessions:
+          type: boolean
+        sessions_next_cursor:
+          type:
+          - string
+          - 'null'
+          description: Cursor for GET the branch sessions endpoint when older runs exist.
+        session:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/TreeAgentSession'
+          - type: 'null'
+        sessions:
+          type: array
+          description: Recent worker sessions on this branch, newest first, capped at 30; use session_count and sessions_next_cursor for older runs.
+          items:
+            $ref: '#/components/schemas/TreeAgentSession'
+        changes:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/ChangeStat'
+          - type: 'null'
+        age_label:
+          type:
+          - string
+          - 'null'
+          description: Deprecated display-only age; clients format `last_active_at` themselves.
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Raw last branch activity timestamp.
+        open_asks:
+          type: integer
+    TreeProject:
+      type: object
+      required:
+      - project
+      - branches
+      properties:
+        project:
+          $ref: '#/components/schemas/Project'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeProjectBranch'
+        idle_count:
+          type: integer
+        open_asks:
+          type: integer
+    Tree:
+      type: object
+      required:
+      - agents
+      - projects
+      - plugin_error
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeAgent'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeProject'
+        quiet_projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        plugin_error:
+          type: boolean
+        open_ask_count:
+          type: integer
+    LiveClientMessage:
+      oneOf:
+      - $ref: '#/components/schemas/LiveSubscribe'
+      - $ref: '#/components/schemas/LiveUnsubscribe'
+      - $ref: '#/components/schemas/LivePing'
+      - $ref: '#/components/schemas/LiveTerminalInput'
+      - $ref: '#/components/schemas/LiveTerminalResize'
+    LiveSubscribe:
+      type: object
+      required:
+      - op
+      - topics
+      properties:
+        op:
+          type: string
+          const: subscribe
+        topics:
+          type: array
+          items:
+            type: string
+    LiveUnsubscribe:
+      type: object
+      required:
+      - op
+      - topics
+      properties:
+        op:
+          type: string
+          const: unsubscribe
+        topics:
+          type: array
+          items:
+            type: string
+    LivePing:
+      type: object
+      required:
+      - op
+      properties:
+        op:
+          type: string
+          const: ping
+    LiveTerminalInput:
+      type: object
+      required:
+      - op
+      - topic
+      - data
+      properties:
+        op:
+          type: string
+          const: input
+        topic:
+          type: string
+          pattern: ^terminal:.+
+        data:
+          type: string
+    LiveTerminalResize:
+      type: object
+      required:
+      - op
+      - topic
+      - cols
+      - rows
+      properties:
+        op:
+          type: string
+          const: resize
+        topic:
+          type: string
+          pattern: ^terminal:.+
+        cols:
+          type: integer
+          minimum: 1
+        rows:
+          type: integer
+          minimum: 1
+    LiveServerMessage:
+      oneOf:
+      - $ref: '#/components/schemas/LiveDataFrame'
+      - $ref: '#/components/schemas/LivePong'
+      - $ref: '#/components/schemas/LiveTerminalOpen'
+      - $ref: '#/components/schemas/LiveTerminalOutput'
+      - $ref: '#/components/schemas/LiveTerminalExit'
+    LiveDataFrame:
+      type: object
+      description: A `snapshot` comes after each subscribe to a topic that has one. A `snapshot` with `data` null means
+        changes may have been missed (the server's change feed reconnected); refetch the topic over HTTP. `data` is
+        shaped per topic by `LiveFrameData`.
+      required:
+      - topic
+      - op
+      properties:
+        topic:
+          type: string
+          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `plugins`, `machines`,
+            `projects`.'
+        op:
+          type: string
+          enum:
+          - snapshot
+          - upsert
+          - append
+          - remove
+        data:
+          anyOf:
+          - $ref: '#/components/schemas/LiveFrameData'
+          - type: 'null'
+    LiveFrameData:
+      description: "The `data` payload of a `LiveDataFrame`, shaped by the frame's `topic` prefix and `op`. The union is intentionally loose: a frame validates when its data matches any topic shape."
+      anyOf:
+      - $ref: '#/components/schemas/Tree'
+      - $ref: '#/components/schemas/Overview'
+      - type: array
+        items:
+          $ref: '#/components/schemas/Ask'
+      - $ref: '#/components/schemas/SessionEntry'
+      - $ref: '#/components/schemas/Session'
+      - $ref: '#/components/schemas/LiveEntryUpsert'
+      - $ref: '#/components/schemas/LiveSessionUpsert'
+      - $ref: '#/components/schemas/LiveSessionSnapshot'
+      - $ref: '#/components/schemas/LiveSessionsSnapshot'
+      - $ref: '#/components/schemas/LivePartial'
+      - $ref: '#/components/schemas/ThingTrace'
+      - $ref: '#/components/schemas/Thing'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/Plugin'
+      - type: array
+        items:
+          $ref: '#/components/schemas/Machine'
+      - type: array
+        items:
+          $ref: '#/components/schemas/Project'
+    LiveSessionUpsert:
+      type: object
+      required:
+      - session
+      properties:
+        session:
+          $ref: '#/components/schemas/Session'
+    LiveSessionsSnapshot:
+      type: object
+      description: The `snapshot` of `sessions`, the index `listSessions` returns. Every session change follows as an `upsert`
+        of `LiveSessionUpsert`, a session started anywhere included.
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+    LiveSessionSnapshot:
+      type: object
+      description: The `snapshot` of `session:<id>`, the whole timeline in `items` (as `SessionEntryPage`).
+      required:
+      - session
+      - items
+      properties:
+        session:
+          $ref: '#/components/schemas/Session'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionEntry'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    LiveEntryUpsert:
+      type: object
+      required:
+      - entry
+      properties:
+        entry:
+          $ref: '#/components/schemas/SessionEntry'
+    LivePartial:
+      type: object
+      description: 'A streamed reply fragment on `session:<id>` (an `upsert`), for worker sessions and agent conversations
+        alike. `partial.text` is the text since the previous fragment: append it to the live tail of its kind. `reset`
+        drops the tail first (a new model call or a retry). The tail ends when the final entry is appended or the session
+        stops running.'
+      required:
+      - session_id
+      - partial
+      properties:
+        session_id:
+          type: string
+        partial:
+          oneOf:
+          - $ref: ./events.schema.json#/$defs/Said
+          - $ref: ./events.schema.json#/$defs/Thought
+        reset:
+          type: boolean
+    LivePong:
+      type: object
+      required:
+      - op
+      properties:
+        op:
+          type: string
+          const: pong
+    LiveTerminalOpen:
+      type: object
+      required:
+      - op
+      - topic
+      properties:
+        op:
+          type: string
+          const: open
+        topic:
+          type: string
+          pattern: ^terminal:.+
+        cols:
+          type: integer
+        rows:
+          type: integer
+    LiveTerminalOutput:
+      type: object
+      required:
+      - op
+      - topic
+      - data
+      properties:
+        op:
+          type: string
+          const: output
+        topic:
+          type: string
+          pattern: ^terminal:.+
+        data:
+          type: string
+    LiveTerminalExit:
+      type: object
+      description: The shell ended, or never started (`code` -1 with a `reason`). Subscribe again to open a new one.
+      required:
+      - op
+      - topic
+      - code
+      properties:
+        op:
+          type: string
+          const: exit
+        topic:
+          type: string
+          pattern: ^terminal:.+
+        code:
+          type: integer
+        reason:
+          type: string
+          description: Why there is no shell (the session has no branch, its machine is offline...).

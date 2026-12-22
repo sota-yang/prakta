@@ -1,0 +1,45 @@
+{
+  "name": "feishu",
+  "title": "飞书机器人",
+  "icon": "fs",
+  "version": "0.0.0",
+  "description": "飞书的群和私聊接给 Bot",
+  "api": 1,
+  "brings": {
+    "channels": ["feishu"],
+    "skills": ["feishu-history"]
+  },
+  "settings": [
+    {
+      "key": "owner_id",
+      "title": "你的飞书 ID",
+      "description": "你在这个应用下的 open_id（ou_…），或你的 user_id / union_id。从它发来的消息算你（主人）的。",
+      "type": "string",
+      "required": true
+    },
+    {
+      "key": "domain",
+      "title": "平台",
+      "type": "choice",
+      "options": [
+        { "value": "feishu", "label": "飞书（open.feishu.cn）" },
+        { "value": "lark", "label": "Lark（open.larksuite.com）" }
+      ],
+      "default": "feishu"
+    }
+  ],
+  "secrets": [
+    {
+      "key": "FEISHU_APP_ID",
+      "title": "App ID",
+      "description": "在开发者后台这个应用的凭证页里（cli_…）。",
+      "required": true
+    },
+    {
+      "key": "FEISHU_APP_SECRET",
+      "title": "App Secret",
+      "description": "和 App ID 在同一页。",
+      "required": true
+    }
+  ]
+}

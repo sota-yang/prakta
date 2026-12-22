@@ -1,0 +1,20 @@
+[project]
+name = "prakta-plugin-feishu-own"
+version = "0.0.0"
+description = "The owner's own Feishu / Lark identity as a channel, polled through lark-cli."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk"]
+
+[project.entry-points."noeta.channels"]
+feishu_own = "prakta_plugin_feishu_own:FeishuOwnChannel"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

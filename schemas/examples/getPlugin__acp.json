@@ -1,0 +1,31 @@
+{
+  "id": "acp",
+  "kind": "worker",
+  "icon": "engine",
+  "name": "ACP",
+  "sub": "没开",
+  "desc": "接 Gemini CLI、opencode 这类命令行 Agent",
+  "enabled": false,
+  "bundled": false,
+  "builtin": false,
+  "error": false,
+  "version": "0.1.0",
+  "update": null,
+  "source": "prakta-plugins",
+  "source_commit": "004a727",
+  "channel": null,
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "能接的",
+      "rows": [
+        {
+          "label": "命令行 Agent",
+          "value": "Gemini CLI、opencode 等"
+        }
+      ]
+    }
+  ],
+  "installs": []
+}

@@ -1,0 +1,11 @@
+/* ---- who is who: an Agent is round, in its own color (its name too where it speaks); a worker is a dark square with its own mark; people are grey letters ---- */
+span.aic.agt{border-radius:50% !important;background:oklch(var(--tintL) var(--tintC) var(--h));color:oklch(var(--markL) var(--markC) var(--h))}
+b.agn{color:oklch(var(--nameL) var(--nameC) var(--h))}
+span.aic.eng{background:var(--eng);color:var(--on-eng);border-radius:6px}
+.nl span.aic.eng{border-radius:8px}
+span.aic.eng svg{stroke-width:2}
+[data-theme="dark"] span.aic.eng{box-shadow:inset 0 0 0 1px var(--line2)}
+span.aic.xs{width:15px;height:15px;border-radius:4px;margin-right:5px;vertical-align:-3px;display:inline-grid} span.aic.xs svg{width:10px;height:10px}
+.row .rt span.aic.xs{margin-right:0}
+.avb{display:inline-grid;border-radius:50%;cursor:pointer} .avb:hover span.aic{box-shadow:0 0 0 2px var(--line2)}
+.cdot{width:14px;height:14px;border-radius:50%;flex:none;background:oklch(var(--markL) var(--markC) var(--h))}

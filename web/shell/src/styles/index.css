@@ -1,0 +1,34 @@
+/* Prakta design system — ported verbatim from the prototype stylesheet.
+   Import order is the prototype cascade order; later rules win. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./layout.css";
+@import "./state.css";
+@import "./tree.css";
+@import "./tabs.css";
+@import "./panes.css";
+@import "./conversation.css";
+@import "./ask.css";
+@import "./overview-list.css";
+@import "./composer.css";
+@import "./new.css";
+@import "./right-pane.css";
+@import "./agent-about.css";
+@import "./documents.css";
+@import "./trace.css";
+@import "./overlays.css";
+@import "./responsive.css";
+@import "./identity.css";
+@import "./thing-chain.css";
+@import "./agent-things.css";
+@import "./settings.css";
+@import "./overview.css";
+@import "./usage.css";
+@import "./agent-files.css";
+@import "./plugins.css";
+@import "./conversation-sticky.css";
+@import "./a2a.css";
+@import "./job-header.css";
+@import "./identity-overrides.css";
+@import "./chat-final.css";
+@import "./workspace.css";

@@ -1,0 +1,5 @@
+{
+  "op": "output",
+  "topic": "terminal:w502",
+  "data": "42 passed in 6.1s\r\n"
+}

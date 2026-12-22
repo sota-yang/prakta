@@ -1,0 +1,20 @@
+/* tabs */
+.tabs{display:flex;align-items:center;gap:2px;height:42px;padding:0 8px;border-bottom:1px solid var(--line);flex:none;min-width:0}
+.tab{display:flex;align-items:center;gap:7px;height:28px;padding:0 5px 0 9px;border-radius:7px;font-size:13px;color:var(--fg2);max-width:190px;min-width:44px;cursor:pointer;flex:0 1 auto}
+.tab:hover{background:var(--hover)}
+.tab.on{background:var(--active);color:var(--fg)}
+.tab .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;opacity:0;flex:none}
+.tab .x svg{width:12px;height:12px}
+.tab:hover .x,.tab.on .x{opacity:.6}
+.tab .x:hover{opacity:1;background:var(--hover)}
+.tab.pin{padding-right:10px}
+.tab .cnt{color:var(--wait);font-weight:600;font-size:12px}
+.tabs .sp{flex:1}
+.tabs .mt{font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:flex;align-items:center;gap:8px;flex:1}
+.tabs .mt-title{min-width:0;max-width:100%;border:0;background:transparent;color:var(--fg);font:inherit;font-weight:600;padding:4px 2px;border-radius:5px;text-overflow:ellipsis}
+.tabs .mt-title:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tab.preview .tt{font-style:italic;opacity:.82}
+.tab.preview.on .tt{opacity:1}
+.tab .tdot{width:8px;height:8px;border-radius:50%;background:var(--fg2);flex:none;margin-left:1px}
+.tab.on .tdot{background:var(--acc)}

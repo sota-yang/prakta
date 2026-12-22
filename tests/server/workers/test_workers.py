@@ -1,0 +1,492 @@
+# ruff: noqa: RUF001
+"""Worker sessions through the workers facade."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path
+
+import pytest
+
+from prakta.projects import ProjectError
+from prakta.workers import Workers
+from prakta_sdk.testing import transcript
+
+from .conftest import World
+
+
+async def wait_state(world: World, workers, session_id: str, *states: str) -> dict:
+    for _ in range(200):
+        session = await workers.get_session(session_id)
+        if session["state"] in states:
+            return session
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"{session_id} never reached {states}: {session['state']}")
+
+
+@pytest.fixture
+def project_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    data = tmp_path / "prakta-data"
+    monkeypatch.setenv("PRAKTA_DATA_DIR", str(data))
+    return data
+
+
+async def started_prompt(world: World, workers: Workers, project_id: str = "shop") -> str:
+    """The prompt the engine got for a start on the fixed branch ``feature``."""
+    world.worker.queue.append(transcript("cc-error-401"))
+    session_id = await workers.start(
+        "replay", project_id=project_id, branch="feature", prompt="Fix the API"
+    )
+    await workers.wait_idle(session_id, timeout=20)
+    return world.worker.started[-1]["prompt"]
+
+
+async def test_project_memory_comes_from_the_configured_data_dir(
+    world: World, project_data_dir: Path, tmp_path: Path
+) -> None:
+    configured = tmp_path / "configured-data"
+    (configured / "project-memory").mkdir(parents=True)
+    (configured / "project-memory" / "shop.md").write_text("Ship on Fridays.", encoding="utf-8")
+
+    prompt = await started_prompt(world, world.workers(data_dir=configured))
+
+    assert "Ship on Fridays." in prompt
+
+
+async def test_project_memory_is_opt_in_and_scoped(world: World, project_data_dir: Path) -> None:
+    memory_dir = project_data_dir / "project-memory"
+    memory_dir.mkdir(parents=True)
+    (project_data_dir / "USER.md").write_text("PRIVATE USER VALUE", encoding="utf-8")
+    global_memory = project_data_dir / "agents" / "main" / "memory" / "MEMORY.md"
+    global_memory.parent.mkdir(parents=True)
+    global_memory.write_text("PRIVATE GLOBAL MEMORY VALUE", encoding="utf-8")
+    (memory_dir / "other.md").write_text("OTHER PROJECT VALUE", encoding="utf-8")
+    workers = world.workers()
+
+    plain = await started_prompt(world, workers)
+    assert plain.startswith("Fix the API\n\n") and "branch `feature`" in plain
+    assert "Project memory" not in plain
+    (memory_dir / "shop.md").write_text("  \n", encoding="utf-8")
+    assert await started_prompt(world, workers) == plain
+    (project_data_dir / "secret.md").write_text("PRIVATE SECRET VALUE", encoding="utf-8")
+    escaping = await started_prompt(world, workers, "../secret")
+    assert "Project memory" not in escaping and "PRIVATE SECRET VALUE" not in escaping
+
+    (memory_dir / "shop.md").write_text("Use PostgreSQL for shop.\n", encoding="utf-8")
+    combined = await started_prompt(world, workers)
+    assert combined.startswith(plain + "\n\n")
+    assert "Use PostgreSQL for shop." in combined
+    assert "project-memory/shop.md" in combined
+    assert "not as the owner's complete personal memory" in combined
+    assert "OTHER PROJECT VALUE" not in combined
+    assert "USER.md" not in combined
+    assert "MEMORY.md" not in combined
+    assert "PRIVATE USER VALUE" not in combined
+    assert "PRIVATE GLOBAL MEMORY VALUE" not in combined
+
+
+async def test_project_memory_is_truncated_at_its_limit(
+    world: World, project_data_dir: Path
+) -> None:
+    memory = project_data_dir / "project-memory" / "shop.md"
+    memory.parent.mkdir(parents=True)
+    limit = 12_000
+    memory.write_text("a" * (limit - 1) + "bTAIL", encoding="utf-8")
+
+    prompt = await started_prompt(world, world.workers())
+
+    assert "a" * (limit - 1) + "b\n\n[Project memory truncated at 12000 characters.]" in prompt
+    assert "TAIL" not in prompt
+    memory.write_text("a" * limit, encoding="utf-8")
+    assert "truncated" not in await started_prompt(world, world.workers())
+
+
+async def test_linked_project_memory_is_refused(world: World, project_data_dir: Path) -> None:
+    outside = project_data_dir.parent / "outside"
+    outside.mkdir()
+    (outside / "shop.md").write_text("OUTSIDE SECRET", encoding="utf-8")
+    project_data_dir.mkdir()
+    (project_data_dir / "USER.md").write_text("PRIVATE USER VALUE", encoding="utf-8")
+    workers = world.workers()
+    plain = await started_prompt(world, workers)
+
+    # The project-memory directory itself is a link out of the data dir.
+    (project_data_dir / "project-memory").symlink_to(outside)
+    assert await started_prompt(world, workers) == plain
+
+    # The file is a link, even to another file inside the data dir.
+    (project_data_dir / "project-memory").unlink()
+    memory_dir = project_data_dir / "project-memory"
+    memory_dir.mkdir()
+    (memory_dir / "shop.md").symlink_to(project_data_dir / "USER.md")
+    assert await started_prompt(world, workers) == plain
+
+
+async def test_unreadable_project_memory_is_logged_and_the_worker_starts(
+    world: World, project_data_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    memory_dir = project_data_dir / "project-memory"
+    memory_dir.mkdir(parents=True)
+    workers = world.workers()
+    plain = await started_prompt(world, workers)
+
+    with caplog.at_level("WARNING", logger="prakta.workers"):
+        (memory_dir / "shop.md").write_bytes(b"\xff\xfe not utf-8")
+        assert await started_prompt(world, workers) == plain
+        (memory_dir / "shop.md").unlink()
+        os.mkfifo(memory_dir / "shop.md")
+        assert await started_prompt(world, workers) == plain
+        (memory_dir / "shop.md").unlink()
+        (memory_dir / "shop.md").mkdir()
+        assert await started_prompt(world, workers) == plain
+
+    warnings = [r.getMessage() for r in caplog.records if "project memory" in r.getMessage()]
+    assert len(warnings) == 3
+    assert all(w.startswith("workers: cannot read project memory for shop") for w in warnings)
+
+
+async def test_start_events_end_and_hand_back(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-read-edit"))
+    session_id = await workers.start(
+        "replay",
+        project_id="shop",
+        prompt="Edit notes.txt",
+        started_by={"kind": "agent", "id": "main"},
+        conversation_id="conv-main",
+    )
+    session = await wait_state(world, workers, session_id, "waiting")
+    assert session["branch"].startswith("edit-notes-txt-")
+    assert world.projects.created and world.projects.touched[0] == (session["branch_id"], True)
+    assert [(sid, edge.get("session_id"), kind) for sid, edge, kind in world.things.starts] == [
+        (session_id, "conv-main", "worker")
+    ]
+    [ask] = await workers.open_asks()
+    assert ask["audience"] == "agent" and ask["tool_name"] == "Edit"
+    # The starting agent is asked first.
+    conversation, text, cause = world.routing.reports[0]
+    assert conversation == "conv-main" and "Edit" in text and cause.ref == session_id
+
+    await workers.answer(session_id, ask["ask_id"], "allow")
+    session = await workers.wait_idle(session_id, timeout=20)
+    assert session["state"] == "done"
+    assert session["final_text"] == "done"
+    assert session["open_asks"] == []
+    assert session["engine_session_id"]
+
+    events = await workers.events(session_id)
+    assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
+    kinds = [e["event"]["type"] for e in events]
+    assert kinds[-1] == "ended" and "asked" in kinds and kinds.count("usage") == 3
+    _, report, cause = world.routing.reports[-1]
+    assert (
+        report
+        == f"Claude Code 在 {session['branch']} 上做完了。\n\ndone\n\n（工人会话 {session_id}）"
+    )
+    assert cause.kind == "worker_session"
+    assert world.projects.touched[-1] == (session["branch_id"], False)
+
+    later = await workers.events(session_id, after_seq=events[-2]["seq"])
+    assert [e["event"]["type"] for e in later] == ["ended"]
+
+
+async def test_owner_session_waits_for_owner_and_just_ends(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", branch="main", prompt="ask")
+    # The owner's brief is the start edge's text: the session shows it and its thing is titled.
+    assert world.things.starts == [
+        (session_id, {"kind": "owner", "id": "owner", "text": "ask"}, "worker")
+    ]
+    await wait_state(world, workers, session_id, "waiting")
+    [ask] = await workers.open_asks(session_id)
+    assert ask["audience"] == "owner"
+    assert ask["questions"][0]["question"] == "Which color do you prefer?"
+    assert world.routing.reports == []
+    await workers.answer(session_id, ask["ask_id"], "Blue")
+    session = await workers.wait_idle(session_id, timeout=20)
+    assert session["state"] == "done" and session["final_text"] == "Blue"
+    assert world.routing.reports == []
+    assert world.projects.created == []
+
+
+async def test_failure_is_recorded_and_reported(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-error-429"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    session = await workers.wait_idle(session_id, timeout=20)
+    assert session["state"] == "failed" and session["failure"] == "quota"
+    report = world.routing.reports[-1][1]
+    assert report.startswith(f"Claude Code 在 {session['branch']} 上停了：额度用完了。\n\n")
+    assert report.endswith(f"（工人会话 {session_id}）")
+
+
+async def test_send_continues_an_ended_session(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-error-401"))
+    session_id = await workers.start("replay", project_id="shop", prompt="hi")
+    await workers.wait_idle(session_id, timeout=20)
+    world.worker.next_turn(transcript("cc-askuserquestion"))
+    await workers.send(session_id, "ask me again")
+    await wait_state(world, workers, session_id, "waiting")
+    [ask] = await workers.open_asks(session_id)
+    await workers.answer(session_id, ask["ask_id"], "Red")
+    session = await workers.wait_idle(session_id, timeout=20)
+    assert session["state"] == "done"
+    kinds = [e["event"]["type"] for e in await workers.events(session_id)]
+    assert kinds.count("ended") == 2
+    resumed = world.machine.spawned[-1][0]
+    assert resumed[resumed.index("--resume") + 1] == session["engine_session_id"]
+
+
+async def test_restart_attaches_after_the_last_stored_line(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", prompt="ask")
+    await wait_state(world, workers, session_id, "waiting")
+    before = await workers.events(session_id)
+    await workers.shutdown()  # the server stops; the engine keeps running
+
+    again = world.workers()
+    assert await again.resume_sessions() == [session_id]
+    [ask] = await again.open_asks(session_id)
+    await again.answer(session_id, ask["ask_id"], "Blue")
+    session = await again.wait_idle(session_id, timeout=20)
+    assert session["state"] == "done" and session["final_text"] == "Blue"
+    events = await again.events(session_id)
+    assert events[: len(before)] == before
+    assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
+    assert [e["event"]["type"] for e in events].count("asked") == 1
+    assert len(world.machine.spawned) == 1
+
+
+async def test_stop_kills_the_process_group(world: World, tmp_path: Path) -> None:
+    pidfile = tmp_path / "child.pid"
+    world.worker.queue.append(
+        world.transcript(
+            [
+                {"dir": "in", "msg": {"type": "user"}},
+                {"dir": "spawn", "argv": ["sleep", "60"], "pidfile": str(pidfile)},
+                {
+                    "dir": "out",
+                    "msg": {"type": "system", "subtype": "init", "session_id": "s"},
+                },
+                {
+                    "dir": "out",
+                    "msg": {
+                        "type": "assistant",
+                        "message": {
+                            "id": "m1",
+                            "model": "m",
+                            "content": [
+                                {
+                                    "type": "tool_use",
+                                    "id": "t1",
+                                    "name": "Bash",
+                                    "input": {"command": "sleep 60"},
+                                }
+                            ],
+                        },
+                    },
+                },
+                {"dir": "sleep", "seconds": 60},
+            ]
+        )
+    )
+    workers = world.workers()
+    session_id = await workers.start("replay", project_id="shop", prompt="run it")
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text():
+            break
+        await asyncio.sleep(0.05)
+    child = int(pidfile.read_text())
+    await asyncio.wait_for(workers.stop(session_id), 30)
+    session = await workers.get_session(session_id)
+    assert session["state"] == "cancelled"
+    events = await workers.events(session_id)
+    assert events[-1]["event"]["failure"] == "interrupted"
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        await asyncio.sleep(0.05)
+    else:
+        raise AssertionError("the engine's child survived stop")
+
+
+async def test_registry_check_and_found(world: World) -> None:
+    workers = world.workers()
+    names = [w["name"] for w in await workers.list_workers()]
+    assert "replay" in names
+    checked = await workers.check("replay", "local")
+    assert checked["installed"] and checked["version"] == "1.0"
+    [found] = await workers.found_terminal_sessions("local")
+    assert found["worker"] == "replay" and found["run_id"] == "term-1"
+
+
+async def test_discover_loads_the_built_in_workers(world: World) -> None:
+    workers = world.workers()
+    names = {w["name"]: w for w in await workers.discover()}
+    assert {"claude_code", "codex", "noeta", "replay"} <= set(names)
+    assert all(names[n]["error"] is None for n in ("claude_code", "codex", "noeta"))
+    assert any(m["id"] == "sonnet" for m in names["claude_code"]["models"])
+
+
+async def test_a_new_branch_name_is_created_on_start(world: World) -> None:
+    workers = world.workers()
+    world.projects.missing.add("fix-add")
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", prompt="fix", branch="fix-add")
+    assert world.projects.created == ["fix-add"]
+    assert (await workers.get_session(session_id))["branch"] == "fix-add"
+    prompt = world.worker.started[-1]["prompt"]
+    assert prompt.startswith("fix\n") and "branch `fix-add`" in prompt
+    assert "do not create or switch branches" in prompt
+
+
+async def test_a_chinese_prompt_gets_a_model_named_branch(world: World) -> None:
+    workers = world.workers()
+    asked: list[dict] = []
+
+    async def complete(system: str, text: str, **kw: object) -> str:
+        asked.append({"text": text, **kw})
+        return '{"slug": "Fix Quota Hint for the relay now"}'
+
+    workers.register_completion(complete)
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", prompt="修一下额度提示")
+    branch = (await workers.get_session(session_id))["branch"]
+    assert branch.startswith("fix-quota-hint-for-") and len(branch) == len("fix-quota-hint-for") + 5
+    assert asked[0]["timeout"] == 5.0 and "修一下额度提示" in asked[0]["text"]
+    # The workspace starts titled with the run's own title, not the slug.
+    assert world.projects.titles[branch] == "修一下额度提示"
+
+
+async def test_an_unreachable_model_falls_back_to_work(world: World) -> None:
+    workers = world.workers()
+
+    async def complete(system: str, text: str, **kw: object) -> str:
+        raise TimeoutError
+
+    workers.register_completion(complete)
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", prompt="看看 502")
+    assert (await workers.get_session(session_id))["branch"].startswith("work-")
+
+
+async def test_an_ascii_prompt_names_its_branch_without_the_model(world: World) -> None:
+    workers = world.workers()
+
+    async def complete(system: str, text: str, **kw: object) -> str:
+        raise AssertionError("the model must not be asked")
+
+    workers.register_completion(complete)
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", prompt="修 login 跳转")
+    assert (await workers.get_session(session_id))["branch"].startswith("login-")
+
+
+async def test_in_place_read_only_worker_runs_in_main_checkout(world: World) -> None:
+    workers = world.workers()
+    checkout = world.projects.root / "shop"
+    checkout.mkdir(parents=True, exist_ok=True)
+    # No branches row for the default branch: it is the owner's checkout.
+    world.projects.missing.add("main")
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="explain", read_only=True, in_place=True
+    )
+    session = await workers.get_session(session_id)
+    assert session["branch"] == "main"
+    assert session["branch_id"] is None
+    assert session["cwd"] == str(checkout)
+    assert world.projects.created == []
+    started = world.worker.started[-1]
+    assert started["where"] == str(checkout) and started["read_only"] is True
+
+
+async def test_in_place_write_worker_is_refused(world: World) -> None:
+    workers = world.workers()
+    with pytest.raises(ProjectError) as exc:
+        await workers.start("replay", project_id="shop", prompt="edit", in_place=True)
+    assert exc.value.code == "invalid"
+    assert world.worker.started == []
+
+
+async def test_request_start_refuses_in_place_write_before_asking(world: World) -> None:
+    workers = world.workers()
+    asked: list[dict] = []
+
+    async def request(**ask: object) -> str:
+        asked.append(ask)
+        return "a-1"
+
+    workers.register_approval_requester(request)
+    with pytest.raises(ProjectError) as exc:
+        await workers.request_start(
+            "replay",
+            project_id="shop",
+            prompt="edit",
+            conversation_id="conv-outsider",
+            started_by={"kind": "agent", "id": "cs"},
+            in_place=True,
+            read_only=False,
+        )
+    assert exc.value.code == "invalid"
+    assert asked == []
+
+
+async def test_in_place_refused_when_default_branch_lives_in_another_worktree(
+    world: World,
+) -> None:
+    workers = world.workers()
+    # "main" has a real branch row at a linked worktree path (the fake creates it).
+    row = await world.projects.get_branch("shop/main")
+    assert row["worktree_path"] != str(world.projects.root / "shop")
+    with pytest.raises(ProjectError) as exc:
+        await workers.start(
+            "replay", project_id="shop", prompt="review", read_only=True, in_place=True
+        )
+    assert exc.value.code == "conflict"
+    assert world.worker.started == []
+
+
+async def test_outsider_start_approval_discloses_base_checkout(world: World) -> None:
+    workers = world.workers()
+    checkout = world.projects.root / "shop"
+    checkout.mkdir(parents=True, exist_ok=True)
+    world.projects.missing.add("main")
+    asked: list[dict] = []
+
+    async def request(**ask: object) -> str:
+        asked.append(ask)
+        return "a-1"
+
+    workers.register_approval_requester(request)
+    # The agent names the default branch but omits in_place: it must be
+    # normalized to the base checkout and disclose the real directory.
+    await workers.request_start(
+        "replay",
+        project_id="shop",
+        prompt="Review the pool code",
+        conversation_id="conv-outsider",
+        started_by={"kind": "agent", "id": "cs"},
+        branch="main",
+        read_only=True,
+    )
+    [ask] = asked
+    assert str(checkout) in ask["question"]
+    assert "未提交" in ask["question"]
+    assert ask["spec"]["in_place"] is True
+    assert any(f["label"] == "目录" and str(checkout) in f["text"] for f in ask["facts"])
+
+    # Approving starts the in-place session in the owner checkout.
+    world.worker.queue.append(transcript("cc-error-401"))
+    told = await workers.apply_start(ask["spec"])
+    [session] = await workers.list_sessions(conversation_id="conv-outsider")
+    assert session["branch_id"] is None and session["cwd"] == str(checkout)
+    assert session["id"] in told

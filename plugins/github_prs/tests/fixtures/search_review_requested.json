@@ -1,0 +1,13 @@
+[
+  {
+    "isDraft": false,
+    "number": 41,
+    "repository": {
+      "name": "relaydesk",
+      "nameWithOwner": "acme/relaydesk"
+    },
+    "title": "转发层重试改成退避",
+    "updatedAt": "2026-12-16T06:22:00Z",
+    "url": "https://github.com/acme/relaydesk/pull/41"
+  }
+]

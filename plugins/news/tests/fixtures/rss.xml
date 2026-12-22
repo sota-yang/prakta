@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Hacker News: noeta</title>
+    <link>https://news.example.com/</link>
+    <description>Links about noeta</description>
+    <item>
+      <title>noeta 上了 HN 首页，评论在问 Postgres 多 worker</title>
+      <link>https://news.example.com/item?id=1</link>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>一个中转站被封的讨论，和 relaydesk 的做法有关</title>
+      <guid isPermaLink="true">https://news.example.com/item?id=2</guid>
+      <pubDate>Tue, 15 Dec 2026 20:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>An item &amp; its &lt;b&gt;escaped&lt;/b&gt; markup</title>
+      <link>https://news.example.com/item?id=3</link>
+      <dc:date>2026-12-14T09:00:00Z</dc:date>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,80 @@
+{
+  "id": "tg-own",
+  "kind": "channel",
+  "icon": "tg",
+  "name": "Telegram 本人号",
+  "sub": "你的号",
+  "desc": "用你自己的 Telegram 号收发，读历史、搜消息",
+  "enabled": true,
+  "bundled": true,
+  "builtin": false,
+  "error": false,
+  "version": null,
+  "update": null,
+  "source": "Prakta 自带",
+  "source_commit": null,
+  "channel": "tg-own",
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "账号",
+      "rows": [
+        {
+          "label": "登录",
+          "value": "你的号",
+          "status": {
+            "ok": true,
+            "text": "连着"
+          }
+        },
+        {
+          "label": "只回",
+          "value": "名单里的 14 个人"
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "id": "bind-tgown-allowlist",
+      "channel": "tg-own",
+      "match": "名单里的 14 个私聊",
+      "match_type": "allowlist_dms",
+      "agent_id": "cs",
+      "wake_mode": null,
+      "session_ids": [
+        "cs-user2",
+        "cs-user1",
+        "cs-x0",
+        "cs-x1",
+        "cs-x2",
+        "cs-x3",
+        "cs-x4",
+        "cs-x5",
+        "cs-x6",
+        "cs-x7",
+        "cs-x8",
+        "cs-x9",
+        "cs-x10",
+        "cs-x11"
+      ],
+      "allowlist_size": 14,
+      "enabled": true
+    },
+    {
+      "id": "bind-tgown-slash-ai",
+      "channel": "tg-own",
+      "match": "你写了 /ai 的",
+      "match_type": "owner_slash_ai",
+      "agent_id": "main",
+      "wake_mode": null,
+      "session_ids": [
+        "main"
+      ],
+      "allowlist_size": null,
+      "enabled": true
+    }
+  ],
+  "installs": []
+}

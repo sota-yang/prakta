@@ -1,0 +1,52 @@
+{
+  "default_model": "deepseek-v4.1-flash",
+  "agent_model_choices": [
+    "deepseek-v4.1-flash",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5"
+  ],
+  "worker_model_choices": {
+    "cc": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-fable-5-2"
+    ],
+    "codex": [
+      "默认"
+    ],
+    "noeta": [
+      "deepseek-v4.1-flash",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5"
+    ]
+  },
+  "effort_choices": [
+    "low",
+    "medium",
+    "high"
+  ],
+  "providers": [
+    {
+      "id": "relay",
+      "name": "relaydesk 中转站",
+      "endpoint": null,
+      "key_masked": null,
+      "enabled": true,
+      "status": "ok",
+      "status_text": "连着",
+      "models": [],
+      "model_count": 12
+    },
+    {
+      "id": "ds",
+      "name": "DeepSeek",
+      "endpoint": null,
+      "key_masked": "sk-…41f",
+      "enabled": true,
+      "status": "ok",
+      "status_text": "能用",
+      "models": [],
+      "model_count": 1
+    }
+  ]
+}

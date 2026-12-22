@@ -1,0 +1,84 @@
+{
+  "items": [
+    {
+      "id": "t502",
+      "title": "修 502",
+      "status": "waiting",
+      "root_session_id": "cs-group",
+      "created_at": "2026-12-16T14:02:00+08:00",
+      "started_at": "2026-12-16T14:02:00+08:00",
+      "ended_at": null,
+      "result": null,
+      "session_ids": [
+        "cs-group",
+        "w502",
+        "r502"
+      ]
+    },
+    {
+      "id": "tjia",
+      "title": "回客户甲",
+      "status": "waiting",
+      "root_session_id": "work-jia",
+      "created_at": "2026-12-16T13:47:00+08:00",
+      "started_at": "2026-12-16T13:47:00+08:00",
+      "ended_at": null,
+      "result": null,
+      "session_ids": [
+        "work-jia"
+      ]
+    },
+    {
+      "id": "trule",
+      "title": "relaydesk 客服的说明加了一行",
+      "status": "done",
+      "root_session_id": "rv-week",
+      "created_at": "2026-12-16T11:02:00+08:00",
+      "started_at": "2026-12-16T11:02:00+08:00",
+      "ended_at": "2026-12-16T11:04:00+08:00",
+      "result": null,
+      "session_ids": [
+        "rv-week"
+      ]
+    },
+    {
+      "id": "trewrite",
+      "title": "搭新服务的骨架",
+      "status": "running",
+      "root_session_id": "main",
+      "created_at": "2026-12-16T13:30:00+08:00",
+      "started_at": "2026-12-16T13:30:00+08:00",
+      "ended_at": null,
+      "result": null,
+      "session_ids": [
+        "wrewrite"
+      ]
+    },
+    {
+      "id": "tnoeta",
+      "title": "noeta 让插件往总览放卡片",
+      "status": "running",
+      "root_session_id": "main",
+      "created_at": "2026-12-16T12:50:00+08:00",
+      "started_at": "2026-12-16T12:50:00+08:00",
+      "ended_at": null,
+      "result": null,
+      "session_ids": [
+        "wnoeta"
+      ]
+    },
+    {
+      "id": "tuser2",
+      "title": "回 @user2 额度怎么重置",
+      "status": "running",
+      "root_session_id": "cs-user2",
+      "created_at": "2026-12-16T14:28:00+08:00",
+      "started_at": "2026-12-16T14:28:00+08:00",
+      "ended_at": null,
+      "result": null,
+      "session_ids": [
+        "cs-user2"
+      ]
+    }
+  ]
+}

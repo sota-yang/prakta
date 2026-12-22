@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+
+# Node / Vite
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+web/shell/visual/out/
+web/shell/test-results/
+web/shell/playwright-report/
+
+# Local data and secrets
+/data/
+.prakta/
+.env
+.env.*
+
+# OS
+.DS_Store
+
+# Agent worktrees
+.claude/worktrees/

@@ -1,0 +1,107 @@
+{
+  "id": "files",
+  "title": "文件",
+  "icon": "doc",
+  "data": {
+    "type": "file_tree",
+    "root": "~/.prakta/worktrees/relaydesk-fb96/fix-502",
+    "nodes": [
+      {
+        "name": ".worktreeinclude",
+        "path": ".worktreeinclude",
+        "is_dir": false,
+        "mark": ""
+      },
+      {
+        "name": "relay",
+        "path": "relay",
+        "is_dir": true,
+        "mark": "",
+        "children": [
+          {
+            "name": "__init__.py",
+            "path": "relay/__init__.py",
+            "is_dir": false,
+            "mark": ""
+          },
+          {
+            "name": "config.py",
+            "path": "relay/config.py",
+            "is_dir": false,
+            "mark": "modified"
+          },
+          {
+            "name": "forward.py",
+            "path": "relay/forward.py",
+            "is_dir": false,
+            "mark": "modified"
+          },
+          {
+            "name": "quota.py",
+            "path": "relay/quota.py",
+            "is_dir": false,
+            "mark": ""
+          }
+        ]
+      },
+      {
+        "name": "tests",
+        "path": "tests",
+        "is_dir": true,
+        "mark": "",
+        "children": [
+          {
+            "name": "test_config.py",
+            "path": "tests/test_config.py",
+            "is_dir": false,
+            "mark": ""
+          },
+          {
+            "name": "test_forward_retry.py",
+            "path": "tests/test_forward_retry.py",
+            "is_dir": false,
+            "mark": "new"
+          }
+        ]
+      },
+      {
+        "name": "web",
+        "path": "web",
+        "is_dir": true,
+        "mark": "",
+        "children": [
+          {
+            "name": "main.tsx",
+            "path": "web/main.tsx",
+            "is_dir": false,
+            "mark": ""
+          },
+          {
+            "name": "quota.tsx",
+            "path": "web/quota.tsx",
+            "is_dir": false,
+            "mark": ""
+          }
+        ]
+      },
+      {
+        "name": "Makefile",
+        "path": "Makefile",
+        "is_dir": false,
+        "mark": ""
+      },
+      {
+        "name": "pyproject.toml",
+        "path": "pyproject.toml",
+        "is_dir": false,
+        "mark": ""
+      },
+      {
+        "name": "README.md",
+        "path": "README.md",
+        "is_dir": false,
+        "mark": ""
+      }
+    ]
+  }
+}

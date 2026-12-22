@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "cs-x10#1",
+      "seq": 1,
+      "at": "2026-11-28T00:00:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:user14",
+        "name": "@user14"
+      },
+      "kind": "message",
+      "text": "怎么注册",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "cs-x10"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

@@ -1,0 +1,535 @@
+"""Agent specs as noeta agents, with Prakta's per-conversation policy.
+
+Every agent runs Prakta's plugin list, whatever its ``SOUL.md`` names: the
+policy below must hold even after an agent rewrites its own file. Its other
+agent-file fields (``skills``, ``mcpServers``, ``hooks``, ...) still reach
+their plugins. Inline and plugin MCP servers additionally pass through the
+conversation's audience filter before noeta receives their credentials.
+
+Restrictions follow the conversation, not the agent: a task of a
+conversation with people other than the owner (an outsider conversation)
+runs its shell in noeta's sandbox and its file tools fenced and kept off the
+secrets; every other task has the owner's own reach, with no sandbox and no
+deny rules. One agent definition serves both: :class:`ExecPolicy` and
+:class:`OutsiderFence` decide per task.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import functools
+import logging
+import os
+import re
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import msgspec
+from noeta import Agent, Deny, Extension, TaskState, TaskView, ToolUse
+from noeta.agents import builtin_agent_files
+from noeta.agents.agent_files import AgentFile, PluginEntry, build_agents
+from noeta.backends.execenvs.local import LocalExecEnv
+from noeta.core import registry
+from noeta.core.events import (
+    ExtensionRecorded,
+    ModelCalled,
+    ModelReplied,
+    Recorded,
+    TaskEnded,
+    Waiting,
+)
+from noeta.core.types import Usage
+from noeta.toolkit.sandbox import SandboxSettings
+
+from .values import AgentSpec, ModelUse, TurnEnd
+
+log = logging.getLogger("prakta.noeta_host")
+
+#: Task config key naming the Prakta agent a task runs for; children inherit
+#: it, so a sub-agent runs under its root agent's policy.
+AGENT_KEY = "prakta_agent"
+#: Task config key set on the tasks of an outsider conversation; children
+#: inherit it, so a sub-agent stays as restricted as its root.
+OUTSIDER_KEY = "prakta_outsider"
+
+#: Per-command identity used by the CLI to attach a started worker to its
+#: owning conversation. It selects hand-back routing, not authorization.
+CONVERSATION_ENV = "PRAKTA_CONVERSATION_ID"
+
+#: Plugins no Prakta agent runs: Prakta's schedules block owns scheduling.
+DISABLED_PLUGINS = ("schedule",)
+
+#: noeta's built-in sub-agent types every agent may start with ``Agent``.
+SUBAGENT_TYPES = ("general-purpose", "Explore", "Plan")
+
+#: Hosts a sandboxed shell's commands may reach: every public host (local
+#: and metadata addresses stay refused by the sandbox's filter).
+SANDBOX_DOMAINS = ("*",)
+
+
+def agent_of(state: TaskState) -> str:
+    """The Prakta agent a task runs for."""
+    value = state.config.get(AGENT_KEY)
+    return value if isinstance(value, str) and value else state.agent
+
+
+_CONTINUATION = re.compile(r"\.\d+$")
+
+
+def conversation_of(task_id: str) -> str:
+    """The conversation a root task id belongs to: continuation segments
+    (``<id>.2``...) carry their first segment's id."""
+    return _CONTINUATION.sub("", task_id)
+
+
+def conversation_env(ctx: Any) -> Mapping[str, str]:
+    """The owning root conversation for one shell command, including when
+    the command runs in a sub-agent or a continuation segment."""
+    root = getattr(ctx, "root_id", "") or getattr(ctx, "task_id", "")
+    if not isinstance(root, str) or not root:
+        return {}
+    return {CONVERSATION_ENV: conversation_of(root)}
+
+
+def is_outsider(task: Any, conversations: frozenset[str] | set[str]) -> bool:
+    """Whether ``task`` runs in one of the outsider ``conversations``.
+    ``task`` is a noeta ``TaskState`` or ``TaskView``, a ``ToolContext``, or
+    a (root) task id; a sub-agent counts by its root."""
+    if isinstance(task, str):
+        return conversation_of(task) in conversations
+    inner = getattr(task, "state", None)
+    if getattr(task, "config", None) is None and hasattr(inner, "config"):
+        task = inner
+    config = getattr(task, "config", None)
+    if isinstance(config, Mapping) and config.get(OUTSIDER_KEY):
+        return True
+    root = getattr(task, "root_id", "") or getattr(task, "task_id", "")
+    return isinstance(root, str) and bool(root) and conversation_of(root) in conversations
+
+
+def _escape(path: str) -> str:
+    return re.sub(r"([()\\])", r"\\\1", path)
+
+
+def _spellings(path: Path) -> set[str]:
+    return {str(path.expanduser().absolute()), os.path.realpath(path.expanduser())}
+
+
+def secrets_deny_rules(secrets: Path, private_dirs: Sequence[Path] = ()) -> list[str]:
+    """Permission rules keeping an outsider conversation's tools off the
+    secrets file and the private directories (backups hold copies of it):
+    the file tools and the shell commands that name them (noeta's rule
+    check)."""
+    files = sorted(_spellings(secrets))
+    dirs = sorted({s for d in private_dirs for s in _spellings(d)})
+    targets = [_escape(p) for p in files] + [f"{_escape(d)}/**" for d in dirs]
+    return [f"{tool}(/{t})" for t in targets for tool in ("Read", "Edit")]
+
+
+#: Environment variables unset in a sandboxed shell: the database URL and
+#: anything named like a key, token, secret or password. The server's own
+#: environment would otherwise reach the commands it runs.
+SECRET_ENV = re.compile(
+    r"(?:^|_)(?:TOKEN|SECRETS?|PASSWORD|PASSWD|KEY|APIKEY|CREDENTIALS?)(?:_|$)"
+    r"|DATABASE_URL$|^PGPASS"
+)
+
+
+def secret_env(environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    names = os.environ if environ is None else environ
+    return tuple(sorted(n for n in names if SECRET_ENV.search(n.upper())))
+
+
+def resolve_plugin_mcp(
+    servers: Mapping[str, Mapping[str, Any]],
+    task: Any,
+    outsider: Callable[[Any], bool] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """The MCP configurations one task may receive.
+
+    Owner-audience servers are omitted before noeta resolves connections, so
+    their commands, URLs, env and headers do not reach an outsider task.
+    ``task`` may be a root, continuation segment or child; the existing
+    :func:`is_outsider` policy normalizes all three.
+    """
+    restricted = outsider(task) if outsider is not None else is_outsider(task, set())
+    out: dict[str, dict[str, Any]] = {}
+    for name, raw in servers.items():
+        server = dict(raw)
+        audience = server.pop("audience", "owner")
+        if restricted and audience != "all":
+            continue
+        out[name] = server
+    return out
+
+
+class PluginMcpResolver:
+    """Task-callable MCP configuration with value identity. noeta caches
+    extension instances by frozen argument values; equal server configs must
+    reuse the same extension across unrelated agent rebuilds."""
+
+    def __init__(
+        self,
+        servers: Mapping[str, Mapping[str, Any]],
+        outsider: Callable[[Any], bool] | None,
+    ) -> None:
+        self._servers = dict(servers)
+        self._outsider = outsider
+
+    def __call__(self, task: Any) -> dict[str, dict[str, Any]]:
+        return resolve_plugin_mcp(self._servers, task, self._outsider)
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, PluginMcpResolver)
+            and self._servers == other._servers
+            and self._outsider == other._outsider
+        )
+
+    def __hash__(self) -> int:
+        return hash((self._outsider, _config_key(self._servers)))
+
+
+def _config_key(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return tuple(sorted((str(k), _config_key(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_config_key(v) for v in value)
+    return value
+
+
+def inline_agent_mcp(file: AgentFile) -> dict[str, Any]:
+    """The inline servers from an agent file's ``mcpServers`` field. They are
+    owner-audience just like plugin servers without an explicit ``all``."""
+    out: dict[str, Any] = {}
+    for item in file.extra.get("mcpServers") or []:
+        if isinstance(item, dict):
+            out.update(item)
+    return out
+
+
+def plugin_entries(
+    spec: AgentSpec,
+    *,
+    plugin_skills: Mapping[str, str] | None = None,
+    plugin_mcp: Mapping[str, Mapping[str, Any]] | None = None,
+    agent_mcp: Mapping[str, Any] | None = None,
+    outsider: Callable[[Any], bool] | None = None,
+) -> tuple[PluginEntry, ...]:
+    ordered = dict(agent_mcp or {})
+    for name, server in dict(plugin_mcp or {}).items():
+        ordered.setdefault(name, server)
+    mcp_servers = PluginMcpResolver(ordered, outsider)
+    # Memory before instructions: the instructions plugin then shows MEMORY.md.
+    return (
+        ("permissions", {}),
+        ("hooks", {}),
+        ("shell", {"bash": {"shell_env": conversation_env}}),
+        ("fs", {}),
+        (
+            "skills",
+            {
+                "dirs": [str(d) for d in spec.skill_dirs],
+                "plugin_dirs": dict(plugin_skills or {}),
+                "workspace": False,
+            },
+        ),
+        ("memory", {"directory": str(spec.memory_dir)}),
+        ("instructions", {"file": str(spec.user_md)}),
+        ("environment", {}),
+        ("todos", {}),
+        ("subtasks", {"agents": list(SUBAGENT_TYPES)}),
+        ("ask_user", {}),
+        ("web", {}),
+        ("mcp", {"servers": mcp_servers}),
+        ("empty_reply", {}),
+        ("compaction", {}),
+    )
+
+
+def subagent_entries(file: AgentFile) -> tuple[PluginEntry, ...]:
+    """A built-in sub-agent's plugins: its file's tool choices, nothing read
+    from the owner's home (instructions, skills, settings files)."""
+    own = dict(file.plugins or ())
+    return (
+        ("permissions", {}),
+        ("hooks", {}),
+        ("shell", {"bash": {"shell_env": conversation_env}}),
+        ("fs", dict(own.get("fs") or {})),
+        ("environment", dict(own.get("environment") or {})),
+        ("web", {}),
+        ("mcp", {}),
+        # No agent types: it cannot delegate further, but it hands back.
+        ("subtasks", {}),
+        ("empty_reply", {}),
+        ("compaction", {}),
+    )
+
+
+@functools.cache
+def subagent_files() -> tuple[AgentFile, ...]:
+    return tuple(
+        dataclasses.replace(f, plugins=subagent_entries(f))
+        for f in builtin_agent_files()
+        if f.name in SUBAGENT_TYPES
+    )
+
+
+def build(
+    specs: Iterable[AgentSpec],
+    *,
+    model: str,
+    extensions: Sequence[Extension],
+    made: dict[Any, Extension],
+    plugin_skills: Mapping[str, str] | None = None,
+    plugin_mcp: Mapping[str, Mapping[str, Any]] | None = None,
+    outsider: Callable[[Any], bool] | None = None,
+) -> list[Agent]:
+    """noeta agents for ``specs`` plus the built-in sub-agent types. Raises
+    ``ValueError`` when one cannot be built (a bad plugin argument its file
+    implies)."""
+    # Sub-agent types first: an agent with one's name replaces it.
+    files = list(subagent_files())
+    for spec in specs:
+        if spec.file.name != spec.id:
+            raise ValueError(f"agent {spec.id!r}: its noeta name is {spec.file.name!r}")
+        entries = plugin_entries(
+            spec,
+            plugin_skills=plugin_skills,
+            plugin_mcp=plugin_mcp,
+            agent_mcp=inline_agent_mcp(spec.file),
+            outsider=outsider,
+        )
+        agent_file = spec.file
+        if inline_agent_mcp(agent_file):
+            # The same servers are in the task-aware ``servers`` resolver;
+            # noeta's fixed ``agent_servers`` list would bypass the outsider
+            # filter. Bare server names need no removal.
+            extra = dict(agent_file.extra)
+            extra["mcpServers"] = []
+            agent_file = dataclasses.replace(agent_file, extra=extra)
+        files.append(dataclasses.replace(agent_file, plugins=entries))
+    try:
+        return build_agents(
+            files,
+            model=model,
+            plugins=dict.fromkeys(DISABLED_PLUGINS, False),
+            extensions=extensions,
+            made=made,
+        )
+    except (TypeError, ValueError, LookupError) as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _secret_paths(secrets: Path, private_dirs: Sequence[Path] = ()) -> tuple[str, ...]:
+    return tuple(sorted(_spellings(secrets).union(*(_spellings(d) for d in private_dirs))))
+
+
+def sandbox_settings(
+    memory_dir: Path, secrets: Path, private_dirs: Sequence[Path] = ()
+) -> SandboxSettings:
+    """The sandbox of an outsider conversation's shell: it writes its
+    working directory and its agent's own ``memory/`` only, never reads the
+    secrets file, and cannot be talked out of the sandbox."""
+    return SandboxSettings(
+        enabled=True,
+        fail_if_unavailable=True,
+        allow_unsandboxed=False,
+        allow_write=(str(memory_dir),),
+        # Not also in deny_write: its read-only bind would expose the file again.
+        deny_read=_secret_paths(secrets, private_dirs),
+        deny_env=secret_env(),
+        allowed_domains=SANDBOX_DOMAINS,
+    )
+
+
+class OutsiderFence(Extension):
+    """Loaded into every agent: in an outsider conversation the file tools
+    write only in the working directory and the agent's ``memory/``, and no
+    tool names the secrets file or a private directory (noeta's own fs
+    fence and permission rules, asked per task). Owner-only conversations
+    pass untouched."""
+
+    name = "prakta_outsider_fence"
+
+    def __init__(self, outsider: Callable[[Any], bool], deny: Callable[[], Sequence[str]]) -> None:
+        self._outsider = outsider
+        self._deny = deny
+        self._fence: Any = registry.load(registry.PLUGINS, "fs")(block_writes_outside=True)
+        self._rules: tuple[str, ...] = ()
+        self._check: Any = None
+
+    def _checker(self) -> Any:
+        rules = tuple(self._deny())
+        if self._check is None or rules != self._rules:
+            self._rules = rules
+            self._check = registry.load(registry.PLUGINS, "permissions")(deny=rules)
+        return self._check
+
+    async def before_tool(self, view: TaskView, call: ToolUse) -> Deny | None:
+        if not self._outsider(view.state):
+            return None
+        fenced = await self._fence.before_tool(view, call)
+        if isinstance(fenced, Deny):
+            return fenced
+        # Only its deny verdicts count: asks and allows stay the agent's own
+        # permission plugin's.
+        decision = await self._checker().decide(view, call)
+        if decision.kind == "deny":
+            return Deny(reason=decision.reason)
+        return None
+
+
+TurnEndSink = Callable[[TurnEnd], Awaitable[None]]
+UsageSink = Callable[[ModelUse], Awaitable[None]]
+
+#: Core records carrying a model call's usage besides ``ModelReplied``:
+#: dropped replies (``continue``, ``turn_done``) and side calls (``spent``).
+USAGE_RECORDS = frozenset({"spent", "continue", "turn_done"})
+
+
+def model_use(state: TaskState, recorded: Recorded, model: str) -> ModelUse | None:
+    """The usage ``recorded`` carries, if it is a model call's."""
+    event = recorded.event
+    usage: Any = None
+    kind = "reply"
+    if isinstance(event, ModelReplied):
+        usage, model = event.response.usage, event.response.model or model
+    elif (
+        isinstance(event, ExtensionRecorded)
+        and event.extension == "core"
+        and event.kind in USAGE_RECORDS
+        and isinstance(event.data, dict)
+    ):
+        kind = event.kind
+        model = str(event.data.get("model") or model)
+        try:
+            usage = msgspec.convert(event.data.get("usage"), Usage)
+        except (msgspec.ValidationError, TypeError):
+            return None
+    if not isinstance(usage, Usage):
+        return None
+    return ModelUse(
+        task_id=state.task_id,
+        root_id=state.root_id or state.task_id,
+        agent_id=agent_of(state),
+        model=model,
+        kind=kind,
+        usage=usage,
+        at=recorded.at,
+    )
+
+
+class HostHooks(Extension):
+    """Loaded into every agent: passes the agent key and the outsider mark
+    to child tasks and reports each turn's end and each model call's usage
+    to the host."""
+
+    name = "prakta_host"
+
+    def __init__(
+        self,
+        on_turn_end: TurnEndSink,
+        on_usage: UsageSink | None = None,
+        outsider: Callable[[TaskState], bool] | None = None,
+    ) -> None:
+        self._on_turn_end = on_turn_end
+        self._on_usage = on_usage
+        self._outsider = outsider
+        self._models: dict[str, str] = {}
+        self._running: set[asyncio.Task[None]] = set()
+
+    def inherit(self, state: TaskState) -> dict[str, Any]:
+        out: dict[str, Any] = {AGENT_KEY: agent_of(state)}
+        if self._outsider is not None and self._outsider(state):
+            out[OUTSIDER_KEY] = True
+        return out
+
+    async def on_event(self, view: TaskView, recorded: Recorded) -> None:
+        event = recorded.event
+        state = view.state
+        if isinstance(event, ModelCalled):
+            self._models[state.task_id] = event.model
+            return
+        if self._on_usage is not None:
+            use = model_use(state, recorded, self._models.get(state.task_id, ""))
+            if use is not None:
+                self._background(self._report_usage(self._on_usage, use))
+                return
+        if isinstance(event, Waiting) and event.on != "input":
+            return
+        if not isinstance(event, Waiting | TaskEnded):
+            return
+        if isinstance(event, TaskEnded):
+            self._models.pop(state.task_id, None)
+        turn = TurnEnd(
+            task_id=state.task_id,
+            root_id=state.root_id or state.task_id,
+            agent_id=agent_of(state),
+            ended=isinstance(event, TaskEnded),
+        )
+        self._background(self._report(turn))
+
+    def _background(self, work: Coroutine[Any, Any, None]) -> None:
+        # The runner must not wait on the host's work.
+        task = asyncio.get_running_loop().create_task(work)
+        self._running.add(task)
+        task.add_done_callback(self._running.discard)
+
+    async def _report(self, turn: TurnEnd) -> None:
+        try:
+            await self._on_turn_end(turn)
+        except Exception:
+            log.exception("turn-end hook failed for task %s", turn.task_id)
+
+    async def _report_usage(self, sink: UsageSink, use: ModelUse) -> None:
+        try:
+            await sink(use)
+        except Exception:
+            log.exception("usage hook failed for task %s", use.task_id)
+
+    async def drain(self) -> None:
+        """Wait for the turn-end reports still running."""
+        while self._running:
+            await asyncio.gather(*list(self._running), return_exceptions=True)
+
+
+class ExecPolicy:
+    """Where each task's tools run: noeta's local exec env on the main
+    machine. A task of an outsider conversation runs in its agent's working
+    directory inside the tight sandbox; every other task runs unsandboxed in
+    its configured directory, with the OS user's own reach."""
+
+    def __init__(
+        self,
+        *,
+        work_dir: Path,
+        secrets: Path,
+        outsider: Callable[[TaskState], bool],
+        memory_dir: Callable[[str], Path | None],
+        private_dirs: Callable[[], Sequence[Path]] = tuple,
+    ) -> None:
+        self.work_dir = work_dir
+        self.secrets = secrets
+        self.outsider = outsider
+        self.memory_dir = memory_dir
+        self.private_dirs = private_dirs
+
+    def cwd_for(self, agent_id: str) -> Path:
+        return self.work_dir / agent_id
+
+    def env_for(self, state: TaskState) -> LocalExecEnv:
+        agent_id = agent_of(state)
+        home = self.cwd_for(agent_id)
+        home.mkdir(parents=True, exist_ok=True)
+        if not self.outsider(state):
+            cwd = state.config.get("cwd")
+            return LocalExecEnv(str(cwd) if isinstance(cwd, str) and cwd else str(home))
+        memory = self.memory_dir(agent_id)
+        if memory is None:
+            raise ValueError(f"agent {agent_id!r} is sandboxed but has no memory directory")
+        return LocalExecEnv(
+            str(home), sandbox=sandbox_settings(memory, self.secrets, self.private_dirs())
+        )

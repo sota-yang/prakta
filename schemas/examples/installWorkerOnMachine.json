@@ -1,0 +1,10 @@
+{
+  "worker_id": "codex",
+  "machine_id": "mac",
+  "name": "Codex",
+  "version": null,
+  "state": "installing",
+  "status_text": "装着…",
+  "logged_in": false,
+  "latest_version": null
+}

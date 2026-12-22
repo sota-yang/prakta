@@ -1,0 +1,159 @@
+{
+  "ask": {
+    "id": "a502",
+    "source": "conversation",
+    "session_id": "cs-group",
+    "also_shown_in": [
+      "w502"
+    ],
+    "thing_id": "t502",
+    "title": "修 502",
+    "question": "合并 PR #41 并部署？",
+    "facts": [
+      {
+        "label": "问题",
+        "text": "上游超时后立刻重试，并发一下打满，用户从中午起一直看到 502。"
+      },
+      {
+        "label": "怎么改",
+        "text": "重试改成退避，最多 3 次；上游超时从 30 秒调到 60 秒。"
+      },
+      {
+        "label": "影响",
+        "text": "只动转发层两个文件，42 个测试都过了，Codex 看过一遍没有要改的。部署要重启 relay，大约断 20 秒。"
+      }
+    ],
+    "options": [
+      {
+        "label": "合并并部署",
+        "description": null
+      },
+      {
+        "label": "先不合",
+        "description": null
+      }
+    ],
+    "allow_text": true,
+    "draft": null,
+    "quote": null,
+    "extra_actions": [
+      {
+        "label": "看改动",
+        "open_pane": {
+          "tab": "diff",
+          "session_id": "w502"
+        }
+      }
+    ],
+    "state": "answered",
+    "answer": {
+      "kind": "option",
+      "option_index": 0,
+      "text": "合并并部署",
+      "at": "2026-12-16T14:23:00+08:00",
+      "by": {
+        "kind": "owner",
+        "id": "owner",
+        "name": "你"
+      }
+    },
+    "answered_at": "2026-12-16T14:23:00+08:00",
+    "created_at": "2026-12-16T14:22:00+08:00",
+    "notified_channels": [],
+    "chain": []
+  },
+  "entries": [],
+  "sessions": [
+    {
+      "id": "w502",
+      "kind": "worker",
+      "title": "fix-502",
+      "actor": {
+        "kind": "worker",
+        "id": "cc",
+        "name": "Claude Code",
+        "icon": "cc"
+      },
+      "place": {
+        "kind": "branch",
+        "project_id": "relaydesk",
+        "branch": "fix-502"
+      },
+      "status": "waiting",
+      "state_text": "等你合",
+      "started_by": {
+        "kind": "agent",
+        "id": "cs",
+        "name": "relaydesk 客服",
+        "color": "teal",
+        "icon": "headset"
+      },
+      "start_source": "agent",
+      "thing_id": "t502",
+      "parent_session_id": "cs-group",
+      "root_session_id": "w502",
+      "created_at": "2026-12-16T14:21:00+08:00",
+      "updated_at": "2026-12-16T14:21:00+08:00",
+      "started_at": "2026-12-16T14:21:00+08:00",
+      "ended_at": null,
+      "open_asks": [
+        "a502"
+      ],
+      "today": true,
+      "old_search_only": false,
+      "unread": false,
+      "worker": "cc",
+      "project_id": "relaydesk",
+      "branch": "fix-502",
+      "branch_id": "relaydesk/fix-502",
+      "machine_id": "dev",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "read_only": false,
+      "own_terminal": false,
+      "read_only_reason": null,
+      "now": null,
+      "elapsed_minutes": 16,
+      "changes": {
+        "added": "+38",
+        "removed": "−9",
+        "added_count": 38,
+        "removed_count": 9
+      },
+      "pr_id": "relaydesk#41",
+      "report": [
+        {
+          "label": "做了",
+          "text": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒"
+        },
+        {
+          "label": "验过",
+          "text": "make check 全过（42 个）；本地压测 5 分钟没再出 502"
+        },
+        {
+          "label": "没做",
+          "text": "计费那边没动"
+        },
+        {
+          "label": "下一步",
+          "text": "合并 PR #41 后部署，部署会重启 relay"
+        }
+      ]
+    }
+  ],
+  "thing": {
+    "id": "t502",
+    "title": "修 502",
+    "status": "waiting",
+    "root_session_id": "cs-group",
+    "created_at": "2026-12-16T14:02:00+08:00",
+    "started_at": "2026-12-16T14:02:00+08:00",
+    "ended_at": null,
+    "result": null,
+    "session_ids": [
+      "cs-group",
+      "w502",
+      "r502"
+    ]
+  }
+}

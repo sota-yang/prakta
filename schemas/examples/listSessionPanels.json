@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": "changes",
+      "title": "改动",
+      "icon": "diff",
+      "plugin_id": "branch_panels"
+    },
+    {
+      "id": "files",
+      "title": "文件",
+      "icon": "doc",
+      "plugin_id": "branch_panels"
+    },
+    {
+      "id": "pr",
+      "title": "PR",
+      "icon": "gh",
+      "plugin_id": "github_prs"
+    }
+  ]
+}

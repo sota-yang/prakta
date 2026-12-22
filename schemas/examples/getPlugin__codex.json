@@ -1,0 +1,93 @@
+{
+  "id": "codex",
+  "kind": "worker",
+  "icon": "codex",
+  "name": "Codex",
+  "sub": "开发机上装了",
+  "desc": "在项目分支里起 Codex 写代码、看改动",
+  "enabled": true,
+  "bundled": true,
+  "builtin": false,
+  "error": false,
+  "version": null,
+  "update": null,
+  "source": "Prakta 自带",
+  "source_commit": null,
+  "channel": null,
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "登录",
+      "rows": [
+        {
+          "label": "ChatGPT 账号",
+          "value": "",
+          "status": {
+            "ok": true,
+            "text": "能用"
+          }
+        }
+      ]
+    },
+    {
+      "title": "配置",
+      "rows": [
+        {
+          "label": "配置目录",
+          "value": "~/.prakta/workers/codex",
+          "mono": true
+        }
+      ]
+    },
+    {
+      "title": "在跑",
+      "rows": [
+        {
+          "label": "Prakta 起的",
+          "value": "没有"
+        }
+      ]
+    }
+  ],
+  "worker": {
+    "id": "codex",
+    "name": "Codex",
+    "icon": "codex",
+    "default_model": "默认",
+    "default_effort": "medium",
+    "model_choices": [
+      "默认"
+    ],
+    "effort_choices": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "enabled": true,
+    "plugin_id": "codex",
+    "canned_reply": "好，我再看一遍。"
+  },
+  "installs": [
+    {
+      "worker_id": "codex",
+      "machine_id": "dev",
+      "name": "Codex",
+      "version": "0.71.0",
+      "state": "installed",
+      "status_text": "能用",
+      "logged_in": true,
+      "latest_version": null
+    },
+    {
+      "worker_id": "codex",
+      "machine_id": "mac",
+      "name": "Codex",
+      "version": null,
+      "state": "missing",
+      "status_text": "没装",
+      "logged_in": false,
+      "latest_version": null
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[project]
+name = "prakta-plugin-memory-tidy"
+version = "0.1.0"
+description = "A daily job asking the assistant to keep what matters from the day in USER.md."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk"]
+
+[project.entry-points."prakta.jobs"]
+tidy = "prakta_plugin_memory_tidy:MemoryTidy"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

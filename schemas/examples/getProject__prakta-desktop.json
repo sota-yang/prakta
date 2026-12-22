@@ -1,0 +1,17 @@
+{
+  "id": "prakta-desktop",
+  "machine_id": "mac",
+  "machine_name": "Mac",
+  "path": null,
+  "remote_url": null,
+  "default_branch": "main",
+  "check_command": null,
+  "tier": "quiet",
+  "last_active_at": null,
+  "last_active_display": "昨天",
+  "live_session_ids": [],
+  "idle_branch_names": [],
+  "branch_count": 0,
+  "branches": [],
+  "tree_sample": []
+}

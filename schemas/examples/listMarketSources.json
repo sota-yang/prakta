@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "id": "prakta-plugins",
+      "repo": "prakta-plugins",
+      "url": "https://github.com/prakta-plugins",
+      "entries_count": 8,
+      "default_branch": "main"
+    },
+    {
+      "id": "initxy-noeta-plugins",
+      "repo": "initxy/noeta-plugins",
+      "url": "https://github.com/initxy/noeta-plugins",
+      "entries_count": 8,
+      "default_branch": "main"
+    }
+  ]
+}

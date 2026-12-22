@@ -1,0 +1,17 @@
+{
+  "values": {
+    "morning_brief": true,
+    "focus": [
+      "noeta",
+      "relaydesk"
+    ]
+  },
+  "secrets_configured": [],
+  "fields": [
+    {
+      "key": "morning_brief",
+      "type": "boolean",
+      "label": "早报"
+    }
+  ]
+}

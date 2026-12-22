@@ -1,0 +1,53 @@
+{
+  "items": [
+    {
+      "id": "work-rv#1",
+      "seq": 1,
+      "at": "2026-12-16T09:23:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "work",
+        "name": "工作",
+        "color": "blue",
+        "icon": "brief"
+      },
+      "kind": "divider",
+      "label": "今天",
+      "session_id": "work-rv"
+    },
+    {
+      "id": "work-rv#2",
+      "seq": 2,
+      "at": "2026-12-16T10:02:00+08:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:同事甲",
+        "name": "同事甲"
+      },
+      "kind": "message",
+      "text": "下周二的评审改到周三",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "work-rv"
+    },
+    {
+      "id": "work-rv#3",
+      "seq": 3,
+      "at": "2026-12-16T09:25:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "work",
+        "name": "工作",
+        "color": "blue",
+        "icon": "brief"
+      },
+      "kind": "note",
+      "text": "没有 @ 你，记进日程了",
+      "icon": null,
+      "side_talk": true,
+      "session_id": "work-rv"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

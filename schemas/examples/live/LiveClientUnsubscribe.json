@@ -1,0 +1,6 @@
+{
+  "op": "unsubscribe",
+  "topics": [
+    "session:w502"
+  ]
+}

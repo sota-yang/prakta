@@ -1,0 +1,32 @@
+{
+  "baseRefName": "main",
+  "headRefName": "fix-502",
+  "isDraft": false,
+  "number": 41,
+  "reviewDecision": "APPROVED",
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-16T06:30:00Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/acme/relaydesk/actions/runs/1/job/2",
+      "name": "make check",
+      "startedAt": "2026-12-16T06:25:00Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-16T06:31:00Z",
+      "conclusion": "FAILURE",
+      "detailsUrl": "https://github.com/acme/relaydesk/actions/runs/1/job/3",
+      "name": "lint",
+      "startedAt": "2026-12-16T06:25:00Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    }
+  ],
+  "title": "转发层重试改成退避",
+  "url": "https://github.com/acme/relaydesk/pull/41"
+}

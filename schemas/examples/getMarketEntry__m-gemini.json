@@ -1,0 +1,19 @@
+{
+  "id": "m-gemini",
+  "kind": "worker",
+  "icon": "engine",
+  "name": "Gemini CLI",
+  "desc": "在项目里起 Gemini CLI 写代码",
+  "source": "prakta-plugins",
+  "version": "0.1.0",
+  "source_commit": "4abd209",
+  "needs_after_install": [],
+  "gives": [
+    {
+      "what": "工人",
+      "detail": "Gemini CLI"
+    }
+  ],
+  "overview_card_on_install": null,
+  "installed": false
+}

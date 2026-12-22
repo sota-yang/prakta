@@ -1,0 +1,17 @@
+{
+  "fallback_agent": "main",
+  "default_coder": "cc",
+  "notify_channel": "tg",
+  "notify_choices": [
+    "tg",
+    "fs",
+    "web"
+  ],
+  "notify_unreachable": [
+    "fs"
+  ],
+  "default_model": "deepseek-v4.1-flash",
+  "backup_dir": "~/prakta-backup",
+  "self_upgrade": false,
+  "rollback_verified": false
+}

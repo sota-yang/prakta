@@ -1,0 +1,182 @@
+{
+  "items": [
+    {
+      "id": "m-slack",
+      "kind": "channel",
+      "icon": "web",
+      "name": "Slack",
+      "desc": "频道和私聊接给 Agent",
+      "source": "prakta-plugins",
+      "version": "0.2.0",
+      "source_commit": "b080a84",
+      "needs_after_install": [
+        {
+          "label": "Bot token",
+          "state": "没填",
+          "action": "填"
+        }
+      ],
+      "gives": [
+        {
+          "what": "渠道",
+          "detail": "Slack 的频道和私聊"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-mail",
+      "kind": "channel",
+      "icon": "doc",
+      "name": "邮件",
+      "desc": "收件箱里的信交给 Agent，回信先给你看",
+      "source": "prakta-plugins",
+      "version": "0.1.0",
+      "source_commit": "2ef901d",
+      "needs_after_install": [
+        {
+          "label": "邮箱",
+          "state": "没填",
+          "action": "填"
+        }
+      ],
+      "gives": [
+        {
+          "what": "渠道",
+          "detail": "一个邮箱"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-gemini",
+      "kind": "worker",
+      "icon": "engine",
+      "name": "Gemini CLI",
+      "desc": "在项目里起 Gemini CLI 写代码",
+      "source": "prakta-plugins",
+      "version": "0.1.0",
+      "source_commit": "4abd209",
+      "needs_after_install": [],
+      "gives": [
+        {
+          "what": "工人",
+          "detail": "Gemini CLI"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-linear",
+      "kind": "connection",
+      "icon": "gh",
+      "name": "Linear",
+      "desc": "读写 issue",
+      "source": "prakta-plugins",
+      "version": "0.1.2",
+      "source_commit": "537e1d8",
+      "needs_after_install": [
+        {
+          "label": "API key",
+          "state": "没填",
+          "action": "填"
+        }
+      ],
+      "gives": [
+        {
+          "what": "Agent 能用",
+          "detail": "查、建、改 issue"
+        },
+        {
+          "what": "右边栏",
+          "detail": "issue"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-cal",
+      "kind": "connection",
+      "icon": "clock",
+      "name": "飞书日历",
+      "desc": "读日程、约会议",
+      "source": "prakta-plugins",
+      "version": "0.3.0",
+      "source_commit": "1207e2c",
+      "needs_after_install": [],
+      "gives": [
+        {
+          "what": "Agent 能用",
+          "detail": "读日程、约会议"
+        },
+        {
+          "what": "总览",
+          "detail": "「今天的会」"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-relay",
+      "kind": "card",
+      "icon": "model",
+      "name": "relaydesk 看板",
+      "desc": "今天的请求数、502 数、在线用户",
+      "source": "prakta-plugins",
+      "version": "0.1.0",
+      "source_commit": "b06f8b4",
+      "needs_after_install": [],
+      "gives": [
+        {
+          "what": "总览",
+          "detail": "「relaydesk 今天」"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-rep",
+      "kind": "capability",
+      "icon": "skill",
+      "name": "repetition_guard",
+      "desc": "同样参数的工具调用重复时，先停下来问",
+      "source": "initxy/noeta-plugins",
+      "version": "1.0.0",
+      "source_commit": "12081b9",
+      "needs_after_install": [],
+      "gives": [
+        {
+          "what": "Agent",
+          "detail": "重复调用前会停下来问"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    },
+    {
+      "id": "m-appr",
+      "kind": "capability",
+      "icon": "skill",
+      "name": "chat-approvals",
+      "desc": "在聊天里批准或拒绝工具调用",
+      "source": "initxy/noeta-plugins",
+      "version": "1.0.0",
+      "source_commit": "2ef3c69",
+      "needs_after_install": [],
+      "gives": [
+        {
+          "what": "渠道里",
+          "detail": "能点批准、拒绝"
+        }
+      ],
+      "overview_card_on_install": null,
+      "installed": false
+    }
+  ]
+}

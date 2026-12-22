@@ -1,0 +1,186 @@
+{
+  "dm_owner": {
+    "message_id": 11,
+    "from": {"id": 1001, "is_bot": false, "first_name": "Owner", "username": "the_owner"},
+    "chat": {"id": 1001, "first_name": "Owner", "username": "the_owner", "type": "private"},
+    "date": 1797472800,
+    "text": "第 3 条细说下"
+  },
+  "dm_stranger": {
+    "message_id": 12,
+    "from": {"id": 2002, "is_bot": false, "first_name": "User4", "last_name": "T"},
+    "chat": {"id": 2002, "first_name": "User4", "last_name": "T", "type": "private"},
+    "date": 1797472860,
+    "text": "hi"
+  },
+  "group_plain": {
+    "message_id": 301,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487320,
+    "text": "502 since noon, can someone look"
+  },
+  "group_mention": {
+    "message_id": 302,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487380,
+    "text": "@Prakta_Bot please look",
+    "entities": [{"type": "mention", "offset": 0, "length": 11}]
+  },
+  "group_mention_after_emoji": {
+    "message_id": 303,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487440,
+    "text": "😀 @prakta_bot hi",
+    "entities": [{"type": "mention", "offset": 3, "length": 11}]
+  },
+  "group_mention_other": {
+    "message_id": 304,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487500,
+    "text": "@user5 ping",
+    "entities": [{"type": "mention", "offset": 0, "length": 5}]
+  },
+  "group_command": {
+    "message_id": 305,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487560,
+    "text": "/ask@prakta_bot status?",
+    "entities": [{"type": "bot_command", "offset": 0, "length": 15}]
+  },
+  "group_text_mention": {
+    "message_id": 306,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487620,
+    "text": "Prakta look",
+    "entities": [{"type": "text_mention", "offset": 0, "length": 6, "user": {"id": 42, "is_bot": true, "first_name": "Prakta"}}]
+  },
+  "reply_to_bot": {
+    "message_id": 307,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487680,
+    "text": "still 502",
+    "reply_to_message": {
+      "message_id": 299,
+      "from": {"id": 42, "is_bot": true, "first_name": "Prakta", "username": "prakta_bot"},
+      "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+      "date": 1797487000,
+      "text": "Looking into it."
+    }
+  },
+  "reply_with_quote": {
+    "message_id": 308,
+    "from": {"id": 4004, "is_bot": false, "first_name": "User5", "username": "user5"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487740,
+    "text": "same here",
+    "reply_to_message": {
+      "message_id": 301,
+      "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+      "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+      "date": 1797487320,
+      "text": "502 since noon, can someone look"
+    },
+    "quote": {"text": "502 since noon", "position": 0}
+  },
+  "reply_to_photo": {
+    "message_id": 309,
+    "from": {"id": 4004, "is_bot": false, "first_name": "User5", "username": "user5"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487800,
+    "text": "this one",
+    "reply_to_message": {
+      "message_id": 290,
+      "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+      "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+      "date": 1797486000,
+      "photo": [{"file_id": "p1", "file_unique_id": "u1", "width": 90, "height": 90}],
+      "caption": "error page"
+    }
+  },
+  "topic_message": {
+    "message_id": 410,
+    "message_thread_id": 400,
+    "is_topic_message": true,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1009876543210, "title": "relay forum", "type": "supergroup", "is_forum": true},
+    "date": 1797487860,
+    "text": "billing question",
+    "reply_to_message": {
+      "message_id": 400,
+      "from": {"id": 1001, "is_bot": false, "first_name": "Owner"},
+      "chat": {"id": -1009876543210, "title": "relay forum", "type": "supergroup", "is_forum": true},
+      "date": 1797400000,
+      "message_thread_id": 400,
+      "forum_topic_created": {"name": "Billing", "icon_color": 7322096}
+    }
+  },
+  "topic_reply": {
+    "message_id": 411,
+    "message_thread_id": 400,
+    "is_topic_message": true,
+    "from": {"id": 4004, "is_bot": false, "first_name": "User5", "username": "user5"},
+    "chat": {"id": -1009876543210, "title": "relay forum", "type": "supergroup", "is_forum": true},
+    "date": 1797487920,
+    "text": "me too",
+    "reply_to_message": {
+      "message_id": 410,
+      "message_thread_id": 400,
+      "is_topic_message": true,
+      "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+      "chat": {"id": -1009876543210, "title": "relay forum", "type": "supergroup", "is_forum": true},
+      "date": 1797487860,
+      "text": "billing question"
+    }
+  },
+  "photo_caption": {
+    "message_id": 312,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797487980,
+    "photo": [{"file_id": "p2", "file_unique_id": "u2", "width": 90, "height": 90}],
+    "caption": "see screenshot"
+  },
+  "sticker": {
+    "message_id": 313,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797488040,
+    "sticker": {"file_id": "s1", "file_unique_id": "su1", "type": "regular", "width": 512, "height": 512, "is_animated": false, "is_video": false, "emoji": "👍"}
+  },
+  "document": {
+    "message_id": 314,
+    "from": {"id": 3003, "is_bot": false, "first_name": "User1", "username": "user1"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797488100,
+    "document": {"file_id": "d1", "file_unique_id": "du1", "file_name": "trace.log"}
+  },
+  "anonymous_admin": {
+    "message_id": 315,
+    "from": {"id": 1087968824, "is_bot": true, "first_name": "Group", "username": "GroupAnonymousBot"},
+    "sender_chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797488160,
+    "text": "pinned the status page"
+  },
+  "service_join": {
+    "message_id": 316,
+    "from": {"id": 5005, "is_bot": false, "first_name": "New"},
+    "chat": {"id": -1001234567890, "title": "relaydesk users", "type": "supergroup"},
+    "date": 1797488220,
+    "new_chat_members": [{"id": 5005, "is_bot": false, "first_name": "New"}]
+  },
+  "channel_post": {
+    "message_id": 9,
+    "sender_chat": {"id": -1005555555555, "title": "relay news", "type": "channel"},
+    "chat": {"id": -1005555555555, "title": "relay news", "type": "channel"},
+    "date": 1797488280,
+    "text": "release notes"
+  }
+}

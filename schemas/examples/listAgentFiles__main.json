@@ -1,0 +1,55 @@
+{
+  "tree": [
+    {
+      "name": "USER.md",
+      "path": "USER.md",
+      "type": "file",
+      "note": "所有 Bot 共用"
+    },
+    {
+      "name": "main",
+      "path": "agents/main",
+      "type": "dir",
+      "children": [
+        {
+          "name": "SOUL.md",
+          "path": "agents/main/SOUL.md",
+          "type": "file",
+          "note": "12-15"
+        },
+        {
+          "name": "memory",
+          "path": "agents/main/memory",
+          "type": "dir",
+          "children": [
+            {
+              "name": "MEMORY.md",
+              "path": "agents/main/memory/MEMORY.md",
+              "type": "file",
+              "note": "86 条"
+            },
+            {
+              "name": "relay-ban-risk-signal.md",
+              "path": "agents/main/memory/relay-ban-risk-signal.md",
+              "type": "file",
+              "note": "12-16"
+            },
+            {
+              "name": "prakta-shape.md",
+              "path": "agents/main/memory/prakta-shape.md",
+              "type": "file",
+              "note": "12-15"
+            },
+            {
+              "name": "relaydesk-monthly-later.md",
+              "path": "agents/main/memory/relaydesk-monthly-later.md",
+              "type": "file",
+              "note": "12-14"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "files": []
+}

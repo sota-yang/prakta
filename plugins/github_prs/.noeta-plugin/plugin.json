@@ -1,0 +1,43 @@
+{
+  "name": "github_prs",
+  "title": "GitHub",
+  "version": "0.1.0",
+  "description": "PR、检查、合并",
+  "icon": "gh",
+  "kind": "connection",
+  "api": 1,
+  "brings": {
+    "cards": ["prakta_plugin_github_prs:PullRequestsCard"],
+    "panels": ["prakta_plugin_github_prs:PullRequestPanel"],
+    "jobs": ["prakta_plugin_github_prs:PrWatch"]
+  },
+  "settings": [
+    {
+      "key": "repos",
+      "title": "仓库",
+      "description": "每行一个 owner/repo，也可用逗号分隔；卡片留空看所有相关 PR，PR/CI watch 只轮询这里列出的仓库。",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "agent_id",
+      "title": "Watch 通知哪个 Bot",
+      "description": "可选；留空用这个定时任务自己的目标 Bot。",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "key": "include_comments",
+      "title": "Watch 新评论和 review",
+      "description": "开启后在 PR 活动变化时读取 comments/reviews，并提醒新的非空评论。",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "limit",
+      "title": "卡片最多几个",
+      "type": "number",
+      "default": 10
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[project]
+name = "prakta-plugin-claude-code"
+version = "0.0.0"
+description = "Claude Code as a Prakta worker (headless stream-json)."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk"]
+
+[project.entry-points."prakta.workers"]
+claude_code = "prakta_plugin_claude_code:ClaudeCodeWorker"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

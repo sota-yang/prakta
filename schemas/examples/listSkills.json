@@ -1,0 +1,381 @@
+{
+  "items": [
+    {
+      "id": "wd",
+      "name": "write-documents",
+      "description": "写报告、方案、网页、幻灯片时用",
+      "dir": "skills/",
+      "scope": "all",
+      "owner_agent_id": null,
+      "plugin_id": null,
+      "scope_label": "所有 Agent 和工人",
+      "read_only": false,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/report.md",
+          "language": null
+        },
+        {
+          "path": "references/slides.md",
+          "language": null
+        },
+        {
+          "path": "templates/slides.html",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "cso",
+      "name": "relaydesk-ops",
+      "description": "查 relaydesk 的用户、额度、日志、上游",
+      "dir": "agents/cs/skills/",
+      "scope": "agent",
+      "owner_agent_id": "cs",
+      "plugin_id": null,
+      "scope_label": "relaydesk 客服",
+      "read_only": false,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/upstreams.md",
+          "language": null
+        },
+        {
+          "path": "references/refunds.md",
+          "language": null
+        },
+        {
+          "path": "scripts/usage.py",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "boc",
+      "name": "ops-oncall",
+      "description": "处理 技术支持值班群里的工单",
+      "dir": "agents/work/skills/",
+      "scope": "agent",
+      "owner_agent_id": "work",
+      "plugin_id": null,
+      "scope_label": "工作",
+      "read_only": false,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/where-to-look.md",
+          "language": null
+        },
+        {
+          "path": "references/reply-shapes.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-im",
+      "name": "lark-im",
+      "description": "收发飞书消息、搜聊天记录",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-im-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-doc",
+      "name": "lark-doc",
+      "description": "读写飞书文档",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-docs-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-calendar",
+      "name": "lark-calendar",
+      "description": "看日程、约会议",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-calendar-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-sheets",
+      "name": "lark-sheets",
+      "description": "读写电子表格",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-sheets-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-base",
+      "name": "lark-base",
+      "description": "读写多维表格",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-base-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-task",
+      "name": "lark-task",
+      "description": "飞书任务",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-task-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-contact",
+      "name": "lark-contact",
+      "description": "按名字找人",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-contact-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-drive",
+      "name": "lark-drive",
+      "description": "云空间文件",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-drive-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "lark-wiki",
+      "name": "lark-wiki",
+      "description": "知识库",
+      "dir": "plugins/feishu/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "feishu",
+      "scope_label": "飞书机器人带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "references/lark-wiki-commands.md",
+          "language": null
+        }
+      ]
+    },
+    {
+      "id": "tgs",
+      "name": "telegram",
+      "description": "读 Telegram 聊天记录、搜消息",
+      "dir": "plugins/telegram-own/skills/",
+      "scope": "plugin",
+      "owner_agent_id": null,
+      "plugin_id": "telegram-own",
+      "scope_label": "Telegram 本人号带的",
+      "read_only": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "language": null
+        },
+        {
+          "path": "scripts/tg.py",
+          "language": null
+        }
+      ]
+    }
+  ],
+  "tree": [
+    {
+      "name": "skills",
+      "path": "skills",
+      "type": "dir",
+      "children": [
+        {
+          "name": "write-documents",
+          "path": "skills/write-documents/",
+          "type": "dir"
+        },
+        {
+          "name": "relaydesk-ops",
+          "path": "agents/cs/skills/relaydesk-ops/",
+          "type": "dir"
+        },
+        {
+          "name": "ops-oncall",
+          "path": "agents/work/skills/ops-oncall/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-im",
+          "path": "plugins/feishu/skills/lark-im/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-doc",
+          "path": "plugins/feishu/skills/lark-doc/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-calendar",
+          "path": "plugins/feishu/skills/lark-calendar/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-sheets",
+          "path": "plugins/feishu/skills/lark-sheets/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-base",
+          "path": "plugins/feishu/skills/lark-base/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-task",
+          "path": "plugins/feishu/skills/lark-task/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-contact",
+          "path": "plugins/feishu/skills/lark-contact/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-drive",
+          "path": "plugins/feishu/skills/lark-drive/",
+          "type": "dir"
+        },
+        {
+          "name": "lark-wiki",
+          "path": "plugins/feishu/skills/lark-wiki/",
+          "type": "dir"
+        },
+        {
+          "name": "telegram",
+          "path": "plugins/telegram-own/skills/telegram/",
+          "type": "dir"
+        }
+      ]
+    },
+    {
+      "name": "agents",
+      "path": "agents",
+      "type": "dir"
+    },
+    {
+      "name": "plugins",
+      "path": "plugins",
+      "type": "dir"
+    }
+  ]
+}

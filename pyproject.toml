@@ -1,0 +1,45 @@
+[tool.uv]
+required-version = ">=0.12"
+
+[tool.uv.workspace]
+members = ["server", "machine", "sdk", "plugins/*", "demo"]
+
+[dependency-groups]
+dev = [
+    "pyright",
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+    "ruff",
+    "jsonschema>=4.26.0",
+    "pyyaml>=6.0.5",
+    "openapi-spec-validator>=0.9.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["server", "machine", "sdk", "plugins/*", "demo", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF", "BLE"]
+
+[tool.ruff.lint.per-file-ignores]
+# The demo world is Chinese prose; full-width punctuation there is content.
+"demo/**" = ["RUF001"]
+
+[tool.pyright]
+include = ["server", "machine", "sdk", "plugins", "demo"]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "plugins", "demo"]
+addopts = ["-ra", "--strict-markers", "--import-mode=importlib", "-m", "not real_cli"]
+markers = [
+    "real_cli: drives an installed engine CLI (may call a real model); run with -m real_cli",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

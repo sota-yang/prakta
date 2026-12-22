@@ -1,0 +1,44 @@
+{
+  "id": "work-jia",
+  "kind": "conversation",
+  "title": "客户甲",
+  "actor": {
+    "kind": "agent",
+    "id": "work",
+    "name": "工作",
+    "color": "blue",
+    "icon": "brief"
+  },
+  "place": {
+    "kind": "chat",
+    "channel": "fs-own",
+    "chat_title": "客户甲"
+  },
+  "status": "waiting",
+  "state_text": null,
+  "started_by": {
+    "kind": "person",
+    "id": "p:客户甲",
+    "name": "客户甲"
+  },
+  "start_source": null,
+  "thing_id": "tjia",
+  "parent_session_id": null,
+  "root_session_id": "work-jia",
+  "created_at": "2026-12-16T13:48:00+08:00",
+  "updated_at": "2026-12-16T13:48:00+08:00",
+  "started_at": "2026-12-16T13:48:00+08:00",
+  "ended_at": null,
+  "open_asks": [
+    "ajia"
+  ],
+  "today": true,
+  "old_search_only": false,
+  "unread": false,
+  "agent_id": "work",
+  "channel": "fs-own",
+  "is_group": null,
+  "outsider": true,
+  "trigger": null,
+  "model": "deepseek-v4.1-flash"
+}

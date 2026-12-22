@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "work-x4#1",
+      "seq": 1,
+      "at": "2026-12-03T00:00:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:同事戊",
+        "name": "同事戊"
+      },
+      "kind": "message",
+      "text": "收到",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "work-x4"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

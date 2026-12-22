@@ -1,0 +1,11 @@
+{
+  "name": "Edit",
+  "arg": "relay/forward.py +24 −7",
+  "status": "completed",
+  "result": null,
+  "input": {
+    "file_path": "relay/forward.py",
+    "old_string": "    for attempt in range(cfg.max_retries + 1):\n        try:\n            return await upstream.send(req, timeout=30)\n        except UpstreamTimeout:\n            continue",
+    "new_string": "    for attempt in range(cfg.max_retries + 1):\n        try:\n            return await upstream.send(req, timeout=cfg.upstream_timeout)\n        except UpstreamTimeout:\n            if attempt == cfg.max_retries:\n                raise\n            await asyncio.sleep(cfg.backoff * 2 ** attempt)"
+  }
+}

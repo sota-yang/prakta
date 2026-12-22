@@ -1,0 +1,31 @@
+{
+  "id": "search",
+  "kind": "connection",
+  "icon": "search",
+  "name": "网页搜索",
+  "sub": "",
+  "desc": "搜索、读网页",
+  "enabled": true,
+  "bundled": false,
+  "builtin": false,
+  "error": false,
+  "version": "0.1.0",
+  "update": null,
+  "source": "prakta-plugins",
+  "source_commit": "3c46046",
+  "channel": null,
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "带来的",
+      "rows": [
+        {
+          "label": "Agent 能用",
+          "value": "搜索、读网页"
+        }
+      ]
+    }
+  ],
+  "installs": []
+}

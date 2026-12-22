@@ -1,0 +1,31 @@
+{
+  "name": "news",
+  "title": "资讯",
+  "version": "0.1.0",
+  "description": "挑值得你看的资讯，放到总览",
+  "icon": "doc",
+  "kind": "card",
+  "api": 1,
+  "brings": { "cards": ["prakta_plugin_news:NewsCard"] },
+  "settings": [
+    {
+      "key": "sources",
+      "title": "订阅源",
+      "description": "每行一个 RSS 或 Atom 地址。",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "limit",
+      "title": "最多几条",
+      "type": "number",
+      "default": 5
+    },
+    {
+      "key": "refresh_minutes",
+      "title": "隔多久再取（分钟）",
+      "type": "number",
+      "default": 60
+    }
+  ]
+}

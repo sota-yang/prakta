@@ -1,0 +1,24 @@
+[project]
+name = "prakta-plugin-telegram-own"
+version = "0.0.0"
+description = "The owner's own Telegram account as a channel, with history and search."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk", "telethon>=1.36,<2"]
+
+[project.entry-points."noeta.channels"]
+telegram_own = "prakta_plugin_telegram_own:TelegramOwnChannel"
+
+[project.scripts]
+prakta-telegram-history = "prakta_plugin_telegram_own.history_client:main"
+prakta-telegram-login = "prakta_plugin_telegram_own.login:main"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

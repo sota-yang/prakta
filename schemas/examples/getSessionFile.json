@@ -1,0 +1,84 @@
+{
+  "path": "relay/forward.py",
+  "content": "async def forward(req, upstream):\n    cfg = load_config()\n    log.debug(\"forward %s\", req.id)\n\n    for attempt in range(cfg.max_retries + 1):\n        try:\n            return await upstream.send(req, timeout=cfg.upstream_timeout)\n        except UpstreamTimeout:\n            if attempt == cfg.max_retries:\n                raise\n            await asyncio.sleep(cfg.backoff * 2 ** attempt)\n\nasync def health(upstream):\n    return await upstream.ping()",
+  "language": "python",
+  "lines": [
+    {
+      "n": 80,
+      "text": "async def forward(req, upstream):",
+      "changed": false
+    },
+    {
+      "n": 81,
+      "text": "    cfg = load_config()",
+      "changed": false
+    },
+    {
+      "n": 82,
+      "text": "    log.debug(\"forward %s\", req.id)",
+      "changed": false
+    },
+    {
+      "n": 83,
+      "text": "",
+      "changed": false
+    },
+    {
+      "n": 84,
+      "text": "    for attempt in range(cfg.max_retries + 1):",
+      "changed": false
+    },
+    {
+      "n": 85,
+      "text": "        try:",
+      "changed": false
+    },
+    {
+      "n": 86,
+      "text": "            return await upstream.send(req, timeout=cfg.upstream_timeout)",
+      "changed": true
+    },
+    {
+      "n": 87,
+      "text": "        except UpstreamTimeout:",
+      "changed": false
+    },
+    {
+      "n": 88,
+      "text": "            if attempt == cfg.max_retries:",
+      "changed": true
+    },
+    {
+      "n": 89,
+      "text": "                raise",
+      "changed": true
+    },
+    {
+      "n": 90,
+      "text": "            await asyncio.sleep(cfg.backoff * 2 ** attempt)",
+      "changed": true
+    },
+    {
+      "n": 91,
+      "text": "",
+      "changed": false
+    },
+    {
+      "n": 92,
+      "text": "async def health(upstream):",
+      "changed": false
+    },
+    {
+      "n": 93,
+      "text": "    return await upstream.ping()",
+      "changed": false
+    }
+  ],
+  "changed_lines": [
+    86,
+    88,
+    89,
+    90
+  ],
+  "sha256": "9adcc87b0c296747865e80f3062a43fa5d910cbade2039eaddff81c062663309"
+}

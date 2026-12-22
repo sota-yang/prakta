@@ -1,0 +1,43 @@
+{
+  "name": "feishu_own",
+  "title": "飞书本人号",
+  "icon": "fs-own",
+  "version": "0.0.0",
+  "enabled_by_default": false,
+  "description": "用你自己的飞书号，你在消息里写 /ai 叫它。它以你本人的身份收发，可能违反平台规则，账号有被限制或封禁的风险。",
+  "api": 1,
+  "brings": {
+    "channels": ["feishu_own"],
+    "skills": ["feishu-own-history"]
+  },
+  "settings": [
+    {
+      "key": "lark_cli_profile",
+      "title": "lark-cli 配置",
+      "description": "以你本人登录的 lark-cli 配置（`lark-cli auth login`）；留空用 lark-cli 当前的配置。",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "key": "lark_cli",
+      "title": "lark-cli 命令",
+      "description": "lark-cli 不在服务的 PATH 里时，填它的路径。",
+      "type": "string",
+      "default": "lark-cli"
+    },
+    {
+      "key": "poll_seconds",
+      "title": "检查间隔（秒）",
+      "description": "多久查一次你最近的聊天有没有新消息。",
+      "type": "number",
+      "default": 20
+    },
+    {
+      "key": "max_chats",
+      "title": "检查的聊天数",
+      "description": "查你最近活跃的多少个聊天。",
+      "type": "number",
+      "default": 20
+    }
+  ]
+}

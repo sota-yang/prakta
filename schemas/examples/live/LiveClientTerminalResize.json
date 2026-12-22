@@ -1,0 +1,6 @@
+{
+  "op": "resize",
+  "topic": "terminal:w502",
+  "cols": 120,
+  "rows": 30
+}

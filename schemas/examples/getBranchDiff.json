@@ -1,0 +1,104 @@
+{
+  "base": "main",
+  "head": "fix-502",
+  "added": 38,
+  "removed": 9,
+  "files": [
+    {
+      "path": "relay/forward.py",
+      "added": 24,
+      "removed": 7,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "hunk",
+          "text": "@@ -84,12 +84,29 @@ async def forward(req, upstream):"
+        },
+        {
+          "type": "context",
+          "text": "     for attempt in range(cfg.max_retries + 1):"
+        },
+        {
+          "type": "context",
+          "text": "         try:"
+        },
+        {
+          "type": "remove",
+          "text": "-            return await upstream.send(req, timeout=30)"
+        },
+        {
+          "type": "add",
+          "text": "+            return await upstream.send(req, timeout=cfg.upstream_timeout)"
+        },
+        {
+          "type": "context",
+          "text": "         except UpstreamTimeout:"
+        },
+        {
+          "type": "remove",
+          "text": "-            continue"
+        },
+        {
+          "type": "add",
+          "text": "+            if attempt == cfg.max_retries:"
+        },
+        {
+          "type": "add",
+          "text": "+                raise"
+        },
+        {
+          "type": "add",
+          "text": "+            await asyncio.sleep(cfg.backoff * 2 ** attempt)"
+        }
+      ]
+    },
+    {
+      "path": "relay/config.py",
+      "added": 2,
+      "removed": 2,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "remove",
+          "text": "-upstream_timeout = 30"
+        },
+        {
+          "type": "add",
+          "text": "+upstream_timeout = 60"
+        },
+        {
+          "type": "remove",
+          "text": "-max_retries = 5"
+        },
+        {
+          "type": "add",
+          "text": "+max_retries = 3"
+        }
+      ]
+    },
+    {
+      "path": "tests/test_forward_retry.py",
+      "added": 12,
+      "removed": 0,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "add",
+          "text": "+async def test_retry_backs_off(fake_upstream, clock):"
+        },
+        {
+          "type": "add",
+          "text": "+    fake_upstream.time_out(times=2)"
+        },
+        {
+          "type": "add",
+          "text": "+    await forward(make_req(), fake_upstream)"
+        },
+        {
+          "type": "add",
+          "text": "+    assert clock.slept == [1, 2]"
+        }
+      ]
+    }
+  ]
+}

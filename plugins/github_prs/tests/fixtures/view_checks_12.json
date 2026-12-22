@@ -1,0 +1,21 @@
+{
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "0001-01-01T00:00:00Z",
+      "conclusion": "",
+      "detailsUrl": "https://github.com/acme/noeta-plugins/actions/runs/3/job/4",
+      "name": "test",
+      "startedAt": "2026-12-16T07:00:00Z",
+      "status": "IN_PROGRESS",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "StatusContext",
+      "context": "ci/lint",
+      "startedAt": "2026-12-16T07:00:00Z",
+      "state": "SUCCESS",
+      "targetUrl": "https://ci.example.com/lint/5"
+    }
+  ]
+}

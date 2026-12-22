@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Claude Code releases</title>
+  <id>tag:releases.example.com,2026:feed</id>
+  <updated>2026-12-16T10:00:00Z</updated>
+  <entry>
+    <title type="html">Claude Code 新版的 hooks 改了字段名</title>
+    <link rel="alternate" href="https://releases.example.com/claude-code/2.9"/>
+    <link rel="replies" href="https://releases.example.com/claude-code/2.9#comments"/>
+    <id>tag:releases.example.com,2026:2.9</id>
+    <updated>2026-12-16T10:00:00Z</updated>
+  </entry>
+  <entry>
+    <title>Codex app-server 加了 thread 导出</title>
+    <link href="https://releases.example.com/codex/0.80"/>
+    <id>tag:releases.example.com,2026:0.80</id>
+    <published>2026-12-15T12:00:00+00:00</published>
+    <updated>2026-12-16T01:00:00Z</updated>
+  </entry>
+</feed>

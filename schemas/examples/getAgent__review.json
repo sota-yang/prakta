@@ -1,0 +1,46 @@
+{
+  "id": "review",
+  "name": "评审",
+  "icon": "eye",
+  "color": "pink",
+  "color_label": "粉",
+  "hue": 350,
+  "model": "deepseek-v4.1-flash",
+  "order": 3,
+  "is_owner_assistant": false,
+  "description": "看别的 Agent 干得怎么样：每周看一遍它们的对话",
+  "dm_session_id": "dm-review",
+  "skills": [],
+  "open_asks": 0,
+  "busy": false,
+  "soul": {
+    "id": "agent",
+    "path": "agents/review/SOUL.md",
+    "kind": "soul",
+    "changed": "12-09",
+    "frontmatter": {
+      "name": "评审",
+      "description": "看别的 Agent 干得怎么样",
+      "model": "deepseek-v4.1-flash",
+      "color": "pink"
+    },
+    "frontmatter_raw": "name: 评审\ndescription: 看别的 Agent 干得怎么样\nmodel: deepseek-v4.1-flash\ncolor: pink",
+    "body_md": "## 你是谁\n你看别的 Agent 干得怎么样：每周看一遍它们的对话。\n\n## 改说明\n- 只改有证据的。\n- 直接改别人的 SOUL.md，改完告诉主人；影响大的先问。",
+    "content": "---\nname: 评审\ndescription: 看别的 Agent 干得怎么样\nmodel: deepseek-v4.1-flash\ncolor: pink\n---\n\n## 你是谁\n你看别的 Agent 干得怎么样：每周看一遍它们的对话。\n\n## 改说明\n- 只改有证据的。\n- 直接改别人的 SOUL.md，改完告诉主人；影响大的先问。\n",
+    "read_only": false,
+    "reviewer_change": null
+  },
+  "memory": {
+    "total_count": 4,
+    "entries": [
+      {
+        "id": "cs-asks-retry-first",
+        "path": "agents/review/memory/cs-asks-retry-first.md",
+        "date": "2026-12-16",
+        "date_display": "12-16",
+        "text": "relaydesk 客服 3 次先让客户重试",
+        "source": "每周看一遍对话"
+      }
+    ]
+  }
+}

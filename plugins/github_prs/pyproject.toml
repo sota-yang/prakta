@@ -1,0 +1,26 @@
+[project]
+name = "prakta-plugin-github-prs"
+version = "0.1.0"
+description = "GitHub for Prakta: PR cards and panels, plus persistent PR/CI watch alerts through the gh CLI."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk"]
+
+[project.entry-points."prakta.jobs"]
+pr_watch = "prakta_plugin_github_prs:PrWatch"
+
+[project.entry-points."prakta.cards"]
+pr = "prakta_plugin_github_prs:PullRequestsCard"
+
+[project.entry-points."prakta.panels"]
+pr = "prakta_plugin_github_prs:PullRequestPanel"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

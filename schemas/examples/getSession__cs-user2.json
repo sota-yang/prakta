@@ -1,0 +1,42 @@
+{
+  "id": "cs-user2",
+  "kind": "conversation",
+  "title": "@user2",
+  "actor": {
+    "kind": "agent",
+    "id": "cs",
+    "name": "relaydesk 客服",
+    "color": "teal",
+    "icon": "headset"
+  },
+  "place": {
+    "kind": "chat",
+    "channel": "tg-own",
+    "chat_title": "@user2"
+  },
+  "status": "running",
+  "state_text": null,
+  "started_by": {
+    "kind": "person",
+    "id": "p:user2",
+    "name": "@user2"
+  },
+  "start_source": null,
+  "thing_id": "tuser2",
+  "parent_session_id": null,
+  "root_session_id": "cs-user2",
+  "created_at": "2026-12-16T14:28:00+08:00",
+  "updated_at": "2026-12-16T14:28:00+08:00",
+  "started_at": "2026-12-16T14:28:00+08:00",
+  "ended_at": null,
+  "open_asks": [],
+  "today": true,
+  "old_search_only": false,
+  "unread": false,
+  "agent_id": "cs",
+  "channel": "tg-own",
+  "is_group": null,
+  "outsider": true,
+  "trigger": null,
+  "model": "deepseek-v4.1-flash"
+}

@@ -1,0 +1,29 @@
+{
+  "name": "telegram",
+  "title": "Telegram 机器人",
+  "icon": "tg",
+  "version": "0.0.0",
+  "description": "Telegram 的群和私聊接给 Bot",
+  "api": 1,
+  "brings": {
+    "channels": ["telegram"],
+    "skills": ["telegram-history"]
+  },
+  "settings": [
+    {
+      "key": "owner_user_id",
+      "title": "你的 Telegram 用户 ID",
+      "description": "这个用户 ID 发来的消息算你（主人）的；其他人都是聊天里的外人。",
+      "type": "string",
+      "required": true
+    }
+  ],
+  "secrets": [
+    {
+      "key": "TELEGRAM_BOT_TOKEN",
+      "title": "Bot Token",
+      "description": "找 @BotFather 要（/newbot 或 /token）。",
+      "required": true
+    }
+  ]
+}

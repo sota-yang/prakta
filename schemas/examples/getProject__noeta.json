@@ -1,0 +1,108 @@
+{
+  "id": "noeta",
+  "machine_id": "dev",
+  "machine_name": "开发机",
+  "path": "~/code/noeta",
+  "remote_url": null,
+  "default_branch": "main",
+  "check_command": "make check",
+  "tier": "active",
+  "last_active_at": null,
+  "last_active_display": null,
+  "live_session_ids": [
+    "wnoeta"
+  ],
+  "idle_branch_names": [
+    "pg-pool"
+  ],
+  "branch_count": 2,
+  "branches": [
+    {
+      "id": "noeta/overview-cards",
+      "project_id": "noeta",
+      "name": "overview-cards",
+      "listed_as": "live",
+      "session_ids": [
+        "wnoeta"
+      ],
+      "changes": {
+        "added": "+212",
+        "removed": "−31",
+        "added_count": 212,
+        "removed_count": 31
+      },
+      "last_active_at": null,
+      "last_active_display": null,
+      "pr_id": null,
+      "worktree_path": "~/.prakta/worktrees/noeta-1234/overview-cards",
+      "ahead": null,
+      "behind": null,
+      "dirty": false
+    },
+    {
+      "id": "noeta/pg-pool",
+      "project_id": "noeta",
+      "name": "pg-pool",
+      "listed_as": "idle",
+      "session_ids": [],
+      "changes": {
+        "added": "+31",
+        "removed": "−8",
+        "added_count": 31,
+        "removed_count": 8
+      },
+      "last_active_at": null,
+      "last_active_display": "5 天前",
+      "pr_id": null,
+      "worktree_path": "~/.prakta/worktrees/noeta-1234/pg-pool",
+      "ahead": null,
+      "behind": null,
+      "dirty": false
+    }
+  ],
+  "tree_sample": [
+    {
+      "name": "noeta/core",
+      "path": "noeta/core",
+      "type": "dir",
+      "children": [
+        {
+          "name": "channel.py",
+          "path": "noeta/core/channel.py",
+          "type": "file",
+          "status": null
+        },
+        {
+          "name": "extension.py",
+          "path": "noeta/core/extension.py",
+          "type": "file",
+          "status": "modified"
+        },
+        {
+          "name": "records.py",
+          "path": "noeta/core/records.py",
+          "type": "file",
+          "status": null
+        }
+      ]
+    },
+    {
+      "name": "tests/core",
+      "path": "tests/core",
+      "type": "dir",
+      "children": [
+        {
+          "name": "test_overview_cards.py",
+          "path": "tests/core/test_overview_cards.py",
+          "type": "file",
+          "status": "added"
+        }
+      ]
+    },
+    {
+      "name": "pyproject.toml",
+      "path": "pyproject.toml",
+      "type": "file"
+    }
+  ]
+}

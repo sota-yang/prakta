@@ -1,0 +1,63 @@
+{
+  "id": "tg",
+  "kind": "channel",
+  "icon": "tg",
+  "name": "Telegram 机器人",
+  "sub": "@relaydesk_bot",
+  "desc": "Telegram 的群和私聊接给 Agent",
+  "enabled": true,
+  "bundled": true,
+  "builtin": false,
+  "error": false,
+  "version": null,
+  "update": null,
+  "source": "Prakta 自带",
+  "source_commit": null,
+  "channel": "tg",
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "账号",
+      "rows": [
+        {
+          "label": "机器人",
+          "value": "@relaydesk_bot",
+          "status": {
+            "ok": true,
+            "text": "连着"
+          }
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "id": "bind-tg-owner-dm",
+      "channel": "tg",
+      "match": "跟你的私聊",
+      "match_type": "owner_dm",
+      "agent_id": "main",
+      "wake_mode": null,
+      "session_ids": [
+        "main"
+      ],
+      "allowlist_size": null,
+      "enabled": true
+    },
+    {
+      "id": "bind-tg-relaydesk-group",
+      "channel": "tg",
+      "match": "群「relaydesk 用户群」",
+      "match_type": "group",
+      "agent_id": "cs",
+      "wake_mode": "every_message",
+      "session_ids": [
+        "cs-group"
+      ],
+      "allowlist_size": null,
+      "enabled": true
+    }
+  ],
+  "installs": []
+}

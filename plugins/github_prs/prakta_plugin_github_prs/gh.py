@@ -1,0 +1,75 @@
+"""Running the ``gh`` CLI on a machine and reading what it prints."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from typing import Any
+
+import prakta_sdk
+
+#: Keep gh from prompting, colouring or checking for its own updates.
+GH_ENV = {"GH_PROMPT_DISABLED": "1", "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
+
+
+class GhError(RuntimeError):
+    """``gh`` exited non-zero; the message carries what it printed."""
+
+    def __init__(self, args: Sequence[str], code: int, output: str) -> None:
+        super().__init__(f"gh {' '.join(args[:2])} exited {code}: {output.strip()[:300]}")
+        self.code = code
+        self.output = output
+
+
+async def gh(machine: prakta_sdk.Machine, args: Sequence[str], cwd: str | None = None) -> str:
+    """Run ``gh <args>`` on ``machine`` and return its output; raises
+    :class:`GhError` when it fails."""
+    process = await machine.spawn(["gh", *args], cwd=cwd, env=dict(GH_ENV), stdin=False)
+    lines = [line.text async for line in process.lines()]
+    code = await process.wait()
+    output = "\n".join(lines)
+    if code != 0:
+        raise GhError(args, code, output)
+    return output
+
+
+def parse_json(output: str) -> Any:
+    """The JSON gh printed, skipping any warning lines before it (the
+    machine's output stream may carry stderr lines too)."""
+    try:
+        return json.loads(output)
+    except ValueError:
+        lines = output.splitlines()
+        for i, line in enumerate(lines):
+            if line.lstrip().startswith(("[", "{")):
+                try:
+                    return json.loads("\n".join(lines[i:]))
+                except ValueError:
+                    continue
+        raise
+
+
+def checks_summary(rollup: Any) -> str:
+    """One phrase for a PR's ``statusCheckRollup``: failing, running or
+    passed; empty when it has no checks."""
+    states = [check_state(item) for item in rollup or [] if isinstance(item, dict)]
+    if not states:
+        return ""
+    if "failed" in states:
+        return "检查没过"
+    if "running" in states:
+        return "检查在跑"
+    return "检查过了"
+
+
+def check_state(item: dict[str, Any]) -> str:
+    """``passed``, ``failed`` or ``running`` for one check run or status."""
+    if item.get("__typename") == "StatusContext" or "state" in item:
+        state = str(item.get("state") or "").upper()
+        if state == "SUCCESS":
+            return "passed"
+        return "running" if state in ("PENDING", "EXPECTED") else "failed"
+    if str(item.get("status") or "").upper() != "COMPLETED":
+        return "running"
+    conclusion = str(item.get("conclusion") or "").upper()
+    return "passed" if conclusion in ("SUCCESS", "NEUTRAL", "SKIPPED") else "failed"

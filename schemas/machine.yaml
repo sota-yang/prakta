@@ -1,0 +1,612 @@
+# machine.yaml — daemon <-> server WebSocket protocol (Decision 3).
+#
+# One WebSocket per prakta_machine daemon dialing the server at `/machine/ws`.
+# All frames are JSON objects. The daemon sends `hello` immediately after
+# connect with its token (the join token, which stays the machine's
+# credential); the server answers `hello.ok`, or `hello.error` and closes with
+# 4401. After hello the server sends requests with a string `id` and the
+# daemon answers each with a response; the daemon also pushes events
+# flattened into the frame: `{"kind": "event", "event": "process.output", ...}`.
+#
+# Paths in params may start with `~` (the daemon's home); otherwise they must
+# be absolute.
+#
+# Output is spooled on the daemon with 1-based line numbers shared by stdout
+# and stderr. `process.subscribe` names a subscription chosen by the server
+# and passes `after_line` (the highest line already received); the daemon
+# replays from the next line, follows live and ends with `process.exit`.
+# Subscriptions and terminal attachments belong to one socket: after a
+# reconnect the server subscribes / attaches again. Processes outlive the
+# socket and the daemon itself; terminals outlive the socket only.
+#
+# This file is the contract between prakta_machine and the machines block
+# (whose MachineHandle implements prakta_sdk.Machine); tests/server/machines
+# validates recorded traffic against it, using `x-methods` and `x-events` to
+# pick the def for each request's params and result and each event's payload.
+
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: https://prakta.local/schemas/machine.yaml
+title: Prakta machine daemon WebSocket protocol
+type: object
+
+x-methods:
+  process.spawn: { params: SpawnParams, result: SpawnResult }
+  process.write: { params: WriteParams, result: Empty }
+  process.close_stdin: { params: ProcessIdParams, result: Empty }
+  process.stop: { params: StopParams, result: WaitResult }
+  process.wait: { params: ProcessIdParams, result: WaitResult }
+  process.reattach: { params: ProcessIdParams, result: ProcessInfo }
+  process.list: { params: Empty, result: ProcessListResult }
+  process.subscribe: { params: SubscribeParams, result: SubscribeResult }
+  process.unsubscribe: { params: UnsubscribeParams, result: Empty }
+  file.read: { params: FileReadParams, result: FileReadResult }
+  file.write: { params: FileWriteParams, result: Empty }
+  file.list: { params: FileListParams, result: FileListResult }
+  file.exists: { params: FileExistsParams, result: FileExistsResult }
+  file.stat: { params: FileExistsParams, result: FileStatResult }
+  file.copy: { params: FileCopyParams, result: Empty }
+  git.run: { params: GitParams, result: GitResult }
+  git.find_repos: { params: FindReposParams, result: FindReposResult }
+  command.run: { params: CommandParams, result: GitResult }
+  pty.open: { params: PtyOpenParams, result: PtyOpenResult }
+  pty.input: { params: PtyInputParams, result: Empty }
+  pty.resize: { params: PtyResizeParams, result: Empty }
+  pty.close: { params: PtyCloseParams, result: Empty }
+  pty.attach: { params: PtyAttachParams, result: PtyAttachResult }
+
+x-events:
+  process.output: ProcessOutputEvent
+  process.exit: ProcessExitEvent
+  pty.output: PtyOutputEvent
+  pty.exit: PtyExitEvent
+  heartbeat: HeartbeatEvent
+
+$defs:
+  Empty:
+    type: object
+    additionalProperties: false
+
+  RequestId:
+    type: string
+    minLength: 1
+
+  ErrorCode:
+    type: string
+    enum:
+      - unauthorized          # bad/revoked join token
+      - bad_request           # malformed or invalid arguments
+      - not_found             # unknown process/pty/path
+      - already_exists
+      - spawn_failed
+      - process_dead
+      - io_error
+      - timeout
+      - git_error
+      - unsupported
+      - internal
+
+  Error:
+    type: object
+    additionalProperties: false
+    required: [code, message]
+    properties:
+      code: { $ref: "#/$defs/ErrorCode" }
+      message: { type: string }
+      details: { type: object, additionalProperties: true }
+
+  Envelope:
+    type: object
+    required: [kind]
+    properties:
+      kind:
+        type: string
+        enum:
+          - hello
+          - hello.ok
+          - hello.error
+          - request
+          - response
+          - error
+          - event
+          - ping
+          - pong
+
+  # --------------------------------------------------------------- hello
+  Hello:
+    type: object
+    additionalProperties: false
+    required: [kind, token, info]
+    properties:
+      kind: { const: hello }
+      protocol: { type: integer, const: 1 }
+      token: { type: string, minLength: 8 }
+      info:
+        type: object
+        additionalProperties: false
+        required: [daemon_version]
+        properties:
+          daemon_version: { type: string }
+          os: { type: string }
+          arch: { type: string }
+          hostname: { type: string }
+          python: { type: string }
+          home: { type: string }
+
+  HelloOk:
+    type: object
+    additionalProperties: false
+    required: [kind, machine_id]
+    properties:
+      kind: { const: hello.ok }
+      machine_id: { type: string }
+      server_version: { type: string }
+      heartbeat_interval: { type: number, minimum: 1 }
+
+  HelloError:
+    type: object
+    additionalProperties: false
+    required: [kind, error]
+    properties:
+      kind: { const: hello.error }
+      error: { $ref: "#/$defs/Error" }
+
+  # ------------------------------------------------------------ requests
+  Request:
+    type: object
+    additionalProperties: false
+    required: [kind, id, method]
+    properties:
+      kind: { const: request }
+      id: { $ref: "#/$defs/RequestId" }
+      method:
+        type: string
+        enum:
+          - process.spawn
+          - process.write
+          - process.close_stdin
+          - process.stop
+          - process.wait
+          - process.reattach
+          - process.list
+          - process.subscribe
+          - process.unsubscribe
+          - file.read
+          - file.write
+          - file.list
+          - file.exists
+          - file.stat
+          - file.copy
+          - git.run
+          - git.find_repos
+          - command.run
+          - pty.open
+          - pty.input
+          - pty.resize
+          - pty.close
+          - pty.attach
+      params:
+        type: object
+        additionalProperties: true
+
+  Response:
+    type: object
+    additionalProperties: false
+    required: [kind, id]
+    properties:
+      kind: { const: response }
+      id: { $ref: "#/$defs/RequestId" }
+      ok: { type: boolean }
+      result: {}
+      error: { $ref: "#/$defs/Error" }
+
+  # The payload of the matching *Event def is flattened into the frame.
+  Event:
+    type: object
+    required: [kind, event]
+    properties:
+      kind: { const: event }
+      event:
+        type: string
+        enum:
+          - process.output
+          - process.exit
+          - pty.output
+          - pty.exit
+          - heartbeat
+
+  # ------------------------------------------------------- process params
+  SpawnParams:
+    type: object
+    additionalProperties: false
+    required: [argv]
+    properties:
+      argv:
+        type: array
+        items: { type: string }
+        minItems: 1
+      cwd: { type: ["string", "null"] }
+      env:
+        type: object
+        additionalProperties: { type: string }
+      stdin: { type: boolean, default: true }
+
+  SpawnResult:
+    type: object
+    additionalProperties: false
+    required: [process_id]
+    properties:
+      process_id: { type: string }
+      pid: { type: integer }
+
+  WriteParams:
+    type: object
+    additionalProperties: false
+    required: [process_id, data]
+    properties:
+      process_id: { type: string }
+      # Text is UTF-8; binary write is base64 when `encoding` is base64.
+      data: { type: string }
+      encoding: { enum: [utf-8, base64], default: utf-8 }
+
+  ProcessIdParams:
+    type: object
+    additionalProperties: false
+    required: [process_id]
+    properties:
+      process_id: { type: string }
+
+  # SIGTERM to the process group, SIGKILL after `grace` seconds; the result
+  # is a WaitResult.
+  StopParams:
+    type: object
+    additionalProperties: false
+    required: [process_id]
+    properties:
+      process_id: { type: string }
+      grace: { type: number, minimum: 0, default: 10 }
+
+  # A signal death reports 128 + signal number with `signaled`; -1 means the
+  # supervisor vanished without recording an exit (e.g. a reboot).
+  WaitResult:
+    type: object
+    additionalProperties: false
+    required: [exit_code]
+    properties:
+      exit_code: { type: integer }
+      signaled: { type: boolean, default: false }
+
+  # Result of process.reattach (ProcessIdParams) and items of process.list.
+  ProcessInfo:
+    type: object
+    additionalProperties: false
+    required: [process_id, argv, running, last_line]
+    properties:
+      process_id: { type: string }
+      pid: { type: integer }
+      argv:
+        type: array
+        items: { type: string }
+      cwd: { type: ["string", "null"] }
+      running: { type: boolean }
+      last_line: { type: integer, minimum: 0 }
+      started_at: { type: number }
+      exit_code: { type: integer }
+      signaled: { type: boolean }
+
+  ProcessListResult:
+    type: object
+    additionalProperties: false
+    required: [processes]
+    properties:
+      processes:
+        type: array
+        items: { $ref: "#/$defs/ProcessInfo" }
+
+  SubscribeParams:
+    type: object
+    additionalProperties: false
+    required: [process_id, subscription]
+    properties:
+      process_id: { type: string }
+      subscription: { type: string, minLength: 1 }
+      after_line: { type: integer, minimum: 0, default: 0 }
+
+  SubscribeResult:
+    type: object
+    additionalProperties: false
+    required: [last_line]
+    properties:
+      last_line: { type: integer, minimum: 0 }
+
+  UnsubscribeParams:
+    type: object
+    additionalProperties: false
+    required: [subscription]
+    properties:
+      subscription: { type: string }
+
+  # --------------------------------------------------------- file params
+  FileReadParams:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties:
+      path: { type: string, minLength: 1 }
+      encoding: { enum: [utf-8, base64], default: utf-8 }
+      within: { type: string, description: "The real path (symlinks followed) must be under this directory." }
+
+  FileReadResult:
+    type: object
+    additionalProperties: false
+    required: [data]
+    properties:
+      data: { type: string }
+      encoding: { enum: [utf-8, base64] }
+
+  FileWriteParams:
+    type: object
+    additionalProperties: false
+    required: [path, data]
+    properties:
+      path: { type: string }
+      data: { type: string }
+      encoding: { enum: [utf-8, base64], default: utf-8 }
+      within: { type: string, description: "The real path (symlinks followed) must be under this directory." }
+
+  FileListParams:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties:
+      path: { type: string }
+
+  FileListResult:
+    type: object
+    additionalProperties: false
+    required: [entries]
+    properties:
+      entries:
+        type: array
+        items: { $ref: "#/$defs/FileEntry" }
+
+  FileEntry:
+    type: object
+    additionalProperties: false
+    required: [name, path, is_dir]
+    properties:
+      name: { type: string }
+      path: { type: string }
+      is_dir: { type: boolean }
+      size: { type: integer, minimum: 0 }
+      mtime: { type: number }
+
+  FileExistsParams:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties:
+      path: { type: string }
+
+  FileExistsResult:
+    type: object
+    additionalProperties: false
+    required: [exists]
+    properties:
+      exists: { type: boolean }
+
+  # file.stat takes FileExistsParams; `entry` is null when nothing is there.
+  FileStatResult:
+    type: object
+    additionalProperties: false
+    required: [entry]
+    properties:
+      entry:
+        oneOf:
+          - $ref: "#/$defs/FileEntry"
+          - type: "null"
+
+  # Copies one file (a symlink as a link), creating parent directories.
+  FileCopyParams:
+    type: object
+    additionalProperties: false
+    required: [src, dst]
+    properties:
+      src: { type: string }
+      dst: { type: string }
+
+  # ----------------------------------------------------------- git params
+  GitParams:
+    type: object
+    additionalProperties: false
+    required: [args, cwd]
+    properties:
+      args:
+        type: array
+        items: { type: string }
+      cwd: { type: string }
+      timeout: { type: number, minimum: 0 }
+
+  # Result of git.run and command.run.
+  GitResult:
+    type: object
+    additionalProperties: false
+    required: [code]
+    properties:
+      code: { type: integer }
+      stdout: { type: string }
+      stderr: { type: string }
+
+  # Git working trees under `root` (not `root` itself); hidden directories
+  # and `node_modules` are skipped and a repository is not searched further.
+  FindReposParams:
+    type: object
+    additionalProperties: false
+    required: [root]
+    properties:
+      root: { type: string }
+      max_depth: { type: integer, minimum: 1, default: 4 }
+
+  FindReposResult:
+    type: object
+    additionalProperties: false
+    required: [repos]
+    properties:
+      repos:
+        type: array
+        items: { type: string }
+
+  # A short captured command (stdin is /dev/null); a missing executable is
+  # `spawn_failed`.
+  CommandParams:
+    type: object
+    additionalProperties: false
+    required: [argv]
+    properties:
+      argv:
+        type: array
+        items: { type: string }
+        minItems: 1
+      cwd: { type: ["string", "null"] }
+      env:
+        type: object
+        additionalProperties: { type: string }
+      timeout: { type: number, minimum: 0 }
+
+  # ------------------------------------------------------------ pty params
+  PtyOpenParams:
+    type: object
+    additionalProperties: false
+    required: [cwd]
+    properties:
+      cwd: { type: string }
+      argv:
+        type: array
+        items: { type: string }
+      env:
+        type: object
+        additionalProperties: { type: string }
+      cols: { type: integer, minimum: 1, default: 120 }
+      rows: { type: integer, minimum: 1, default: 30 }
+
+  PtyOpenResult:
+    type: object
+    additionalProperties: false
+    required: [pty_id]
+    properties:
+      pty_id: { type: string }
+      pid: { type: integer }
+
+  PtyInputParams:
+    type: object
+    additionalProperties: false
+    required: [pty_id, data]
+    properties:
+      pty_id: { type: string }
+      data: { type: string }
+      encoding: { enum: [utf-8, base64], default: utf-8 }
+
+  PtyResizeParams:
+    type: object
+    additionalProperties: false
+    required: [pty_id, cols, rows]
+    properties:
+      pty_id: { type: string }
+      cols: { type: integer, minimum: 1 }
+      rows: { type: integer, minimum: 1 }
+
+  PtyCloseParams:
+    type: object
+    additionalProperties: false
+    required: [pty_id]
+    properties:
+      pty_id: { type: string }
+
+  # Re-attach this socket to a terminal; returns the scrollback after `after`
+  # (a character offset from pty.output), or all of it.
+  PtyAttachParams:
+    type: object
+    additionalProperties: false
+    required: [pty_id]
+    properties:
+      pty_id: { type: string }
+      after: { type: ["integer", "null"], minimum: 0 }
+
+  PtyAttachResult:
+    type: object
+    additionalProperties: false
+    required: [data, offset]
+    properties:
+      data: { type: string }
+      offset: { type: integer, minimum: 0 }
+
+  # ------------------------------------------------------------ events
+  ProcessOutputEvent:
+    type: object
+    additionalProperties: false
+    required: [process_id, subscription, stream, first_no, lines]
+    properties:
+      process_id: { type: string }
+      subscription: { type: string }
+      stream: { enum: [stdout, stderr] }
+      # A batch of consecutive lines with their global 1-based numbers.
+      # The first line's number is `first_no`; lines[i] is first_no + i.
+      first_no: { type: integer, minimum: 1 }
+      lines:
+        type: array
+        items: { type: string }
+
+  ProcessExitEvent:
+    type: object
+    additionalProperties: false
+    required: [process_id, subscription, exit_code, last_line]
+    properties:
+      process_id: { type: string }
+      subscription: { type: string }
+      exit_code: { type: integer }
+      signaled: { type: boolean }
+      # Highest line number spooled before exit, for gap detection.
+      last_line: { type: integer, minimum: 0 }
+
+  # Output is decoded as UTF-8 on the daemon; `offset` is the character
+  # offset of `data` since the terminal opened.
+  PtyOutputEvent:
+    type: object
+    additionalProperties: false
+    required: [pty_id, data, offset]
+    properties:
+      pty_id: { type: string }
+      data: { type: string }
+      offset: { type: integer, minimum: 0 }
+
+  PtyExitEvent:
+    type: object
+    additionalProperties: false
+    required: [pty_id, exit_code]
+    properties:
+      pty_id: { type: string }
+      exit_code: { type: integer }
+
+  HeartbeatEvent:
+    type: object
+    additionalProperties: false
+    required: [at]
+    properties:
+      at: { type: string, format: date-time }
+      processes: { type: integer, minimum: 0 }
+      ptys: { type: integer, minimum: 0 }
+
+  Ping:
+    type: object
+    additionalProperties: false
+    required: [kind, id]
+    properties:
+      kind: { const: ping }
+      id: { $ref: "#/$defs/RequestId" }
+
+  Pong:
+    type: object
+    additionalProperties: false
+    required: [kind, id]
+    properties:
+      kind: { const: pong }
+      id: { $ref: "#/$defs/RequestId" }

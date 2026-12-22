@@ -1,0 +1,48 @@
+/* documents (an agent's files) */
+.docv{max-width:720px;margin:0 auto}
+.docv .dh{display:flex;align-items:center;gap:10px;margin-bottom:18px;font-size:12.5px;color:var(--fg3)}
+.docv .dh .sp{flex:1}
+.docv h1{font-size:20px;font-weight:600;margin-bottom:4px}
+.md h3{font-size:14.5px;font-weight:600;margin:20px 0 6px}
+.md p,.md li{font-size:14.5px;line-height:1.75}
+.md ul{padding-left:20px}
+.md .newline{background:var(--addbg);border-radius:4px;padding:0 4px;margin:0 -4px}
+.md textarea{width:100%;min-height:380px;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:14px;font:13px/1.7 var(--mono);outline:0;resize:vertical}
+.memrow{display:grid;grid-template-columns:56px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.6}
+.memrow span:first-child{color:var(--fg3);font-size:12.5px;font-variant-numeric:tabular-nums;padding-top:1px}
+pre.yaml{font:13px/1.75 var(--mono);color:var(--fg2);white-space:pre-wrap}
+pre.yaml b{color:var(--fg);font-weight:500}
+
+/* validation error + per-file history */
+.docerr{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--err) 35%,transparent);background:color-mix(in srgb,var(--err) 8%,var(--card));color:var(--err);border-radius:10px;font-size:13px;line-height:1.5}
+.docerr svg{width:15px;height:15px;flex:none}
+.dochistp{margin-top:18px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.dochistp>.dh{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;color:var(--fg)}
+.dochistp>.dh .d{font-weight:400;color:var(--fg3);font-size:12px}
+.hcommit{border-bottom:1px solid var(--line)}
+.hcommit:last-child{border-bottom:0}
+.hrow{display:flex;align-items:center;gap:10px;padding:9px 14px;font-size:13px;cursor:pointer}
+.hrow:hover{background:var(--hover)}
+.hrow .hm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .d{color:var(--fg3);font-size:12px;white-space:nowrap}
+.hrow .mono{font-size:11.5px}
+.hdiff{padding:6px 14px 12px}
+.hdiff .none{padding:10px 0;font-size:12.5px}
+
+/* CodeMirror file editor (workspace file tabs) */
+.file-doc{max-width:none}
+.file-crumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-dirty{width:8px;height:8px;border-radius:50%;background:var(--wait);flex:none;margin-left:2px}
+.editor-card{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);min-height:360px;height:calc(100vh - 210px)}
+.code-editor{height:100%;min-height:360px}
+.code-editor .cm-editor{height:100%;font-size:12.5px}
+.code-editor .cm-scroller{overflow:auto}
+.code-editor .cm-content{min-height:100%}
+.code-editor .cm-gutters{position:sticky;left:0}
+.code-editor .cm-line{white-space:pre}
+.crumb-copy{flex:none;border:0;background:transparent;color:var(--fg3);font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:6px}
+.crumb-copy:hover{background:var(--hover);color:var(--fg2)}
+.editor-preview{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:18px 24px;overflow:auto;min-height:360px;height:calc(100vh - 210px)}
+.skv .skf .file-doc{display:flex;flex-direction:column;height:100%}
+.skv .skf .editor-card,.skv .skf .editor-preview{flex:1;height:auto;min-height:0}
+.skv .skf .code-editor{min-height:0}

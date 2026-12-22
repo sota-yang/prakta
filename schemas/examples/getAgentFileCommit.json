@@ -1,0 +1,17 @@
+{
+  "id": "a1b2c3d4e5f6",
+  "short_id": "a1b2c3d",
+  "at": "2026-12-16T11:04:00+08:00",
+  "author": {
+    "kind": "agent",
+    "id": "review",
+    "name": "评审",
+    "color": "pink",
+    "icon": "eye"
+  },
+  "message": "review: 补充客户报错先查上游状态",
+  "files": [
+    "agents/cs/SOUL.md"
+  ],
+  "diff": "diff --git a/agents/cs/SOUL.md b/agents/cs/SOUL.md\n--- a/agents/cs/SOUL.md\n+++ b/agents/cs/SOUL.md\n@@ -6,3 +6,4 @@\n - 先回一句「收到，在查」，再去查。\n+- 客户报错，先查上游状态和最近 1 小时的错误日志，再回客户。\n - 说短话，给结论和预计时间，不讲内部细节。\n"
+}

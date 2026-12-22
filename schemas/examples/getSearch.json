@@ -1,0 +1,179 @@
+{
+  "query": "",
+  "groups": [
+    {
+      "kind": "ask",
+      "label": "等你",
+      "items": [
+        {
+          "id": "a502",
+          "title": "修 502",
+          "subtitle": "合并 PR #41 并部署？",
+          "icon": "inbox",
+          "state": "waiting",
+          "action": "ask:a502"
+        },
+        {
+          "id": "ajia",
+          "title": "回客户甲",
+          "subtitle": "这样回客户甲？",
+          "icon": "inbox",
+          "state": "waiting",
+          "action": "ask:ajia"
+        }
+      ]
+    },
+    {
+      "kind": "session",
+      "label": "对话/分支",
+      "items": [
+        {
+          "id": "main",
+          "title": "我的助理",
+          "subtitle": "14:32",
+          "state": "idle",
+          "action": "session:main"
+        },
+        {
+          "id": "cs-group",
+          "title": "群「relaydesk 用户群」",
+          "subtitle": "14:22",
+          "state": "waiting",
+          "action": "session:cs-group"
+        },
+        {
+          "id": "cs-user2",
+          "title": "@user2",
+          "subtitle": "14:28",
+          "state": "running",
+          "action": "session:cs-user2"
+        },
+        {
+          "id": "cs-user1",
+          "title": "@user1",
+          "subtitle": "12:40",
+          "state": "idle",
+          "action": "session:cs-user1"
+        },
+        {
+          "id": "work-jia",
+          "title": "客户甲",
+          "subtitle": "13:48",
+          "state": "waiting",
+          "action": "session:work-jia"
+        },
+        {
+          "id": "work-duty",
+          "title": "群「技术支持值班」",
+          "subtitle": "11:20",
+          "state": "idle",
+          "action": "session:work-duty"
+        },
+        {
+          "id": "work-rv",
+          "title": "群「业务指标评审」",
+          "subtitle": "10:02",
+          "state": "idle",
+          "action": "session:work-rv"
+        },
+        {
+          "id": "rv-week",
+          "title": "每周看一遍对话",
+          "subtitle": "11:05",
+          "state": "idle",
+          "action": "session:rv-week"
+        },
+        {
+          "id": "cs-x0",
+          "title": "@user4",
+          "subtitle": "14:10",
+          "state": "idle",
+          "action": "session:cs-x0"
+        },
+        {
+          "id": "cs-x1",
+          "title": "@user5",
+          "subtitle": "11:32",
+          "state": "idle",
+          "action": "session:cs-x1"
+        },
+        {
+          "id": "work-x0",
+          "title": "同事乙",
+          "subtitle": "12:05",
+          "state": "idle",
+          "action": "session:work-x0"
+        },
+        {
+          "id": "w502",
+          "title": "fix-502",
+          "subtitle": "14:21",
+          "state": "waiting",
+          "action": "session:w502"
+        },
+        {
+          "id": "r502",
+          "title": "fix-502",
+          "subtitle": "14:22",
+          "state": "idle",
+          "action": "session:r502"
+        },
+        {
+          "id": "wrewrite",
+          "title": "skeleton",
+          "subtitle": "13:30",
+          "state": "running",
+          "action": "session:wrewrite"
+        },
+        {
+          "id": "wnoeta",
+          "title": "overview-cards",
+          "subtitle": "12:50",
+          "state": "running",
+          "action": "session:wnoeta"
+        },
+        {
+          "id": "tterm",
+          "title": "main",
+          "subtitle": "14:10",
+          "state": "running",
+          "action": "session:tterm"
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "label": "Agent",
+      "items": [
+        {
+          "id": "main",
+          "title": "我的助理",
+          "subtitle": "deepseek-v4.1-flash",
+          "icon": "person",
+          "action": "agent:main"
+        },
+        {
+          "id": "cs",
+          "title": "relaydesk 客服",
+          "subtitle": "deepseek-v4.1-flash",
+          "icon": "headset",
+          "action": "agent:cs"
+        },
+        {
+          "id": "work",
+          "title": "工作",
+          "subtitle": "deepseek-v4.1-flash",
+          "icon": "brief",
+          "action": "agent:work"
+        },
+        {
+          "id": "review",
+          "title": "评审",
+          "subtitle": "deepseek-v4.1-flash",
+          "icon": "eye",
+          "action": "agent:review"
+        }
+      ]
+    }
+  ]
+}

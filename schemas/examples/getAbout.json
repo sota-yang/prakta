@@ -1,0 +1,10 @@
+{
+  "prakta": "2.0.0-dev",
+  "noeta": "1.3.0",
+  "address": "http://prakta.example:7800",
+  "data_dir": "~/.prakta",
+  "database": "postgres://localhost/prakta",
+  "database_status": "连着",
+  "autostart": "systemd",
+  "autostart_status": "开着"
+}

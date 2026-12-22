@@ -1,0 +1,210 @@
+{
+  "thing": {
+    "id": "tjia",
+    "title": "回客户甲",
+    "status": "waiting",
+    "root_session_id": "work-jia",
+    "created_at": "2026-12-16T13:47:00+08:00",
+    "started_at": "2026-12-16T13:47:00+08:00",
+    "ended_at": null,
+    "result": null,
+    "session_ids": [
+      "work-jia"
+    ]
+  },
+  "trace": {
+    "thing_id": "tjia",
+    "lanes": [
+      {
+        "id": "jia",
+        "actor": {
+          "kind": "person",
+          "id": "jia",
+          "name": "客户甲"
+        },
+        "subtitle": "飞书私聊",
+        "initial": "陈"
+      },
+      {
+        "id": "work",
+        "actor": {
+          "kind": "agent",
+          "id": "work",
+          "name": "工作",
+          "color": "blue",
+          "icon": "brief"
+        },
+        "subtitle": "飞书本人号",
+        "initial": null
+      },
+      {
+        "id": "me",
+        "actor": {
+          "kind": "owner",
+          "id": "owner",
+          "name": "你"
+        },
+        "subtitle": null,
+        "initial": null
+      }
+    ],
+    "steps": [
+      {
+        "lane": "jia",
+        "at": "2026-12-16T13:47:00+08:00",
+        "kind": "message",
+        "text": "明天下午的评审会你能来吗？要讲一下业务指标那块。",
+        "tools": [],
+        "pending": false,
+        "owner": false
+      },
+      {
+        "lane": "work",
+        "at": "2026-12-16T13:48:00+08:00",
+        "kind": "tool",
+        "text": "看了你的日程",
+        "tools": [
+          "Bash lark-cli calendar +agenda --date 2026-12-17",
+          "14:00–15:00 空，会议在 14:30"
+        ],
+        "pending": false,
+        "owner": false
+      },
+      {
+        "lane": "work",
+        "at": null,
+        "kind": "handoff",
+        "text": "等你回",
+        "handoff_to_lane": "me",
+        "handoff_label": "等你回",
+        "pending": false,
+        "owner": false
+      },
+      {
+        "lane": "me",
+        "at": "2026-12-16T13:48:00+08:00",
+        "kind": "message",
+        "text": "草稿：能来。业务指标那块我准备 10 分钟，会前把材料发群里。",
+        "tools": [],
+        "pending": true,
+        "owner": false
+      },
+      {
+        "lane": "me",
+        "at": "2026-12-16T14:23:00+08:00",
+        "kind": "message",
+        "text": "发出去",
+        "tools": [],
+        "pending": false,
+        "owner": true
+      },
+      {
+        "lane": "me",
+        "at": "2026-12-16T14:23:20+08:00",
+        "kind": "handoff",
+        "text": "发出",
+        "handoff_to_lane": "work",
+        "handoff_label": "发出",
+        "pending": false,
+        "owner": false
+      },
+      {
+        "lane": "work",
+        "at": "2026-12-16T14:23:40+08:00",
+        "kind": "message",
+        "text": "发出去了",
+        "tools": [],
+        "pending": false,
+        "owner": false
+      }
+    ]
+  },
+  "raw_entries": [
+    {
+      "id": "work-jia#1",
+      "seq": 1,
+      "at": "2026-12-16T13:09:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "work",
+        "name": "工作",
+        "color": "blue",
+        "icon": "brief"
+      },
+      "kind": "divider",
+      "label": "今天",
+      "session_id": "work-jia"
+    },
+    {
+      "id": "work-jia#2",
+      "seq": 2,
+      "at": "2026-12-16T13:47:00+08:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:客户甲",
+        "name": "客户甲"
+      },
+      "kind": "message",
+      "text": "明天下午的评审会你能来吗？要讲一下业务指标那块。",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "work-jia"
+    },
+    {
+      "id": "work-jia#3",
+      "seq": 3,
+      "at": "2026-12-16T13:11:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "work",
+        "name": "工作",
+        "color": "blue",
+        "icon": "brief"
+      },
+      "kind": "tool",
+      "tools": [
+        {
+          "name": "Bash",
+          "arg": "lark-cli calendar +agenda --date 2026-12-17",
+          "status": "completed",
+          "result": "14:00–15:00 空，会议在 14:30",
+          "input": {
+            "command": "lark-cli calendar +agenda --date 2026-12-17"
+          },
+          "result_lines": 1
+        }
+      ],
+      "tool": {
+        "name": "Bash",
+        "arg": "lark-cli calendar +agenda --date 2026-12-17",
+        "status": "completed",
+        "result": "14:00–15:00 空，会议在 14:30",
+        "input": {
+          "command": "lark-cli calendar +agenda --date 2026-12-17"
+        },
+        "result_lines": 1
+      },
+      "duration": "5 秒",
+      "live": false,
+      "visible_in_chat": false,
+      "session_id": "work-jia"
+    },
+    {
+      "id": "work-jia#4",
+      "seq": 4,
+      "at": "2026-12-16T13:12:00+08:00",
+      "speaker": {
+        "kind": "agent",
+        "id": "work",
+        "name": "工作",
+        "color": "blue",
+        "icon": "brief"
+      },
+      "kind": "ask",
+      "ask_id": "ajia",
+      "text": null,
+      "side_talk": true,
+      "session_id": "work-jia"
+    }
+  ]
+}

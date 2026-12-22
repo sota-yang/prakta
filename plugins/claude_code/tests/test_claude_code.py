@@ -1,0 +1,285 @@
+"""The Claude Code worker against replayed transcripts and a fake ``claude``."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shlex
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from prakta_plugin_claude_code import (
+    DENY_RULES,
+    ClaudeCodeWorker,
+    project_dir_name,
+    with_deny_settings,
+)
+from prakta_sdk import Asked, Ended, PluginContext, StreamJsonClient, Usage
+from prakta_sdk.testing import LocalMachine, transcript
+
+LIVE_SESSION = {
+    "pid": 4242,
+    "sessionId": "0f8e6c1a-3b8e-4c55-9d1e-2f7a3c9b1d20",
+    "cwd": "/work/shop",
+    "startedAt": 1797480000000,
+    "version": "2.1.336",
+    "kind": "interactive",
+    "entrypoint": "cli",
+    "name": "fix login",
+    "status": "busy",
+}
+
+
+class Secrets:
+    def __init__(self, values: dict[str, str]) -> None:
+        self.values = values
+
+    async def get(self, key: str) -> str:
+        return self.values.get(key, "")
+
+    async def require(self, key: str) -> str:
+        return self.values[key]
+
+
+def worker(
+    command: str, secrets: dict[str, str] | None = None, **settings: Any
+) -> ClaudeCodeWorker:
+    return ClaudeCodeWorker(
+        PluginContext(
+            name="claude_code",
+            settings={"command": command, **settings},
+            secrets=Secrets(secrets or {}),
+        )
+    )
+
+
+def replay(name: str) -> str:
+    return shlex.join([sys.executable, "-m", "prakta_sdk.testing.replay", str(transcript(name))])
+
+
+@pytest.fixture
+def machine(tmp_path: Path) -> LocalMachine:
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "PYTHONPATH": ":".join(sys.path),
+        "ANTHROPIC_API_KEY": "leaked-from-daemon",
+        "CLAUDECODE": "1",
+        "CLAUDE_CODE_ENTRYPOINT": "cli",
+        "KEEP_ME": "yes",
+    }
+    return LocalMachine(tmp_path / "spool", home=str(tmp_path / "home"), env=env)
+
+
+@pytest.fixture
+def fake_claude(tmp_path: Path) -> str:
+    script = tmp_path / "fake-claude"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'env > "{tmp_path}/env.txt"\n'
+        'if [ "$1" = "--version" ]; then echo "2.1.336 (Claude Code)"; exit 0; fi\n'
+        'if [ "$1" = "auth" ]; then\n'
+        '  if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then\n'
+        '    echo \'{"loggedIn": true, "authMethod": "oauth_token"}\'\n'
+        '  else echo \'{"loggedIn": false, "authMethod": "none"}\'; fi\n'
+        "  exit 0\n"
+        "fi\n"
+        "exit 2\n"
+    )
+    script.chmod(0o755)
+    return str(script)
+
+
+async def test_check_reports_version_and_login_with_a_scrubbed_env(
+    machine: LocalMachine, fake_claude: str, tmp_path: Path
+) -> None:
+    result = await worker(fake_claude, {"CLAUDE_CODE_OAUTH_TOKEN": "tok"}).check(machine)
+    assert result.installed and result.logged_in
+    assert result.version == "2.1.336"
+    env = dict(
+        line.split("=", 1)
+        for line in (tmp_path / "env.txt").read_text().splitlines()
+        if "=" in line
+    )
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "tok"
+    assert env["CLAUDE_CONFIG_DIR"] == f"{tmp_path}/home/.prakta/workers/claude-code"
+    assert env["KEEP_ME"] == "yes"
+    for gone in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "PRAKTA_KEEP"):
+        assert gone not in env
+
+    logged_out = await worker(fake_claude).check(machine)
+    assert logged_out.installed and not logged_out.logged_in
+    missing = await worker(str(tmp_path / "nope")).check(machine)
+    assert not missing.installed
+
+
+async def test_found_reads_the_owner_session_dir(machine: LocalMachine, tmp_path: Path) -> None:
+    sessions = tmp_path / "home" / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "4242.json").write_text(json.dumps(LIVE_SESSION))
+    (sessions / "broken.json").write_text("{")
+    [found] = await worker("claude").found(machine)
+    assert found.run_id == LIVE_SESSION["sessionId"]
+    assert found.cwd == "/work/shop" and found.status == "busy" and found.name == "fix login"
+    assert found.started_at.startswith("2026-")
+    assert found.extra["pid"] == 4242
+
+    other = LocalMachine(tmp_path / "s2", home=str(tmp_path / "home"), claude_config_dir="~/cc")
+    assert await worker("claude").found(other) == []
+
+
+async def test_run_flags_permission_and_final_cost(machine: LocalMachine, tmp_path: Path) -> None:
+    engine = worker(replay("cc-read-edit"), plugin_dirs=f"{tmp_path}/skills\n")
+    where = str(tmp_path / "repo")
+    Path(where).mkdir()
+    run = await engine.start(
+        machine, where, "edit notes", model="haiku", effort="low", read_only=False
+    )
+    assert isinstance(run, StreamJsonClient)
+    argv = machine.spawned[0][0]
+    assert argv[:2] == ["sh", "-c"]
+    for flag, value in (
+        ("--permission-mode", "auto"),
+        ("--permission-prompt-tool", "stdio"),
+        ("--model", "haiku"),
+        ("--effort", "low"),
+        ("--plugin-dir", f"{tmp_path}/skills"),
+        ("--session-id", run.session_id),
+    ):
+        assert argv[argv.index(flag) + 1] == value
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert len([a for a in argv if a == "--settings"]) == 1
+    config = tmp_path / "home" / ".prakta" / "workers" / "claude-code"
+    transcript_file = config / "projects" / project_dir_name(where) / f"{run.session_id}.jsonl"
+    transcript_file.parent.mkdir(parents=True)
+    cost = {
+        "type": "cost-state",
+        "totalCostUSD": 0.01,
+        "modelUsage": {
+            "claude-haiku-5-5": {
+                "inputTokens": 12,
+                "outputTokens": 300,
+                "cacheReadInputTokens": 50000,
+                "cacheCreationInputTokens": 6000,
+            }
+        },
+    }
+    transcript_file.write_text(json.dumps({"type": "user"}) + "\n" + json.dumps(cost) + "\n")
+
+    events = []
+    async for item in run.stream():
+        events.append(item.event)
+        if isinstance(item.event, Asked):
+            await run.answer(item.event.ask_id, "allow")
+    final = [e for e in events if isinstance(e, Usage) and e.cumulative]
+    assert final == [Usage(12, 300, 50000, 6000, "claude-haiku-5-5", cumulative=True)]
+    assert isinstance(events[-1], Ended) and events[-1].final_text == "done"
+
+
+async def test_read_only_runs_in_plan_mode(machine: LocalMachine, tmp_path: Path) -> None:
+    engine = worker(replay("cc-mode-plan"))
+    run = await engine.start(machine, str(tmp_path), "plan", model="", effort=None, read_only=True)
+    argv = machine.spawned[0][0]
+    assert argv[argv.index("--permission-mode") + 1] == "plan"
+    denied = argv[argv.index("--disallowedTools") + 1].split(",")
+    assert denied == ["Edit", "Write", "MultiEdit", "NotebookEdit", "ExitPlanMode"]
+    await run.stop()
+
+    # A read-only run resumed after a restart keeps the fence, even from an
+    # older state that predates it.
+    state = {
+        "idle": True,
+        "launch": {"cwd": str(tmp_path), "permission_mode": "plan", "extra_args": []},
+    }
+    again = await worker("claude").attach(machine, "w-1", state=state)
+    extra = again.state()["launch"]["extra_args"]
+    assert extra[extra.index("--disallowedTools") + 1].split(",")[-1] == "ExitPlanMode"
+
+    writer = await worker(replay("cc-error-401")).start(
+        machine, str(tmp_path), "go", model="", effort=None, read_only=False
+    )
+    assert "--disallowedTools" not in machine.spawned[-1][0]
+    await writer.stop()
+
+
+async def test_long_prompt_goes_through_a_file(machine: LocalMachine, tmp_path: Path) -> None:
+    engine = worker(replay("cc-error-401"))
+    long_prompt = "x" * 100_001
+    run = await engine.start(
+        machine, str(tmp_path), long_prompt, model="", effort=None, read_only=False
+    )
+    async for _ in run.stream():
+        pass
+    written = list(
+        (tmp_path / "home" / ".prakta" / "workers" / "claude-code" / "prompts").iterdir()
+    )
+    assert len(written) == 1 and written[0].read_text() == long_prompt
+
+
+async def test_attach_after_restart_answers_the_open_question(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    engine = worker(replay("cc-askuserquestion"), {"ANTHROPIC_API_KEY": "key"})
+    run = await engine.start(
+        machine, str(tmp_path), "ask", model="haiku", effort=None, read_only=False
+    )
+    line = 0
+    async for item in run.stream():
+        line = item.line
+        if isinstance(item.event, Asked):
+            ask = item.event
+            break
+    state = json.loads(json.dumps(run.state()))
+    assert "key" not in json.dumps(state)  # secrets are never part of the state
+
+    again = await worker(replay("cc-askuserquestion")).attach(machine, "w-1", line, state=state)
+    await again.answer(ask.ask_id, "Red")
+    events = [item.event async for item in again.stream()]
+    assert isinstance(events[-1], Ended) and events[-1].failure is None
+    await asyncio.wait_for(run.wait(), 10)  # type: ignore[attr-defined]
+
+
+async def test_attach_refreshes_deny_settings(machine: LocalMachine, tmp_path: Path) -> None:
+    engine = worker("claude")
+    state = {
+        "idle": True,
+        "launch": {
+            "cwd": str(tmp_path),
+            "permission_mode": "auto",
+            "extra_args": ["--settings", '{"permissions": {"deny": ["old"]}}', "--effort", "low"],
+        },
+    }
+    run = await engine.attach(machine, "w-1", state=state)
+    extra = run.state()["launch"]["extra_args"]
+    assert len([a for a in extra if a == "--settings"]) == 1
+    settings = json.loads(extra[extra.index("--settings") + 1])
+    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert extra[extra.index("--effort") + 1] == "low"
+
+
+def test_deny_settings_helper_replaces_an_old_pair() -> None:
+    args = with_deny_settings(["--settings", "old", "--effort", "low", "--settings", "older"])
+    assert args.count("--settings") == 1
+    assert args[:2] == ["--effort", "low"]
+    assert json.loads(args[args.index("--settings") + 1]) == {
+        "permissions": {"deny": list(DENY_RULES)}
+    }
+
+
+def test_a_relay_model_is_offered_first_and_default() -> None:
+    models = worker("claude", model="relay-model", base_url="http://relay").models()
+    assert models[0].id == "relay-model" and models[0].default
+    assert [m.id for m in models[1:]] == ["opus", "sonnet", "haiku"]
+
+
+async def test_no_model_picked_runs_the_configured_default(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    engine = worker(replay("cc-mode-plan"), model="relay-model", base_url="http://relay")
+    run = await engine.start(machine, str(tmp_path), "go", model="", effort=None, read_only=True)
+    argv = machine.spawned[0][0]
+    assert argv[argv.index("--model") + 1] == "relay-model"
+    await run.stop()

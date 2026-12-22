@@ -1,0 +1,165 @@
+{
+  "unit": "tokens",
+  "by_day": [
+    {
+      "date": "2026-12-10",
+      "wan": 96,
+      "tokens": 960000
+    },
+    {
+      "date": "2026-12-11",
+      "wan": 142,
+      "tokens": 1420000
+    },
+    {
+      "date": "2026-12-12",
+      "wan": 171,
+      "tokens": 1710000
+    },
+    {
+      "date": "2026-12-13",
+      "wan": 88,
+      "tokens": 880000
+    },
+    {
+      "date": "2026-12-14",
+      "wan": 120,
+      "tokens": 1200000
+    },
+    {
+      "date": "2026-12-15",
+      "wan": 159,
+      "tokens": 1590000
+    },
+    {
+      "date": "2026-12-16",
+      "wan": 184,
+      "tokens": 1840000
+    }
+  ],
+  "today_by_agent": [
+    {
+      "actor": {
+        "kind": "worker",
+        "id": "cc",
+        "name": "Claude Code",
+        "icon": "cc"
+      },
+      "wan": 118,
+      "tokens": 1180000
+    },
+    {
+      "actor": {
+        "kind": "agent",
+        "id": "main",
+        "name": "我的助理",
+        "color": "violet",
+        "icon": "person"
+      },
+      "wan": 31,
+      "tokens": 310000
+    },
+    {
+      "actor": {
+        "kind": "agent",
+        "id": "cs",
+        "name": "relaydesk 客服",
+        "color": "teal",
+        "icon": "headset"
+      },
+      "wan": 19,
+      "tokens": 190000
+    },
+    {
+      "actor": {
+        "kind": "agent",
+        "id": "work",
+        "name": "工作",
+        "color": "blue",
+        "icon": "brief"
+      },
+      "wan": 8,
+      "tokens": 80000
+    },
+    {
+      "actor": {
+        "kind": "agent",
+        "id": "review",
+        "name": "评审",
+        "color": "pink",
+        "icon": "eye"
+      },
+      "wan": 5,
+      "tokens": 50000
+    },
+    {
+      "actor": {
+        "kind": "worker",
+        "id": "codex",
+        "name": "Codex",
+        "icon": "codex"
+      },
+      "wan": 3,
+      "tokens": 30000
+    }
+  ],
+  "today_by_model": [
+    {
+      "model": "claude-opus-5-5",
+      "used_by_label": "Claude Code",
+      "wan": 118,
+      "tokens": 1180000
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "used_by_label": "我的助理、relaydesk 客服、工作、评审",
+      "wan": 63,
+      "tokens": 630000
+    },
+    {
+      "model": "Codex 默认",
+      "used_by_label": "Codex",
+      "wan": 3,
+      "tokens": 30000
+    }
+  ],
+  "today_by_thing": [
+    {
+      "label": "prakta 的骨架",
+      "session_id": "wrewrite",
+      "thing_id": "trewrite",
+      "wan": 64,
+      "tokens": 640000
+    },
+    {
+      "label": "noeta 让插件往总览放卡片",
+      "session_id": "wnoeta",
+      "thing_id": "tnoeta",
+      "wan": 41,
+      "tokens": 410000
+    },
+    {
+      "label": "修 502",
+      "session_id": "w502",
+      "thing_id": "t502",
+      "wan": 22,
+      "tokens": 220000
+    },
+    {
+      "label": "早报",
+      "session_id": "main",
+      "thing_id": null,
+      "wan": 9,
+      "tokens": 90000
+    },
+    {
+      "label": "值班群 3 个工单",
+      "session_id": "work-duty",
+      "thing_id": null,
+      "wan": 6,
+      "tokens": 60000
+    }
+  ],
+  "today_rest_tokens": 420000,
+  "week_total_tokens": 9600000
+}

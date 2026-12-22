@@ -1,0 +1,194 @@
+"""Importing a discovered plugin's contributions in the server process
+(plugins are not isolated) and unloading a plugin directory again."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import inspect
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from noeta.core.channel import Channel as NoetaChannel
+
+import prakta_sdk
+
+from .discovery import Contribution, Found
+
+#: Kinds whose contribution is instantiated once; extensions stay factories
+#: because noeta builds one per agent.
+_BASES: dict[str, type] = {
+    "cards": prakta_sdk.Card,
+    "panels": prakta_sdk.Panel,
+    "jobs": prakta_sdk.Job,
+    "workers": prakta_sdk.Worker,
+}
+
+
+class LoadError(Exception):
+    """A contribution could not be imported or made; the message says which."""
+
+
+@dataclass(slots=True)
+class Loaded:
+    """A loaded plugin: kind -> contribution name -> object (an instance,
+    or for ``extensions`` a zero-argument factory)."""
+
+    name: str
+    items: dict[str, dict[str, Any]] = field(default_factory=dict)
+    modules: tuple[str, ...] = ()
+    path_entry: str = ""
+
+    def get(self, kind: str) -> dict[str, Any]:
+        return self.items.get(kind, {})
+
+
+def _resolve(module: Any, attr: str) -> Any:
+    obj = module
+    for part in attr.split("."):
+        obj = getattr(obj, part)
+    return obj
+
+
+def _import(found: Found, item: Contribution) -> Any:
+    if item.entry_point is not None:
+        return item.entry_point.load()
+    module_name, attr = item.target.split(":", 1)
+    module = importlib.import_module(module_name)
+    root = found.root.resolve() if found.root is not None else None
+    origin = getattr(module, "__file__", None)
+    if root is not None and (origin is None or not Path(origin).resolve().is_relative_to(root)):
+        raise LoadError(
+            f"module {module_name!r} resolves to {origin or 'a built-in module'}, "
+            f"not to this plugin's directory; rename it"
+        )
+    return _resolve(module, attr)
+
+
+def _accepts(cls: type, keyword: str) -> bool:
+    try:
+        parameters = inspect.signature(cls).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(p.name == keyword or p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters)
+
+
+def _instance(kind: str, obj: Any, made: Made) -> Any:
+    if not isinstance(obj, type):
+        return obj
+    if kind == "workers":
+        return obj(made.context)
+    if kind == "channels" and _accepts(obj, "data_dir"):
+        return obj(data_dir=str(made.data_dir))
+    return obj()
+
+
+def _make(kind: str, obj: Any, made: Made) -> Any:
+    if kind == "extensions":
+        if callable(obj):
+            return obj
+        return lambda: obj
+    instance = _instance(kind, obj, made)
+    base = _BASES.get(kind)
+    if base is not None and not isinstance(instance, base):
+        raise LoadError(f"{type(instance).__name__} is not a prakta_sdk.{base.__name__}")
+    if kind == "channels" and not isinstance(instance, (prakta_sdk.Channel, NoetaChannel)):
+        raise LoadError(f"{type(instance).__name__} is neither a prakta_sdk nor a noeta Channel")
+    return instance
+
+
+def _item_name(item: Contribution, made: Any, obj: Any) -> str:
+    if item.name:
+        return item.name
+    declared = getattr(made, "name", "") or getattr(obj, "name", "")
+    if isinstance(declared, str) and declared:
+        return declared
+    return item.target.rsplit(":", 1)[1].rsplit(".", 1)[-1].lower()
+
+
+@dataclass(frozen=True, slots=True)
+class Made:
+    """What a contribution class is constructed with: a worker gets the
+    plugin's context (``Worker(context)``), a channel taking ``data_dir``
+    its private directory; cards, panels and jobs get the context per call."""
+
+    context: Any = None
+    data_dir: Path | None = None
+
+
+def load(found: Found, made: Made | None = None) -> Loaded:
+    """Import and make every contribution; all or nothing (``LoadError``)."""
+    made = made or Made()
+    loaded = Loaded(name=found.name)
+    before = set(sys.modules)
+    if found.source == "local" and found.root is not None:
+        entry = str(found.root)
+        if entry not in sys.path:
+            # Appended: a plugin module never shadows the stdlib or an
+            # installed package; a clash is reported by _import instead.
+            sys.path.append(entry)
+        loaded.path_entry = entry
+        importlib.invalidate_caches()
+    try:
+        for item in found.contributions:
+            try:
+                obj = _import(found, item)
+                instance = _make(item.kind, obj, made)
+            except LoadError as exc:
+                raise LoadError(f"{item.kind} {item.name or item.target}: {exc}") from exc
+            except Exception as exc:
+                raise LoadError(
+                    f"{item.kind} {item.name or item.target}: {type(exc).__name__}: {exc}"
+                ) from exc
+            name = _item_name(item, instance, obj)
+            loaded.items.setdefault(item.kind, {})[name] = instance
+    except LoadError:
+        loaded.modules = _own_modules(found, before)
+        unload(loaded)
+        raise
+    loaded.modules = _own_modules(found, before)
+    return loaded
+
+
+def _own_modules(found: Found, before: set[str]) -> tuple[str, ...]:
+    if found.source != "local" or found.root is None:
+        return ()
+    root = found.root.resolve()
+    own = []
+    for name in set(sys.modules) - before:
+        origin = getattr(sys.modules.get(name), "__file__", None)
+        if origin and Path(origin).resolve().is_relative_to(root):
+            own.append(name)
+    return tuple(sorted(own))
+
+
+def unload(loaded: Loaded) -> None:
+    """Forget a directory plugin's modules and import path so a reload or an
+    update imports its code afresh. Installed packages stay imported."""
+    for name in loaded.modules:
+        sys.modules.pop(name, None)
+    if loaded.path_entry and loaded.path_entry in sys.path:
+        sys.path.remove(loaded.path_entry)
+    importlib.invalidate_caches()
+    loaded.items.clear()
+
+
+class ChannelRunner(NoetaChannel):
+    """Runs a ``prakta_sdk.Channel`` (``run(stop)``) under noeta's channel
+    loop, which calls ``run(client, stop)``; inbound goes through the SDK
+    host instead of the client."""
+
+    def __init__(self, channel: prakta_sdk.Channel) -> None:
+        self.name = channel.name
+        self.channel = channel
+
+    async def run(self, client: Any, stop: asyncio.Event) -> None:
+        await self.channel.run(stop)
+
+
+def as_noeta_channel(channel: Any) -> NoetaChannel:
+    if isinstance(channel, NoetaChannel):
+        return channel
+    return ChannelRunner(channel)

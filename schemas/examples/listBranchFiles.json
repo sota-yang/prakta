@@ -1,0 +1,94 @@
+{
+  "root": "~/.prakta/worktrees/relaydesk-fb96/fix-502",
+  "tree": [
+    {
+      "name": ".worktreeinclude",
+      "path": ".worktreeinclude",
+      "type": "file"
+    },
+    {
+      "name": "relay",
+      "path": "relay",
+      "type": "dir",
+      "children": [
+        {
+          "name": "__init__.py",
+          "path": "relay/__init__.py",
+          "type": "file",
+          "status": null
+        },
+        {
+          "name": "config.py",
+          "path": "relay/config.py",
+          "type": "file",
+          "status": "modified"
+        },
+        {
+          "name": "forward.py",
+          "path": "relay/forward.py",
+          "type": "file",
+          "status": "modified"
+        },
+        {
+          "name": "quota.py",
+          "path": "relay/quota.py",
+          "type": "file",
+          "status": null
+        }
+      ]
+    },
+    {
+      "name": "tests",
+      "path": "tests",
+      "type": "dir",
+      "children": [
+        {
+          "name": "test_config.py",
+          "path": "tests/test_config.py",
+          "type": "file",
+          "status": null
+        },
+        {
+          "name": "test_forward_retry.py",
+          "path": "tests/test_forward_retry.py",
+          "type": "file",
+          "status": "added"
+        }
+      ]
+    },
+    {
+      "name": "web",
+      "path": "web",
+      "type": "dir",
+      "children": [
+        {
+          "name": "main.tsx",
+          "path": "web/main.tsx",
+          "type": "file",
+          "status": null
+        },
+        {
+          "name": "quota.tsx",
+          "path": "web/quota.tsx",
+          "type": "file",
+          "status": null
+        }
+      ]
+    },
+    {
+      "name": "Makefile",
+      "path": "Makefile",
+      "type": "file"
+    },
+    {
+      "name": "pyproject.toml",
+      "path": "pyproject.toml",
+      "type": "file"
+    },
+    {
+      "name": "README.md",
+      "path": "README.md",
+      "type": "file"
+    }
+  ]
+}

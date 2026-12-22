@@ -1,0 +1,96 @@
+{
+  "id": "cc",
+  "kind": "worker",
+  "icon": "cc",
+  "name": "Claude Code",
+  "sub": "两台机器都装了",
+  "desc": "在项目分支里起 Claude Code 写代码",
+  "enabled": true,
+  "bundled": true,
+  "builtin": false,
+  "error": false,
+  "version": null,
+  "update": null,
+  "source": "Prakta 自带",
+  "source_commit": null,
+  "channel": null,
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "登录",
+      "rows": [
+        {
+          "label": "长期令牌",
+          "value": "2027-12-16 到期",
+          "action": "换一个"
+        }
+      ]
+    },
+    {
+      "title": "配置",
+      "rows": [
+        {
+          "label": "配置目录",
+          "value": "~/.prakta/workers/claude-code",
+          "mono": true
+        }
+      ]
+    },
+    {
+      "title": "在跑",
+      "rows": [
+        {
+          "label": "Prakta 起的",
+          "value": "3 个"
+        },
+        {
+          "label": "你在终端里开的",
+          "value": "1 个"
+        }
+      ]
+    }
+  ],
+  "worker": {
+    "id": "cc",
+    "name": "Claude Code",
+    "icon": "cc",
+    "default_model": "claude-opus-5-5",
+    "default_effort": "high",
+    "model_choices": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-fable-5-2"
+    ],
+    "effort_choices": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "enabled": true,
+    "plugin_id": "cc",
+    "canned_reply": "好，我接着改，改完说。"
+  },
+  "installs": [
+    {
+      "worker_id": "cc",
+      "machine_id": "dev",
+      "name": "Claude Code",
+      "version": "2.1.4",
+      "state": "installed",
+      "status_text": "能用",
+      "logged_in": true,
+      "latest_version": "2.1.5"
+    },
+    {
+      "worker_id": "cc",
+      "machine_id": "mac",
+      "name": "Claude Code",
+      "version": "2.1.4",
+      "state": "installed",
+      "status_text": "能用",
+      "logged_in": true,
+      "latest_version": "2.1.5"
+    }
+  ]
+}

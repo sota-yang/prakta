@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prakta.local/schemas/events.schema.json",
+  "title": "Prakta worker events and card shapes",
+  "description": "Contract for the six unified worker events (Decision 16) and the six plugin data shapes (Decision 27). SDK dataclasses in prakta_sdk round-trip through these definitions.",
+  "type": "object",
+  "$defs": {
+    "WorkerEvent": {
+      "description": "One of the six unified worker events, discriminated by `type`.",
+      "oneOf": [
+        { "$ref": "#/$defs/Said" },
+        { "$ref": "#/$defs/Thought" },
+        { "$ref": "#/$defs/Tool" },
+        { "$ref": "#/$defs/Asked" },
+        { "$ref": "#/$defs/Usage" },
+        { "$ref": "#/$defs/Ended" }
+      ],
+      "discriminator": { "propertyName": "type" }
+    },
+    "Said": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "said" },
+        "text": { "type": "string" },
+        "partial": { "type": "boolean", "default": false }
+      }
+    },
+    "Thought": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "thought" },
+        "text": { "type": "string" },
+        "partial": { "type": "boolean", "default": false }
+      }
+    },
+    "Tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "phase"],
+      "properties": {
+        "type": { "const": "tool" },
+        "phase": { "enum": ["start", "end"] },
+        "call_id": { "type": "string" },
+        "name": { "type": "string" },
+        "arg": { "type": "object", "additionalProperties": true },
+        "result": { "type": "string" },
+        "is_error": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "phase": { "const": "start" } }, "required": ["phase"] },
+          "then": { "required": ["name"] }
+        }
+      ]
+    },
+    "AskOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "AskQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question"],
+      "properties": {
+        "id": { "type": "string" },
+        "question": { "type": "string" },
+        "header": { "type": "string" },
+        "multi_select": { "type": "boolean" },
+        "options": { "type": "array", "items": { "$ref": "#/$defs/AskOption" } }
+      }
+    },
+    "Asked": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ask_id", "kind"],
+      "properties": {
+        "type": { "const": "asked" },
+        "ask_id": { "type": "string" },
+        "kind": { "enum": ["question", "permission"] },
+        "title": { "type": "string" },
+        "tool_name": { "type": "string" },
+        "arg": { "type": "object", "additionalProperties": true },
+        "questions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AskQuestion" }
+        }
+      }
+    },
+    "Usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "usage" },
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "cache_read_tokens": { "type": "integer", "minimum": 0 },
+        "cache_write_tokens": { "type": "integer", "minimum": 0 },
+        "model": { "type": "string" },
+        "cumulative": { "type": "boolean" }
+      }
+    },
+    "QuotaReset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resets_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Ended": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "ended" },
+        "final_text": { "type": "string" },
+        "failure": {
+          "type": ["string", "null"],
+          "enum": ["auth_expired", "quota", "interrupted", "error", null]
+        },
+        "message": { "type": "string" },
+        "exit_code": { "type": "integer" },
+        "quota": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/QuotaReset" }]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "failure": { "const": "quota" } }, "required": ["failure"] },
+          "then": { "required": ["quota"] }
+        }
+      ]
+    },
+    "Shape": {
+      "description": "A plugin card/panel data shape rendered by the shell (Decision 27).",
+      "oneOf": [
+        { "$ref": "#/$defs/Rows" },
+        { "$ref": "#/$defs/Number" },
+        { "$ref": "#/$defs/Markdown" },
+        { "$ref": "#/$defs/Diff" },
+        { "$ref": "#/$defs/FileTree" },
+        { "$ref": "#/$defs/Url" }
+      ],
+      "discriminator": { "propertyName": "type" }
+    },
+    "Row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "sub": { "type": "string" },
+        "aside": { "type": "string" },
+        "value": {
+          "type": ["number", "integer"],
+          "description": "Numeric value when the row's trailing figure is a quantity; `aside` may still carry the formatted label."
+        },
+        "href": { "type": "string" }
+      }
+    },
+    "Rows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "rows"],
+      "properties": {
+        "type": { "const": "rows" },
+        "title": { "type": "string" },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/Row" } }
+      }
+    },
+    "Number": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "number" },
+        "value": { "type": ["number", "integer"] },
+        "label": { "type": "string" },
+        "delta": { "type": "string" }
+      }
+    },
+    "Markdown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "markdown" },
+        "text": { "type": "string" }
+      }
+    },
+    "DiffFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "old_path": { "type": "string" },
+        "additions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 },
+        "patch": { "type": "string" }
+      }
+    },
+    "Diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "files"],
+      "properties": {
+        "type": { "const": "diff" },
+        "base": { "type": "string" },
+        "head": { "type": "string" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/DiffFile" } }
+      }
+    },
+    "FileNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "path", "is_dir"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "is_dir": { "type": "boolean" },
+        "mark": { "enum": ["new", "modified", "deleted", ""] },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FileNode" }
+        }
+      }
+    },
+    "FileTree": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "nodes"],
+      "properties": {
+        "type": { "const": "file_tree" },
+        "root": { "type": "string" },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/FileNode" } }
+      }
+    },
+    "Url": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "url"],
+      "properties": {
+        "type": { "const": "url" },
+        "url": { "type": "string", "format": "uri" },
+        "title": { "type": "string" }
+      }
+    }
+  }
+}

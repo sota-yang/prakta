@@ -1,0 +1,29 @@
+{
+  "id": "m-linear",
+  "kind": "connection",
+  "icon": "gh",
+  "name": "Linear",
+  "desc": "读写 issue",
+  "source": "prakta-plugins",
+  "version": "0.1.2",
+  "source_commit": "537e1d8",
+  "needs_after_install": [
+    {
+      "label": "API key",
+      "state": "没填",
+      "action": "填"
+    }
+  ],
+  "gives": [
+    {
+      "what": "Agent 能用",
+      "detail": "查、建、改 issue"
+    },
+    {
+      "what": "右边栏",
+      "detail": "issue"
+    }
+  ],
+  "overview_card_on_install": null,
+  "installed": false
+}

@@ -1,0 +1,61 @@
+{
+  "tree": [
+    {
+      "name": "USER.md",
+      "path": "USER.md",
+      "type": "file",
+      "note": "所有 Bot 共用"
+    },
+    {
+      "name": "work",
+      "path": "agents/work",
+      "type": "dir",
+      "children": [
+        {
+          "name": "SOUL.md",
+          "path": "agents/work/SOUL.md",
+          "type": "file",
+          "note": "12-12"
+        },
+        {
+          "name": "memory",
+          "path": "agents/work/memory",
+          "type": "dir",
+          "children": [
+            {
+              "name": "MEMORY.md",
+              "path": "agents/work/memory/MEMORY.md",
+              "type": "file",
+              "note": "31 条"
+            },
+            {
+              "name": "tracking-review-moved-to-wed.md",
+              "path": "agents/work/memory/tracking-review-moved-to-wed.md",
+              "type": "file",
+              "note": "12-16"
+            },
+            {
+              "name": "oncall-check-field-table-first.md",
+              "path": "agents/work/memory/oncall-check-field-table-first.md",
+              "type": "file",
+              "note": "12-12"
+            }
+          ]
+        },
+        {
+          "name": "skills",
+          "path": "agents/work/skills",
+          "type": "dir",
+          "children": [
+            {
+              "name": "boc",
+              "path": "agents/work/skills/boc",
+              "type": "dir"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "files": []
+}

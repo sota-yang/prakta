@@ -1,0 +1,112 @@
+{
+  "base": "main",
+  "head": "skeleton",
+  "added": 146,
+  "removed": 2,
+  "files": [
+    {
+      "path": "server/db.py",
+      "added": 6,
+      "removed": 2,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "hunk",
+          "text": "@@ -18,8 +18,12 @@ async def connect(dsn):"
+        },
+        {
+          "type": "context",
+          "text": "     pool = AsyncConnectionPool(dsn, open=False)"
+        },
+        {
+          "type": "remove",
+          "text": "-    await pool.open()"
+        },
+        {
+          "type": "remove",
+          "text": "-    return pool"
+        },
+        {
+          "type": "add",
+          "text": "+    await pool.open(wait=True)"
+        },
+        {
+          "type": "add",
+          "text": "+    try:"
+        },
+        {
+          "type": "add",
+          "text": "+        yield pool"
+        },
+        {
+          "type": "add",
+          "text": "+    finally:"
+        },
+        {
+          "type": "add",
+          "text": "+        await pool.close()"
+        }
+      ]
+    },
+    {
+      "path": "server/app.py",
+      "added": 86,
+      "removed": 0,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "add",
+          "text": "+from noeta.serve import create_app as noeta_app"
+        },
+        {
+          "type": "add",
+          "text": "+"
+        },
+        {
+          "type": "add",
+          "text": "+def create_app(cfg):"
+        },
+        {
+          "type": "add",
+          "text": "+    app = Starlette(lifespan=lifespan)"
+        },
+        {
+          "type": "add",
+          "text": "+    app.mount(\"/noeta\", noeta_app(cfg.noeta))"
+        },
+        {
+          "type": "add",
+          "text": "+    return app"
+        }
+      ]
+    },
+    {
+      "path": "server/schema.sql",
+      "added": 54,
+      "removed": 0,
+      "status": "modified",
+      "hunks": [
+        {
+          "type": "add",
+          "text": "+create table agent ("
+        },
+        {
+          "type": "add",
+          "text": "+  id text primary key,"
+        },
+        {
+          "type": "add",
+          "text": "+  file text not null,"
+        },
+        {
+          "type": "add",
+          "text": "+  memory_dir text not null"
+        },
+        {
+          "type": "add",
+          "text": "+);"
+        }
+      ]
+    }
+  ]
+}

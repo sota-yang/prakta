@@ -1,0 +1,72 @@
+{
+  "items": [
+    {
+      "id": "main",
+      "name": "我的助理",
+      "icon": "person",
+      "color": "violet",
+      "color_label": "紫",
+      "hue": 290,
+      "model": "deepseek-v4.1-flash",
+      "order": 0,
+      "is_owner_assistant": true,
+      "description": "你的助理。网页、Telegram、飞书跟它说的是同一段对话",
+      "dm_session_id": "main",
+      "skills": [],
+      "open_asks": 0,
+      "busy": false
+    },
+    {
+      "id": "cs",
+      "name": "relaydesk 客服",
+      "icon": "headset",
+      "color": "teal",
+      "color_label": "青",
+      "hue": 190,
+      "model": "deepseek-v4.1-flash",
+      "order": 1,
+      "is_owner_assistant": false,
+      "description": "替你回 relaydesk 用户群和名单里的私聊",
+      "dm_session_id": "dm-cs",
+      "skills": [
+        "cso"
+      ],
+      "open_asks": 1,
+      "busy": true
+    },
+    {
+      "id": "work",
+      "name": "工作",
+      "icon": "brief",
+      "color": "blue",
+      "color_label": "蓝",
+      "hue": 245,
+      "model": "deepseek-v4.1-flash",
+      "order": 2,
+      "is_owner_assistant": false,
+      "description": "管你工作上的飞书：值班群、评审群、你写了 /ai 的消息",
+      "dm_session_id": "dm-work",
+      "skills": [
+        "boc"
+      ],
+      "open_asks": 1,
+      "busy": false
+    },
+    {
+      "id": "review",
+      "name": "评审",
+      "icon": "eye",
+      "color": "pink",
+      "color_label": "粉",
+      "hue": 350,
+      "model": "deepseek-v4.1-flash",
+      "order": 3,
+      "is_owner_assistant": false,
+      "description": "看别的 Agent 干得怎么样：每周看一遍它们的对话",
+      "dm_session_id": "dm-review",
+      "skills": [],
+      "open_asks": 0,
+      "busy": false
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "fsdoc",
+  "kind": "connection",
+  "icon": "doc",
+  "name": "飞书文档",
+  "sub": "登录过期了",
+  "desc": "读写飞书文档、表格",
+  "enabled": true,
+  "bundled": false,
+  "builtin": false,
+  "error": true,
+  "version": "0.3.2",
+  "update": null,
+  "source": "prakta-plugins",
+  "source_commit": "11c515a",
+  "channel": null,
+  "overview_card_id": null,
+  "has_settings": true,
+  "sections": [
+    {
+      "title": "账号",
+      "rows": [
+        {
+          "label": "登录",
+          "value": "过期了",
+          "action": "重新登录",
+          "error": true
+        }
+      ]
+    },
+    {
+      "title": "带来的",
+      "rows": [
+        {
+          "label": "Agent 能用",
+          "value": "读写飞书文档、表格"
+        }
+      ]
+    }
+  ],
+  "installs": []
+}

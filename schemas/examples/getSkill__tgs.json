@@ -1,0 +1,21 @@
+{
+  "id": "tgs",
+  "name": "telegram",
+  "description": "读 Telegram 聊天记录、搜消息",
+  "dir": "plugins/telegram-own/skills/",
+  "scope": "plugin",
+  "owner_agent_id": null,
+  "plugin_id": "telegram-own",
+  "scope_label": "Telegram 本人号带的",
+  "read_only": true,
+  "files": [
+    {
+      "path": "SKILL.md",
+      "language": null
+    },
+    {
+      "path": "scripts/tg.py",
+      "language": null
+    }
+  ]
+}

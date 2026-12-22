@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "cs-x7#1",
+      "seq": 1,
+      "at": "2026-12-11T00:00:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:user11",
+        "name": "@user11"
+      },
+      "kind": "message",
+      "text": "退款的事等你回复",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "cs-x7"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

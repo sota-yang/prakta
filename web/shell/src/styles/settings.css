@@ -1,0 +1,43 @@
+/* ---- settings: a tab; every plugin has its own page ---- */
+.setv{flex:1;display:grid;grid-template-columns:236px minmax(0,1fr);min-height:0}
+.setnav{border-right:1px solid var(--line);overflow:auto;padding:0 8px 18px}
+.setnav .sec:first-child{margin-top:8px}
+.setnav .row > svg{width:15px;height:15px;color:var(--fg2)}
+.setnav .row .rt .st.err{margin-right:2px}
+.setnav .addp{color:var(--fg2);margin-top:14px}
+.setpg{overflow:auto;padding:30px 38px 44px}
+.setback{display:none;margin:0 0 14px -8px}
+.pg{max-width:640px}
+.pgh{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.pgh .aic{width:36px;height:36px;border-radius:10px} .pgh .aic svg{width:19px;height:19px}
+.pgh h1{font-size:17px;font-weight:600}
+.pgh p{font-size:12.5px;color:var(--fg2);margin-top:1px}
+.pgh .sp{flex:1}
+.pg .grp > h4{color:var(--fg2);font-weight:600;font-size:12.5px;margin-bottom:2px}
+.pg .grp > h4 span{font-weight:400;color:var(--fg3)}
+.srow.kv > span:first-child{color:var(--fg2);min-width:112px;white-space:nowrap}
+.srow.kv .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .d{white-space:nowrap}
+.okt{color:var(--ok);font-size:12.5px;white-space:nowrap}
+.side .foot .lk .st.err{margin-left:-2px}
+
+@media (max-width:820px){
+  .lm{margin-left:0}
+  .trail{flex-wrap:wrap;gap:4px 8px}
+  .tsteps{flex-basis:100%;order:3}
+  .trail .gbtn{margin-left:auto}
+  .chain{display:none}
+  .setv{grid-template-columns:minmax(0,1fr)}
+  .setv .setpg{display:none;padding:16px}
+  .setv.paged .setnav{display:none}
+  .setv.paged .setpg{display:block}
+  .setback{display:inline-flex}
+  .srow.kv > span:first-child{min-width:84px}
+}
+
+/* skill editor textarea */
+.okdot.off{background:var(--fg3)}
+.iedit{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.iedit .pinput{min-width:240px}
+.provform{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0 14px}
+.provform .acts{display:flex;align-items:center;gap:8px;padding-top:8px}

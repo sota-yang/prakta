@@ -1,0 +1,25 @@
+{
+  "query": "502",
+  "groups": [
+    {
+      "kind": "session",
+      "label": "对话/分支",
+      "items": [
+        {
+          "id": "cs-group",
+          "title": "群「relaydesk 用户群」",
+          "subtitle": "调用一直报 502",
+          "state": "waiting",
+          "action": "session:cs-group"
+        },
+        {
+          "id": "w502",
+          "title": "fix-502",
+          "subtitle": "Claude Code",
+          "state": "waiting",
+          "action": "session:w502"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "cs-x2#1",
+      "seq": 1,
+      "at": "2026-12-15T00:00:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:user6",
+        "name": "@user6"
+      },
+      "kind": "message",
+      "text": "好的",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "cs-x2"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

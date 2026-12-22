@@ -1,0 +1,10 @@
+{
+  "id": "index",
+  "path": "agents/cs/memory/MEMORY.md",
+  "kind": "memory_index",
+  "changed": null,
+  "body_md": "- [user2-asked-quota-reset](agents/cs/memory/user2-asked-quota-reset.md)\n- [user1-dev-heavy-user](agents/cs/memory/user1-dev-heavy-user.md)\n- [topup-weekend-review](agents/cs/memory/topup-weekend-review.md)\n- [quota-resets-at-midnight](agents/cs/memory/quota-resets-at-midnight.md)\n- [refund-when-owner-away](agents/cs/memory/refund-when-owner-away.md)",
+  "content": "- 12-16 @user2 问过额度重置\n- 12-14 用户群里 @user1 是重度用户，多在晚上用\n- 12-13 充值走官网，周末人工审核会慢\n- 12-12 额度按北京时间 0 点重置\n- 12-12 主人不在时，退款一律说「已记下，主人会回」",
+  "memory": null,
+  "read_only": false
+}

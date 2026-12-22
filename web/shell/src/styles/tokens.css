@@ -1,0 +1,42 @@
+@font-face{font-family:"Geist";src:url(./fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(./fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  --sans:"Geist","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,"PingFang SC","Noto Sans Mono CJK SC",monospace;
+  --sw:272px; --rw:460px;
+}
+/* One palette. Every hue sits on the same rungs (a quiet tint for backgrounds, a mid tone for marks and names);
+   the neutrals carry a trace of the owner's slate blue so no grey reads warm against it. */
+:root,[data-theme="light"]{
+  --bg:#FFFFFF; --shell:oklch(0.972 0.003 260); --card:#FFFFFF; --sunk:oklch(0.962 0.004 260);
+  --hover:oklch(0.30 0.02 260 / .055); --active:oklch(0.30 0.02 260 / .09);
+  --line:oklch(0.30 0.02 260 / .10); --line2:oklch(0.30 0.02 260 / .17);
+  --fg:oklch(0.23 0.008 260); --fg2:oklch(0.46 0.010 260); --fg3:oklch(0.52 0.010 260);
+  --ink:oklch(0.23 0.008 260); --on-ink:#FFFFFF; --e:oklch(0.70 0.01 260);
+  --eng:oklch(0.23 0.008 260); --on-eng:#FFFFFF;
+  --wait:oklch(0.52 0.14 62); --ok:oklch(0.55 0.12 155); --err:oklch(0.56 0.16 25);
+  --addbg:oklch(0.55 0.12 155 / .12); --delbg:oklch(0.56 0.16 25 / .10); --waitbg:oklch(0.52 0.14 62 / .09);
+  --acc:oklch(0.43 0.075 258); --on-acc:#FFFFFF;
+  --bub:oklch(0.958 0.004 260); --band:oklch(0.958 0.004 260);
+  --tintL:0.93; --tintC:0.06; --markL:0.47; --markC:0.14; --nameL:0.45; --nameC:0.12;
+  --shadow:0 10px 38px oklch(0.2 0.02 260 / .14),0 1px 3px oklch(0.2 0.02 260 / .08);
+  --hl-kw:oklch(0.50 0.15 300); --hl-str:oklch(0.50 0.12 155); --hl-num:oklch(0.55 0.13 62); --hl-com:oklch(0.60 0.010 260); --hl-title:oklch(0.48 0.12 250);
+  color-scheme:light;
+}
+[data-theme="dark"]{
+  --bg:oklch(0.205 0.004 260); --shell:oklch(0.228 0.005 260); --card:oklch(0.225 0.005 260); --sunk:oklch(0.18 0.004 260);
+  --hover:oklch(0.95 0.01 260 / .06); --active:oklch(0.95 0.01 260 / .10);
+  --line:oklch(0.95 0.01 260 / .09); --line2:oklch(0.95 0.01 260 / .16);
+  --fg:oklch(0.93 0.004 260); --fg2:oklch(0.74 0.008 260); --fg3:oklch(0.70 0.008 260);
+  --ink:oklch(0.93 0.004 260); --on-ink:oklch(0.205 0.004 260); --e:oklch(0.62 0.01 260);
+  /* workers stay dark squares in dark mode too, lifted off the page by a lighter rung and a hairline */
+  --eng:oklch(0.34 0.008 260); --on-eng:oklch(0.95 0.004 260);
+  --wait:oklch(0.76 0.13 70); --ok:oklch(0.72 0.12 155); --err:oklch(0.70 0.14 25);
+  --addbg:oklch(0.72 0.12 155 / .16); --delbg:oklch(0.70 0.14 25 / .15); --waitbg:oklch(0.76 0.13 70 / .10);
+  --acc:oklch(0.50 0.08 258); --on-acc:#FFFFFF;
+  --bub:oklch(0.265 0.006 260); --band:oklch(0.235 0.005 260);
+  --tintL:0.33; --tintC:0.055; --markL:0.84; --markC:0.09; --nameL:0.82; --nameC:0.09;
+  --shadow:0 14px 44px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.4);
+  --hl-kw:oklch(0.78 0.11 300); --hl-str:oklch(0.78 0.11 155); --hl-num:oklch(0.80 0.11 70); --hl-com:oklch(0.62 0.010 260); --hl-title:oklch(0.78 0.10 250);
+  color-scheme:dark;
+}

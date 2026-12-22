@@ -1,0 +1,72 @@
+{
+  "name": "noeta_worker",
+  "title": "noeta",
+  "icon": "noeta",
+  "version": "0.0.0",
+  "description": "在项目分支里起 noeta 写代码",
+  "api": 1,
+  "brings": { "workers": ["prakta_plugin_noeta_worker:NoetaWorker"] },
+  "settings": [
+    {
+      "key": "command",
+      "title": "命令",
+      "description": "那台机器上的 noeta 命令。",
+      "type": "string",
+      "default": "noeta"
+    },
+    {
+      "key": "home",
+      "title": "Agent 目录",
+      "description": "Agent 运行时用的 NOETA_HOME，任务存储也在里面。",
+      "type": "string",
+      "default": "~/.prakta/workers/noeta"
+    },
+    {
+      "key": "permission_mode",
+      "title": "权限模式",
+      "description": "总是显式传入：noeta 自己默认是 bypassPermissions。",
+      "type": "choice",
+      "options": [
+        { "value": "auto", "label": "自动（先让一个分类模型过一遍要问的）" },
+        { "value": "default", "label": "改之前问" },
+        { "value": "acceptEdits", "label": "改文件不问" }
+      ],
+      "default": "auto"
+    },
+    { "key": "model", "title": "默认模型", "type": "string", "default": "" },
+    {
+      "key": "effort",
+      "title": "默认强度",
+      "type": "choice",
+      "options": [
+        { "value": "low", "label": "低" },
+        { "value": "medium", "label": "中" },
+        { "value": "high", "label": "高" },
+        { "value": "xhigh", "label": "更高" },
+        { "value": "max", "label": "最高" }
+      ],
+      "default": "medium"
+    },
+    {
+      "key": "provider",
+      "title": "提供方",
+      "type": "choice",
+      "options": [
+        { "value": "", "label": "noeta 自己的默认" },
+        { "value": "anthropic", "label": "Anthropic" },
+        { "value": "openai_compat", "label": "OpenAI 兼容" },
+        { "value": "openai_responses", "label": "OpenAI Responses" }
+      ],
+      "default": ""
+    },
+    { "key": "base_url", "title": "API 地址", "type": "string", "default": "" },
+    {
+      "key": "plugin_dirs",
+      "title": "技能插件目录",
+      "description": "每行一个路径，各自作为 --plugin-dir 传入。",
+      "type": "text",
+      "default": ""
+    }
+  ],
+  "secrets": [{ "key": "NOETA_API_KEY", "title": "提供方 API Key" }]
+}

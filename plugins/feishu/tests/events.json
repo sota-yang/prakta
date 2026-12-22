@@ -1,0 +1,123 @@
+{
+  "p2p_owner": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-1", "event_type": "im.message.receive_v1", "create_time": "1797472800000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_owner", "union_id": "on_owner", "user_id": "u_owner"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_p2p_1", "create_time": "1797472800000", "chat_id": "oc_p2p_owner", "chat_type": "p2p", "message_type": "text", "content": "{\"text\":\"明天的会改到几点\"}"}
+    }
+  },
+  "p2p_stranger": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-2", "event_type": "im.message.receive_v1", "create_time": "1797472860000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_yi", "union_id": "on_yi"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_p2p_2", "create_time": "1797472860000", "chat_id": "oc_p2p_yi", "chat_type": "p2p", "message_type": "text", "content": "{\"text\":\"hi\"}"}
+    }
+  },
+  "group_plain": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-3", "event_type": "im.message.receive_v1", "create_time": "1797474600000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin", "union_id": "on_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_g_1", "create_time": "1797474600000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "text", "content": "{\"text\":\"今日新工单 3 个\"}"}
+    }
+  },
+  "group_mention_bot": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-4", "event_type": "im.message.receive_v1", "create_time": "1797474660000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {
+        "message_id": "om_g_2", "create_time": "1797474660000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "text",
+        "content": "{\"text\":\"@_user_1 please look\"}",
+        "mentions": [{"key": "@_user_1", "id": {"open_id": "ou_bot", "union_id": "on_bot"}, "name": "Prakta", "tenant_key": "tenant"}]
+      }
+    }
+  },
+  "group_mention_other": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-5", "event_type": "im.message.receive_v1", "create_time": "1797474720000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {
+        "message_id": "om_g_3", "create_time": "1797474720000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "text",
+        "content": "{\"text\":\"@_user_1 ping\"}",
+        "mentions": [{"key": "@_user_1", "id": {"open_id": "ou_yi"}, "name": "Yi", "tenant_key": "tenant"}]
+      }
+    }
+  },
+  "group_post": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-6", "event_type": "im.message.receive_v1", "create_time": "1797474780000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {
+        "message_id": "om_g_4", "create_time": "1797474780000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "post",
+        "content": "{\"title\":\"Release\",\"content\":[[{\"tag\":\"at\",\"user_id\":\"@_user_1\",\"user_name\":\"Prakta\"},{\"tag\":\"text\",\"text\":\" see \"},{\"tag\":\"a\",\"text\":\"notes\",\"href\":\"https://example.com\"}],[{\"tag\":\"img\",\"image_key\":\"img_1\"}]]}",
+        "mentions": [{"key": "@_user_1", "id": {"open_id": "ou_bot"}, "name": "Prakta", "tenant_key": "tenant"}]
+      }
+    }
+  },
+  "group_reply": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-7", "event_type": "im.message.receive_v1", "create_time": "1797474840000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_yi"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_g_5", "root_id": "om_g_1", "parent_id": "om_g_1", "create_time": "1797474840000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "text", "content": "{\"text\":\"我来看\"}"}
+    }
+  },
+  "thread_message": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-8", "event_type": "im.message.receive_v1", "create_time": "1797474900000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_t_2", "root_id": "om_t_1", "parent_id": "om_t_1", "thread_id": "omt_1", "create_time": "1797474900000", "chat_id": "oc_review", "chat_type": "group", "message_type": "text", "content": "{\"text\":\"moved to Wednesday\"}"}
+    }
+  },
+  "thread_reply": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-9", "event_type": "im.message.receive_v1", "create_time": "1797474960000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_yi"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_t_3", "root_id": "om_t_1", "parent_id": "om_t_2", "thread_id": "omt_1", "create_time": "1797474960000", "chat_id": "oc_review", "chat_type": "group", "message_type": "text", "content": "{\"text\":\"ok\"}"}
+    }
+  },
+  "topic_first_post": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-10", "event_type": "im.message.receive_v1", "create_time": "1797475020000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_t_9", "thread_id": "omt_9", "create_time": "1797475020000", "chat_id": "oc_review", "chat_type": "group", "message_type": "text", "content": "{\"text\":\"new topic\"}"}
+    }
+  },
+  "image": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-11", "event_type": "im.message.receive_v1", "create_time": "1797475080000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_g_6", "create_time": "1797475080000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "image", "content": "{\"image_key\":\"img_v3_1\"}"}
+    }
+  },
+  "file": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-12", "event_type": "im.message.receive_v1", "create_time": "1797475140000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_lin"}, "sender_type": "user", "tenant_key": "tenant"},
+      "message": {"message_id": "om_g_7", "create_time": "1797475140000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "file", "content": "{\"file_key\":\"file_v3_1\",\"file_name\":\"tickets.xlsx\"}"}
+    }
+  },
+  "from_bot": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-13", "event_type": "im.message.receive_v1", "create_time": "1797475200000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {
+      "sender": {"sender_id": {"open_id": "ou_bot"}, "sender_type": "app", "tenant_key": "tenant"},
+      "message": {"message_id": "om_g_8", "create_time": "1797475200000", "chat_id": "oc_duty", "chat_type": "group", "message_type": "text", "content": "{\"text\":\"echo\"}"}
+    }
+  },
+  "other_event": {
+    "schema": "2.0",
+    "header": {"event_id": "ev-14", "event_type": "im.chat.member.bot.added_v1", "create_time": "1797475260000", "token": "", "app_id": "cli_test", "tenant_key": "tenant"},
+    "event": {"chat_id": "oc_duty"}
+  }
+}

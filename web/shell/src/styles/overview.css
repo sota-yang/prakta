@@ -1,0 +1,51 @@
+/* ---- 总览: the numbers, then two columns — what is yours to do and follow on the left, cards on the right ---- */
+:root,[data-theme="light"]{--mark:#8B8B87}
+[data-theme="dark"]{--mark:#8A8A86}
+.body[data-sk="home"],.body[data-sk="usage"]{container-type:inline-size}
+.ov{max-width:1120px;margin:0 auto;padding-bottom:24px}
+.figs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fig{padding:14px 18px 13px;display:flex;flex-direction:column;gap:3px;min-width:0;background:var(--bg)}
+button.fig:hover{background:linear-gradient(var(--hover),var(--hover)),var(--bg)}
+.fig b{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig b i{font-style:normal;font-size:13px;font-weight:500;color:var(--fg2);margin-left:3px;letter-spacing:0}
+.fig > span{font-size:12.5px;color:var(--fg2);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ovg{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:8px 48px;margin-top:22px;align-items:start}
+.ovl{min-width:0}
+.ovl .fh{scroll-margin-top:12px}
+.ovr{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{border:1px solid var(--line);border-radius:12px;padding:10px 14px 9px;scroll-margin-top:12px;min-width:0}
+.card h3{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-bottom:4px;min-height:28px}
+.card h3 .n{font-weight:400;color:var(--fg3)}
+.card h3 .sp{flex:1}
+.card h3 .gbtn{font-weight:400;margin-right:-8px}
+.card .by{font-size:11.5px;font-weight:400;color:var(--fg3);border:1px solid var(--line);border-radius:5px;padding:0 6px;line-height:18px;white-space:nowrap}
+.card .by:hover{color:var(--fg);border-color:var(--line2)}
+.crow{display:flex;align-items:baseline;gap:10px;width:calc(100% + 12px);margin:0 -6px;padding:5px 6px;border-radius:6px;font-size:13px;line-height:1.5;min-width:0}
+button.crow:hover{background:var(--hover)}
+.crow .aic{align-self:flex-start;margin-top:1px}
+.crow .t{flex:1;min-width:0}
+.crow .sub{display:block;font-size:12px;color:var(--fg3)}
+.crow .r{color:var(--fg2);font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.card .none{font-size:13px;color:var(--fg3);padding:2px 0 6px}
+.card.add{display:flex;align-items:center;justify-content:center;gap:8px;border-style:dashed;border-color:var(--line2);color:var(--fg2);font-size:13px;padding:13px}
+.card.add:hover{color:var(--fg);background:var(--hover)}
+/* a ranked bar: name and figure on one line, the bar under them, all from one baseline */
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:calc(100% + 12px);margin:0 -6px;padding:6px 6px 8px;border-radius:6px;font-size:13px}
+button.mrow:hover{background:var(--hover)}
+.mrow .nm{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden}
+.mrow .nm .mono{font-size:12px}
+.mrow .nm .sub{color:var(--fg3);font-size:12px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mrow .v{font-variant-numeric:tabular-nums;font-size:12.5px;white-space:nowrap}
+.mrow .tr{grid-column:1/3;height:6px;display:block}
+.mrow .tr i{display:block;height:100%;background:var(--mark);border-radius:0 3px 3px 0}
+button.mrow:hover .tr i{background:var(--fg)}
+@container (max-width:900px){
+  .ovg{grid-template-columns:minmax(0,1fr)}
+  .ovr{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-top:22px;align-items:start}
+}
+@container (max-width:560px){
+  .figs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .figs .fig:last-child{grid-column:span 2}
+  .fig{padding:10px 12px 9px}
+  .fig b{font-size:21px}
+}

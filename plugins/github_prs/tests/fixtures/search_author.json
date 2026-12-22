@@ -1,0 +1,35 @@
+[
+  {
+    "isDraft": false,
+    "number": 41,
+    "repository": {
+      "name": "relaydesk",
+      "nameWithOwner": "acme/relaydesk"
+    },
+    "title": "转发层重试改成退避",
+    "updatedAt": "2026-12-16T06:22:00Z",
+    "url": "https://github.com/acme/relaydesk/pull/41"
+  },
+  {
+    "isDraft": true,
+    "number": 7,
+    "repository": {
+      "name": "noeta",
+      "nameWithOwner": "acme/noeta"
+    },
+    "title": "WIP: plugin data dir",
+    "updatedAt": "2026-12-15T10:00:00Z",
+    "url": "https://github.com/acme/noeta/pull/7"
+  },
+  {
+    "isDraft": false,
+    "number": 12,
+    "repository": {
+      "name": "noeta-plugins",
+      "nameWithOwner": "acme/noeta-plugins"
+    },
+    "title": "chat-approvals: buttons",
+    "updatedAt": "2026-12-14T10:00:00Z",
+    "url": "https://github.com/acme/noeta-plugins/pull/12"
+  }
+]

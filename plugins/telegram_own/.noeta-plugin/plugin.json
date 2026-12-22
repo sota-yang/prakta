@@ -1,0 +1,32 @@
+{
+  "name": "telegram_own",
+  "title": "Telegram 本人号",
+  "icon": "tg-own",
+  "version": "0.0.0",
+  "enabled_by_default": false,
+  "description": "用你自己的 Telegram 号收发，读历史、搜消息。它以你本人的身份收发，可能违反平台规则，账号有被限制或封禁的风险。",
+  "api": 1,
+  "brings": {
+    "channels": ["telegram_own"],
+    "skills": ["telegram"]
+  },
+  "secrets": [
+    {
+      "key": "TELEGRAM_API_ID",
+      "title": "api_id",
+      "description": "在 my.telegram.org → API development tools 里拿。",
+      "required": true
+    },
+    {
+      "key": "TELEGRAM_API_HASH",
+      "title": "api_hash",
+      "description": "和 api_id 在同一页。",
+      "required": true
+    },
+    {
+      "key": "TELEGRAM_SESSION",
+      "title": "登录串（session string）",
+      "description": "可选：`prakta-telegram-login --string` 打出来的那一串。不填就用 `prakta-telegram-login` 写在插件数据目录里的登录文件。"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "tree": [
+    {
+      "name": "USER.md",
+      "path": "USER.md",
+      "type": "file",
+      "note": "所有 Bot 共用"
+    },
+    {
+      "name": "review",
+      "path": "agents/review",
+      "type": "dir",
+      "children": [
+        {
+          "name": "SOUL.md",
+          "path": "agents/review/SOUL.md",
+          "type": "file",
+          "note": "12-09"
+        },
+        {
+          "name": "memory",
+          "path": "agents/review/memory",
+          "type": "dir",
+          "children": [
+            {
+              "name": "MEMORY.md",
+              "path": "agents/review/memory/MEMORY.md",
+              "type": "file",
+              "note": "4 条"
+            },
+            {
+              "name": "cs-asks-retry-first.md",
+              "path": "agents/review/memory/cs-asks-retry-first.md",
+              "type": "file",
+              "note": "12-16"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "files": []
+}

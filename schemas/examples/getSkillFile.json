@@ -1,0 +1,10 @@
+{
+  "path": "SKILL.md",
+  "content": "## 查一个用户\n- `relaydesk user <名字>`：额度和最近用量\n- `python scripts/usage.py <名字> --days 7`：按天的用量\n\n## 有人报错\n- `relaydesk upstream status`\n- `relaydesk logs --since 1h --status 5xx | head`\n- 上游各家的情况看 `references/upstreams.md`。",
+  "frontmatter": {
+    "name": "relaydesk-ops",
+    "description": "查 relaydesk 的用户、额度、日志、上游"
+  },
+  "editable": true,
+  "language": null
+}

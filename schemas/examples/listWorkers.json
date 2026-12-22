@@ -1,0 +1,58 @@
+{
+  "items": [
+    {
+      "id": "cc",
+      "name": "Claude Code",
+      "icon": "cc",
+      "default_model": "claude-opus-5-5",
+      "default_effort": "high",
+      "model_choices": [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-2"
+      ],
+      "effort_choices": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "enabled": true,
+      "plugin_id": "cc",
+      "canned_reply": "好，我接着改，改完说。"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "icon": "codex",
+      "default_model": "默认",
+      "default_effort": "medium",
+      "model_choices": [
+        "默认"
+      ],
+      "effort_choices": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "enabled": true,
+      "plugin_id": "codex",
+      "canned_reply": "好，我再看一遍。"
+    },
+    {
+      "id": "noeta",
+      "name": "noeta",
+      "icon": "noeta",
+      "default_model": "deepseek-v4.1-flash",
+      "default_effort": null,
+      "model_choices": [
+        "deepseek-v4.1-flash",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "effort_choices": [],
+      "enabled": true,
+      "plugin_id": "noeta",
+      "canned_reply": "好，我接着改，改完说。"
+    }
+  ]
+}

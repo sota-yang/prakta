@@ -1,0 +1,226 @@
+"""Schedules fire both kinds (a message to an agent, a plugin job) on a fake
+clock; plugin jobs bring their schedules; the ticker runs them."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+import prakta_sdk
+from prakta.schedules import Schedules
+
+
+class Tidy(prakta_sdk.Job):
+    name = "tidy"
+    title = "Tidy memory"
+    default_schedule = "0 4 * * *"
+
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.runs: list[prakta_sdk.PluginContext] = []
+
+    async def run(self, ctx: Any) -> None:
+        self.runs.append(ctx)
+        if self.fail:
+            raise RuntimeError("the job broke")
+        await ctx.message_agent(ctx.settings["prompt"])
+
+
+async def test_a_message_schedule_fires_at_its_time(
+    schedules: Schedules, clock: Any, routing: Any
+) -> None:
+    clock.set("2026-12-16T08:30:00+08:00")
+    made = await schedules.create(
+        {
+            "title": "Morning brief",
+            "agent_id": "main",
+            "message": "brief me",
+            "when": "每天 09:00",
+            "session_id": "main",
+        }
+    )
+    assert made["kind"] == "message" and made["active"] is True
+    assert made["next_run_at"] == "2026-12-16T01:00:00+00:00"
+
+    clock.set("2026-12-16T08:59:59+08:00")
+    assert await schedules.due() == []
+    assert await schedules.run_due() == 0
+
+    clock.set("2026-12-16T09:00:30+08:00")
+    assert [s["id"] for s in await schedules.due()] == [made["id"]]
+    assert await schedules.run_due() == 1
+    assert routing.sent == [
+        {
+            "schedule_id": made["id"],
+            "agent_id": "main",
+            "text": "brief me",
+            "session_id": "main",
+            "title": "Morning brief",
+        }
+    ]
+    after = await schedules.get(made["id"])
+    assert after["last_status"] == "ok" and after["last_result"] == "sent"
+    assert after["last_run_at"] == "2026-12-16T01:00:30+00:00"
+    assert after["next_run_at"] == "2026-12-17T01:00:00+00:00"
+    assert after["session_ids"] == ["main"]
+    assert await schedules.run_due() == 0
+
+
+async def test_a_missed_window_fires_once(schedules: Schedules, clock: Any, routing: Any) -> None:
+    clock.set("2026-12-16T00:00:00+08:00")
+    made = await schedules.create(
+        {"title": "t", "agent_id": "work", "message": "tick", "cron": "0 * * * *"}
+    )
+    clock.set("2026-12-16T05:20:00+08:00")
+    assert await schedules.run_due() == 1
+    assert len(routing.sent) == 1
+    assert routing.sent[0]["session_id"] == ""
+    after = await schedules.get(made["id"])
+    assert after["next_run_at"] == "2026-12-15T22:00:00+00:00"
+    assert after["session_ids"] == [f"job-{made['id']}"]
+
+
+async def test_a_plugin_job_brings_its_schedule_and_messages_through_routing(
+    schedules: Schedules, clock: Any, routing: Any, plugins: Any
+) -> None:
+    job = Tidy()
+    plugins.add("memory_tidy", job)
+    clock.set("2026-12-16T03:00:00+08:00")
+    await schedules.start()
+
+    (made,) = await schedules.list_schedules(plugin_name="memory_tidy")
+    assert made["id"] == "job:memory_tidy:tidy"
+    assert (made["kind"], made["job"], made["title"], made["when"]) == (
+        "job",
+        "tidy",
+        "Tidy memory",
+        "每天 04:00",
+    )
+    assert made["agent_id"] == "main" and made["timezone"] == "Asia/Shanghai"
+    assert made["next_run_at"] == "2026-12-15T20:00:00+00:00"
+    assert [s["id"] for s in await schedules.list_schedules(agent_id="main")] == [made["id"]]
+    assert await schedules.list_schedules(agent_id="work") == []
+
+    await schedules.stop()
+    clock.set("2026-12-16T04:00:00+08:00")
+    assert await schedules.run_due() == 1
+    (ctx,) = job.runs
+    assert ctx.name == "memory_tidy"
+    assert routing.sent == [
+        {
+            "schedule_id": made["id"],
+            "agent_id": "main",
+            "text": "memory_tidy prompt",
+            "session_id": "",
+            "title": made["title"],
+        }
+    ]
+    after = await schedules.get(made["id"])
+    assert after["last_status"] == "ok"
+    assert after["last_result"] == "sent 1 message(s)"
+    assert after["session_ids"] == [f"job-{made['id']}"]
+
+    # The owner's edit to a job schedule survives the next sync.
+    await schedules.update(made["id"], {"cron": "30 23 * * *", "agent_id": "review"})
+    await plugins.changed()
+    edited = await schedules.get(made["id"])
+    assert (edited["cron"], edited["agent_id"]) == ("30 23 * * *", "review")
+
+
+async def test_failing_and_disabled_jobs(
+    schedules: Schedules, clock: Any, routing: Any, plugins: Any
+) -> None:
+    plugins.add("memory_tidy", Tidy(fail=True))
+    clock.set("2026-12-16T03:00:00+08:00")
+    await plugins.changed()
+    schedule_id = "job:memory_tidy:tidy"
+
+    clock.set("2026-12-16T04:00:00+08:00")
+    assert await schedules.run_due() == 1
+    failed = await schedules.get(schedule_id)
+    assert failed["last_status"] == "error"
+    assert failed["last_error"] == "RuntimeError: the job broke"
+    assert routing.sent == []
+
+    # Disabled plugin: the schedule is skipped and moves on.
+    plugins.active.clear()
+    assert (await schedules.get(schedule_id))["active"] is False
+    clock.set("2026-12-17T04:00:00+08:00")
+    assert await schedules.run_due() == 0
+    skipped = await schedules.get(schedule_id)
+    assert skipped["last_result"] == "skipped: plugin memory_tidy is off"
+    assert skipped["next_run_at"] == "2026-12-17T20:00:00+00:00"
+    assert skipped["last_status"] == "error"  # the last real run
+
+    # Uninstalled: its schedule goes too.
+    plugins.installed.clear()
+    await plugins.changed()
+    with pytest.raises(KeyError):
+        await schedules.get(schedule_id)
+
+
+async def test_edit_disable_delete_and_run_now(
+    schedules: Schedules, clock: Any, routing: Any
+) -> None:
+    clock.set("2026-12-16T08:00:00+08:00")
+    made = await schedules.create(
+        {"title": "Review", "agent_id": "review", "message": "look", "cron": "0 11 * * 3"}
+    )
+    off = await schedules.set_enabled(made["id"], False)
+    assert off["enabled"] is False and off["next_run_at"] is None
+    clock.set("2026-12-30T12:00:00+08:00")
+    assert await schedules.run_due() == 0
+
+    on = await schedules.set_enabled(made["id"], True)
+    assert on["next_run_at"] == "2027-01-06T03:00:00+00:00"
+    edited = await schedules.update(made["id"], {"title": "Weekly", "message": "look again"})
+    assert (edited["title"], edited["message"]) == ("Weekly", "look again")
+
+    ran = await schedules.run_now(made["id"])
+    assert ran["last_status"] == "ok"
+    assert ran["next_run_at"] == "2027-01-06T03:00:00+00:00"
+    assert routing.sent[-1]["text"] == "look again"
+
+    with pytest.raises(ValueError, match="needs a message"):
+        await schedules.update(made["id"], {"message": ""})
+    with pytest.raises(ValueError, match="needs a message to send"):
+        await schedules.create({"title": "x", "agent_id": "main", "cron": "* * * * *"})
+    with pytest.raises(ValueError, match="needs an agent_id"):
+        await schedules.create({"title": "x", "message": "m", "cron": "* * * * *"})
+
+    await schedules.delete(made["id"])
+    assert await schedules.list_schedules() == []
+    with pytest.raises(KeyError):
+        await schedules.delete(made["id"])
+
+
+async def test_builtin_review_seed_targets_the_reviewer_dm(
+    schedules: Schedules,
+) -> None:
+    created = await schedules.seed_builtin(["review"], timezone="Asia/Tokyo")
+    assert created == ["sch-weekly-review"]
+    [weekly] = await schedules.list_schedules(agent_id="review")
+    assert weekly["session_id"] == "dm-review"
+
+    await schedules.update(weekly["id"], {"session_id": "owner-chat"})
+    await schedules.seed_builtin(["review"], timezone="Asia/Tokyo")
+    assert (await schedules.get(weekly["id"]))["session_id"] == "owner-chat"
+
+
+async def test_the_ticker_fires_due_schedules(
+    schedules: Schedules, clock: Any, routing: Any
+) -> None:
+    clock.set("2026-12-16T08:59:00+08:00")
+    await schedules.create(
+        {"title": "t", "agent_id": "main", "message": "ping", "cron": "0 9 * * *"}
+    )
+    await schedules.start()
+    clock.set("2026-12-16T09:00:00+08:00")
+    for _ in range(200):
+        if routing.sent:
+            break
+        await asyncio.sleep(0.01)
+    await schedules.stop()
+    assert [s["text"] for s in routing.sent] == ["ping"]

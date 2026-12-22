@@ -1,0 +1,8 @@
+/* state glyphs */
+.st{width:14px;height:14px;display:inline-grid;place-items:center;flex:none}
+.st.wait::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--wait)}
+.st.run::before{content:"";width:11px;height:11px;border-radius:50%;border:1.6px solid var(--line2);border-top-color:var(--fg);animation:spin .9s linear infinite}
+.st.idle::before{content:"";width:7px;height:7px;border-radius:50%;border:1.4px solid var(--fg3);opacity:.7}
+.row.sub .st.idle::before{display:none}
+.st.done{color:var(--ok)} .st.done svg{width:14px;height:14px}
+.st.err::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--err)}

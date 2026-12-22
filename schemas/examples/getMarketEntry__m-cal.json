@@ -1,0 +1,23 @@
+{
+  "id": "m-cal",
+  "kind": "connection",
+  "icon": "clock",
+  "name": "飞书日历",
+  "desc": "读日程、约会议",
+  "source": "prakta-plugins",
+  "version": "0.3.0",
+  "source_commit": "1207e2c",
+  "needs_after_install": [],
+  "gives": [
+    {
+      "what": "Agent 能用",
+      "detail": "读日程、约会议"
+    },
+    {
+      "what": "总览",
+      "detail": "「今天的会」"
+    }
+  ],
+  "overview_card_on_install": null,
+  "installed": false
+}

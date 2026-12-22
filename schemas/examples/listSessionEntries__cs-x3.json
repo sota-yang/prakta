@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "cs-x3#1",
+      "seq": 1,
+      "at": "2026-12-15T00:00:00",
+      "speaker": {
+        "kind": "person",
+        "id": "p:user7",
+        "name": "@user7"
+      },
+      "kind": "message",
+      "text": "能不能加一个 sonnet 的线路",
+      "visible_in_chat": true,
+      "side_talk": false,
+      "session_id": "cs-x3"
+    }
+  ],
+  "next_cursor": null,
+  "prev_cursor": null
+}

@@ -1,0 +1,8 @@
+{
+  "authenticated": true,
+  "owner": {
+    "kind": "owner",
+    "id": "owner",
+    "name": "你"
+  }
+}
