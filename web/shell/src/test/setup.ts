@@ -6,6 +6,7 @@ import { afterEach } from "vitest";
 // afterEach is global, so wire it explicitly.
 afterEach(() => {
   cleanup();
+  localStorage.clear();
 });
 
 // jsdom lacks matchMedia; the theme/breakpoint hooks use it indirectly.

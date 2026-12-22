@@ -314,3 +314,24 @@ describe("a right-pane tab opened in the centre", () => {
     expect(within(tabs()).getByText(/文件 · w502/)).toBeInTheDocument();
   });
 });
+
+describe("tab persistence", () => {
+  test("open tabs are saved and restored on a later load", async () => {
+    const r = renderApp("#/s/w502", { width: 1440 });
+    cleanup = r.cleanup;
+    await booted();
+    fireEvent.click(within(side()).getByText("我的助理"));
+    await waitFor(() => expect(window.location.hash).toBe("#/s/main"));
+    const saved = JSON.parse(localStorage.getItem("prakta-tabs") ?? "{}") as { tabs?: string[] };
+    expect(saved.tabs).toEqual(expect.arrayContaining(["home", "s:w502", "s:main"]));
+    r.cleanup();
+    cleanup = undefined;
+    // A fresh load on the bare hash reopens the saved tabs.
+    const again = renderApp("#/", { width: 1440 });
+    cleanup = again.cleanup;
+    await booted();
+    expect([...tabs().querySelectorAll(".tab .tt")].map((e) => e.textContent)).toEqual(
+      expect.arrayContaining(["总览", "fix-502", "我的助理"]),
+    );
+  });
+});

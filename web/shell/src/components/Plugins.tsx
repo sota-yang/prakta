@@ -221,9 +221,23 @@ function PluginNavRow({
   );
 }
 
-/** Plugin detail page (`.pg`). */
+/** Headline status of a plugin: what the owner sees first on its page. */
+function pluginState(p: PluginModel): { text: string; tone: "ok" | "off" | "err" | "idle" } {
+  if (p.error) return { text: "出错", tone: "err" };
+  if (!p.enabled) return { text: "已关闭", tone: "off" };
+  if (p.needsConfiguration) return { text: "未配置", tone: "idle" };
+  return { text: "已开启", tone: "ok" };
+}
+
+/**
+ * Plugin detail page (`.pg`): header with icon/name/state, a main column for
+ * what the owner does (routing, defaults, installs, settings) and a side
+ * column for what it brings and where it came from.
+ */
 export function PluginPage({
   p,
+  settings,
+  schedules,
   confirmUninstall,
   onToggle,
   onUpdate,
@@ -237,6 +251,10 @@ export function PluginPage({
   onEffort,
 }: {
   p: PluginModel;
+  /** The generated settings form, rendered under the main column. */
+  settings?: React.ReactNode;
+  /** Schedules this plugin owns, under settings. */
+  schedules?: React.ReactNode;
   confirmUninstall?: boolean;
   onToggle?: (on: boolean) => void;
   onUpdate?: () => void;
@@ -253,23 +271,30 @@ export function PluginPage({
   onModel?: (el: HTMLElement) => void;
   onEffort?: (el: HTMLElement) => void;
 }) {
+  const state = pluginState(p);
+  const caps = p.capabilities ?? [];
   return (
-    <div className="pg">
+    <div className="pg pg2">
       <div className="pgh">
         {p.engine ? <Aic actor={p.engine} /> : <span className="aic"><Icon name={(p.icon as IconName) || "dot"} /></span>}
-        <div>
+        <div className="pghi">
           <h1>
             {p.name}
             {p.bundled ? <span className="tagp">自带</span> : null}
+            {p.builtin ? <span className="tagp">内置</span> : null}
           </h1>
-          <p>
-            {p.kind}
-            {p.desc ? `\u3000${p.desc}` : ""}
+          <p className="pgdesc">
+            {p.desc ? <span>{p.desc}</span> : null}
           </p>
           {p.sub ? <p className={p.error ? "perr" : "d"}>{p.sub}</p> : null}
         </div>
-        <span className="sp" />
-        {!p.builtin ? <Toggle on={p.enabled} onChange={onToggle} label="开关" /> : null}
+        <div className="pgstate">
+          <span className={`pstate ${state.tone}`}>
+            <i />
+            {state.text}
+          </span>
+          {!p.builtin ? <Toggle on={p.enabled} onChange={onToggle} label="开关" /> : null}
+        </div>
       </div>
 
       {p.update ? (
@@ -291,73 +316,113 @@ export function PluginPage({
         </div>
       ) : null}
 
-      {routing}
+      <div className="pggrid">
+        <div className="pgmain">
+          {routing}
 
-      {p.engine ? (
-        <Group title="默认">
-          <SettingsRow label="模型">
-            <Picker
-              selected
-              disabled={!onModel}
-              title={onModel ? undefined : "该 Agent 未提供其他模型"}
-              onClick={(e) => onModel?.(e.currentTarget)}
-            >
-              <span className="mono">{p.engineModel}</span>
-            </Picker>
-          </SettingsRow>
-          {p.engineEffort ? (
-            <SettingsRow label="强度">
-              <Picker selected onClick={(e) => onEffort?.(e.currentTarget)}>
-                {p.engineEffort}
-              </Picker>
-            </SettingsRow>
+          {p.engine ? (
+            <Group title="默认">
+              <SettingsRow label="模型">
+                <Picker
+                  selected
+                  disabled={!onModel}
+                  title={onModel ? undefined : "该 Agent 未提供其他模型"}
+                  onClick={(e) => onModel?.(e.currentTarget)}
+                >
+                  <span className="mono">{p.engineModel}</span>
+                </Picker>
+              </SettingsRow>
+              {p.engineEffort ? (
+                <SettingsRow label="强度">
+                  <Picker selected onClick={(e) => onEffort?.(e.currentTarget)}>
+                    {p.engineEffort}
+                  </Picker>
+                </SettingsRow>
+              ) : null}
+            </Group>
           ) : null}
-        </Group>
-      ) : null}
 
-      {installs}
+          {installs}
 
-      {p.sections?.map((sec, si) => (
-        <Group key={si} title={sec.title}>
-          {sec.rows.map((r, ri) => (
-            <SettingsRow
-              key={ri}
-              kv
-              label={r.label}
-              value={r.value}
-              status={r.status ? { text: r.status, ok: r.ok, error: r.error } : undefined}
-            />
+          {p.sections?.map((sec, si) => (
+            <Group key={si} title={sec.title}>
+              {sec.rows.map((r, ri) => (
+                <SettingsRow
+                  key={ri}
+                  kv
+                  label={r.label}
+                  value={r.value}
+                  status={r.status ? { text: r.status, ok: r.ok, error: r.error } : undefined}
+                />
+              ))}
+            </Group>
           ))}
-        </Group>
-      ))}
 
-      <Group title="发行信息">
-        {p.bundled ? (
-          <SettingsRow kv label="版本" value="随 Prakta 升级 · 内置" />
-        ) : (
-          <>
-            <SettingsRow kv label="版本" value={<span className="mono">{p.version}</span>} />
-            <SettingsRow
-              kv
-              label="来源"
-              value={<span className="mono">{p.source ?? "prakta-plugins"}</span>}
-              status={p.commit ? { text: `提交 ${p.commit}` } : undefined}
-            />
-          </>
-        )}
-      </Group>
-
-      {!p.builtin && !p.bundled ? (
-        <div className="grp acts">
-          <Button onClick={onCheck} disabled={checking}>
-            {checking ? "检查中…" : "检查更新"}
-          </Button>
-          {checkNote ? <span className="d">{checkNote}</span> : null}
-          <Button variant="quiet" onClick={onUninstall}>
-            {confirmUninstall ? "确定卸载" : "卸载"}
-          </Button>
+          {settings}
+          {schedules}
         </div>
-      ) : null}
+
+        <aside className="pgside">
+          <section className="pgcard">
+            <h4>提供的能力</h4>
+            {caps.length ? (
+              <ul className="pgcaps">
+                {caps.map((c, i) => (
+                  <li key={`${c.what}-${i}`}>
+                    <span>{c.what}</span>
+                    {c.detail ? <span className="mono">{c.detail}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="d">清单没有声明额外能力。</p>
+            )}
+          </section>
+
+          <section className="pgcard">
+            <h4>发行信息</h4>
+            <dl className="pgmeta">
+              {p.bundled ? (
+                <>
+                  <dt>版本</dt>
+                  <dd>随 Prakta 升级</dd>
+                </>
+              ) : (
+                <>
+                  <dt>版本</dt>
+                  <dd className="mono">{p.version}</dd>
+                </>
+              )}
+              {!p.bundled ? (
+                <>
+                  <dt>来源</dt>
+                  <dd className="mono">{p.source ?? "prakta-plugins"}</dd>
+                </>
+              ) : null}
+              {p.commit ? (
+                <>
+                  <dt>提交</dt>
+                  <dd className="mono">{p.commit}</dd>
+                </>
+              ) : null}
+              <dt>ID</dt>
+              <dd className="mono">{p.id}</dd>
+            </dl>
+          </section>
+
+          {!p.builtin && !p.bundled ? (
+            <div className="pgacts">
+              <Button onClick={onCheck} disabled={checking}>
+                {checking ? "检查中…" : "检查更新"}
+              </Button>
+              <Button variant="quiet" className={confirmUninstall ? "danger" : ""} onClick={onUninstall}>
+                {confirmUninstall ? "确定卸载" : "卸载"}
+              </Button>
+              {checkNote ? <span className="d">{checkNote}</span> : null}
+            </div>
+          ) : null}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -395,7 +460,7 @@ export function MarketGrid({
   market: PluginModel[];
   installed: PluginModel[];
   onOpen: (id: string) => void;
-  /** An installed plugin's card: its page among the installed ones. */
+  /** An installed plugin's row: its page among the installed ones. */
   onOpenInstalled: (id: string) => void;
   onInstall: (id: string) => void;
 }) {
@@ -473,9 +538,9 @@ export function MarketGrid({
       {have.length ? (
         <>
           <div className="mh">已安装 {have.length} 个</div>
-          <div className="mgrid">
+          <div className="mitems">
             {have.map((p) => (
-              <MarketCard key={p.id} p={p} installed onOpen={() => onOpenInstalled(p.id)} />
+              <InstalledItem key={p.id} p={p} onOpen={() => onOpenInstalled(p.id)} />
             ))}
           </div>
         </>
@@ -484,37 +549,53 @@ export function MarketGrid({
   );
 }
 
-function MarketCard({ p, installed, onOpen, onInstall }: { p: PluginModel; installed?: boolean; onOpen: () => void; onInstall?: () => void }) {
+function MarketCard({ p, onOpen, onInstall }: { p: PluginModel; onOpen: () => void; onInstall?: () => void }) {
   return (
     <div className="mcard" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <div className="mt">
         {p.engine ? <Aic actor={p.engine} /> : <span className="aic"><Icon name={(p.icon as IconName) || "dot"} /></span>}
         <div>
           <b>{p.name}</b>
-          <span className="by">
-            {p.bundled ? "Prakta 自带" : <span className="mono">{p.source ?? "prakta-plugins"}</span>}
-          </span>
+          <span className="mk">{p.kind}</span>
         </div>
       </div>
       <p>{p.desc || p.sub || ""}</p>
       <div className="mf">
-        <span>{p.kind}</span>
-        <span className="sp" />
-        {installed ? (
-          <span className="have">已安装</span>
-        ) : (
-          <Button
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onInstall?.();
-            }}
-          >
-            安装
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="pri"
+          onClick={(e) => {
+            e.stopPropagation();
+            onInstall?.();
+          }}
+        >
+          安装
+        </Button>
       </div>
     </div>
+  );
+}
+
+function InstalledItem({ p, onOpen }: { p: PluginModel; onOpen: () => void }) {
+  return (
+    <button type="button" className="mitem" onClick={onOpen}>
+      {p.engine ? <Aic actor={p.engine} size="sm" /> : <span className="aic"><Icon name={(p.icon as IconName) || "dot"} /></span>}
+      <span className="nm">{p.name}</span>
+      <span className="kd">{p.kind}</span>
+      <span className="mstate">
+        {p.error ? (
+          <span className="bad">出错</span>
+        ) : p.update ? (
+          <span className="hasupd">有更新</span>
+        ) : !p.enabled ? (
+          "已关闭"
+        ) : p.needsConfiguration ? (
+          "未配置"
+        ) : (
+          "已启用"
+        )}
+      </span>
+    </button>
   );
 }
 
@@ -530,6 +611,8 @@ export function MarketDetail({
   onBack: () => void;
   onInstall: () => void;
 }) {
+  const gives = m.sections?.[0]?.rows ?? [];
+  const needs = m.sections?.[1]?.rows ?? [];
   return (
     <div className="pg">
       <button type="button" className="gbtn back2" onClick={onBack}>
@@ -538,31 +621,31 @@ export function MarketDetail({
       </button>
       <div className="pgh">
         <span className="aic"><Icon name={(m.icon as IconName) || "dot"} /></span>
-        <div>
+        <div className="pghi">
           <h1>{m.name}</h1>
-          <p>
-            {m.kind}{"\u3000"}{m.desc}
-          </p>
+          <p className="pgdesc">{m.desc}</p>
+          <p className="d">{m.kind}</p>
         </div>
-        <span className="sp" />
-        {installed ? (
-          <span className="d">已安装</span>
-        ) : (
-          <Button variant="pri" onClick={onInstall}>
-            安装
-          </Button>
-        )}
+        <div className="pgstate">
+          {installed ? (
+            <span className="d">已安装</span>
+          ) : (
+            <Button variant="pri" onClick={onInstall}>
+              安装
+            </Button>
+          )}
+        </div>
       </div>
-      {m.sections?.[0]?.rows.length ? (
+      {gives.length ? (
         <Group title="提供的能力">
-          {m.sections[0].rows.map((r, i) => (
+          {gives.map((r, i) => (
             <SettingsRow key={i} kv label={r.label} value={r.value} />
           ))}
         </Group>
       ) : null}
-      {m.sections?.[1] ? (
+      {needs.length ? (
         <Group title="安装后需配置">
-          {m.sections[1].rows.map((r, i) => (
+          {needs.map((r, i) => (
             <SettingsRow key={i} kv label={r.label} />
           ))}
         </Group>

@@ -1,5 +1,6 @@
-/* new */
-.newv{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 28px 12vh;min-height:0}
+/* new: the view fills the body so its prompt centres vertically */
+.body:has(> .newv){display:flex;flex-direction:column;overflow:hidden}
+.newv{overflow:auto;flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 28px 12vh;min-height:0}
 .newv h1{max-width:720px;margin:0 auto 16px;width:100%;font-size:21px;font-weight:600;letter-spacing:.01em}
 .newv .comp{padding:0}
 .newv .box textarea{height:66px}

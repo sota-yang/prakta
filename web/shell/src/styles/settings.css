@@ -16,6 +16,9 @@
 .pg .grp > h4{color:var(--fg2);font-weight:600;font-size:12.5px;margin-bottom:2px}
 .pg .grp > h4 span{font-weight:400;color:var(--fg3)}
 .srow.kv > span:first-child{color:var(--fg2);min-width:112px;white-space:nowrap}
+.srow > span:first-child{flex:none;max-width:100%}
+.srow .d{min-width:0}
+.pg .pgh{align-items:flex-start}
 .srow.kv .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srow .d{white-space:nowrap}
 .okt{color:var(--ok);font-size:12.5px;white-space:nowrap}
@@ -33,6 +36,15 @@
   .setv.paged .setpg{display:block}
   .setback{display:inline-flex}
   .srow.kv > span:first-child{min-width:84px}
+  /* a long value or note wraps under its label instead of squeezing it */
+  .srow{flex-wrap:wrap;row-gap:2px;padding:6px 0}
+  .srow > span:first-child{flex:1 1 auto;min-width:0}
+  .srow .sp{display:none}
+  .srow > .d{flex:1 1 100%;white-space:normal;order:9}
+  .srow > .pick,.srow > .seg,.srow > .tog{flex:none}
+  .srow.kv > span:first-child{flex:0 0 84px}
+  .srow.kv .v{flex:1 1 auto;min-width:0}
+  .srow.kv > :last-child:not(.v){flex:none}
 }
 
 /* skill editor textarea */

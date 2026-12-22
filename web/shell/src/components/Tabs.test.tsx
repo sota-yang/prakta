@@ -45,3 +45,69 @@ describe("Tabs", () => {
     expect(screen.getByRole("button", { name: "总览" })).toBeInTheDocument();
   });
 });
+
+describe("Tabs overflow", () => {
+  /** jsdom has no layout: fake a strip that overflows only when `over` is set. */
+  function withOverflow(over: boolean) {
+    const sp = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+    const cp = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return this.classList?.contains("tabstrip") ? (over ? 900 : 300) : (sp?.get?.call(this) ?? 0);
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return this.classList?.contains("tabstrip") ? 300 : (cp?.get?.call(this) ?? 0);
+      },
+    });
+    return () => {
+      if (sp) Object.defineProperty(HTMLElement.prototype, "scrollWidth", sp);
+      if (cp) Object.defineProperty(HTMLElement.prototype, "clientWidth", cp);
+    };
+  }
+
+  test("the strip is a tablist and shows 全部标签 only when it overflows", () => {
+    const restore = withOverflow(false);
+    try {
+      render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+      expect(screen.getByRole("tablist")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "全部标签" })).toBeNull();
+    } finally {
+      restore();
+    }
+    const restore2 = withOverflow(true);
+    try {
+      render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+      expect(screen.getByRole("button", { name: "全部标签" })).toBeInTheDocument();
+    } finally {
+      restore2();
+    }
+  });
+
+  test("the overflow list searches, switches and closes tabs", () => {
+    const restore = withOverflow(true);
+    const onGo = vi.fn();
+    const onClose = vi.fn();
+    try {
+      render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={onGo} onClose={onClose} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "全部标签" }));
+      const dialog = screen.getByRole("dialog", { name: "全部标签" });
+      expect(dialog.textContent).toContain("fix-502");
+      fireEvent.change(screen.getByLabelText("搜索标签"), { target: { value: "用量" } });
+      expect(dialog.textContent).toContain("用量");
+      expect(dialog.textContent).not.toContain("fix-502");
+      fireEvent.click(dialog.querySelector(".tabrow-go")!);
+      expect(onGo).toHaveBeenCalledWith("usage");
+      expect(screen.queryByRole("dialog", { name: "全部标签" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "全部标签" }));
+      const closeBtn = screen.getByRole("dialog", { name: "全部标签" }).querySelector<HTMLButtonElement>(".tabrow-x")!;
+      fireEvent.click(closeBtn);
+      expect(onClose).toHaveBeenCalledWith("s:w502");
+    } finally {
+      restore();
+    }
+  });
+});

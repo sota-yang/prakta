@@ -304,6 +304,42 @@ describe("plugins page", () => {
     await waitFor(() => expect(enabled).toBe(true));
   });
 
+  test("the side card lists declared capabilities and the settings heading appears once", async () => {
+    const r = await boot("#/plug?view=mine&id=news");
+    r.server.use(
+      http.get("*/api/plugins/news", () =>
+        HttpResponse.json({
+          ...example<Record<string, unknown>>("getPlugin", "news")!,
+          sections: [
+            { title: "清单声明", rows: [{ label: "总览卡片", value: "值得你看" }] },
+            { title: "设置", rows: [{ label: "早报", value: "每天 09:00" }] },
+            { title: "带来的", rows: [{ label: "总览", value: "「值得你看」" }] },
+          ],
+        }),
+      ),
+    );
+    void r.client.invalidateQueries({ queryKey: qk.plugin("news") });
+    const main = document.querySelector<HTMLElement>('[data-pane="main"]')!;
+    const side = await waitFor(() => {
+      const el = main.querySelector<HTMLElement>(".pgside");
+      if (!el) throw new Error("no side column");
+      return el;
+    });
+    expect(side.textContent).toContain("总览卡片");
+    expect(side.textContent).toContain("值得你看");
+    await waitFor(() => expect(main.textContent).toContain("早报"));
+    const heads = [...main.querySelectorAll(".grp > h4")].map((h) => (h.textContent ?? "").trim());
+    expect(heads.filter((h) => h === "设置")).toHaveLength(1);
+    expect(main.querySelector(".pgmain")!.textContent).toContain("早报");
+  });
+
+  test("the uninstall confirm button is marked dangerous", async () => {
+    await boot("#/plug?view=mine&id=search");
+    const main = document.querySelector<HTMLElement>('[data-pane="main"]')!;
+    fireEvent.click(await within(main).findByRole("button", { name: "卸载" }));
+    expect(await within(main).findByRole("button", { name: "确定卸载" })).toHaveClass("danger");
+  });
+
   test("uninstall requires a second click (confirm)", async () => {
     await boot("#/plug?view=mine&id=search");
     const main = document.querySelector<HTMLElement>('[data-pane="main"]')!;
@@ -379,8 +415,8 @@ describe("market", () => {
     await boot("#/plug?view=market");
     const main = document.querySelector<HTMLElement>('[data-pane="main"]')!;
     await waitFor(() => expect(main.querySelector(".mh")?.textContent).toMatch(/已安装 \d+ 个/));
-    const card = [...main.querySelectorAll<HTMLElement>(".mcard")].find((c) => c.textContent?.includes("GitHub"))!;
-    expect(card.textContent).toContain("已安装");
+    const card = [...main.querySelectorAll<HTMLElement>(".mitem")].find((c) => c.textContent?.includes("GitHub"))!;
+    expect(card.textContent).toContain("已启用");
     fireEvent.click(card);
     await waitFor(() => expect(window.location.hash).toBe("#/plug?view=mine&id=gh"));
     expect(await within(main).findByRole("heading", { name: /GitHub/ })).toBeInTheDocument();

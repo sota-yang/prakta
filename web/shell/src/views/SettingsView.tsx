@@ -215,6 +215,11 @@ const ABOUT_STATUS: Record<string, string> = {
   not_registered: "未注册",
 };
 
+/** About-page text: a raw `unknown` from the server reads as a dash, not a value. */
+function text(v: string | null | undefined): string {
+  return !v || v === "unknown" ? "—" : v;
+}
+
 function ago(seconds: number | null | undefined): string {
   if (seconds == null) return "年龄未知";
   if (seconds < 60) return "刚刚";
@@ -369,28 +374,28 @@ function AboutSettingsPage() {
           ops?.server.commit ? `${a.prakta} · ${ops.server.commit.slice(0, 12)}` : (a.prakta ?? ""),
         ],
         ["noeta", a.noeta ?? ""],
-        ["地址", a.address ?? ""],
-        ["数据目录", a.data_dir ?? ""],
+        ["地址", text(a.address)],
+        ["数据目录", text(a.data_dir)],
         ["数据库", a.database ?? "", a.database_status ? (ABOUT_STATUS[a.database_status] ?? a.database_status) : undefined],
         [
           "服务运行",
           ops?.service.unit ?? "prakta.service",
           ops ? (ABOUT_STATUS[ops.service.active] ?? ops.service.active) : "未知",
         ],
-        ["开机自启", a.autostart === "manual" ? "手动" : (a.autostart ?? ""), a.autostart_status ? (ABOUT_STATUS[a.autostart_status] ?? a.autostart_status) : undefined],
-        ["linger", ops?.linger ?? "unknown", ABOUT_STATUS[ops?.linger ?? "unknown"] ?? ops?.linger],
+        ["开机自启", a.autostart === "manual" ? "手动" : text(a.autostart), a.autostart_status ? (ABOUT_STATUS[a.autostart_status] ?? a.autostart_status) : undefined],
+        ["linger", text(ops?.linger), ops?.linger ? (ABOUT_STATUS[ops.linger] ?? ops.linger) : undefined],
         [
           "主 Daemon",
           machine?.id ?? "未注册",
-          ABOUT_STATUS[machine?.status ?? "unknown"] ?? machine?.status,
+          machine?.status ? (ABOUT_STATUS[machine.status] ?? machine.status) : undefined,
         ],
-        ["Daemon 协议", machine?.protocol == null ? "unknown" : String(machine.protocol)],
-        ["Daemon 版本", machine?.version ?? "unknown"],
+        ["Daemon 协议", machine?.protocol == null ? "—" : String(machine.protocol)],
+        ["Daemon 版本", machine?.version ?? "—"],
         ["最后心跳", heartbeat],
         [
           "最近备份",
-          backup?.last_at ?? (backup?.status === "none" ? "暂无已完成的备份" : "unknown"),
-          ABOUT_STATUS[backup?.status ?? "unknown"] ?? backup?.status,
+          backup?.last_at ?? (backup?.status === "none" ? "暂无已完成的备份" : "—"),
+          backup?.last_at ? (ABOUT_STATUS[backup.status ?? "unknown"] ?? backup.status) : undefined,
         ],
         ...(backup?.last_at ? [["备份年龄", ago(backup.age_seconds)] as [string, string]] : []),
       ]}

@@ -216,7 +216,7 @@ function MinePane({
   if (!detail) return <div className="pg" />;
 
   const check = checked?.id === id ? checked : null;
-  const p = toDetailModel(detail, detail.worker ? workerActor(detail.worker.id) : undefined);
+  const p = toDetailModel(detail, detail.worker ? workerActor(detail.worker.id) : undefined, settings);
   // An update's trust prompt lists the new version's declarations, never the
   // installed ones; undefined means the market must be asked again first.
   const updateCapabilities: PluginCapability[] | undefined =
@@ -284,10 +284,38 @@ function MinePane({
     });
   };
 
+  const settingsNode = settings ? (
+    <Group title="设置">
+      <PluginSettingsForm
+        key={`${id}:${settingsRevision}`}
+        settings={settings}
+        saving={saveSettings.isPending}
+        onSave={(body) =>
+          saveSettings.mutate(body, {
+            onSuccess: () => {
+              setSettingsRevision((revision) => revision + 1);
+              shell.toast("设置已保存");
+            },
+            onError: () => shell.toast("设置保存失败"),
+          })
+        }
+      />
+    </Group>
+  ) : null;
+  const schedulesNode = pluginSchedules.length ? (
+    <Group title="定时">
+      {pluginSchedules.map((s) => (
+        <SettingsRow key={s.id} kv label={s.title} value={s.when} status={{ text: s.enabled ? "已启用" : "已停用", ok: s.enabled }} />
+      ))}
+    </Group>
+  ) : null;
+
   return (
-    <div className="pg plugin-detail">
+    <div className="plugin-detail">
       <PluginPage
         p={p}
+        settings={settingsNode}
+        schedules={schedulesNode}
         confirmUninstall={confirmUninstall === id}
         onToggle={(on) => {
           if (on && !p.bundled && !p.builtin) setTrustEnable(true);
@@ -353,31 +381,6 @@ function MinePane({
           );
         }}
       />
-      {settings ? (
-        <Group title="设置">
-          <PluginSettingsForm
-            key={`${id}:${settingsRevision}`}
-            settings={settings}
-            saving={saveSettings.isPending}
-            onSave={(body) =>
-              saveSettings.mutate(body, {
-                onSuccess: () => {
-                  setSettingsRevision((revision) => revision + 1);
-                  shell.toast("设置已保存");
-                },
-                onError: () => shell.toast("设置保存失败"),
-              })
-            }
-          />
-        </Group>
-      ) : null}
-      {pluginSchedules.length ? (
-        <Group title="定时">
-          {pluginSchedules.map((s) => (
-            <SettingsRow key={s.id} kv label={s.title} value={s.when} status={{ text: s.enabled ? "已启用" : "已停用", ok: s.enabled }} />
-          ))}
-        </Group>
-      ) : null}
       {trustEnable ? (
         <TrustDialog
           name={p.name}
@@ -718,13 +721,13 @@ function installedCapabilities(p: PluginDetail, settings?: PluginSettings): Plug
   if (fields.length) {
     out.push({
       what: "设置",
-      detail: fields.map((f) => String(f.title ?? f.key ?? "")).filter(Boolean).join("、"),
+      detail: fields.map((f) => String(f.title ?? f.label ?? f.key ?? "")).filter(Boolean).join("、"),
     });
   }
   if (secrets.length) {
     out.push({
       what: "Secret",
-      detail: secrets.map((f) => String(f.title ?? f.key ?? "")).filter(Boolean).join("、"),
+      detail: secrets.map((f) => String(f.title ?? f.label ?? f.key ?? "")).filter(Boolean).join("、"),
     });
   }
   return out;
@@ -753,26 +756,40 @@ function toListModel(p: PluginDetail | import("../api/types").Plugin): PluginMod
   };
 }
 
-function toDetailModel(p: PluginDetail, workerActor?: ActorRef): PluginModel {
+function toDetailModel(p: PluginDetail, workerActor?: ActorRef, settings?: PluginSettings): PluginModel {
   const base = toListModel(p);
   const effort = p.worker?.default_effort;
+  // What the plugin declared to bring (清单声明 / brings) moves to the side
+  // card; the other server sections stay in the main column. A "设置" section
+  // duplicates the generated settings form under its own heading.
+  const sectionRows = (title: string) =>
+    (p.sections ?? [])
+      .filter((sec) => sec.title === title)
+      .flatMap((sec) => sec.rows.map((r) => ({ label: r.label, value: r.value ?? undefined })));
+  const declared = sectionRows("清单声明");
+  const capabilities: PluginCapability[] = declared.length
+    ? declared.map((r) => ({ what: r.label, detail: r.value }))
+    : installedCapabilities(p, settings).filter((c) => c.what !== "设置" && c.what !== "Secret");
   return {
     ...base,
     engine: p.worker ? workerActor : undefined,
     engineModel: p.worker?.default_model ?? undefined,
     engineEffort: effort ? (EFFORT_LABEL[effort] ?? effort) : undefined,
+    capabilities,
     // Row actions and switches have no server action behind them yet: rows
     // show their state, credentials change in the settings form below.
-    sections: p.sections?.filter((s) => s.title !== "清单声明").map((s) => ({
-      title: s.title,
-      rows: s.rows.map((r) => ({
-        label: r.label,
-        value: r.value ?? undefined,
-        status: r.toggle ? (r.toggle_value ? "已开启" : "已关闭") : (r.status?.text ?? undefined),
-        ok: r.toggle ? !!r.toggle_value : (r.status?.ok ?? undefined),
-        error: r.error ?? undefined,
+    sections: p.sections
+      ?.filter((s) => s.title !== "清单声明" && s.title !== "设置")
+      .map((s) => ({
+        title: s.title,
+        rows: s.rows.map((r) => ({
+          label: r.label,
+          value: r.value ?? undefined,
+          status: r.toggle ? (r.toggle_value ? "已开启" : "已关闭") : (r.status?.text ?? undefined),
+          ok: r.toggle ? !!r.toggle_value : (r.status?.ok ?? undefined),
+          error: r.error ?? undefined,
+        })),
       })),
-    })),
   };
 }
 

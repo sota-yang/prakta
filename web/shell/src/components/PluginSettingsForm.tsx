@@ -44,7 +44,7 @@ export function PluginSettingsForm({
     <>
       {fields.map((f) => {
         const key = String(f.key);
-        const title = String(f.title ?? key);
+        const title = String(f.title ?? f.label ?? key);
         const type = String(f.type ?? "string");
         return (
           <SettingsRow
@@ -88,7 +88,7 @@ export function PluginSettingsForm({
       })}
       {secrets.map((s) => {
         const key = String(s.key);
-        const title = String(s.title ?? key);
+        const title = String(s.title ?? s.label ?? key);
         const isSet = configured.has(key);
         const clearing = !!clearSecrets[key];
         return (

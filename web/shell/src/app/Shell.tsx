@@ -64,7 +64,20 @@ export type Theme = "light" | "dark";
 export type ThemePref = Theme | "auto";
 
 const THEME_KEY = "prakta-theme";
+const TABS_KEY = "prakta-tabs";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+/** Open tab keys from the last session, keeping only keys a route can render. */
+function savedTabs(): ViewKey[] {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(TABS_KEY) : null;
+    const parsed = raw ? (JSON.parse(raw) as { tabs?: unknown }) : null;
+    const list = Array.isArray(parsed?.tabs) ? parsed.tabs.filter((k): k is string => typeof k === "string") : [];
+    return list.filter((k) => k === "home" || routeFor(k) !== undefined);
+  } catch {
+    return [];
+  }
+}
 
 function systemTheme(): Theme {
   return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
@@ -121,8 +134,17 @@ export function Shell() {
   }
   const [tabs, setTabs] = useState<ViewKey[]>(() => {
     const extra = (first.params.get("tabs") ?? "").split(",").filter(Boolean);
-    return [...new Set(["home", ...extra, first.key])];
+    // An explicit `?tabs=` link wins; otherwise reopen what the last visit left.
+    const restored = extra.length ? [] : savedTabs();
+    return [...new Set(["home", ...restored, ...extra, first.key])];
   });
+  useEffect(() => {
+    try {
+      localStorage.setItem(TABS_KEY, JSON.stringify({ tabs }));
+    } catch {
+      // storage unavailable: nothing to restore next time
+    }
+  }, [tabs]);
   const [active, setActive] = useState<ViewKey>(first.key);
   const [params, setParams] = useState<URLSearchParams>(first.params);
   const historyMode = useRef<"push" | "replace">("replace");

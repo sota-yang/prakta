@@ -1,6 +1,8 @@
 /* ---- 用量 ---- */
 .usg{max-width:820px;margin:0 auto;padding-bottom:30px}
 .figs.two{display:inline-grid;grid-template-columns:repeat(2,minmax(150px,200px))}
+.figs.two .fig:last-child{grid-column:auto}
+@container (max-width:560px){.figs.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}}
 .usg h3{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:28px 0 8px;min-height:26px}
 .usg h3 .sp{flex:1}
 .dcols{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:176px;border-bottom:1px solid var(--line2);margin-bottom:30px}

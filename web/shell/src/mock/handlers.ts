@@ -785,12 +785,12 @@ function skillFileKey(skillId: string, path: string): string | undefined {
 /** Manifest-declared settings/secrets for the plugin-settings demo. */
 const PLUGIN_SETTINGS_FIELDS: Record<string, Array<Record<string, unknown>>> = {
   news: [
-    { key: "morning_brief", type: "boolean", label: "早报", default: true },
-    { key: "brief_time", type: "choice", label: "推送时间", options: [{ value: "09:00", label: "09:00" }, { value: "12:00", label: "12:00" }] },
-    { key: "focus", type: "text", label: "挑的标准" },
+    { key: "morning_brief", type: "boolean", title: "早报", default: true },
+    { key: "brief_time", type: "choice", title: "推送时间", options: [{ value: "09:00", label: "09:00" }, { value: "12:00", label: "12:00" }] },
+    { key: "focus", type: "text", title: "挑的标准" },
   ],
   tg: [
-    { key: "allow_groups", type: "boolean", label: "接收群消息", default: true },
+    { key: "allow_groups", type: "boolean", title: "接收群消息", default: true },
   ],
 };
 
@@ -813,19 +813,27 @@ function liveHandler(db: MockDb): WebSocketHandler {
     // A pretend shell: it echoes what is typed and answers each line, so the
     // terminal tab works in mock mode; the real one is a PTY on a machine.
     const lines = new Map<string, string>();
+    // `branch:<project>/<branch>` opens the branch workspace's shell directly;
+    // anything else names a worker session (the server's `_branch_terminal`).
+    const branchOf = (topic: string): string | undefined => {
+      const id = topic.slice("terminal:".length);
+      if (id.startsWith("branch:")) return id.slice("branch:".length).split("/").slice(1).join("/") || undefined;
+      const s = db.sessions.get(id);
+      return s && s.kind === "worker" ? (s.place.branch ?? undefined) : undefined;
+    };
     const openTerminal = (topic: string) => {
-      const s = db.sessions.get(topic.slice("terminal:".length));
-      if (!s || s.kind !== "worker" || !s.place.branch) {
+      const branch = branchOf(topic);
+      if (!branch) {
         send({ op: "exit", topic, code: -1, reason: `session ${topic.slice(9)} does not work on a branch` });
         return;
       }
       lines.set(topic, "");
       send({ op: "open", topic, cols: 120, rows: 30 });
-      send({ op: "output", topic, data: `${s.place.branch} $ ` });
+      send({ op: "output", topic, data: `${branch} $ ` });
     };
     const typeInto = (topic: string, data: string) => {
       if (!topics.has(topic) || !lines.has(topic)) return;
-      const branch = db.sessions.get(topic.slice(9))?.place.branch ?? "";
+      const branch = branchOf(topic) ?? "";
       for (const ch of data) {
         if (ch === "\r") {
           const line = lines.get(topic) ?? "";

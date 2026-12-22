@@ -19,7 +19,10 @@
   /* the top tab bar already names the session; the sticky header keeps only actions */
   .chead{min-height:0;padding:2px 0;margin-top:-6px;margin-bottom:4px}
   .chead .who{display:none}
-  .chead{justify-content:flex-end}
+  .chead{justify-content:flex-end;gap:4px 4px;overflow:visible}
+  .chead .gbtn{margin-right:0;padding:0 6px}
+  .chead > .at:not(.mono):not(.started){display:none}
+  .chead .agl{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .b{max-width:88%}
   .sheet{grid-template-columns:1fr;grid-template-rows:auto 1fr;width:100vw;height:100dvh;border-radius:0;border:0}
   .sheet .snav{display:flex;gap:4px;border-right:0;border-bottom:1px solid var(--line);padding:10px 8px;overflow:auto}

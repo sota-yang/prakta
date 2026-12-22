@@ -51,6 +51,7 @@ test("plugins detail, settings form and market install flow", async ({ page }) =
   await page.goto("/#/plug?view=mine&id=news");
   await expect(main(page).getByText("早报", { exact: true }).last()).toBeVisible();
   await expect(main(page).locator('input[type="password"]').first()).toBeVisible();
+  await expect(main(page).locator(".pgside")).toContainText("发行信息");
 
   // Market: filter, detail, install.
   await page.goto("/#/plug?view=market");
