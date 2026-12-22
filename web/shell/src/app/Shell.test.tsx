@@ -322,16 +322,25 @@ describe("tab persistence", () => {
     await booted();
     fireEvent.click(within(side()).getByText("我的助理"));
     await waitFor(() => expect(window.location.hash).toBe("#/s/main"));
-    const saved = JSON.parse(localStorage.getItem("prakta-tabs") ?? "{}") as { tabs?: string[] };
+    const saved = JSON.parse(localStorage.getItem("prakta-tabs") ?? "{}") as { tabs?: string[]; active?: string };
     expect(saved.tabs).toEqual(expect.arrayContaining(["home", "s:w502", "s:main"]));
+    expect(saved.active).toBe("s:main");
     r.cleanup();
     cleanup = undefined;
-    // A fresh load on the bare hash reopens the saved tabs.
+    // A fresh load on the bare hash reopens the saved tabs with the active one.
     const again = renderApp("#/", { width: 1440 });
     cleanup = again.cleanup;
     await booted();
     expect([...tabs().querySelectorAll(".tab .tt")].map((e) => e.textContent)).toEqual(
       expect.arrayContaining(["总览", "fix-502", "我的助理"]),
     );
+    expect(tabs().querySelector(".tab.on")).toHaveTextContent("我的助理");
+    // A deep link still wins over the saved active tab.
+    again.cleanup();
+    cleanup = undefined;
+    const deep = renderApp("#/usage", { width: 1440 });
+    cleanup = deep.cleanup;
+    await booted();
+    expect(tabs().querySelector(".tab.on")).toHaveTextContent("用量");
   });
 });

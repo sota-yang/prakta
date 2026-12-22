@@ -73,7 +73,10 @@ export function Tabs({
     return () => ro.disconnect();
   }, [tabs, mobile]);
 
-  // Keep the active tab visible without scrolling the page vertically.
+  // Keep the active tab visible without scrolling the page vertically. Only
+  // react to the active tab or the set of tabs — not to re-renders of the same
+  // tabs, which would fight the owner's own horizontal scroll.
+  const keySig = tabs.map((t) => t.key).join("\n");
   useEffect(() => {
     if (mobile) return;
     const strip = stripRef.current;
@@ -86,7 +89,7 @@ export function Tabs({
     const er = el.getBoundingClientRect();
     if (er.left < sr.left) strip.scrollLeft -= sr.left - er.left + 8;
     else if (er.right > sr.right) strip.scrollLeft += er.right - sr.right + 8;
-  }, [activeKey, tabs, mobile]);
+  }, [activeKey, keySig, mobile]);
 
   // The overflow list closes on Escape, an outside click, or once the strip
   // no longer overflows.

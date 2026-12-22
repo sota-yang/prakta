@@ -67,15 +67,17 @@ const THEME_KEY = "prakta-theme";
 const TABS_KEY = "prakta-tabs";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-/** Open tab keys from the last session, keeping only keys a route can render. */
-function savedTabs(): ViewKey[] {
+/** Open tabs and the active one from the last session, keeping only keys a route can render. */
+function savedTabs(): { tabs: ViewKey[]; active?: ViewKey } {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(TABS_KEY) : null;
-    const parsed = raw ? (JSON.parse(raw) as { tabs?: unknown }) : null;
+    const parsed = raw ? (JSON.parse(raw) as { tabs?: unknown; active?: unknown }) : null;
     const list = Array.isArray(parsed?.tabs) ? parsed.tabs.filter((k): k is string => typeof k === "string") : [];
-    return list.filter((k) => k === "home" || routeFor(k) !== undefined);
+    const tabs = list.filter((k) => k === "home" || routeFor(k) !== undefined);
+    const active = typeof parsed?.active === "string" && tabs.includes(parsed.active) ? parsed.active : undefined;
+    return { tabs, active };
   } catch {
-    return [];
+    return { tabs: [] };
   }
 }
 
@@ -132,20 +134,26 @@ export function Shell() {
     setServerThemeApplied(true);
     if (!first.params.get("theme")) setThemePref(serverTheme);
   }
+  const restored = useMemo(() => savedTabs(), []);
+  const explicitTabs = (first.params.get("tabs") ?? "").split(",").filter(Boolean);
+  const restorable = !explicitTabs.length;
   const [tabs, setTabs] = useState<ViewKey[]>(() => {
-    const extra = (first.params.get("tabs") ?? "").split(",").filter(Boolean);
     // An explicit `?tabs=` link wins; otherwise reopen what the last visit left.
-    const restored = extra.length ? [] : savedTabs();
-    return [...new Set(["home", ...restored, ...extra, first.key])];
+    const extra = explicitTabs;
+    return [...new Set(["home", ...(restorable ? restored.tabs : []), ...extra, first.key])];
   });
+  // A bare `#/` (or a hash naming a restored tab) reopens the last active tab;
+  // any other deep link stays authoritative.
+  const [active, setActive] = useState<ViewKey>(() =>
+    restorable && first.key === "home" && restored.active ? restored.active : first.key,
+  );
   useEffect(() => {
     try {
-      localStorage.setItem(TABS_KEY, JSON.stringify({ tabs }));
+      localStorage.setItem(TABS_KEY, JSON.stringify({ tabs, active }));
     } catch {
       // storage unavailable: nothing to restore next time
     }
-  }, [tabs]);
-  const [active, setActive] = useState<ViewKey>(first.key);
+  }, [tabs, active]);
   const [params, setParams] = useState<URLSearchParams>(first.params);
   const historyMode = useRef<"push" | "replace">("replace");
   const overlayGuard = useRef(false);

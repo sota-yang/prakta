@@ -395,7 +395,9 @@ function AboutSettingsPage() {
         [
           "最近备份",
           backup?.last_at ?? (backup?.status === "none" ? "暂无已完成的备份" : "—"),
-          backup?.last_at ? (ABOUT_STATUS[backup.status ?? "unknown"] ?? backup.status) : undefined,
+          backup?.status && backup.status !== "unknown" && backup.status !== "none"
+            ? (ABOUT_STATUS[backup.status] ?? backup.status)
+            : undefined,
         ],
         ...(backup?.last_at ? [["备份年龄", ago(backup.age_seconds)] as [string, string]] : []),
       ]}

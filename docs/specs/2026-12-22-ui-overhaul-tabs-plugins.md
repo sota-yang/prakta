@@ -39,7 +39,7 @@ found in a full-screen pass at 1440 / 1000 / 390 px.
   close per row.
 - **Persistence**: open tabs (keys) and the active key are saved in
   `localStorage` (`prakta-tabs`) and restored on load when the hash is a bare
-  default (`home`) or names an already-restored tab; deep links always win.
+  default (`home`); any other hash (deep link or `?tabs=`) wins.
 - **Plugin detail**: two-column layout at ≥ 1000 px (main + 280 px side), single
   column below. Header: 44 px icon, name, kind + 自带 tags, one-line description,
   status pill and switch on the right (error text under the header in error
@@ -83,13 +83,15 @@ found in a full-screen pass at 1440 / 1000 / 390 px.
 - [x] usage.css: mobile `.figs.two` spans full width per row
 - [x] settings.css: mobile `.srow` labels don't wrap to two lines; long `.d`
       notes wrap/ellipsize cleanly
-- [x] settings.css / settings.tsx: mobile skill page — stack tree above editor
+- [x] plugins.css: mobile skill page — stack tree above editor
 - [x] documents.css: mobile `.docv .dh` wraps controls instead of squashing
-- [x] conversation-sticky.css: mobile `.chead` sticky offset no longer
-      overlaps the first message
-- [x] RightPane.tsx: clear stale right-pane terminal error when navigating to a
-      workspace file (don't keep a failing terminal mounted off-route)
-- [x] About page: map `unknown` → 未知 (already known text), hide raw `unknown`
+- [x] responsive.css: mobile `.chead` keeps its controls inside the content
+      width (no horizontal overflow)
+- [x] mock handlers: resolve `branch:<project>/<branch>` terminal ids like the
+      server's `_branch_terminal` (the stale "终端打开失败" came from the mock,
+      not the shell)
+- [x] About page: raw `unknown` values and statuses render as `—` (a failed
+      backup status still shows without a timestamp)
 - [x] e2e screens.spec.ts updates for new plugin selectors
 
 ## Acceptance criteria
@@ -120,3 +122,4 @@ found in a full-screen pass at 1440 / 1000 / 390 px.
 - 2026-12-22: plugin detail two-column layout, side capabilities card, market cards + installed list, market detail header, settings title/title-vs-label fix, uninstall danger style done.
 - 2026-12-22: detail fixes done (new view centring, usage figs.two mobile, settings row wrap + kv mobile, skills mobile stack, doc header wrap, mobile chead, mock branch terminal, About unknown dashes).
 - 2026-12-22: friction — `.mitem .st` collided with the global state-glyph `.st` (14px); renamed to `.mstate`. A first mobile `.srow.kv{flex-wrap:nowrap}` toggle broke kv rows at desktop; dropped it.
+- 2026-12-22: fresh-context review → revise: plugin grid collapsed by viewport only (now container query on `.plugin-detail`), active tab not restored (now saved), active-tab reveal fought manual scroll (now keyed on tab-key signature), About hid a failed backup without timestamp, header kind restored, ledger corrected.

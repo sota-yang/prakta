@@ -67,6 +67,9 @@ test("deep links reach screens and states directly", async ({ page }) => {
   await expect(page.locator("#rp .rtab.on")).toContainText("文件");
   await page.goto("/#/trace/cs-group?raw=1");
   await expect(page.locator(".raw")).toContainText("channel.in from=@user1");
+  // Tabs are restored across loads (prakta-tabs); start signed-out from a
+  // clean browser so the login lands on 总览.
+  await page.evaluate(() => localStorage.removeItem("prakta-tabs"));
   await page.goto("/?login=1#/");
   await expect(page.getByLabel("主人令牌")).toBeVisible();
   await page.getByLabel("主人令牌").fill("ptok_demo");

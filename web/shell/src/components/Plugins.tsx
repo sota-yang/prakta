@@ -284,7 +284,8 @@ export function PluginPage({
             {p.builtin ? <span className="tagp">内置</span> : null}
           </h1>
           <p className="pgdesc">
-            {p.desc ? <span>{p.desc}</span> : null}
+            <span className="pgkind">{p.kind}</span>
+            {p.desc ? <span> · {p.desc}</span> : null}
           </p>
           {p.sub ? <p className={p.error ? "perr" : "d"}>{p.sub}</p> : null}
         </div>

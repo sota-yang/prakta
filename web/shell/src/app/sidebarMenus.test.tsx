@@ -305,6 +305,7 @@ describe("workspace and project rows", () => {
     pick("提交");
     await waitFor(() => expect(document.querySelector(".ws-commit")).not.toBeNull());
     cleanup?.();
+    localStorage.removeItem("prakta-tabs");
     const r2 = await boot();
     await idleWorkspace(r2, { dirty_count: 0 });
     pick("提交");

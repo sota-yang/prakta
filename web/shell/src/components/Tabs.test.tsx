@@ -111,3 +111,13 @@ describe("Tabs overflow", () => {
     }
   });
 });
+
+describe("Tabs scroll stability", () => {
+  test("re-rendering the same tabs keeps the owner's scroll position", () => {
+    const { rerender } = render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+    const strip = document.querySelector<HTMLElement>(".tabstrip")!;
+    strip.scrollLeft = 40;
+    rerender(<Tabs tabs={tabs.map((t) => ({ ...t, count: t.count }))} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+    expect(strip.scrollLeft).toBe(40);
+  });
+});

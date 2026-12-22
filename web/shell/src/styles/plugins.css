@@ -49,12 +49,14 @@
 .tagp{font-size:11.5px;font-weight:400;color:var(--fg3);border:1px solid var(--line2);border-radius:5px;padding:0 6px;margin-left:8px;vertical-align:2px;line-height:18px;display:inline-block}
 /* plugin detail: header, main column, side column */
 .pg2{max-width:1120px}
+.plugin-detail{container-type:inline-size}
 .pg2 .pgh{align-items:flex-start;gap:14px;margin-bottom:22px}
 .pg2 .pgh .aic{width:44px;height:44px;border-radius:11px} .pg2 .pgh .aic svg{width:22px;height:22px}
 .pghi{flex:1;min-width:0}
 .pg2 .pgh h1{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:19px}
 .pg2 .pgh h1 .tagp{margin-left:0;vertical-align:0}
 .pgdesc{font-size:13px;color:var(--fg2);line-height:1.5;margin-top:2px}
+.pgkind{color:var(--fg3)}
 .pgdesc:empty{display:none}
 .pgstate{display:flex;align-items:center;gap:12px;flex:none;padding-top:4px}
 .pstate{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg2);border:1px solid var(--line);border-radius:12px;padding:2px 9px 2px 7px;white-space:nowrap}
@@ -79,7 +81,9 @@
 .pgacts .d{font-size:12.5px;color:var(--fg3)}
 .btn.danger{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,transparent)}
 .btn.danger:hover{background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err)}
-@media (max-width:1040px){
+/* the centre pane can be far narrower than the window (236px nav, right pane,
+   sidebar): collapse on the space the plugin page actually gets */
+@container (max-width:760px){
   .pggrid{grid-template-columns:minmax(0,1fr)}
   .pgside{position:static;margin-top:26px}
   .pstate.ok,.pstate.off{display:none}
