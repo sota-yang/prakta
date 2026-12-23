@@ -20,25 +20,46 @@ MANIFEST = Path(".noeta-plugin") / "plugin.json"
 TARGET = re.compile(r"^[A-Za-z_][\w.]*:[A-Za-z_][\w.]*$")
 BARE_NAME = re.compile(r"^[A-Za-z_][\w.-]*$")
 
-#: Contribution kinds Prakta loads, in the order the plugins page lists them.
-KINDS = ("channels", "workers", "panels", "cards", "jobs", "extensions")
+#: Parts an installed package names as entry points and a plugin directory
+#: as ``module:attr`` under ``brings``.
+KINDS = ("channels", "workers", "jobs", "extensions")
+#: Parts every plugin declares in its manifest, each entry with the ``run``
+#: target of an async function: manifest key -> whether it sits in ``brings``.
+DECLARED = {"actions": False, "views": False, "models": True, "openers": True}
 
 #: Entry-point group -> contribution kind. Channels and extensions use
-#: noeta's own groups so noeta's machinery discovers them too.
+#: noeta's own groups so noeta's machinery discovers them too. The empty kind
+#: marks a package that only declares.
 GROUPS = {
+    prakta_sdk.ENTRY_PLUGINS: "",
     prakta_sdk.ENTRY_WORKERS: "workers",
-    prakta_sdk.ENTRY_CARDS: "cards",
-    prakta_sdk.ENTRY_PANELS: "panels",
     prakta_sdk.ENTRY_JOBS: "jobs",
     prakta_sdk.ENTRY_CHANNELS: "channels",
     "noeta.plugins": "extensions",
 }
 
 #: Kinds only Prakta defines; a package bringing one of them is a Prakta plugin.
-PRAKTA_KINDS = frozenset({"workers", "cards", "panels", "jobs"})
+PRAKTA_KINDS = frozenset({"", "workers", "jobs"})
 
 #: The plugins page groups (``PluginKind`` in ``schemas/api.yaml``), in order.
-PLUGIN_KINDS = ("channel", "worker", "connection", "card", "capability")
+PLUGIN_KINDS = ("channel", "worker", "connection", "capability")
+
+#: What a plugin's parts are called where the owner reads them.
+LABELS = {
+    "channels": "渠道",
+    "workers": "写代码的引擎",
+    "models": "模型",
+    "actions": "能做的事",
+    "events": "会报告的事",
+    "views": "显示",
+    "openers": "能打开的文件",
+    "jobs": "定时的活",
+    "skills": "技能",
+    "extensions": "Bot 的工具",
+    "agents": "Bot",
+    "commands": "命令",
+    "mcp": "MCP",
+}
 
 
 def _schema_path() -> Path:
@@ -64,6 +85,14 @@ def read(root: Path) -> tuple[dict[str, Any] | None, str]:
     if not isinstance(data, dict):
         return None, f"{path} is not a JSON object"
     return data, ""
+
+
+#: What an author changes to move a plugin from API 1.
+_API_CHANGES = (
+    ". Cards and panels are now entries of the manifest's `views`, each with its `places` and a "
+    "`run` function that returns a shape; declare actions and events beside them, then set "
+    '"api": 2'
+)
 
 
 def _non_target_schema_error(error: jsonschema.ValidationError) -> bool:
@@ -95,6 +124,27 @@ def _target_problems(manifest: dict[str, Any]) -> list[str]:
     return out
 
 
+def entries(manifest: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    """The declared ``actions``, ``events``, ``views``, ``models`` or
+    ``openers``; anything malformed reads as absent."""
+    home: Any = manifest.get("brings") if DECLARED.get(kind) else manifest
+    values = home.get(kind) if isinstance(home, dict) else None
+    if not isinstance(values, list):
+        return []
+    return [v for v in values if isinstance(v, dict) and isinstance(v.get("name"), str)]
+
+
+def _repeated_names(manifest: dict[str, Any]) -> list[str]:
+    out = []
+    for kind in (*DECLARED, "events"):
+        seen: set[str] = set()
+        for entry in entries(manifest, kind):
+            if entry["name"] in seen:
+                out.append(f"{kind}: {entry['name']!r} is declared twice")
+            seen.add(entry["name"])
+    return out
+
+
 def problems(manifest: dict[str, Any]) -> list[str]:
     """Everything that keeps the plugin from loading, each naming what differs."""
     found = [
@@ -104,12 +154,16 @@ def problems(manifest: dict[str, Any]) -> list[str]:
         if _non_target_schema_error(error)
     ]
     found += _target_problems(manifest)
+    found += _repeated_names(manifest)
     api = manifest.get("api")
     if _integer(api) and api != prakta_sdk.API:
-        found.append(
+        what = _API_CHANGES if api == 1 else ""
+        # The version is the reason; schema complaints about parts it renamed
+        # would only bury it.
+        found = [
             f"api: the plugin targets plugin API {api}; "
-            f"this Prakta runs plugin API {prakta_sdk.API}"
-        )
+            f"this Prakta runs plugin API {prakta_sdk.API}{what}"
+        ]
     ui_api = manifest.get("ui_api")
     if _integer(ui_api) and ui_api != prakta_sdk.UI_API:
         found.append(
@@ -133,10 +187,8 @@ def plugin_kind(manifest: dict[str, Any], brings: dict[str, list[str]]) -> str:
         return "channel"
     if brings.get("workers"):
         return "worker"
-    if brings.get("panels"):
+    if any(entries(manifest, kind) for kind in ("actions", "views", "models")):
         return "connection"
-    if brings.get("cards"):
-        return "card"
     return "capability"
 
 

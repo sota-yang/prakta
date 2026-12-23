@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from . import manifest as mf
 
 #: The value a setting without a ``default`` resolves to.
-_EMPTY: dict[str, Any] = {"string": "", "text": "", "boolean": False}
+_EMPTY: dict[str, Any] = {
+    "string": "",
+    "text": "",
+    "boolean": False,
+    **dict.fromkeys(("bot", "project", "machine", "model", "chat", "time"), ""),
+}
+_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class InvalidSettings(ValueError):
@@ -21,15 +28,38 @@ class InvalidSettings(ValueError):
 
 def resolve(manifest: dict[str, Any], stored: Mapping[str, Any]) -> dict[str, Any]:
     """Manifest defaults with stored values laid over them."""
+    return {
+        str(f.get("key")): stored[str(f.get("key"))] if str(f.get("key")) in stored else _empty(f)
+        for f in mf.setting_fields(manifest)
+    }
+
+
+def _empty(field: dict[str, Any]) -> Any:
+    if "default" in field:
+        return field["default"]
+    return [] if field.get("type") == "list" else _EMPTY.get(str(field.get("type")))
+
+
+def check_input(fields: Iterable[dict[str, Any]], values: Mapping[str, Any]) -> dict[str, Any]:
+    """An action's input with defaults filled in; raises
+    :class:`InvalidSettings` for unknown, missing or ill-typed values."""
+    known = {str(f.get("key")): f for f in fields}
+    errors = {key: "is not an input of this action" for key in values if key not in known}
     out: dict[str, Any] = {}
-    for f in mf.setting_fields(manifest):
-        key = str(f.get("key"))
-        if key in stored:
-            out[key] = stored[key]
-        elif "default" in f:
-            out[key] = f["default"]
-        else:
-            out[key] = _EMPTY.get(str(f.get("type")))
+    for key, field in known.items():
+        value = values.get(key)
+        if value in (None, ""):
+            value = _empty(field)
+            if field.get("required") and value in (None, "", []):
+                errors[key] = "is required"
+            out[key] = value
+            continue
+        problem = _check(field, value)
+        if problem:
+            errors[key] = problem
+        out[key] = value
+    if errors:
+        raise InvalidSettings(errors)
     return out
 
 
@@ -37,6 +67,14 @@ def _check(field: dict[str, Any], value: Any) -> str:
     kind = field.get("type")
     if kind in ("string", "text"):
         return "" if isinstance(value, str) else "must be text"
+    if kind in ("bot", "project", "machine", "model", "chat"):
+        return "" if isinstance(value, str) else f"must be the id of a {kind}"
+    if kind == "time":
+        ok = isinstance(value, str) and (not value or _TIME.match(value))
+        return "" if ok else "must be a time like 08:30"
+    if kind == "list":
+        ok = isinstance(value, list) and all(isinstance(v, str) for v in value)
+        return "" if ok else "must be a list of texts"
     if kind == "number":
         ok = isinstance(value, (int, float)) and not isinstance(value, bool)
         return "" if ok else "must be a number"
@@ -49,15 +87,20 @@ def _check(field: dict[str, Any], value: Any) -> str:
 
 
 def split(
-    manifest: dict[str, Any], values: Mapping[str, Any]
+    manifest: dict[str, Any], values: Mapping[str, Any], *, for_bot: bool = False
 ) -> tuple[dict[str, Any], dict[str, str]]:
-    """Validate a settings write; returns (settings, secrets).
+    """Validate a settings write; returns (settings, secrets). ``for_bot``
+    takes only the fields a Bot has its own value of.
 
     A ``None`` setting resets it to its default; an empty secret deletes it.
     Raises :class:`InvalidSettings` naming every bad key.
     """
-    settings = {str(f.get("key")): f for f in mf.setting_fields(manifest)}
-    secrets = {str(f.get("key")) for f in mf.secret_fields(manifest)}
+    settings = {
+        str(f.get("key")): f
+        for f in mf.setting_fields(manifest)
+        if not for_bot or f.get("scope") == "bot"
+    }
+    secrets = set() if for_bot else {str(f.get("key")) for f in mf.secret_fields(manifest)}
     errors: dict[str, str] = {}
     out_settings: dict[str, Any] = {}
     out_secrets: dict[str, str] = {}
@@ -87,7 +130,7 @@ def missing(
     out = [
         str(f.get("key"))
         for f in mf.setting_fields(manifest)
-        if f.get("required") and resolved.get(str(f.get("key"))) in (None, "")
+        if f.get("required") and resolved.get(str(f.get("key"))) in (None, "", [])
     ]
     out += [
         str(f.get("key"))

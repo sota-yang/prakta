@@ -11,6 +11,7 @@ import jsonschema
 import pytest
 from referencing import Registry, Resource
 
+import prakta_sdk
 from prakta.plugins import PluginConflict, Plugins, from_directory, load, unload
 
 REPO = Path(__file__).resolve().parents[3]
@@ -23,10 +24,11 @@ BUILT_INS = {
     "branch_panels": "capability",
     "github_prs": "connection",
     "memory_tidy": "capability",
-    "news": "card",
+    "news": "connection",
 }
 
 
+HOME = prakta_sdk.ViewTarget(place="home")
 BUILTIN_DIRECTORIES = sorted(path.name for path in (REPO / "plugins").iterdir() if path.is_dir())
 
 
@@ -53,21 +55,23 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
         assert item["loaded"] and item["problems"] == [], item["problems"]
     assert listed["github_prs"]["name"] == "GitHub"
 
-    cards = {c["id"]: c for c in await plugins.cards()}
-    assert cards["pr"]["plugin_id"] == "github_prs" and cards["pr"]["title"] == "等你看的 PR"
-    assert cards["news"]["plugin_id"] == "news"
-    branch = {p["id"]: p["plugin_id"] for p in await plugins.panels_for("branch")}
-    assert branch == {"changes": "branch_panels", "files": "branch_panels", "pr": "github_prs"}
+    home = {v["id"]: v["title"] for v in await plugins.views("home")}
+    assert home == {"github_prs.prs": "PR", "news.news": "值得你看"}
+    on_a_branch = prakta_sdk.ViewTarget(path="/work/repo", branch="fix")
+    side = [v["id"] for v in await plugins.views("side", target=on_a_branch)]
+    assert side == ["branch_panels.changes", "branch_panels.files", "github_prs.branch_pr"]
+    asked = {a.id: a.ask for a in plugins.actions()}
+    assert asked["github_prs.merge"] is True and asked["github_prs.rerun"] is False
     jobs = [(j.plugin, j.name, j.default_schedule) for j in await plugins.jobs()]
     assert ("memory_tidy", "tidy", "0 4 * * *") in jobs
 
-    news = await plugins.card_data("news")
+    news = await plugins.view_data("news.news", HOME)
     SHAPE.validate(news["data"])
-    assert news["data"] == {"type": "rows", "rows": [], "title": ""}
-    no_machine = await plugins.card_data("pr")
+    assert news["data"] == {"type": "rows", "rows": [], "title": "", "actions": []}
+    no_machine = await plugins.view_data("github_prs.prs", HOME)
     SHAPE.validate(no_machine["data"])
     assert no_machine["data"]["text"] == (
-        "card pr failed: RuntimeError: no machine is connected to run gh on"
+        "view prs failed: RuntimeError: no machine is connected to run gh on"
     )
     settings = await plugins.settings("memory_tidy")
     assert "USER.md" in settings["values"]["prompt"]

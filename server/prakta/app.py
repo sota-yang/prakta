@@ -44,9 +44,9 @@ from prakta.db import Database
 from prakta.live import Live
 from prakta.machines import Machines, TerminalPlace
 from prakta.models import Models
-from prakta.noeta_host import NoetaHost
+from prakta.noeta_host import NoetaHost, Reach
 from prakta.ops import Ops, OpsToolsExtension
-from prakta.plugins import Plugins
+from prakta.plugins import RUN_ACTION, PluginActions, Plugins
 from prakta.projects import Projects
 from prakta.routing import Routing
 from prakta.schedules import Schedules
@@ -212,6 +212,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     noeta_host.register_extension(routing.agent_tools_extension)
     noeta_host.register_extension(asks.agent_tools_extension)
     noeta_host.register_turn_end(agents.on_turn_end)
+    noeta_host.register_reach(Reach(uses=plugins.grants.uses, skills_off=plugins.grants.skills_off))
 
     # Approval asks, a cycle break: agents and workers ask the asks block to
     # record an action ask (asks must not depend on agents, and depends on
@@ -249,6 +250,15 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
             agents, noeta_host.is_outsider, noeta_host.agent_of, _session_of_task
         )
     )
+    plugin_actions = PluginActions(
+        plugins,
+        asks.create_action_ask,
+        is_outsider=noeta_host.is_outsider,
+        agent_of=noeta_host.agent_of,
+        session_of=_session_of_task,
+    )
+    noeta_host.register_extension(lambda: plugin_actions)
+    asks.register_action_applier(RUN_ACTION, plugin_actions.apply)
     # Decision 15: the self-upgrade agent tool appears only once enabled.
     noeta_host.register_extension(lambda: OpsToolsExtension(ops, routing.is_outsider))
 
@@ -351,6 +361,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     models.on_change(_apply_default_model)
     plugins.on_change(_refresh_skill_dirs)
     plugins.on_change(_refresh_mcp_servers)
+    plugins.on_change(noeta_host.reach_changed)
     plugins.on_change(_publish_plugins)
     plugins.on_change(_refresh_workers)
 

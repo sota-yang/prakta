@@ -194,16 +194,3 @@ async def schedule_view(
     view = dict(schedule)
     view["agent"] = agent_actor(agents.get(agent_id), agent_id) if agent_id else None
     return drop_none(view, "plugin_id")
-
-
-def panel_target_branch(
-    branch: Mapping[str, Any], machine: prakta_sdk.Machine | None
-) -> prakta_sdk.PanelTarget:
-    return prakta_sdk.PanelTarget(
-        kind="branch",
-        id=str(branch["id"]),
-        machine=machine,
-        path=str(branch.get("worktree_path") or ""),
-        branch=str(branch.get("name") or ""),
-        base=str(branch.get("base") or ""),
-    )

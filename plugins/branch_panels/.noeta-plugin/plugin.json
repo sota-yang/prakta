@@ -7,13 +7,25 @@
   "limits": ["只看，不改文件"],
   "icon": "diff",
   "kind": "capability",
-  "api": 1,
-  "brings": {
-    "panels": [
-      "prakta_plugin_branch_panels:ChangesPanel",
-      "prakta_plugin_branch_panels:FilesPanel"
-    ]
-  },
+  "api": 2,
+  "views": [
+    {
+      "name": "changes",
+      "title": "改动",
+      "icon": "diff",
+      "places": ["side"],
+      "needs": "branch",
+      "run": "prakta_plugin_branch_panels:changes"
+    },
+    {
+      "name": "files",
+      "title": "文件",
+      "icon": "doc",
+      "places": ["side"],
+      "needs": "branch",
+      "run": "prakta_plugin_branch_panels:files"
+    }
+  ],
   "settings": [
     {
       "key": "default_base",

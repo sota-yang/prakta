@@ -11,28 +11,27 @@ from typing import Any, cast
 import psycopg
 import pytest
 
+import prakta_sdk
 from prakta.auth import Auth
 from prakta.db import Database
 from prakta.plugins import Plugins
 
-CARD_MODULE = """\
+VIEW_MODULE = """\
 import prakta_sdk
 
-MADE = []
+CALLS = []
 
 
-class HelloCard(prakta_sdk.Card):
-    name = "hello"
-    title = "Hello"
-    icon = "doc"
-
-    def __init__(self):
-        MADE.append(self)
-
-    async def data(self, ctx):
-        greeting = ctx.settings.get("greeting", "")
-        return prakta_sdk.Rows(rows=(prakta_sdk.Row(text=greeting, aside=str(len(MADE))),))
+async def hello(ctx, target):
+    CALLS.append(target)
+    greeting = ctx.settings.get("greeting", "")
+    return prakta_sdk.Rows(rows=(prakta_sdk.Row(text=greeting, aside=str(len(CALLS))),))
 """
+
+
+def _view(name: str, run: str, *places: str, **more: Any) -> dict[str, Any]:
+    """One entry of a manifest's ``views``."""
+    return {"name": name, "title": name.title(), "places": [*places], "run": run, **more}
 
 
 @pytest.fixture
@@ -61,7 +60,7 @@ class FakeNoetaHost:
     extensions: list[Any] = field(default_factory=list)
     channels: list[Any] = field(default_factory=list)
 
-    def register_extension(self, factory: Any) -> None:
+    def register_extension(self, factory: Any, *, plugin: str = "") -> None:
         self.extensions.append(factory)
 
     def register_channel(self, channel: Any) -> None:
@@ -114,12 +113,15 @@ def _write_plugin(
         "name": name,
         "version": "0.1.0",
         "description": f"{name} for tests",
-        "api": 1,
-        "brings": brings if brings is not None else {"cards": [f"{name}_card:HelloCard"]},
+        "api": prakta_sdk.API,
     }
+    if brings is not None:
+        data["brings"] = brings
+    elif modules is None or f"{name}_view" in modules:
+        data["views"] = [_view(name, f"{name}_view:hello", "home", icon="doc")]
     data.update(manifest or {})
     (plugin / ".noeta-plugin" / "plugin.json").write_text(json.dumps(data))
-    for module, text in (modules if modules is not None else {f"{name}_card": CARD_MODULE}).items():
+    for module, text in (modules if modules is not None else {f"{name}_view": VIEW_MODULE}).items():
         path = plugin / f"{module.replace('.', '/')}.py"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(textwrap.dedent(text))
@@ -140,15 +142,21 @@ def restore_import_state(tmp_path_factory: pytest.TempPathFactory) -> Iterator[N
 
 
 @pytest.fixture
-def write_plugin() -> Any:
-    """``write_plugin(root, name, manifest=, modules=, brings=)``."""
-    return _write_plugin
+def view() -> Any:
+    """``view(name, "module:function", *places)``: an entry of ``views``."""
+    return _view
 
 
 @pytest.fixture
-def card_module() -> str:
-    """The test card module plugin directories carry by default."""
-    return CARD_MODULE
+def view_module() -> str:
+    """The test view module plugin directories carry by default."""
+    return VIEW_MODULE
+
+
+@pytest.fixture
+def write_plugin() -> Any:
+    """``write_plugin(root, name, manifest=, modules=, brings=)``."""
+    return _write_plugin
 
 
 def _fake_distribution(site: Path) -> None:
@@ -157,7 +165,15 @@ def _fake_distribution(site: Path) -> None:
     package = site / "prakta_fake_kinds"
     (package / ".noeta-plugin").mkdir(parents=True)
     (package / ".noeta-plugin" / "plugin.json").write_text(
-        json.dumps({"name": "fake_kinds", "version": "1.2.3", "api": 1, "title": "Fake"})
+        json.dumps(
+            {
+                "name": "fake_kinds",
+                "version": "1.2.3",
+                "api": prakta_sdk.API,
+                "title": "Fake",
+                "views": [_view("count", "prakta_fake_kinds:count", "home", "side")],
+            }
+        )
     )
     (package / "__init__.py").write_text(
         textwrap.dedent(
@@ -165,18 +181,8 @@ def _fake_distribution(site: Path) -> None:
             import prakta_sdk
 
 
-            class FakeCard(prakta_sdk.Card):
-                title = "Fake card"
-
-                async def data(self, ctx):
-                    return prakta_sdk.Number(value=3, label="fakes")
-
-
-            class FakePanel(prakta_sdk.Panel):
-                applies_to = "agent"
-
-                async def data(self, ctx, target):
-                    return prakta_sdk.Url(url="https://example.com/" + target.id)
+            async def count(ctx, target):
+                return prakta_sdk.Number(value=3, label=target.bot_id or "fakes")
 
 
             class FakeJob(prakta_sdk.Job):
@@ -214,12 +220,6 @@ def _fake_distribution(site: Path) -> None:
     (info / "entry_points.txt").write_text(
         textwrap.dedent(
             """\
-            [prakta.cards]
-            fake_card = prakta_fake_kinds:FakeCard
-
-            [prakta.panels]
-            fake_panel = prakta_fake_kinds:FakePanel
-
             [prakta.jobs]
             fake_job = prakta_fake_kinds:FakeJob
 

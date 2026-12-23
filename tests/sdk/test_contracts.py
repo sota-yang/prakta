@@ -132,6 +132,21 @@ SHAPE_SAMPLES = [
         ),
     ),
     sdk.Url(url="http://127.0.0.1:5173/quota", title="Quota"),
+    sdk.Rows(
+        rows=(
+            sdk.Row(
+                "Mail", tone="wait", body="**Hi**", actions=(sdk.Button("send", {"to": "ada"}),)
+            ),
+        ),
+        actions=(sdk.Button("refresh", label="Again"),),
+    ),
+    sdk.Facts(title="Ada", items=(sdk.Fact("Plan", "Pro", tone="good"),)),
+    sdk.Metrics(items=(sdk.Metric("Requests", "184k", delta="+6%"),)),
+    sdk.Agenda(items=(sdk.AgendaItem("2026-12-23T10:00:00+08:00", "Standup"),)),
+    sdk.Form(action="send", values={"to": "ada", "copies": 2}),
+    sdk.Pages(
+        pages=(sdk.Page(title="Cover", spots=(sdk.Spot("title", 0.1, 0.2, 0.8, 0.1, text="Q4"),)),)
+    ),
 ]
 
 
@@ -169,10 +184,30 @@ def test_manifest_with_settings_and_secrets_validates(plugin_schema: dict) -> No
     manifest = {
         "name": "news",
         "version": "0.2.2",
-        "api": 1,
-        "ui_api": 1,
-        "brings": {"cards": ["news"], "jobs": ["digest"], "channels": []},
+        "api": 2,
+        "ui_api": 2,
+        "brings": {
+            "jobs": ["digest"],
+            "channels": [],
+            "openers": [
+                {"name": "deck", "title": "Slides", "extensions": ["pptx"], "run": "news:deck"}
+            ],
+        },
+        "actions": [
+            {
+                "name": "send",
+                "title": "Send",
+                "input": [{"key": "to", "title": "To", "type": "chat", "required": True}],
+                "by": ["owner", "bot"],
+                "ask": True,
+                "run": "news:send",
+            }
+        ],
+        "events": [{"name": "arrived", "title": "Arrived", "data": {"link": "Address"}}],
+        "views": [{"name": "top", "title": "Top", "places": ["home", "side"], "run": "news:top"}],
         "settings": [
+            {"key": "bot", "title": "Bot", "type": "bot", "scope": "bot"},
+            {"key": "projects", "title": "Projects", "type": "list", "of": "project"},
             {"key": "hour", "title": "Hour", "type": "number", "default": 9},
             {
                 "key": "mode",
@@ -193,7 +228,7 @@ def test_manifest_choice_requires_options(plugin_schema: dict) -> None:
     bad = {
         "name": "x",
         "version": "1",
-        "api": 1,
+        "api": 2,
         "settings": [{"key": "m", "title": "M", "type": "choice"}],
     }
     with pytest.raises(jsonschema.ValidationError):

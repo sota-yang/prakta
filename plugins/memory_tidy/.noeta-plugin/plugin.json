@@ -8,7 +8,7 @@
   "limits": ["不看群聊和别人的私聊"],
   "icon": "mem",
   "kind": "capability",
-  "api": 1,
+  "api": 2,
   "brings": { "jobs": ["prakta_plugin_memory_tidy:MemoryTidy"] },
   "settings": [
     {

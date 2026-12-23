@@ -40,10 +40,13 @@ from noeta.core.events import (
     TaskEnded,
     Waiting,
 )
+from noeta.core.extension import ToolChanges
 from noeta.core.types import Usage
+from noeta.plugins.skills import Skills
+from noeta.plugins.skills.registry import SkillRegistry
 from noeta.toolkit.sandbox import SandboxSettings
 
-from .values import AgentSpec, ModelUse, TurnEnd
+from .values import EVERYTHING, AgentSpec, ModelUse, Reach, TurnEnd
 
 log = logging.getLogger("prakta.noeta_host")
 
@@ -210,6 +213,19 @@ def inline_agent_mcp(file: AgentFile) -> dict[str, Any]:
     return out
 
 
+def _bot_mcp(
+    spec: AgentSpec, plugin_mcp: Mapping[str, Mapping[str, Any]], reach: Reach
+) -> dict[str, dict[str, Any]]:
+    """The plugins' servers ``spec`` may use, without the ``plugin`` marker."""
+    out = {}
+    for name, raw in plugin_mcp.items():
+        server = dict(raw)
+        plugin = server.pop("plugin", "")
+        if not plugin or reach.uses(spec.id, plugin):
+            out[name] = server
+    return out
+
+
 def plugin_entries(
     spec: AgentSpec,
     *,
@@ -217,9 +233,10 @@ def plugin_entries(
     plugin_mcp: Mapping[str, Mapping[str, Any]] | None = None,
     agent_mcp: Mapping[str, Any] | None = None,
     outsider: Callable[[Any], bool] | None = None,
+    reach: Reach = EVERYTHING,
 ) -> tuple[PluginEntry, ...]:
     ordered = dict(agent_mcp or {})
-    for name, server in dict(plugin_mcp or {}).items():
+    for name, server in _bot_mcp(spec, plugin_mcp or {}, reach).items():
         ordered.setdefault(name, server)
     mcp_servers = PluginMcpResolver(ordered, outsider)
     # Memory before instructions: the instructions plugin then shows MEMORY.md.
@@ -232,7 +249,11 @@ def plugin_entries(
             "skills",
             {
                 "dirs": [str(d) for d in spec.skill_dirs],
-                "plugin_dirs": dict(plugin_skills or {}),
+                "plugin_dirs": {
+                    d: plugin
+                    for d, plugin in (plugin_skills or {}).items()
+                    if reach.uses(spec.id, plugin)
+                },
                 "workspace": False,
             },
         ),
@@ -277,22 +298,87 @@ def subagent_files() -> tuple[AgentFile, ...]:
     )
 
 
+class SwitchedSkills(Skills):
+    """The skills plugin without the skills switched off for one Bot."""
+
+    def __init__(self, base: Skills, off: frozenset[str]) -> None:
+        super().__init__(
+            dirs=base.dirs,
+            plugin_dirs=base.plugin_dirs,
+            workspace=base.workspace,
+            preload=base.preload,
+        )
+        self.off = off
+
+    async def _load(self, *args: Any) -> SkillRegistry:
+        found = await super()._load(*args)
+        kept = {name: skill for name, skill in found.items() if name not in self.off}
+        return SkillRegistry(kept, {name: found.tier_of(name) for name in kept})
+
+
+class PluginGate(Extension):
+    """Loaded into every agent: a sub-agent type is shared by all Bots, so
+    the tools of plugins its Bot does not use are withheld from it task by
+    task. A Bot's own agent is built without them."""
+
+    name = "prakta_plugin_gate"
+
+    def __init__(self, extensions: Sequence[tuple[str, Extension]], reach: Reach) -> None:
+        self._extensions = [(plugin, ext) for plugin, ext in extensions if plugin]
+        self._reach = reach
+
+    def tool_changes(self, view: TaskView, offered: Sequence[Any]) -> ToolChanges | None:
+        bot_id = agent_of(view.state)
+        withheld = {
+            tool.name: f"The {plugin} plugin is switched off for this Bot."
+            for plugin, ext in self._extensions
+            if not self._reach.uses(bot_id, plugin)
+            for tool in ext.tools(view)
+        }
+        return ToolChanges(withhold=withheld) if withheld else None
+
+
+def _within_reach(
+    agent: Agent,
+    extensions: Sequence[tuple[str, Extension]],
+    made: dict[Any, Extension],
+    reach: Reach,
+) -> Agent:
+    """A Bot's agent without what the owner switched off for it."""
+    dropped = {id(e) for plugin, e in extensions if plugin and not reach.uses(agent.name, plugin)}
+    off = frozenset(reach.skills_off(agent.name))
+    kept: list[Extension] = []
+    for ext in agent.extensions:
+        if id(ext) in dropped:
+            continue
+        if off and type(ext) is Skills:
+            key = (SwitchedSkills, id(ext), off)
+            made.setdefault(key, SwitchedSkills(ext, off))
+            ext = made[key]
+        kept.append(ext)
+    return dataclasses.replace(agent, extensions=tuple(kept))
+
+
 def build(
     specs: Iterable[AgentSpec],
     *,
     model: str,
-    extensions: Sequence[Extension],
+    extensions: Sequence[tuple[str, Extension]],
     made: dict[Any, Extension],
     plugin_skills: Mapping[str, str] | None = None,
     plugin_mcp: Mapping[str, Mapping[str, Any]] | None = None,
     outsider: Callable[[Any], bool] | None = None,
+    reach: Reach = EVERYTHING,
 ) -> list[Agent]:
-    """noeta agents for ``specs`` plus the built-in sub-agent types. Raises
-    ``ValueError`` when one cannot be built (a bad plugin argument its file
-    implies)."""
+    """noeta agents for ``specs`` plus the built-in sub-agent types, each
+    within its ``reach``. ``extensions`` pair each extension with the plugin
+    it comes from (empty: Prakta itself). Raises ``ValueError`` when one
+    cannot be built (a bad plugin argument its file implies)."""
     # Sub-agent types first: an agent with one's name replaces it.
     files = list(subagent_files())
+    bots = set()
     for spec in specs:
+        bots.add(spec.id)
         if spec.file.name != spec.id:
             raise ValueError(f"agent {spec.id!r}: its noeta name is {spec.file.name!r}")
         entries = plugin_entries(
@@ -301,6 +387,7 @@ def build(
             plugin_mcp=plugin_mcp,
             agent_mcp=inline_agent_mcp(spec.file),
             outsider=outsider,
+            reach=reach,
         )
         agent_file = spec.file
         if inline_agent_mcp(agent_file):
@@ -312,15 +399,16 @@ def build(
             agent_file = dataclasses.replace(agent_file, extra=extra)
         files.append(dataclasses.replace(agent_file, plugins=entries))
     try:
-        return build_agents(
+        agents = build_agents(
             files,
             model=model,
             plugins=dict.fromkeys(DISABLED_PLUGINS, False),
-            extensions=extensions,
+            extensions=[ext for _plugin, ext in extensions],
             made=made,
         )
     except (TypeError, ValueError, LookupError) as exc:
         raise ValueError(str(exc)) from exc
+    return [_within_reach(a, extensions, made, reach) if a.name in bots else a for a in agents]
 
 
 def _secret_paths(secrets: Path, private_dirs: Sequence[Path] = ()) -> tuple[str, ...]:

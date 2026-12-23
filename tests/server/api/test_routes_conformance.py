@@ -3,7 +3,7 @@ response validated with ``tests.spec.contract.assert_matches``.
 
 The fixture builds a migrated Postgres schema, a real machine daemon, the
 full facade graph (scripted model + deterministic worker engine) and a fake
-card/panel plugin; this module seeds the cross-block story and walks all
+plugin with views and an action; this module seeds the cross-block story and walks all
 101 operations.
 """
 
@@ -491,10 +491,10 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert listed == {
         "changes": "branch_panels",
         "files": "branch_panels",
-        "pr": "github_prs",
-        "demo-panel": "demo_card",
+        "branch_pr": "github_prs",
+        "demo_panel": "demo_card",
     }
-    r = await http.get(f"/api/sessions/{worker_run}/panels/demo-panel")
+    r = await http.get(f"/api/sessions/{worker_run}/panels/demo_panel")
     assert r.status_code == 200, r.text
     assert_matches("getSessionPanel", 200, r.json())
     # The branch panels read the worktree on the daemon: the edited file shows.
@@ -508,6 +508,14 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     nodes = {n["path"]: n for n in r.json()["data"]["nodes"]}
     assert {c["path"]: c["mark"] for c in nodes["src"]["children"]} == {"src/app.py": "modified"}
     r = await http.get(f"/api/sessions/{worker_run}/panels/nope")
+    assert r.status_code == 404
+    r = await http.get(f"/api/sessions/{worker_run}/views")
+    assert_matches("listSessionViews", 200, r.json())
+    assert "demo_card.demo_panel" in [v["id"] for v in r.json()["items"]]
+    r = await http.get(f"/api/sessions/{worker_run}/views/demo_card.demo_panel")
+    assert_matches("getSessionView", 200, r.json())
+    assert r.json()["data"]["text"].startswith("on ")
+    r = await http.get("/api/sessions/dm-main/views/demo_card.demo_panel")
     assert r.status_code == 404
     r = await http.get("/api/sessions/dm-main/panels")
     assert r.status_code == 200 and r.json() == {"items": []}
@@ -625,6 +633,47 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     if r.status_code == 200:
         assert_matches("runPluginAction", 200, r.json())
 
+    r = await http.get("/api/views?place=home")
+    assert_matches("listViews", 200, r.json())
+    assert "demo_card.summary" in [v["id"] for v in r.json()["items"]]
+    assert (await http.get("/api/views?place=side")).status_code == 400
+    r = await http.get("/api/views/demo_card.summary")
+    assert_matches("getView", 200, r.json())
+    assert r.json()["data"]["rows"][1]["actions"][0]["action"] == "greet"
+    assert (await http.get("/api/views/demo_card.demo_panel")).status_code == 404
+    r = await http.get("/api/actions")
+    assert_matches("listActions", 200, r.json())
+    r = await http.get("/api/events")
+    assert_matches("listEvents", 200, r.json())
+    greeting = {"input": {"who": "ada"}, "session_id": "dm-main"}
+    r = await http.post("/api/actions/demo_card.greet/run", json=greeting)
+    assert r.status_code == 200, r.text
+    assert_matches("runAction", 200, r.json())
+    assert (r.json()["text"], r.json()["caller"]) == ("hello ada", "owner")
+    r = await http.post("/api/actions/demo_card.greet/run", json={"input": {}})
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["details"] == [{"field": "who", "message": "is required"}]
+    # Only a Bot comments on a PR.
+    r = await http.post("/api/actions/github_prs.comment/run", json={"input": {}})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "not_for_owner")
+    r = await http.get("/api/sessions/dm-main/action-runs")
+    assert_matches("listSessionActionRuns", 200, r.json())
+    assert [run["action_id"] for run in r.json()["items"]] == ["demo_card.greet"]
+
+    r = await http.get("/api/agents/main/plugins")
+    assert_matches("listAgentPlugins", 200, r.json())
+    modes = {p["plugin_id"]: p for p in r.json()["items"]}
+    assert modes["demo_card"]["actions"] == [
+        {"id": "demo_card.greet", "title": "Greet", "mode": "ask"}
+    ]
+    assert modes["claude_code"]["engine"] is True
+    r = await http.patch("/api/agents/main/plugins/demo_card", json={"actions": {"greet": "allow"}})
+    assert r.status_code == 200, r.text
+    assert_matches("updateAgentPlugin", 200, r.json())
+    assert r.json()["actions"][0]["mode"] == "allow"
+    r = await http.patch("/api/agents/nobody/plugins/demo_card", json={"on": False})
+    assert r.status_code == 404
+
     # Market source from a local git repo.
     market_repo = world["tmp"] / "market"
     market_repo.mkdir()
@@ -644,8 +693,8 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
             {
                 "name": "mp",
                 "version": "1.0.0",
-                "api": 1,
-                "brings": {"skills": ["mp-history"], "cards": []},
+                "api": 2,
+                "brings": {"skills": ["mp-history"]},
                 "secrets": [{"key": "MP_TOKEN", "title": "令牌", "required": True}],
             }
         )
@@ -664,7 +713,10 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     r = await http.get(f"/api/market/entries/{entry_id}")
     assert_matches("getMarketEntry", 200, r.json())
     # 带来的 and 装上以后要填 on the market detail come from the manifest.
-    assert r.json()["gives"] == [{"what": "技能", "detail": "mp-history"}]
+    assert r.json()["gives"] == [
+        {"what": "技能", "detail": "mp-history"},
+        {"what": "Secret", "detail": "令牌"},
+    ]
     assert [n["label"] for n in r.json()["needs_after_install"]] == ["令牌"]
     r = await http.post(f"/api/market/entries/{entry_id}/install")
     assert r.status_code in (201, 409), r.text

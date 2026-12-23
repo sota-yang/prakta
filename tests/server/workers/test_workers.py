@@ -7,7 +7,7 @@ import asyncio
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -590,3 +590,14 @@ async def test_outsider_start_approval_discloses_base_checkout(world: World) -> 
     [session] = await workers.list_sessions(conversation_id="conv-outsider")
     assert session["branch_id"] is None and session["cwd"] == str(checkout)
     assert session["id"] in told
+
+
+async def test_a_bot_starts_only_the_engines_it_may_use(world: World) -> None:
+    workers = world.workers()
+    cast(Any, workers.plugins).off.add(("main", "replay"))
+    with pytest.raises(ValueError, match="switched"):
+        await workers.start("replay", project_id="shop", prompt="x", conversation_id="conv-main")
+    # The owner's own start is not the Bot's.
+    assert world.worker.started == []
+    await started_prompt(world, workers)
+    assert len(world.worker.started) == 1

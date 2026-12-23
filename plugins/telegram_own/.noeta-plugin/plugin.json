@@ -8,7 +8,7 @@
   "service": "telegram",
   "examples": ["搜一下上周谁提过退款"],
   "abilities": ["用你的账号收发消息", "读历史、搜消息"],
-  "api": 1,
+  "api": 2,
   "brings": {
     "channels": ["telegram_own"],
     "skills": ["telegram"]

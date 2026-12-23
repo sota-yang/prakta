@@ -23,7 +23,7 @@ The owner approved a clickable demo of this design (kept outside the repo, fake 
 - Models of a relay inside Claude Code or Codex: those engines keep their own model settings.
 - Plugins shipping code to the browser. They hand the shell data shapes, as today.
 - Moving old data. Existing conversations stay readable; nothing is converted.
-- Wiping the owner's installation. That is a separate step with its own sign-off and a backup first.
+- Wiping the owner's installation. It happens when the new version is installed, after the merge; the owner decided it needs no backup.
 
 ## Context
 
@@ -64,12 +64,12 @@ The owner approved a clickable demo of this design (kept outside the repo, fake 
 
 ### Plugin contract (SDK `API = 2`)
 
-A manifest declares five things, and no page or block may name a plugin:
+A manifest declares five things, and no page or block may name a plugin. Actions, views, model sources and openers name the async function that runs them (`module:name`), so everything about a plugin can be read without importing it:
 
 - **Fields**: what to fill in. New types pick a thing of Prakta instead of asking for its name: `bot`, `project`, `machine`, `model`, `chat`, `time`, and `list`. `scope: bot` makes a field one value per Bot. Secrets stay as they are.
 - **Actions**: what can be done, with typed input, who may start it (owner, Bot) and whether the owner is asked first. Bots get them as tools; the owner gets the same action as a button wherever the plugin's rows or views show it. "Ask first" goes through `create_action_ask`.
 - **Events**: what the plugin reports (`ctx.emit`). A Bot's rule is "when this happens, do that" and opens a task. The same event key fires a rule once, and a rule fires at most 20 times an hour.
-- **Views**: what it shows and where: `home`, `page` (left column), `side` (beside a conversation), `message`. One `View` replaces `Card` and `Panel`. Shapes added: facts, metrics, agenda, form; a row can carry actions and a body.
+- **Views**: what it shows and where: `home`, `page` (left column), `side` (beside a conversation). One `View` replaces `Card` and `Panel`. What an action returns is drawn in the message that ran it. Shapes added: facts, metrics, agenda, form; a row can carry actions and a body.
 - **Brings**: engines, channels, jobs, skills, MCP servers, model sources and **openers**. An opener names file extensions and turns a file into a shape the shell draws; `pages` is a new shape for paged documents, with named spots that comments point at.
 
 `API = 1` plugins are refused with a message that says what to change. Bundled plugins move over in this work.
@@ -100,7 +100,7 @@ A manifest declares five things, and no page or block may name a plugin:
 - **One box picks model and strength**: five strengths on top (低 中 高 极高 最高), models below, no explanations. It is the same in the main chat, a new task, a running task, a Worker, a Bot's page and settings.
 - **Each level inherits until changed**: setting → Bot → task; for a Worker, its engine's setting. Changing the main chat's model changes the Bot's. A change applies from the next message.
 - **Every strength is offered on every model.** It is sent as asked; when the upstream refuses it, the call is repeated with the nearest lower one and that is remembered for the model. The owner never sees the refusal. The same goes for engines: the nearest level replaces the error in `_check_effort`.
-- Sending xhigh and max unchanged on the OpenAI formats needs an option in the runtime. Until it is released they go out as `high`.
+- The runtime sends xhigh and max as `high` on the OpenAI formats; Prakta sends the level as picked.
 
 ### Skills
 
@@ -128,14 +128,14 @@ A manifest declares five things, and no page or block may name a plugin:
 
 Work on one branch in a separate worktree, merged once at the end. Every step leaves the gates green.
 
-- [ ] Fix the two tests that fail under load (see Progress log)
-- [ ] SDK and schema: `API = 2`, field types, `Action`, `ctx.emit`, `View`, model source, opener, new shapes
-- [ ] Plugins block: load the new kinds, per-Bot fields, grants table and API
-- [ ] Runtime host: actions as tools, per-Bot skills, MCP servers and extensions, ask-first through asks
+- [x] Fix the two tests that fail under load (see Progress log)
+- [x] SDK and schema: `API = 2`, field types, `Action`, `ctx.emit`, `View`, model source, opener, new shapes
+- [x] Plugins block: load the new kinds, per-Bot fields, grants table and API
+- [x] Runtime host: actions as tools, per-Bot skills, MCP servers and extensions, ask-first through asks
 - [ ] Rules on events, beside schedules
 - [ ] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
 - [ ] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
-- [ ] Runtime option to send every strength unchanged; raise the pinned version
+- [ ] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
 - [ ] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
 - [ ] Outputs block, `prakta output`, signed serving, comments as one message
 - [ ] Memory: folders, use records, contradictions, tidy
@@ -180,5 +180,10 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 
 ## Progress log
 
-- 2026-12-23: Design approved by the owner on the demo. Not started.
+- 2026-12-23: Design approved by the owner on the demo; implementation started the same day.
 - 2026-12-23: Baseline on aecd3c7: two tests failed once while other work ran beside them and passed alone: `plugins/codex/tests/test_codex.py::test_a_changed_model_and_effort_reach_the_next_turn` (10 of 10 alone) and `AgentDocView.test.tsx` "Ctrl+S saves" (5 of 5 alone).
+- 2026-12-23: Both unsteady tests fixed: the Codex double logged a turn after answering it, and the shell's tests gave async waits one second. Each passed repeatedly with every core busy.
+- 2026-12-23: Tried a relay with six models. Its Anthropic format accepts all five strengths on all of them, and made-up ones too, so acceptance proves nothing there. Its chat format refuses `max` on two models with a clear 400; its responses format takes all five.
+- 2026-12-23: Strength measured by reasoning length, one run per level: on the OpenAI formats four of six models think more the higher the level; on the Anthropic format none does. The bundled source therefore defaults to the OpenAI responses format when a relay has one.
+- 2026-12-23: SDK, manifest, plugins block and runtime host done. A Bot's agent is built without what is switched off for it; sub-agent types are shared by all Bots, so there the tools are withheld per task. Sub-agents get no actions.
+- 2026-12-23: The contract walk took 97 of the suite's 150 seconds because every match parsed the API file twice; parsing it once brought it to 11.

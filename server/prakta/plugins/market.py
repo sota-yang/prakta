@@ -26,19 +26,6 @@ _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _LISTINGS = (Path(".claude-plugin") / "marketplace.json", Path("marketplace.json"))
 _FIELD = "\x1f"
 
-_GIVES_LABELS = {
-    "channels": "渠道",
-    "workers": "写代码的助手",
-    "cards": "首页卡片",
-    "panels": "右侧面板",
-    "jobs": "定时的活",
-    "skills": "技能",
-    "extensions": "助手的工具",
-    "agents": "助手",
-    "commands": "命令",
-    "mcp": "MCP",
-}
-
 
 def capability_gives(
     manifest: dict[str, Any], declared: dict[str, Any] | None = None
@@ -49,9 +36,13 @@ def capability_gives(
     points, whose manifest need not repeat them under ``brings``."""
     brings = manifest.get("brings") if declared is None else declared
     out: list[dict[str, str]] = []
+    for kind in (*mf.DECLARED, "events"):
+        titles = [str(e.get("title") or e["name"]) for e in mf.entries(manifest, kind)]
+        if titles:
+            out.append({"what": mf.LABELS[kind], "detail": "、".join(titles)})
     if isinstance(brings, dict):
         for kind, values in brings.items():
-            if not isinstance(values, list) or not values:
+            if kind in mf.DECLARED or not isinstance(values, list) or not values:
                 continue
             names = []
             for value in values:
@@ -61,7 +52,7 @@ def capability_gives(
                     )
                 else:
                     names.append(str(value).rsplit(":", 1)[-1])
-            out.append({"what": _GIVES_LABELS.get(kind, kind), "detail": "、".join(names)})
+            out.append({"what": mf.LABELS.get(kind, kind), "detail": "、".join(names)})
     for _kind, fields, label in (
         ("settings", mf.setting_fields(manifest), "设置"),
         ("secrets", mf.secret_fields(manifest), "Secret"),

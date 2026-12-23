@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,19 @@ class AgentSpec:
     memory_dir: Path
     skill_dirs: tuple[Path, ...]
     user_md: Path
+
+
+@dataclass(frozen=True, slots=True)
+class Reach:
+    """What each Bot may use, asked while the Bots are built and their tools
+    listed: ``uses(agent id, plugin)`` and the names in ``skills_off(agent
+    id)``."""
+
+    uses: Callable[[str, str], bool]
+    skills_off: Callable[[str], Collection[str]]
+
+
+EVERYTHING = Reach(uses=lambda _agent, _plugin: True, skills_off=lambda _agent: ())
 
 
 @dataclass(frozen=True, slots=True)

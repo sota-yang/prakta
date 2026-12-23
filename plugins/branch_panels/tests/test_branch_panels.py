@@ -1,4 +1,4 @@
-"""The changes and files panels against a real git repository, reached
+"""The changes and files views against a real git repository, reached
 through a machine stand-in that runs git locally."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 from referencing import Registry, Resource
 
 import prakta_sdk
-from prakta_plugin_branch_panels import ChangesPanel, FilesPanel
+from prakta_plugin_branch_panels import changes, files
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE.parent / ".noeta-plugin" / "plugin.json"
@@ -45,7 +45,7 @@ def run(cwd: Path, *args: str) -> str:
 
 @dataclass
 class LocalGitMachine:
-    """The part of :class:`prakta_sdk.Machine` the panels use, on this host."""
+    """The part of :class:`prakta_sdk.Machine` the views use, on this host."""
 
     id: str = "main"
     info: prakta_sdk.MachineInfo = field(
@@ -119,10 +119,8 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def target(repo: Path, base: str = "main") -> prakta_sdk.PanelTarget:
-    return prakta_sdk.PanelTarget(
-        kind="branch",
-        id="repo/feature",
+def target(repo: Path, base: str = "main") -> prakta_sdk.ViewTarget:
+    return prakta_sdk.ViewTarget(
         machine=LocalGitMachine(),
         path=str(repo),
         branch="feature",
@@ -131,7 +129,7 @@ def target(repo: Path, base: str = "main") -> prakta_sdk.PanelTarget:
 
 
 async def test_changes_cover_commits_edits_and_new_files(repo: Path) -> None:
-    shape = await ChangesPanel().data(prakta_sdk.PluginContext(name="branch_panels"), target(repo))
+    shape = await changes(prakta_sdk.PluginContext(name="branch_panels"), target(repo))
 
     assert isinstance(shape, prakta_sdk.Diff)
     SHAPE.validate(prakta_sdk.to_json(shape))
@@ -153,7 +151,7 @@ async def test_changes_cover_commits_edits_and_new_files(repo: Path) -> None:
 async def test_long_patches_are_cut(repo: Path) -> None:
     (repo / "big.txt").write_text("".join(f"line {i}\n" for i in range(50)))
     ctx = prakta_sdk.PluginContext(name="branch_panels", settings={"max_patch_lines": 10})
-    shape = await ChangesPanel().data(ctx, target(repo))
+    shape = await changes(ctx, target(repo))
     assert isinstance(shape, prakta_sdk.Diff)
     big = next(f for f in shape.files if f.path == "big.txt")
     lines = big.patch.splitlines()
@@ -162,7 +160,7 @@ async def test_long_patches_are_cut(repo: Path) -> None:
 
 
 async def test_files_mark_what_the_branch_changed(repo: Path) -> None:
-    shape = await FilesPanel().data(prakta_sdk.PluginContext(name="branch_panels"), target(repo))
+    shape = await files(prakta_sdk.PluginContext(name="branch_panels"), target(repo))
 
     assert isinstance(shape, prakta_sdk.FileTree)
     SHAPE.validate(prakta_sdk.to_json(shape))
@@ -192,22 +190,21 @@ async def test_files_mark_what_the_branch_changed(repo: Path) -> None:
 async def test_a_missing_base_or_machine_is_an_error(repo: Path) -> None:
     ctx = prakta_sdk.PluginContext(name="branch_panels")
     with pytest.raises(RuntimeError, match="'develop' is not in this repository"):
-        await ChangesPanel().data(ctx, target(repo, base="develop"))
-    bare = prakta_sdk.PanelTarget(kind="branch", id="x")
+        await changes(ctx, target(repo, base="develop"))
+    bare = prakta_sdk.ViewTarget()
     with pytest.raises(RuntimeError, match="no machine or worktree"):
-        await FilesPanel().data(ctx, bare)
+        await files(ctx, bare)
 
 
 async def test_base_falls_back_to_the_setting(repo: Path) -> None:
     ctx = prakta_sdk.PluginContext(name="branch_panels", settings={"default_base": "main"})
-    shape = await ChangesPanel().data(ctx, target(repo, base=""))
+    shape = await changes(ctx, target(repo, base=""))
     assert isinstance(shape, prakta_sdk.Diff) and shape.base == "main"
 
 
 def test_entry_points_and_manifest() -> None:
-    panels = {ep.name: ep.load() for ep in entry_points(group=prakta_sdk.ENTRY_PANELS)}
-    assert panels["changes"] is ChangesPanel
-    assert panels["files"] is FilesPanel
+    (entry,) = entry_points(group=prakta_sdk.ENTRY_PLUGINS, name="branch_panels")
+    assert entry.load().changes is changes
     manifest = json.loads(MANIFEST.read_text())
     assert manifest["name"] == "branch_panels"
     assert manifest["version"] == version("prakta-plugin-branch-panels")

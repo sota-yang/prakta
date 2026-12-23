@@ -6,8 +6,8 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = ["prakta-sdk", "httpx"]
 
-[project.entry-points."prakta.cards"]
-news = "prakta_plugin_news:NewsCard"
+[project.entry-points."prakta.plugins"]
+news = "prakta_plugin_news"
 
 [tool.uv.sources]
 prakta-sdk = { workspace = true }

@@ -122,9 +122,13 @@ def from_entry_points(select: EntryPointSource) -> list[Found]:
                 source="entrypoint",
                 root=root or (packages[0] if packages else None),
                 manifest=manifest,
-                contributions=tuple(
-                    Contribution(kind=kind, target=ep.value, name=ep.name, entry_point=ep)
-                    for kind, ep in eps
+                contributions=(
+                    *(
+                        Contribution(kind=kind, target=ep.value, name=ep.name, entry_point=ep)
+                        for kind, ep in eps
+                        if kind
+                    ),
+                    *_declared(manifest),
                 ),
                 problems=tuple(problems),
                 distribution=dist,
@@ -133,6 +137,15 @@ def from_entry_points(select: EntryPointSource) -> list[Found]:
             )
         )
     return found
+
+
+def _declared(manifest: dict[str, Any]) -> list[Contribution]:
+    return [
+        Contribution(kind=kind, target=str(entry.get("run") or ""), name=entry["name"])
+        for kind in mf.DECLARED
+        for entry in mf.entries(manifest, kind)
+        if mf.TARGET.match(str(entry.get("run") or ""))
+    ]
 
 
 def _bare_channel_target(directory_name: str) -> str:
@@ -150,7 +163,7 @@ def _other_parts(manifest: dict[str, Any]) -> dict[str, list[str]]:
     return {
         kind: [str(v) for v in values]
         for kind, values in brings.items()
-        if kind not in mf.KINDS and isinstance(values, list)
+        if kind not in mf.KINDS and kind not in mf.DECLARED and isinstance(values, list)
     }
 
 
@@ -194,6 +207,7 @@ def from_directory(plugins_dir: Path) -> list[Found]:
                             )
                         )
                     # mf.problems reports invalid target syntax.
+            contributions += _declared(data)
         if not _NAME.match(child.name):
             problems.append(f"name: {child.name!r} is not a usable plugin name")
         found.append(

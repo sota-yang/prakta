@@ -15,13 +15,12 @@ from noeta.core.channel import Channel as NoetaChannel
 
 import prakta_sdk
 
+from . import manifest as mf
 from .discovery import Contribution, Found
 
 #: Kinds whose contribution is instantiated once; extensions stay factories
 #: because noeta builds one per agent.
 _BASES: dict[str, type] = {
-    "cards": prakta_sdk.Card,
-    "panels": prakta_sdk.Panel,
     "jobs": prakta_sdk.Job,
     "workers": prakta_sdk.Worker,
 }
@@ -33,8 +32,9 @@ class LoadError(Exception):
 
 @dataclass(slots=True)
 class Loaded:
-    """A loaded plugin: kind -> contribution name -> object (an instance,
-    or for ``extensions`` a zero-argument factory)."""
+    """A loaded plugin: kind -> contribution name -> object (an instance, for
+    ``extensions`` a zero-argument factory, for what the manifest declares
+    its ``run`` function)."""
 
     name: str
     items: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -90,6 +90,10 @@ def _make(kind: str, obj: Any, made: Made) -> Any:
         if callable(obj):
             return obj
         return lambda: obj
+    if kind in mf.DECLARED:
+        if not inspect.iscoroutinefunction(obj):
+            raise LoadError("run does not name an async function")
+        return obj
     instance = _instance(kind, obj, made)
     base = _BASES.get(kind)
     if base is not None and not isinstance(instance, base):
@@ -112,7 +116,8 @@ def _item_name(item: Contribution, made: Any, obj: Any) -> str:
 class Made:
     """What a contribution class is constructed with: a worker gets the
     plugin's context (``Worker(context)``), a channel taking ``data_dir``
-    its private directory; cards, panels and jobs get the context per call."""
+    its private directory; jobs and declared functions get the context per
+    call."""
 
     context: Any = None
     data_dir: Path | None = None

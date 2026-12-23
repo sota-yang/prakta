@@ -11,8 +11,9 @@ info:
     \ a `next_cursor`. * Errors are `{ \"error\": { \"code\", \"message\", \"details?\" } }`. * Authentication (Decision 11):\
     \ `POST /api/auth/login` exchanges the owner token for an\n  HttpOnly, SameSite=Strict cookie. Every `/api` operation\
     \ except `/api/auth/*` and the open `/api/health` readiness probe requires the cookie or a bearer token and documents\
-    \ `401`.\n* Cards and panels return a descriptor plus `data` shaped by\n  `schemas/events.schema.json#/$defs/Shape` (Decision 27). Raw\
-    \ worker event logs use `WorkerEventRecord` wrappers around\n  `schemas/events.schema.json#/$defs/WorkerEvent` (Decision 16); `seq` and `at` live on the record, never inside the event.\n"
+    \ `401`.\n* Cards and panels return a descriptor plus `data` shaped by\n  `schemas/events.schema.json#/$defs/Shape` (Decision\
+    \ 27). Raw worker event logs use `WorkerEventRecord` wrappers around\n  `schemas/events.schema.json#/$defs/WorkerEvent`\
+    \ (Decision 16); `seq` and `at` live on the record, never inside the event.\n"
 servers:
 - url: /
   description: Same origin as the web shell.
@@ -998,7 +999,8 @@ paths:
       - projects
       operationId: updateBranch
       summary: Rename a branch workspace (its display title; the git branch keeps its name).
-      description: An empty title clears it, so the rail falls back to the first run's title. The @base checkout answers 422 `invalid`.
+      description: An empty title clears it, so the rail falls back to the first run's title. The @base checkout answers 422
+        `invalid`.
       requestBody:
         required: true
         content:
@@ -1027,7 +1029,8 @@ paths:
       - projects
       operationId: getBranchStatus
       summary: A workspace's state against its base, uncommitted files and its pull request.
-      description: Runs git on the machine and reads the pull request through `gh` (reused for a short while per branch); the tree stays cheap and never calls this.
+      description: Runs git on the machine and reads the pull request through `gh` (reused for a short while per branch);
+        the tree stays cheap and never calls this.
       responses:
         '200':
           description: Workspace status.
@@ -1050,10 +1053,8 @@ paths:
       - projects
       operationId: commitBranch
       summary: Stage every change in the worktree and commit it.
-      description: >-
-        Refusals: 409 `busy` (a run is live in the worktree;
-        details[0].session_id), 409 `clean` (nothing to commit), 422 `invalid`
-        (empty message, or the @base checkout), 503 `machine_offline`.
+      description: 'Refusals: 409 `busy` (a run is live in the worktree; details[0].session_id), 409 `clean` (nothing to commit),
+        422 `invalid` (empty message, or the @base checkout), 503 `machine_offline`.'
       requestBody:
         required: true
         content:
@@ -1086,13 +1087,9 @@ paths:
       - projects
       operationId: openPullRequest
       summary: Push the branch and open its GitHub pull request into its base.
-      description: >-
-        Titled with `title`, else the workspace title. An open pull request for
-        the branch is returned as is. Refusals: 409 `dirty` (uncommitted
-        changes; details[0].branch), 409 `clean` (no commits ahead of the
-        base), 422 `invalid` (no GitHub origin or no `gh`, or the @base
-        checkout), 422 `git_failed` (push or `gh` failed), 503
-        `machine_offline`.
+      description: 'Titled with `title`, else the workspace title. An open pull request for the branch is returned as is.
+        Refusals: 409 `dirty` (uncommitted changes; details[0].branch), 409 `clean` (no commits ahead of the base), 422 `invalid`
+        (no GitHub origin or no `gh`, or the @base checkout), 422 `git_failed` (push or `gh` failed), 503 `machine_offline`.'
       requestBody:
         required: false
         content:
@@ -1124,7 +1121,8 @@ paths:
       tags:
       - projects
       operationId: listBranchSessions
-      summary: Older worker runs for one current workspace incarnation, newest first. Use the tree row's sessions_next_cursor for the next page.
+      summary: Older worker runs for one current workspace incarnation, newest first. Use the tree row's sessions_next_cursor
+        for the next page.
       parameters:
       - name: limit
         in: query
@@ -1488,8 +1486,8 @@ paths:
         turn (what streamed so far stays; the conversation goes on with the next message).
       responses:
         '200':
-          description: Stop requested; a worker moves to `cancelled`, a conversation to `idle` once the turn closes. 409
-            when nothing runs.
+          description: Stop requested; a worker moves to `cancelled`, a conversation to `idle` once the turn closes. 409 when
+            nothing runs.
           content:
             application/json:
               schema:
@@ -1635,10 +1633,13 @@ paths:
       - sessions
       operationId: listSessionWorkerEvents
       summary: Raw unified worker event log (six event types, Decision 16) for the raw view.
-      description: |
-        Each item is a `WorkerEventRecord`: the ordering/timing envelope
+      description: 'Each item is a `WorkerEventRecord`: the ordering/timing envelope
+
         (`seq`, `at`) wraps the canonical `WorkerEvent` payload. Timing fields
+
         never live inside the event itself.
+
+        '
       responses:
         '200':
           description: Worker events in order.
@@ -1748,8 +1749,8 @@ paths:
       - sessions
       operationId: listSessionPanels
       summary: The plugin panels of the session's right pane, in order (Decision 27).
-      description: A worker session on a branch gets the active panels that apply to a branch, a conversation those that
-        apply to an agent. The shell adds its own terminal and browser (branch) or its work and files (agent).
+      description: A worker session on a branch gets the active panels that apply to a branch, a conversation those that apply
+        to an agent. The shell adds its own terminal and browser (branch) or its work and files (agent).
       responses:
         '200':
           description: Panel descriptors.
@@ -1781,8 +1782,8 @@ paths:
       tags:
       - sessions
       operationId: getSessionPanel
-      summary: 'One plugin panel for the session: its descriptor plus a `Shape` payload (Decision 27). A failing plugin
-        yields a Markdown shape saying so.
+      summary: 'One plugin panel for the session: its descriptor plus a `Shape` payload (Decision 27). A failing plugin yields
+        a Markdown shape saying so.
 
         '
       responses:
@@ -2802,11 +2803,10 @@ paths:
 
         Data frames: `{"topic":"asks","op":"snapshot|upsert|append|remove","data":...}`.
 
-        Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch
-        worktree on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client
-        `{"op":"input","topic":...,"data":"..."}`, `{"op":"resize","topic":...,"cols":120,"rows":30}`; server
-        `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`. Unsubscribing leaves the shell
-        running; one nobody watches is closed after a while.
+        Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch worktree
+        on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client `{"op":"input","topic":...,"data":"..."}`,
+        `{"op":"resize","topic":...,"cols":120,"rows":30}`; server `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`.
+        Unsubscribing leaves the shell running; one nobody watches is closed after a while.
 
         '
       security:
@@ -2816,6 +2816,286 @@ paths:
           description: Switching Protocols.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/views:
+    get:
+      tags:
+      - plugins
+      operationId: listViews
+      summary: The views active plugins show on the start page and on pages of their own.
+      parameters:
+      - name: place
+        in: query
+        schema:
+          type: string
+          enum:
+          - home
+          - page
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ViewDescriptor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/views/{viewId}:
+    parameters:
+    - name: viewId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - plugins
+      operationId: getView
+      summary: One view with its data; a failing plugin yields a Markdown shape saying so.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewData'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/views:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionViews
+      summary: The views plugins show beside this conversation.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ViewDescriptor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/views/{viewId}:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    - name: viewId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - sessions
+      operationId: getSessionView
+      summary: One view beside this conversation, with its data.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewData'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/action-runs:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionActionRuns
+      summary: What plugins' actions did in this conversation, oldest first.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActionRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/actions:
+    get:
+      tags:
+      - plugins
+      operationId: listActions
+      summary: Everything the active plugins can do.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PluginAction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/actions/{actionId}/run:
+    parameters:
+    - name: actionId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - plugins
+      operationId: runAction
+      summary: Run an action as the owner, right away.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input:
+                  type: object
+                  additionalProperties: true
+                session_id:
+                  type: string
+                  description: The conversation it was started from.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/events:
+    get:
+      tags:
+      - plugins
+      operationId: listEvents
+      summary: Everything the active plugins can report.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PluginEvent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/agents/{agentId}/plugins:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: listAgentPlugins
+      summary: What this Bot may use of every plugin that has something for Bots.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentPlugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/plugins/{pluginId}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - $ref: '#/components/parameters/PluginId'
+    patch:
+      tags:
+      - agents
+      operationId: updateAgentPlugin
+      summary: Change what this Bot may use of a plugin, from its next message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                'on':
+                  type: boolean
+                actions:
+                  type: object
+                  description: By the action's name; null returns to its default.
+                  additionalProperties:
+                    anyOf:
+                    - allOf:
+                      - $ref: '#/components/schemas/ActionMode'
+                    - type: 'null'
+                values:
+                  type: object
+                  additionalProperties: true
+                  description: Its own field values; null returns to the plugin-wide one.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
 components:
   securitySchemes:
     cookieAuth:
@@ -3221,12 +3501,13 @@ components:
           - 'null'
         outsider:
           type: boolean
-          description: A conversation with people other than the owner (a chat, or an agent-to-agent conversation one led to); its text is outside content, not the owner's.
+          description: A conversation with people other than the owner (a chat, or an agent-to-agent conversation one led
+            to); its text is outside content, not the owner's.
         trigger:
           type:
           - string
           - 'null'
-          description: "Schedule trigger display, e.g. 每周三 11:00."
+          description: Schedule trigger display, e.g. 每周三 11:00.
         schedule_id:
           type:
           - string
@@ -3259,10 +3540,12 @@ components:
           type:
           - string
           - 'null'
-          description: The authoritative working directory the worker process runs in (the main checkout for branch_id-null in-place sessions).
+          description: The authoritative working directory the worker process runs in (the main checkout for branch_id-null
+            in-place sessions).
         workspace_gone:
           type: boolean
-          description: The named worktree was deleted or detached. Events remain readable, but cwd must not be rebound to a same-name recreation.
+          description: The named worktree was deleted or detached. Events remain readable, but cwd must not be rebound to
+            a same-name recreation.
         workspace_gone_at:
           type:
           - string
@@ -3270,10 +3553,12 @@ components:
           format: date-time
         can_continue:
           type: boolean
-          description: This session can accept another message in its existing workspace. False for gone workspaces and read-only owner terminals.
+          description: This session can accept another message in its existing workspace. False for gone workspaces and read-only
+            owner terminals.
         can_merge:
           type: boolean
-          description: The session is pinned to an existing named branch incarnation with no running/waiting worker in that branch. Dirty/change checks still apply.
+          description: The session is pinned to an existing named branch incarnation with no running/waiting worker in that
+            branch. Dirty/change checks still apply.
         base:
           type:
           - string
@@ -3333,12 +3618,12 @@ components:
           type:
           - string
           - 'null'
-          description: "Display with plus, e.g. `+38` or `+1,204`."
+          description: Display with plus, e.g. `+38` or `+1,204`.
         removed:
           type:
           - string
           - 'null'
-          description: "Display with minus, e.g. `−9` (Unicode minus)."
+          description: Display with minus, e.g. `−9` (Unicode minus).
         added_count:
           type:
           - integer
@@ -3367,8 +3652,8 @@ components:
           description: '`true` marks it read as of now; `false` marks it unread.'
     SessionUpdate:
       type: object
-      description: Takes effect from the conversation's next message. Coding conversations only, and only models of the
-        same worker. A field left out keeps its value; a null effort lets the engine choose.
+      description: Takes effect from the conversation's next message. Coding conversations only, and only models of the same
+        worker. A field left out keeps its value; a null effort lets the engine choose.
       properties:
         model:
           type:
@@ -3506,17 +3791,21 @@ components:
           default: false
         in_place:
           type: boolean
-          description: Run a read-only worker in the project's main checkout without creating a branch or worktree. Requires read_only.
+          description: Run a read-only worker in the project's main checkout without creating a branch or worktree. Requires
+            read_only.
         base:
           type:
           - string
           - 'null'
-          description: Actual base git ref for a new branch. `@base` means the branch currently checked out in the owner checkout; omitted uses the project canonical default.
+          description: Actual base git ref for a new branch. `@base` means the branch currently checked out in the owner checkout;
+            omitted uses the project canonical default.
         conversation_id:
           type:
           - string
           - 'null'
-          description: For worker kind, the existing conversation that owns the worker and receives its hand-back. Empty, unknown or outsider (non owner-only) ids are rejected before the worker starts; a continuation segment id is stored as its conversation id. This is delivery metadata, not an authorization grant.
+          description: For worker kind, the existing conversation that owns the worker and receives its hand-back. Empty,
+            unknown or outsider (non owner-only) ids are rejected before the worker starts; a continuation segment id is stored
+            as its conversation id. This is delivery metadata, not an authorization grant.
         machine_id:
           type:
           - string
@@ -3609,7 +3898,8 @@ components:
           type:
           - string
           - 'null'
-          description: The session this entry belongs to; present on every entry returned through a session route or an answer result.
+          description: The session this entry belongs to; present on every entry returned through a session route or an answer
+            result.
         side_talk:
           type: boolean
           description: True when the item is invisible to the external chat (the grey band).
@@ -3648,7 +3938,8 @@ components:
           type:
           - string
           - 'null'
-          description: The ask an `ask` entry shows, or that an owner `message` answers (an agent's question gets its answer as a message).
+          description: The ask an `ask` entry shows, or that an owner `message` answers (an agent's question gets its answer
+            as a message).
         quote:
           anyOf:
           - allOf:
@@ -3692,7 +3983,7 @@ components:
           type:
           - string
           - 'null'
-          description: "Divider label, e.g. `今天`."
+          description: Divider label, e.g. `今天`.
         icon:
           type:
           - string
@@ -4592,9 +4883,9 @@ components:
             $ref: '#/components/schemas/ModelProvider'
     ProviderKind:
       type: string
-      description: The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need
-        an endpoint; `openai_responses` also an API key. `scripted` serves canned replies (tests and the demo seed) and is
-        accepted only when the server registered a factory for it.
+      description: The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need an
+        endpoint; `openai_responses` also an API key. `scripted` serves canned replies (tests and the demo seed) and is accepted
+        only when the server registered a factory for it.
       enum:
       - openai_compat
       - anthropic
@@ -5132,7 +5423,8 @@ components:
           type:
           - string
           - 'null'
-          description: Pin the merge to this worker's branch incarnation. A detached historical session cannot merge a same-name recreation.
+          description: Pin the merge to this worker's branch incarnation. A detached historical session cannot merge a same-name
+            recreation.
         strategy:
           type: string
           enum:
@@ -5145,19 +5437,13 @@ components:
           default: false
     MergeResult:
       type: object
-      description: >-
-        A merge that ran. merged=false means it hit conflicts: nothing changed
-        and the branch stays. Refusals are errors instead: 409 `dirty`
-        (details[0] lists uncommitted files under `branch`, the branch
-        worktree; `main`, the project's checkout that has the base checked
-        out; or `base`, another worktree that has it), 409 `busy` (a worker
-        session still runs in the branch; details[0].session_id), 409
-        `merge_refused` (GitHub would not merge the pull request, e.g.
-        branch protection or required checks; nothing changed), 422
-        `invalid` (unknown strategy or base), 422 `git_failed` (git or gh
-        failed; message has its output), 404 `not_found`, 503
-        `machine_offline`. A GitHub-ready project merges the open pull
-        request 开 PR recorded, else creates one and merges it.
+      description: 'A merge that ran. merged=false means it hit conflicts: nothing changed and the branch stays. Refusals
+        are errors instead: 409 `dirty` (details[0] lists uncommitted files under `branch`, the branch worktree; `main`, the
+        project''s checkout that has the base checked out; or `base`, another worktree that has it), 409 `busy` (a worker
+        session still runs in the branch; details[0].session_id), 409 `merge_refused` (GitHub would not merge the pull request,
+        e.g. branch protection or required checks; nothing changed), 422 `invalid` (unknown strategy or base), 422 `git_failed`
+        (git or gh failed; message has its output), 404 `not_found`, 503 `machine_offline`. A GitHub-ready project merges
+        the open pull request 开 PR recorded, else creates one and merges it.'
       required:
       - merged
       - branch
@@ -5446,8 +5732,7 @@ components:
           - group
         group_note:
           type: string
-          description: The owner's note for the chat, given to the agent at a conversation's start
-            and again when it changes.
+          description: The owner's note for the chat, given to the agent at a conversation's start and again when it changes.
         note_version:
           type: integer
           description: Bumped on every note change.
@@ -5580,7 +5865,7 @@ components:
           type: string
         when:
           type: string
-          description: "Human schedule text, e.g. 每天 09:00."
+          description: Human schedule text, e.g. 每天 09:00.
         cron:
           type:
           - string
@@ -5637,8 +5922,8 @@ components:
           format: date-time
     ScheduleCreate:
       type: object
-      description: A cron expression or a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`), and either a `message`
-        for the agent or a plugin's `plugin_id` + `job`.
+      description: A cron expression or a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`), and either a `message` for the
+        agent or a plugin's `plugin_id` + `job`.
       required:
       - title
       - agent_id
@@ -5661,8 +5946,8 @@ components:
           type: string
         session_id:
           type: string
-          description: Conversation each run is delivered to (e.g. `dm-review`); omitted or empty means the schedule's
-            own job conversation.
+          description: Conversation each run is delivered to (e.g. `dm-review`); omitted or empty means the schedule's own
+            job conversation.
         enabled:
           type: boolean
           default: true
@@ -5845,9 +6130,8 @@ components:
           - string
           - 'null'
         gives:
-          description: What the new version's manifest declares, for the update's trust confirmation.
-            Absent when the market was last read before entries carried it; check for updates
-            again to get it.
+          description: What the new version's manifest declares, for the update's trust confirmation. Absent when the market
+            was last read before entries carried it; check for updates again to get it.
           type: array
           items:
             $ref: '#/components/schemas/MarketGive'
@@ -6216,8 +6500,8 @@ components:
           type: array
           items:
             type: string
-          description: Choices with no chat to notify yet (the owner has never written to the bot
-            there); asks are notified there once they do.
+          description: Choices with no chat to notify yet (the owner has never written to the bot there); asks are notified
+            there once they do.
         default_model:
           type: string
         backup_dir:
@@ -6345,24 +6629,35 @@ components:
           format: date-time
         server:
           type: object
-          required: [version, commit, kind]
+          required:
+          - version
+          - commit
+          - kind
           properties:
             version:
               type: string
             commit:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
             kind:
               type: string
         database:
           type: object
-          required: [status]
+          required:
+          - status
           properties:
             status:
               type: string
-              enum: [connected, disconnected]
+              enum:
+              - connected
+              - disconnected
         service:
           type: object
-          required: [unit, active, enabled]
+          required:
+          - unit
+          - active
+          - enabled
           properties:
             unit:
               type: string
@@ -6375,47 +6670,93 @@ components:
           description: yes/no when loginctl answered, otherwise unknown.
         machine:
           type: object
-          required: [id, name, status, connected, protocol, version, last_heartbeat, heartbeat_age_seconds]
+          required:
+          - id
+          - name
+          - status
+          - connected
+          - protocol
+          - version
+          - last_heartbeat
+          - heartbeat_age_seconds
           properties:
             id:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
             name:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
             status:
               type: string
-              enum: [online, offline, connecting, unknown, not_registered]
+              enum:
+              - online
+              - offline
+              - connecting
+              - unknown
+              - not_registered
             connected:
-              type: [boolean, 'null']
+              type:
+              - boolean
+              - 'null'
               description: Live socket state in the API process; null for the standalone CLI.
             protocol:
-              type: [integer, 'null']
+              type:
+              - integer
+              - 'null'
             version:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
             last_heartbeat:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
               format: date-time
             heartbeat_age_seconds:
-              type: [integer, 'null']
+              type:
+              - integer
+              - 'null'
         backup:
           type: object
-          required: [dir, dir_known, last_path, last_at, age_seconds, status, last_success]
+          required:
+          - dir
+          - dir_known
+          - last_path
+          - last_at
+          - age_seconds
+          - status
+          - last_success
           properties:
             dir:
               type: string
             dir_known:
               type: boolean
             last_path:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
             last_at:
-              type: [string, 'null']
+              type:
+              - string
+              - 'null'
               format: date-time
             age_seconds:
-              type: [integer, 'null']
+              type:
+              - integer
+              - 'null'
             status:
               type: string
-              enum: [success, failed, none, unknown]
+              enum:
+              - success
+              - failed
+              - none
+              - unknown
             last_success:
-              type: [boolean, 'null']
+              type:
+              - boolean
+              - 'null'
     UsageDay:
       type: object
       required:
@@ -6779,7 +7120,8 @@ components:
           type:
           - string
           - 'null'
-          description: Display name shown before the branch name — the owner's title, else the first run's title; null for @base.
+          description: Display name shown before the branch name — the owner's title, else the first run's title; null for
+            @base.
         listed_as:
           type: string
           enum:
@@ -6787,7 +7129,8 @@ components:
           - idle
         main_checkout:
           type: boolean
-          description: The stable owner-checkout workspace. Its id/name are `@base`; live_branch names the branch currently checked out there.
+          description: The stable owner-checkout workspace. Its id/name are `@base`; live_branch names the branch currently
+            checked out there.
         live_branch:
           type:
           - string
@@ -6822,7 +7165,8 @@ components:
           - type: 'null'
         sessions:
           type: array
-          description: Recent worker sessions on this branch, newest first, capped at 30; use session_count and sessions_next_cursor for older runs.
+          description: Recent worker sessions on this branch, newest first, capped at 30; use session_count and sessions_next_cursor
+            for older runs.
           items:
             $ref: '#/components/schemas/TreeAgentSession'
         changes:
@@ -6967,17 +7311,17 @@ components:
       - $ref: '#/components/schemas/LiveTerminalExit'
     LiveDataFrame:
       type: object
-      description: A `snapshot` comes after each subscribe to a topic that has one. A `snapshot` with `data` null means
-        changes may have been missed (the server's change feed reconnected); refetch the topic over HTTP. `data` is
-        shaped per topic by `LiveFrameData`.
+      description: A `snapshot` comes after each subscribe to a topic that has one. A `snapshot` with `data` null means changes
+        may have been missed (the server's change feed reconnected); refetch the topic over HTTP. `data` is shaped per topic
+        by `LiveFrameData`.
       required:
       - topic
       - op
       properties:
         topic:
           type: string
-          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `plugins`, `machines`,
-            `projects`.'
+          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `plugins`,
+            `machines`, `projects`.'
         op:
           type: string
           enum:
@@ -6990,7 +7334,8 @@ components:
           - $ref: '#/components/schemas/LiveFrameData'
           - type: 'null'
     LiveFrameData:
-      description: "The `data` payload of a `LiveDataFrame`, shaped by the frame's `topic` prefix and `op`. The union is intentionally loose: a frame validates when its data matches any topic shape."
+      description: 'The `data` payload of a `LiveDataFrame`, shaped by the frame''s `topic` prefix and `op`. The union is
+        intentionally loose: a frame validates when its data matches any topic shape.'
       anyOf:
       - $ref: '#/components/schemas/Tree'
       - $ref: '#/components/schemas/Overview'
@@ -7065,9 +7410,9 @@ components:
     LivePartial:
       type: object
       description: 'A streamed reply fragment on `session:<id>` (an `upsert`), for worker sessions and agent conversations
-        alike. `partial.text` is the text since the previous fragment: append it to the live tail of its kind. `reset`
-        drops the tail first (a new model call or a retry). The tail ends when the final entry is appended or the session
-        stops running.'
+        alike. `partial.text` is the text since the previous fragment: append it to the live tail of its kind. `reset` drops
+        the tail first (a new model call or a retry). The tail ends when the final entry is appended or the session stops
+        running.'
       required:
       - session_id
       - partial
@@ -7138,3 +7483,221 @@ components:
         reason:
           type: string
           description: Why there is no shell (the session has no branch, its machine is offline...).
+    ViewDescriptor:
+      type: object
+      required:
+      - id
+      - title
+      - plugin_id
+      - plugin_name
+      - places
+      properties:
+        id:
+          type: string
+          description: '`<plugin>.<name>`.'
+        title:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        plugin_id:
+          type: string
+        plugin_name:
+          type: string
+        places:
+          type: array
+          items:
+            type: string
+            enum:
+            - home
+            - page
+            - side
+        needs:
+          type:
+          - string
+          - 'null'
+          enum:
+          - branch
+          - chat
+          - null
+          description: A side view only beside a conversation that has it.
+    ViewData:
+      allOf:
+      - $ref: '#/components/schemas/ViewDescriptor'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: ./events.schema.json#/$defs/Shape
+    PluginAction:
+      type: object
+      required:
+      - id
+      - plugin_id
+      - title
+      - input
+      - by
+      - ask
+      properties:
+        id:
+          type: string
+          description: '`<plugin>.<name>`.'
+        plugin_id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        input:
+          type: array
+          description: Manifest `Field` declarations.
+          items:
+            type: object
+            additionalProperties: true
+        by:
+          type: array
+          items:
+            type: string
+            enum:
+            - owner
+            - bot
+        ask:
+          type: boolean
+    ActionRun:
+      type: object
+      required:
+      - id
+      - action_id
+      - title
+      - plugin_id
+      - input
+      - caller
+      - status
+      - text
+      - shape
+      - created_at
+      properties:
+        id:
+          type: string
+        action_id:
+          type: string
+        title:
+          type: string
+        plugin_id:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        caller:
+          type: string
+          enum:
+          - owner
+          - bot
+        status:
+          type: string
+          enum:
+          - running
+          - done
+          - failed
+        text:
+          type: string
+        shape:
+          anyOf:
+          - $ref: ./events.schema.json#/$defs/Shape
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+    PluginEvent:
+      type: object
+      required:
+      - id
+      - plugin_id
+      - plugin_name
+      - title
+      properties:
+        id:
+          type: string
+          description: '`<plugin>.<name>`.'
+        plugin_id:
+          type: string
+        plugin_name:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        title:
+          type: string
+        description:
+          type: string
+        data:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'The details it carries: key -> what it is.'
+    ActionMode:
+      type: string
+      enum:
+      - 'off'
+      - ask
+      - allow
+      description: Not at all, after asking the owner, or right away.
+    AgentPlugin:
+      type: object
+      required:
+      - plugin_id
+      - name
+      - 'on'
+      - engine
+      - actions
+      - fields
+      - values
+      properties:
+        plugin_id:
+          type: string
+        name:
+          type: string
+        icon:
+          type:
+          - string
+          - 'null'
+        desc:
+          type: string
+        'on':
+          type: boolean
+          description: Whether the Bot uses the plugin at all.
+        engine:
+          type: boolean
+          description: It brings a coding engine the Bot can start Workers with.
+        actions:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - title
+            - mode
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              mode:
+                $ref: '#/components/schemas/ActionMode'
+        fields:
+          type: array
+          description: 'The plugin''s `scope: bot` fields.'
+          items:
+            type: object
+            additionalProperties: true
+        values:
+          type: object
+          additionalProperties: true
+          description: This Bot's values, the plugin-wide ones where it has none.

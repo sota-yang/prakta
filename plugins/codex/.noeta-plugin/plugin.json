@@ -12,7 +12,7 @@
     "拿不准时把问题发给你"
   ],
   "limits": ["只改分支目录里的文件，由你决定要不要合并"],
-  "api": 1,
+  "api": 2,
   "brings": { "workers": ["prakta_plugin_codex:CodexWorker"] },
   "settings": [
     {

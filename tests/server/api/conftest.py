@@ -2,7 +2,7 @@
 
 Real Postgres (migrated per test), a real machine daemon over its socket,
 the real facade graph with a scripted noeta provider and a deterministic
-in-memory worker engine, plus one fake card/panel plugin directory. Every
+in-memory worker engine, plus one fake plugin directory with views and an action. Every
 route is exercised through the ASGI app with an authenticated cookie.
 """
 
@@ -23,6 +23,7 @@ import pytest
 import pytest_asyncio
 from noeta.testing import ScriptedProvider, reply
 
+import prakta_sdk
 from prakta.app import build_container
 from prakta.config import Config
 from prakta_sdk import CheckResult, ModelInfo, Run, Worker
@@ -110,30 +111,26 @@ class ScriptedWorker(Worker):
         return self.runs[0] if self.runs else ScriptedRun()
 
 
-CARD_PLUGIN = """
+DEMO_PLUGIN = """
 import prakta_sdk
 
 
-class DemoCard(prakta_sdk.Card):
-    name = "demo"
-    title = "Demo card"
-    icon = "doc"
-
-    async def data(self, ctx):
-        return prakta_sdk.Rows(rows=(
-            prakta_sdk.Row(text="first", aside="12", href="session:w-demo"),
-            prakta_sdk.Row(text="second"),
-        ))
+async def summary(ctx, target):
+    return prakta_sdk.Rows(rows=(
+        prakta_sdk.Row(text="first", aside="12", href="session:w-demo"),
+        prakta_sdk.Row(text="second", actions=(prakta_sdk.Button("greet", {"who": "ada"}),)),
+    ))
 
 
-class DemoPanel(prakta_sdk.Panel):
-    name = "demo-panel"
-    title = "Demo panel"
-    icon = "doc"
-    applies_to = "branch"
+async def branch(ctx, target):
+    return prakta_sdk.Markdown(text="on " + target.branch)
 
-    async def data(self, ctx, target):
-        return prakta_sdk.Markdown(text="panel for " + target.id)
+
+async def greet(ctx, input):
+    return prakta_sdk.ActionResult(
+        text=ctx.settings["greeting"] + " " + input["who"],
+        shape=prakta_sdk.Facts(items=(prakta_sdk.Fact("who", input["who"]),)),
+    )
 """
 
 
@@ -148,15 +145,41 @@ def write_fake_plugin(root: Path, tag: str) -> None:
                 "version": "0.1.0",
                 "title": "Demo Card Plugin",
                 "description": "Conformance fake plugin",
-                "api": 1,
-                "brings": {"cards": [f"{module}:DemoCard"], "panels": [f"{module}:DemoPanel"]},
+                "api": prakta_sdk.API,
+                "views": [
+                    {
+                        "name": "summary",
+                        "title": "Demo view",
+                        "places": ["home", "page"],
+                        "run": f"{module}:summary",
+                    },
+                    {
+                        "name": "demo_panel",
+                        "title": "Demo panel",
+                        "places": ["side"],
+                        "needs": "branch",
+                        "run": f"{module}:branch",
+                    },
+                ],
+                "actions": [
+                    {
+                        "name": "greet",
+                        "title": "Greet",
+                        "input": [
+                            {"key": "who", "title": "Who", "type": "string", "required": True}
+                        ],
+                        "ask": True,
+                        "run": f"{module}:greet",
+                    }
+                ],
+                "events": [{"name": "greeted", "title": "Someone was greeted"}],
                 "settings": [
                     {"key": "greeting", "title": "Greeting", "type": "string", "default": "hi"}
                 ],
             }
         )
     )
-    (plugin / f"{module}.py").write_text(CARD_PLUGIN.replace("demo_card_mod", module))
+    (plugin / f"{module}.py").write_text(DEMO_PLUGIN.replace("demo_card_mod", module))
     skill = plugin / "skills" / "demo-guide"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(

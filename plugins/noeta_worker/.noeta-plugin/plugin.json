@@ -8,7 +8,7 @@
   "examples": ["给这个项目写一份上手说明"],
   "abilities": ["读写你添加的项目", "在项目里运行命令"],
   "limits": ["改动都在单独的分支上，由你决定要不要合并"],
-  "api": 1,
+  "api": 2,
   "brings": { "workers": ["prakta_plugin_noeta_worker:NoetaWorker"] },
   "settings": [
     {

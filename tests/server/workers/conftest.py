@@ -255,6 +255,12 @@ class FakeRouting:
 class FakePlugins:
     """The built-in workers as the plugins block would make them."""
 
+    def __init__(self) -> None:
+        self.off: set[tuple[str, str]] = set()
+
+    def bot_uses_worker(self, agent_id: str, worker: str) -> bool:
+        return (agent_id, worker) not in self.off
+
     def title_for_worker(self, name: str) -> str | None:
         return {"replay": "Claude Code"}.get(name)
 

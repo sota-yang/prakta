@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -10,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute
 
+import prakta_sdk
 from prakta.projects import ProjectError
 
 from . import views
@@ -84,13 +86,20 @@ async def builtin_cards(api: Api) -> list[dict[str, Any]]:
 
 
 async def cards(api: Api) -> list[dict[str, Any]]:
-    """The built-in cards, then every active plugin card with its data, its
-    descriptor naming the plugin."""
-    names = await views.plugin_names(api)
-    out = await api.plugins.cards_data(machine=await views.main_machine(api))
-    for card in out:
-        descriptor = card["descriptor"]
-        descriptor["plugin_name"] = names.get(str(descriptor.get("plugin_id") or ""))
+    """The built-in cards, then every view plugins show on the start page."""
+    target = prakta_sdk.ViewTarget(place="home")
+    shown = await api.plugins.views("home")
+    data = await asyncio.gather(*(api.plugins.view_data(v["id"], target) for v in shown))
+    out = [
+        {
+            "descriptor": {
+                **{k: v[k] for k in ("id", "title", "icon", "plugin_id", "plugin_name")},
+                "kind": "plugin",
+            },
+            "data": v["data"],
+        }
+        for v in data
+    ]
     return [*await builtin_cards(api), *out]
 
 

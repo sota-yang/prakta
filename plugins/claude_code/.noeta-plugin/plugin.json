@@ -12,7 +12,7 @@
     "拿不准时把问题发给你"
   ],
   "limits": ["改动都在单独的分支上，由你决定要不要合并"],
-  "api": 1,
+  "api": 2,
   "brings": { "workers": ["prakta_plugin_claude_code:ClaudeCodeWorker"] },
   "settings": [
     {

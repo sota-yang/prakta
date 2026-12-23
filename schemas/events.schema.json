@@ -61,10 +61,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["label"],
-      "properties": {
-        "label": { "type": "string" },
-        "description": { "type": "string" }
-      }
+      "properties": { "label": { "type": "string" }, "description": { "type": "string" } }
     },
     "AskQuestion": {
       "type": "object",
@@ -89,10 +86,7 @@
         "title": { "type": "string" },
         "tool_name": { "type": "string" },
         "arg": { "type": "object", "additionalProperties": true },
-        "questions": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/AskQuestion" }
-        }
+        "questions": { "type": "array", "items": { "$ref": "#/$defs/AskQuestion" } }
       }
     },
     "Usage": {
@@ -112,9 +106,7 @@
     "QuotaReset": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {
-        "resets_at": { "type": "string", "format": "date-time" }
-      }
+      "properties": { "resets_at": { "type": "string", "format": "date-time" } }
     },
     "Ended": {
       "type": "object",
@@ -129,9 +121,7 @@
         },
         "message": { "type": "string" },
         "exit_code": { "type": "integer" },
-        "quota": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/QuotaReset" }]
-        }
+        "quota": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/QuotaReset" }] }
       },
       "allOf": [
         {
@@ -141,14 +131,19 @@
       ]
     },
     "Shape": {
-      "description": "A plugin card/panel data shape rendered by the shell (Decision 27).",
+      "description": "What a plugin's view, action result or opener hands the shell to draw (Decision 27).",
       "oneOf": [
         { "$ref": "#/$defs/Rows" },
         { "$ref": "#/$defs/Number" },
         { "$ref": "#/$defs/Markdown" },
         { "$ref": "#/$defs/Diff" },
         { "$ref": "#/$defs/FileTree" },
-        { "$ref": "#/$defs/Url" }
+        { "$ref": "#/$defs/Url" },
+        { "$ref": "#/$defs/Facts" },
+        { "$ref": "#/$defs/Metrics" },
+        { "$ref": "#/$defs/Agenda" },
+        { "$ref": "#/$defs/Form" },
+        { "$ref": "#/$defs/Pages" }
       ],
       "discriminator": { "propertyName": "type" }
     },
@@ -164,7 +159,10 @@
           "type": ["number", "integer"],
           "description": "Numeric value when the row's trailing figure is a quantity; `aside` may still carry the formatted label."
         },
-        "href": { "type": "string" }
+        "href": { "type": "string" },
+        "tone": { "$ref": "#/$defs/Tone" },
+        "body": { "type": "string", "description": "Markdown shown once the row is opened." },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
       }
     },
     "Rows": {
@@ -174,7 +172,8 @@
       "properties": {
         "type": { "const": "rows" },
         "title": { "type": "string" },
-        "rows": { "type": "array", "items": { "$ref": "#/$defs/Row" } }
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/Row" } },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
       }
     },
     "Number": {
@@ -194,7 +193,8 @@
       "required": ["type", "text"],
       "properties": {
         "type": { "const": "markdown" },
-        "text": { "type": "string" }
+        "text": { "type": "string" },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
       }
     },
     "DiffFile": {
@@ -229,10 +229,7 @@
         "path": { "type": "string" },
         "is_dir": { "type": "boolean" },
         "mark": { "enum": ["new", "modified", "deleted", ""] },
-        "children": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/FileNode" }
-        }
+        "children": { "type": "array", "items": { "$ref": "#/$defs/FileNode" } }
       }
     },
     "FileTree": {
@@ -253,6 +250,146 @@
         "type": { "const": "url" },
         "url": { "type": "string", "format": "uri" },
         "title": { "type": "string" }
+      }
+    },
+    "Tone": {
+      "description": "How a value stands: fine, waiting for someone, or broken.",
+      "enum": ["", "good", "wait", "bad"]
+    },
+    "Button": {
+      "description": "Starts one of the plugin's own actions with `input` filled in; an empty `label` means the action's title.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action"],
+      "properties": {
+        "action": { "type": "string" },
+        "input": { "type": "object", "additionalProperties": true },
+        "label": { "type": "string" }
+      }
+    },
+    "Fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string" },
+        "tone": { "$ref": "#/$defs/Tone" },
+        "href": { "type": "string" }
+      }
+    },
+    "Facts": {
+      "description": "What is known about one thing, as label and value pairs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "facts" },
+        "title": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/Fact" } },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
+      }
+    },
+    "Metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string", "description": "Already formatted." },
+        "delta": { "type": "string" },
+        "tone": { "$ref": "#/$defs/Tone" }
+      }
+    },
+    "Metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "metrics" },
+        "title": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/Metric" } },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
+      }
+    },
+    "AgendaItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "text"],
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "ISO-8601 with an offset, as is `end`; an empty `end` means open."
+        },
+        "end": { "type": "string" },
+        "text": { "type": "string" },
+        "sub": { "type": "string" },
+        "href": { "type": "string" }
+      }
+    },
+    "Agenda": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "agenda" },
+        "title": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/AgendaItem" } },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
+      }
+    },
+    "Form": {
+      "description": "Input the owner checks before `action` runs with it; the fields are the action's own input.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "action"],
+      "properties": {
+        "type": { "const": "form" },
+        "title": { "type": "string" },
+        "action": { "type": "string" },
+        "values": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "Spot": {
+      "description": "A named place on a page a comment can point at; positions are fractions of the page. Without a page image the spots themselves are drawn.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "x", "y", "width", "height"],
+      "properties": {
+        "name": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "text": { "type": "string" },
+        "image": { "type": "string" },
+        "size": { "type": "number" },
+        "bold": { "type": "boolean" }
+      }
+    },
+    "Page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spots"],
+      "properties": {
+        "title": { "type": "string" },
+        "image": {
+          "type": "string",
+          "description": "In a plugin's answer a file in the opener's work directory; the API replaces it with a signed URL."
+        },
+        "spots": { "type": "array", "items": { "$ref": "#/$defs/Spot" } }
+      }
+    },
+    "Pages": {
+      "description": "A paged document.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "pages"],
+      "properties": {
+        "type": { "const": "pages" },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/Page" } },
+        "ratio": { "type": "number", "description": "A page's width over its height." },
+        "note": { "type": "string" }
       }
     }
   }

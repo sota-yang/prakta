@@ -1,9 +1,10 @@
-"""The GitHub card and panel against recorded ``gh`` output on a fake machine."""
+# ruff: noqa: RUF001
+"""The GitHub plugin against recorded ``gh`` output on a fake machine."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points, version
 from pathlib import Path
@@ -13,18 +14,22 @@ import pytest
 from referencing import Registry, Resource
 
 import prakta_sdk
-from prakta_plugin_github_prs import PrWatch, PullRequestPanel, PullRequestsCard
+from prakta_plugin_github_prs import (
+    PrWatch,
+    branch_pull_request,
+    comment,
+    merge,
+    pull_requests,
+    rerun,
+)
 from prakta_plugin_github_prs.watch import (
     PR_LIST_FIELDS,
     STATE_FILE,
     comments_needed,
     fingerprint,
-    format_pr_message,
     load_state,
     observe_pr,
     parse_repos,
-    record_failure,
-    record_success,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -110,6 +115,9 @@ class FakeMachine:
         raise NotImplementedError
 
 
+HOME = prakta_sdk.ViewTarget(place="home")
+
+
 def card_machine() -> FakeMachine:
     return FakeMachine(
         {
@@ -130,27 +138,36 @@ def card_machine() -> FakeMachine:
     )
 
 
-async def test_card_lists_prs_waiting_for_you_with_their_checks() -> None:
+async def test_the_list_lists_prs_waiting_for_you_with_their_checks() -> None:
     machine = card_machine()
     ctx = prakta_sdk.PluginContext(
         name="github_prs", settings={"repos": "", "limit": 10}, machine=machine
     )
 
-    shape = await PullRequestsCard().data(ctx)
+    shape = await pull_requests(ctx, HOME)
 
     assert isinstance(shape, prakta_sdk.Rows)
     SHAPE.validate(prakta_sdk.to_json(shape))
     assert shape.rows == (
         prakta_sdk.Row(
             text="#41 转发层重试改成退避",
-            sub="等你评审",
-            aside="relaydesk　检查过了",
+            sub="relaydesk，等你评审",
+            aside="检查过了",
+            tone="good",
             href="https://github.com/acme/relaydesk/pull/41",
+            actions=(
+                prakta_sdk.Button("merge", {"pr": "https://github.com/acme/relaydesk/pull/41"}),
+            ),
         ),
         prakta_sdk.Row(
             text="#12 chat-approvals: buttons",
-            aside="noeta-plugins　检查在跑",
+            sub="noeta-plugins",
+            aside="检查在跑",
+            tone="wait",
             href="https://github.com/acme/noeta-plugins/pull/12",
+            actions=(
+                prakta_sdk.Button("merge", {"pr": "https://github.com/acme/noeta-plugins/pull/12"}),
+            ),
         ),
     )
     search, _, _, _ = machine.calls
@@ -160,12 +177,12 @@ async def test_card_lists_prs_waiting_for_you_with_their_checks() -> None:
     assert env is not None and env["GH_PROMPT_DISABLED"] == "1"
 
 
-async def test_card_scopes_to_configured_repos_and_limit() -> None:
+async def test_the_list_scopes_to_configured_repos_and_limit() -> None:
     machine = card_machine()
     settings = {"repos": "acme/relaydesk\nacme/noeta-plugins", "limit": 1}
     ctx = prakta_sdk.PluginContext(name="github_prs", settings=settings, machine=machine)
 
-    shape = await PullRequestsCard().data(ctx)
+    shape = await pull_requests(ctx, HOME)
 
     assert isinstance(shape, prakta_sdk.Rows)
     assert [row.text for row in shape.rows] == ["#41 转发层重试改成退避"]
@@ -173,21 +190,19 @@ async def test_card_scopes_to_configured_repos_and_limit() -> None:
     assert argv[-6:] == ["--limit", "1", "--repo", "acme/relaydesk", "--repo", "acme/noeta-plugins"]
 
 
-async def test_card_without_a_machine_or_with_gh_failing_raises() -> None:
+async def test_the_list_without_a_machine_or_with_gh_failing_raises() -> None:
     with pytest.raises(RuntimeError, match="no machine"):
-        await PullRequestsCard().data(prakta_sdk.PluginContext(name="github_prs"))
+        await pull_requests(prakta_sdk.PluginContext(name="github_prs"), HOME)
     failing = FakeMachine(
         {("gh",): (4, "To get started with GitHub CLI, please run: gh auth login")}
     )
     ctx = prakta_sdk.PluginContext(name="github_prs", machine=failing)
     with pytest.raises(RuntimeError, match="exited 4: To get started"):
-        await PullRequestsCard().data(ctx)
+        await pull_requests(ctx, HOME)
 
 
-def branch_target(machine: FakeMachine) -> prakta_sdk.PanelTarget:
-    return prakta_sdk.PanelTarget(
-        kind="branch",
-        id="relaydesk/fix-502",
+def branch_target(machine: FakeMachine) -> prakta_sdk.ViewTarget:
+    return prakta_sdk.ViewTarget(
         machine=machine,
         path="/work/relaydesk/fix-502",
         branch="fix-502",
@@ -195,35 +210,36 @@ def branch_target(machine: FakeMachine) -> prakta_sdk.PanelTarget:
     )
 
 
-async def test_panel_shows_the_branch_pr_review_and_checks() -> None:
+async def test_the_branch_view_shows_the_branch_pr_review_and_checks() -> None:
     machine = FakeMachine(
         {("gh", "pr", "view", "fix-502"): (0, fixture("view_branch_fix-502.json"))}
     )
 
-    shape = await PullRequestPanel().data(
+    shape = await branch_pull_request(
         prakta_sdk.PluginContext(name="github_prs"), branch_target(machine)
     )
 
-    assert isinstance(shape, prakta_sdk.Rows)
+    assert isinstance(shape, prakta_sdk.Facts)
     SHAPE.validate(prakta_sdk.to_json(shape))
     assert shape.title == "#41 转发层重试改成退避"
-    assert [(r.text, r.aside) for r in shape.rows] == [
+    assert [(f.label, f.value) for f in shape.items] == [
         ("状态", "开着"),
-        ("fix-502 → main", ""),
+        ("分支", "fix-502 → main"),
         ("评审", "通过了"),
         ("make check", "过了"),
         ("lint", "没过"),
     ]
-    assert shape.rows[0].href == "https://github.com/acme/relaydesk/pull/41"
+    assert shape.items[0].href == "https://github.com/acme/relaydesk/pull/41"
+    assert [b.action for b in shape.actions] == ["rerun"]
     assert machine.calls[0][1] == "/work/relaydesk/fix-502"
 
 
-async def test_panel_for_a_branch_without_a_pr() -> None:
+async def test_the_branch_view_for_a_branch_without_a_pr() -> None:
     machine = FakeMachine({("gh",): (1, 'no pull requests found for branch "fix-502"')})
-    shape = await PullRequestPanel().data(
+    shape = await branch_pull_request(
         prakta_sdk.PluginContext(name="github_prs"), branch_target(machine)
     )
-    assert shape == prakta_sdk.Rows(title="这个分支还没有 PR")
+    assert shape == prakta_sdk.Facts(title="这个分支还没有 PR")
 
 
 def watch_pr(state: str = "SUCCESS", decision: str = "", updated: str = "1") -> dict:
@@ -249,7 +265,7 @@ def test_watch_baseline_check_and_review_transitions() -> None:
 
     pr = watch_pr("FAILURE", updated="2")
     events, failing = observe_pr(pr, baseline)
-    assert [event.kind for event in events] == ["checks"]
+    assert [event.kind for event in events] == ["checks_failed"]
     assert "CI / test" in events[0].text
     assert events[0].fingerprint == fingerprint("checks", ["CI / test"])
 
@@ -258,19 +274,23 @@ def test_watch_baseline_check_and_review_transitions() -> None:
     events, recovered_state = observe_pr(recovered, failing)
     assert events == []
     failed_again = watch_pr("FAILURE", updated="4")
-    assert [event.kind for event in observe_pr(failed_again, recovered_state)[0]] == ["checks"]
+    assert [event.kind for event in observe_pr(failed_again, recovered_state)[0]] == [
+        "checks_failed"
+    ]
 
     requested = watch_pr(decision="CHANGES_REQUESTED", updated="5")
     events, review_state = observe_pr(requested, recovered_state)
-    assert [event.kind for event in events] == ["review"]
+    assert [event.kind for event in events] == ["changes_requested"]
     assert observe_pr(requested, review_state)[0] == []
     approved = watch_pr(decision="APPROVED", updated="6")
     _, approved_state = observe_pr(approved, review_state)
     requested_again = watch_pr(decision="CHANGES_REQUESTED", updated="7")
-    assert [event.kind for event in observe_pr(requested_again, approved_state)[0]] == ["review"]
+    assert [event.kind for event in observe_pr(requested_again, approved_state)[0]] == [
+        "changes_requested"
+    ]
 
 
-def test_watch_comment_baseline_new_comment_and_message_format() -> None:
+def test_watch_comment_baseline_and_new_comment() -> None:
     pr = watch_pr("FAILURE")
     details = {
         "comments": [{"id": "c1", "author": {"login": "alice"}, "body": "old comment"}],
@@ -307,26 +327,6 @@ def test_watch_comment_baseline_new_comment_and_message_format() -> None:
     assert events[0].kind == "comment"
     assert "bob" in events[0].text and "regression test. Second line." in events[0].text
 
-    message = format_pr_message("acme/widgets", pr, events)
-    for expected in (
-        "acme/widgets #7",
-        "Fix watch",
-        pr["url"],
-        "fix-watch → main",
-        "regression test",
-        "决定是否派 Agent",
-    ):
-        assert expected in message
-
-
-def test_watch_error_episode_is_alerted_once_until_success() -> None:
-    state: dict = {}
-    assert record_failure(state, "repo:acme/widgets", "not logged in") is True
-    assert record_failure(state, "repo:acme/widgets", "not logged in") is False
-    assert state["errors"]["repo:acme/widgets"]["consecutive"] == 2
-    record_success(state, "repo:acme/widgets")
-    assert record_failure(state, "repo:acme/widgets", "not logged in") is True
-
 
 def test_watch_repo_settings_accept_text_and_lists() -> None:
     assert parse_repos(" acme/a,\nacme/b\nacme/a, other/c ") == [
@@ -338,131 +338,167 @@ def test_watch_repo_settings_accept_text_and_lists() -> None:
     assert parse_repos(None) == []
 
 
-async def test_watch_job_persists_baseline_and_only_wakes_on_transition(
-    tmp_path: Path,
-) -> None:
-    pr = watch_pr()
-    url = ("gh", "pr", "list")
-    machine = FakeMachine({url: (0, json.dumps([pr]))})
-    sent: list[tuple[str, str]] = []
+@dataclass
+class Watched:
+    """The watch job against canned ``gh`` output, collecting what it reports."""
 
-    async def messenger(text: str, agent_id: str) -> None:
-        sent.append((text, agent_id))
+    tmp_path: Path
+    prs: list[dict]
+    settings: dict = field(default_factory=dict)
+    reported: list[tuple[str, str, str, dict]] = field(default_factory=list)
+    machine: FakeMachine = field(init=False)
 
-    ctx = prakta_sdk.PluginContext(
-        name="github_prs",
-        settings={"repos": "acme/widgets", "agent_id": "worker-a"},
-        data_dir=str(tmp_path),
-        machine=machine,
-        messenger=messenger,
-    )
-    await PrWatch().run(ctx)
-    assert sent == []
-    assert (tmp_path / STATE_FILE).exists()
+    def __post_init__(self) -> None:
+        self.machine = FakeMachine({("gh", "search", "prs"): (0, "[]")})
+        self.show(self.prs)
 
-    pr = watch_pr("FAILURE", updated="2")
-    machine.answers[url] = (0, json.dumps([pr]))
-    await PrWatch().run(ctx)
-    assert len(sent) == 1
-    assert sent[0][1] == "worker-a"
-    assert "CI / test" in sent[0][0]
+    def show(self, prs: list[dict]) -> None:
+        self.machine.answers[("gh", "pr", "list")] = (0, json.dumps(prs))
 
-    await PrWatch().run(ctx)
-    assert len(sent) == 1
-    state = load_state(tmp_path / STATE_FILE)
-    assert state["prs"]["acme/widgets#7"]["checks"] == "failed"
-    argv = machine.calls[0][0]
+    async def poll(self) -> None:
+        async def report(event: str, key: str, text: str, data: Mapping) -> None:
+            self.reported.append((event, key, text, dict(data)))
+
+        await PrWatch().run(
+            prakta_sdk.PluginContext(
+                name="github_prs",
+                settings={"repos": ["acme/widgets"], **self.settings},
+                data_dir=str(self.tmp_path),
+                machine=self.machine,
+                reporter=report,
+            )
+        )
+
+
+async def test_the_watch_reports_only_what_changed(tmp_path: Path) -> None:
+    watched = Watched(tmp_path, [watch_pr()])
+    await watched.poll()
+    assert watched.reported == []
+
+    watched.show([watch_pr("FAILURE", updated="2")])
+    await watched.poll()
+    await watched.poll()
+
+    ((event, key, text, data),) = watched.reported
+    assert event == "checks_failed"
+    assert key.startswith("acme/widgets#7:checks:") and key.endswith(":2")
+    assert "CI / test" in text
+    assert data == {
+        "repo": "acme/widgets",
+        "pr": "https://github.com/acme/widgets/pull/7",
+        "title": "Fix watch",
+        "branch": "fix-watch",
+    }
+    assert load_state(tmp_path / STATE_FILE)["prs"]["acme/widgets#7"]["checks"] == "failed"
+    argv = watched.machine.calls[0][0]
     assert argv[:6] == ["gh", "pr", "list", "--repo", "acme/widgets", "--state"]
     assert PR_LIST_FIELDS in argv
 
 
-async def test_watch_job_gh_failure_does_not_repeat_every_poll(tmp_path: Path) -> None:
-    prefix = ("gh", "pr", "list")
-    machine = FakeMachine({prefix: (4, "please run gh auth login")})
-    sent: list[tuple[str, str]] = []
-
-    async def messenger(text: str, agent_id: str) -> None:
-        sent.append((text, agent_id))
-
-    ctx = prakta_sdk.PluginContext(
-        name="github_prs",
-        settings={"repos": "acme/widgets"},
-        data_dir=str(tmp_path),
-        machine=machine,
-        messenger=messenger,
-    )
-    await PrWatch().run(ctx)
-    await PrWatch().run(ctx)
-    assert len(sent) == 1
-    assert "gh auth login" in sent[0][0]
-    assert sent[0][1] == ""
-
-    machine.answers[prefix] = (0, "[]")
-    await PrWatch().run(ctx)
-    machine.answers[prefix] = (4, "please run gh auth login")
-    await PrWatch().run(ctx)
-    assert len(sent) == 2
+async def test_a_pr_that_left_the_list_is_reported_when_merged(tmp_path: Path) -> None:
+    watched = Watched(tmp_path, [watch_pr()])
+    await watched.poll()
+    watched.show([])
+    watched.machine.answers[("gh", "pr", "view")] = (0, '{"state": "MERGED"}')
+    await watched.poll()
+    await watched.poll()
+    assert [(e, k) for e, k, _, _ in watched.reported] == [("merged", "acme/widgets#7")]
 
 
-async def test_watch_job_fetches_comments_only_when_enabled_and_active(
+async def test_a_new_review_request_is_reported_but_not_the_ones_already_there(
     tmp_path: Path,
 ) -> None:
-    pr = watch_pr()
-    url = pr["url"]
-    list_prefix = ("gh", "pr", "list")
-    view_prefix = ("gh", "pr", "view", url)
+    watched = Watched(tmp_path, [])
+    old = {"number": 1, "title": "Old", "url": "https://github.com/acme/widgets/pull/1"}
+    new = {
+        "number": 2,
+        "title": "New",
+        "url": "https://github.com/acme/widgets/pull/2",
+        "repository": {"nameWithOwner": "acme/widgets"},
+    }
+    asked = ("gh", "search", "prs")
+    watched.machine.answers[asked] = (0, json.dumps([old]))
+    await watched.poll()
+    watched.machine.answers[asked] = (0, json.dumps([old, new]))
+    await watched.poll()
+    await watched.poll()
+    assert [(e, k) for e, k, _, _ in watched.reported] == [("review_requested", new["url"])]
+
+
+async def test_the_watch_job_fails_when_gh_does(tmp_path: Path) -> None:
+    watched = Watched(tmp_path, [])
+    watched.machine.answers[("gh", "pr", "list")] = (4, "please run gh auth login")
+    with pytest.raises(RuntimeError, match="acme/widgets: gh pr list exited 4"):
+        await watched.poll()
+
+
+async def test_the_watch_reads_comments_only_when_enabled_and_active(tmp_path: Path) -> None:
+    view = ("gh", "pr", "view", "https://github.com/acme/widgets/pull/7")
     details = {"comments": [{"id": "c1", "body": "baseline"}], "reviews": []}
+    watched = Watched(tmp_path, [watch_pr()], settings={"include_comments": True})
+    watched.machine.answers[view] = (0, json.dumps(details))
+
+    def reads() -> int:
+        return sum(call[0][1:3] == ["pr", "view"] for call in watched.machine.calls)
+
+    await watched.poll()
+    await watched.poll()
+    assert reads() == 1 and watched.reported == []
+
+    watched.show([watch_pr(updated="2")])
+    details["comments"].append({"id": "c2", "author": {"login": "eve"}, "body": "new evidence"})
+    watched.machine.answers[view] = (0, json.dumps(details))
+    await watched.poll()
+    ((event, _, text, _),) = watched.reported
+    assert event == "comment" and "new evidence" in text
+
+
+def acting(machine: FakeMachine, **settings: object) -> prakta_sdk.PluginContext:
+    return prakta_sdk.PluginContext(name="github_prs", settings=dict(settings), machine=machine)
+
+
+async def test_merging_uses_the_chosen_method() -> None:
+    machine = FakeMachine({("gh", "pr", "merge"): (0, "")})
+    done = await merge(acting(machine, merge_method="squash"), {"pr": "acme/widgets#7"})
+    assert done == "已合并 acme/widgets#7"
+    assert machine.calls[0][0] == ["gh", "pr", "merge", "7", "--repo", "acme/widgets", "--squash"]
+    with pytest.raises(ValueError, match="不是 PR 的地址"):
+        await merge(acting(machine), {"pr": "seven"})
+
+
+async def test_rerunning_starts_only_failed_runs() -> None:
     machine = FakeMachine(
         {
-            list_prefix: (0, json.dumps([pr])),
-            view_prefix: (0, json.dumps(details)),
+            ("gh", "pr", "view"): (0, fixture("view_branch_fix-502.json")),
+            ("gh", "run", "rerun"): (0, ""),
         }
     )
-    sent: list[tuple[str, str]] = []
+    url = "https://github.com/acme/relaydesk/pull/41"
+    assert await rerun(acting(machine), {"pr": url}) == "已重跑 acme/relaydesk#41 没过的检查"
+    assert machine.calls[1][0] == [
+        "gh", "run", "rerun", "1", "--failed", "--repo", "acme/relaydesk",
+    ]  # fmt: skip
 
-    async def messenger(text: str, agent_id: str) -> None:
-        sent.append((text, agent_id))
-
-    ctx = prakta_sdk.PluginContext(
-        name="github_prs",
-        settings={"repos": "acme/widgets", "include_comments": True},
-        data_dir=str(tmp_path),
-        machine=machine,
-        messenger=messenger,
-    )
-    await PrWatch().run(ctx)
-    assert sum(call[0][1:3] == ["pr", "view"] for call in machine.calls) == 1
-    await PrWatch().run(ctx)
-    assert sum(call[0][1:3] == ["pr", "view"] for call in machine.calls) == 1
-    assert sent == []
-
-    pr = watch_pr(updated="2")
-    machine.answers[list_prefix] = (0, json.dumps([pr]))
-    details["comments"].append({"id": "c2", "author": {"login": "eve"}, "body": "new evidence"})
-    # FakeMachine snapshots answers as canned strings, as a real gh process
-    # would emit fresh output for each invocation.
-    machine.answers[view_prefix] = (0, json.dumps(details))
-    await PrWatch().run(ctx)
-    assert len(sent) == 1
-    assert "new evidence" in sent[0][0]
+    machine.answers[("gh", "pr", "view")] = (0, fixture("view_checks_41.json"))
+    assert "没有能重跑的检查" in await rerun(acting(machine), {"pr": url})
 
 
-def test_entry_points_and_manifest() -> None:
-    (card,) = entry_points(group=prakta_sdk.ENTRY_CARDS, name="pr")
-    (panel,) = entry_points(group=prakta_sdk.ENTRY_PANELS, name="pr")
+async def test_commenting_hands_the_text_to_gh_as_one_argument() -> None:
+    machine = FakeMachine({("gh", "pr", "comment"): (0, "")})
+    await comment(acting(machine), {"pr": "acme/widgets#7", "text": "看过了；--help"})
+    assert machine.calls[0][0][-2:] == ["--body", "看过了；--help"]
+
+
+def test_entry_point_and_manifest() -> None:
     (job,) = entry_points(group=prakta_sdk.ENTRY_JOBS, name="pr_watch")
-    assert card.load() is PullRequestsCard
-    assert panel.load() is PullRequestPanel
     assert job.load() is PrWatch
-    assert PrWatch.name == "pr_watch"
-    assert PrWatch.title == "Watch GitHub PR checks"
-    assert PrWatch.default_schedule == "*/2 * * * *"
+    assert (PrWatch.name, PrWatch.default_schedule) == ("pr_watch", "*/2 * * * *")
     manifest = json.loads(MANIFEST.read_text())
     assert manifest["name"] == "github_prs"
     assert manifest["version"] == version("prakta-plugin-github-prs")
     assert manifest["api"] == prakta_sdk.API
-    settings = {item["key"]: item for item in manifest["settings"]}
-    assert settings["repos"]["type"] == "text"
-    assert settings["agent_id"]["default"] == ""
-    assert settings["include_comments"]["type"] == "boolean"
-    assert settings["include_comments"]["default"] is False
+    assert {a["name"]: a.get("ask", False) for a in manifest["actions"]} == {
+        "merge": True,
+        "rerun": False,
+        "comment": False,
+    }

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+import prakta_sdk
 from prakta.plugins import MarketError, PluginConflict, Plugins
 
 GIT_ENV = {
@@ -42,15 +43,22 @@ def commit_all(repo: Path, message: str) -> str:
     return git(repo, "rev-parse", "HEAD")
 
 
-def card_plugin(directory: Path, name: str, text: str, marker: Path, **manifest: Any) -> None:
-    """A card plugin whose install scripts would leave ``marker`` if run."""
+async def shown(plugins: Plugins, name: str) -> str:
+    target = prakta_sdk.ViewTarget(place="home")
+    return (await plugins.view_data(f"{name}.{name}", target))["data"]["text"]
+
+
+def view_plugin(directory: Path, name: str, text: str, marker: Path, **manifest: Any) -> None:
+    """A plugin with one view whose install scripts would leave ``marker`` if run."""
     (directory / ".noeta-plugin").mkdir(parents=True, exist_ok=True)
     data = {
         "name": name,
         "version": "0.1.0",
-        "api": 1,
+        "api": prakta_sdk.API,
         "description": f"{name} from the market",
-        "brings": {"cards": [f"{name}_mod:Card"]},
+        "views": [
+            {"name": name, "title": name, "places": ["home"], "run": f"{name}_mod:show"},
+        ],
         **manifest,
     }
     (directory / ".noeta-plugin" / "plugin.json").write_text(json.dumps(data))
@@ -60,11 +68,8 @@ def card_plugin(directory: Path, name: str, text: str, marker: Path, **manifest:
             import prakta_sdk
 
 
-            class Card(prakta_sdk.Card):
-                name = "{name}"
-
-                async def data(self, ctx):
-                    return prakta_sdk.Markdown(text={text!r})
+            async def show(ctx, target):
+                return prakta_sdk.Markdown(text={text!r})
             """
         )
     )
@@ -79,23 +84,23 @@ def repos(tmp_path: Path) -> dict[str, Any]:
     remote = tmp_path / "remote"
     remote.mkdir()
     git(remote, "init", "-q", "-b", "main")
-    card_plugin(remote, "remote", "from the remote repo", marker, title="Remote")
+    view_plugin(remote, "remote", "from the remote repo", marker, title="Remote")
     remote_sha = commit_all(remote, "remote: first")
 
     market = tmp_path / "market"
     (market / ".claude-plugin").mkdir(parents=True)
     git(market, "init", "-q", "-b", "main")
-    card_plugin(
+    view_plugin(
         market / "plugins" / "hello",
         "hello",
         "v1",
         marker,
         title="Hello",
-        kind="card",
+        kind="connection",
         secrets=[{"key": "HELLO_TOKEN", "title": "Token", "required": True}],
         settings=[{"key": "name", "title": "Name", "type": "string", "default": "you"}],
     )
-    card_plugin(market / "plugins" / "other", "other", "other", marker)
+    view_plugin(market / "plugins" / "other", "other", "other", marker)
     listing = {
         "name": "Team Plugins",
         "owner": {"name": "team"},
@@ -106,7 +111,7 @@ def repos(tmp_path: Path) -> dict[str, Any]:
                 "name": "remote",
                 "source": {"source": "url", "url": f"file://{remote}", "sha": remote_sha},
                 "version": "1.0.0",
-                "prakta": {"kind": "card", "title": "Remote card"},
+                "prakta": {"kind": "connection", "title": "Remote view"},
             },
             {
                 "name": "floating",
@@ -133,11 +138,11 @@ async def test_install_copies_the_pinned_commit_and_runs_nothing(
     entries = {e["plugin"]: e for e in await plugins.list_market_entries()}
     hello = entries["hello"]
     assert hello["id"] == "team-plugins:hello"
-    assert (hello["name"], hello["kind"], hello["version"]) == ("Hello", "card", "0.1.0")
+    assert (hello["name"], hello["kind"], hello["version"]) == ("Hello", "connection", "0.1.0")
     assert hello["source_commit"] == repos["first"]
     assert hello["needs"] == [{"key": "HELLO_TOKEN", "title": "Token", "kind": "secret"}]
     assert hello["installed"] is False and hello["error"] is None
-    assert entries["remote"]["name"] == "Remote card"
+    assert entries["remote"]["name"] == "Remote view"
     assert (
         entries["floating"]["error"]
         == "the entry pins no full commit sha (its ref 'main' can move)"
@@ -161,7 +166,7 @@ async def test_install_copies_the_pinned_commit_and_runs_nothing(
         "team-plugins",
         repos["first"],
     )
-    assert (await plugins.card_data("hello"))["data"]["text"] == "v1"
+    assert await shown(plugins, "hello") == "v1"
 
     installed = data_dir / "plugins" / "hello"
     assert (installed / "setup.py").is_file() and (installed / "install.sh").is_file()
@@ -217,7 +222,7 @@ async def test_check_update_shows_what_changed_and_update_installs_it(
     assert gives == update["gives"]
     assert {"what": "Secret", "detail": "Token、Extra token"} in gives
     assert "Extra token" not in json.dumps(listed["sections"], ensure_ascii=False)
-    assert (await plugins.card_data("hello"))["data"]["text"] == "v1"
+    assert await shown(plugins, "hello") == "v1"
 
     async with plugins.db.transaction() as conn:
         await conn.execute(
@@ -229,7 +234,7 @@ async def test_check_update_shows_what_changed_and_update_installs_it(
 
     updated = await plugins.update("hello")
     assert updated["source_commit"] == newer and updated["update"] is None
-    assert (await plugins.card_data("hello"))["data"]["text"] == "v2"
+    assert await shown(plugins, "hello") == "v2"
     assert (await plugins.check_update("hello"))["update"] is None
 
 
@@ -258,7 +263,7 @@ async def test_failed_update_restores_the_previous_directory_and_reports_the_err
     )
     assert any("previous version was restored" in (u["note"] or "") for u in [updated["update"]])
     assert "restart" in (updated["update"]["note"] or "").lower()
-    assert (await plugins.card_data("hello"))["data"]["text"] == "v1"
+    assert await shown(plugins, "hello") == "v1"
     restored = data_dir / "plugins" / "hello" / "hello_mod.py"
     assert "broken new version" not in restored.read_text()
 
@@ -272,7 +277,7 @@ async def test_a_repository_entry_installs_from_its_own_repo(
     result = await plugins.install("team-plugins:remote")
     assert result["plugin"]["source_url"] == f"file://{repos['remote']}"
     assert result["needs_configuration"] is False
-    assert (await plugins.card_data("remote"))["data"]["text"] == "from the remote repo"
+    assert await shown(plugins, "remote") == "from the remote repo"
 
 
 async def test_uninstall_removes_code_settings_and_secrets_but_not_bundled(

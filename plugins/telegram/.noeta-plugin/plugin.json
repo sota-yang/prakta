@@ -8,7 +8,7 @@
   "examples": ["把今天用户群里没回的问题列出来", "有人报错就马上告诉我"],
   "abilities": ["收发机器人所在群和私聊的消息"],
   "limits": ["看不到机器人进群之前的消息"],
-  "api": 1,
+  "api": 2,
   "brings": {
     "channels": ["telegram"],
     "skills": ["telegram-history"]

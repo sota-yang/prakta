@@ -22,6 +22,14 @@ from .channels import (
 )
 from .codec import event_from_json, shape_from_json, to_json
 from .context import PluginContext, SecretAccessor
+from .contributions import (
+    ActionResult,
+    Job,
+    ModelSource,
+    OpenedFile,
+    SourceModel,
+    ViewTarget,
+)
 from .events import (
     Asked,
     AskOption,
@@ -47,19 +55,27 @@ from .machine import (
     home_path,
 )
 from .shapes import (
-    Card,
+    Agenda,
+    AgendaItem,
+    Button,
     Diff,
     DiffFile,
+    Fact,
+    Facts,
     FileNode,
     FileTree,
-    Job,
+    Form,
     Markdown,
+    Metric,
+    Metrics,
     Number,
-    Panel,
-    PanelTarget,
+    Page,
+    Pages,
     Row,
     Rows,
     Shape,
+    Spot,
+    Tone,
     Url,
 )
 from .skills import SERVER_ONLY_SKILLS, install_skill_plugin, install_skills, skill_folders
@@ -82,41 +98,44 @@ __version__ = version("prakta-sdk")
 
 #: Bumped only on a breaking change to the plugin interface; a plugin declares
 #: the one it targets as "api" in its .noeta-plugin/plugin.json.
-API = 1
+API = 2
 #: The web shell UI API a plugin's manifest may declare as "ui_api"
 #: (Decision 27: plugins hand the shell data shapes, never code).
-UI_API = 1
+UI_API = 2
 
 #: Entry-point group constants (Decision 25); these mirror the groups noeta's
 #: registry loads and are declared in a plugin distribution's pyproject.
 ENTRY_WORKERS = "prakta.workers"
-ENTRY_CARDS = "prakta.cards"
-ENTRY_PANELS = "prakta.panels"
 ENTRY_JOBS = "prakta.jobs"
+#: Marks a distribution as a Prakta plugin when all it has is declared in its
+#: manifest; the value is the package holding the manifest.
+ENTRY_PLUGINS = "prakta.plugins"
 #: Channels use noeta's own group so noeta's channel machinery discovers them.
 ENTRY_CHANNELS = "noeta.channels"
 
 __all__ = [
     "API",
     "EFFORTS",
-    "ENTRY_CARDS",
     "ENTRY_CHANNELS",
     "ENTRY_JOBS",
-    "ENTRY_PANELS",
+    "ENTRY_PLUGINS",
     "ENTRY_WORKERS",
     "NEUTRAL_CWD",
     "SERVER_ONLY_SKILLS",
     "TIERS",
     "UI_API",
+    "ActionResult",
     "ActorRef",
+    "Agenda",
+    "AgendaItem",
     "Ask",
     "AskOption",
     "AskQuestion",
     "Asked",
     "BufferedRun",
+    "Button",
     "CallbackEvent",
     "CallbackResult",
-    "Card",
     "Channel",
     "ChannelHost",
     "CheckResult",
@@ -125,9 +144,12 @@ __all__ = [
     "DiffFile",
     "Ended",
     "EventEnvelope",
+    "Fact",
+    "Facts",
     "FileEntry",
     "FileNode",
     "FileTree",
+    "Form",
     "GitResult",
     "InboundMessage",
     "Job",
@@ -135,12 +157,16 @@ __all__ = [
     "Machine",
     "MachineInfo",
     "Markdown",
+    "Metric",
+    "Metrics",
     "ModelInfo",
+    "ModelSource",
     "Number",
+    "OpenedFile",
     "OutboundExtension",
     "OutboundMessage",
-    "Panel",
-    "PanelTarget",
+    "Page",
+    "Pages",
     "Place",
     "PluginContext",
     "Process",
@@ -154,6 +180,8 @@ __all__ = [
     "Session",
     "SessionEntry",
     "Shape",
+    "SourceModel",
+    "Spot",
     "StartOptions",
     "StreamJsonClient",
     "StreamSpec",
@@ -161,10 +189,12 @@ __all__ = [
     "Thing",
     "ThingTrace",
     "Thought",
+    "Tone",
     "Tool",
     "TreeNode",
     "Url",
     "Usage",
+    "ViewTarget",
     "Worker",
     "ask_engine",
     "callback",

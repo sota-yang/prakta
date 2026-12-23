@@ -271,37 +271,28 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
 
 
 async def panels(api: Api, session_id: str) -> list[dict[str, Any]]:
-    """The plugin panels the right pane shows for a session: a worker's are
-    about its branch, a conversation's about its agent."""
-    session = await api.sessions.get(session_id)
-    if session["kind"] == "worker":
-        if not session.get("project_id") or not session.get("branch"):
-            return []
-        kind = "branch"
-    else:
-        kind = "agent"
+    from .actions_routes import view_target
+
+    target = await view_target(api, session_id)
     return [
-        {"id": p["id"], "title": p["title"], "icon": p["icon"], "plugin_id": p["plugin_id"]}
-        for p in await api.plugins.panels_for(kind)
+        {"id": _panel_id(v), "title": v["title"], "icon": v["icon"], "plugin_id": v["plugin_id"]}
+        for v in await api.plugins.views("side", target=target)
     ]
 
 
-async def panel(api: Api, session_id: str, panel_id: str) -> dict[str, Any]:
-    import prakta_sdk
+def _panel_id(view: dict[str, Any]) -> str:
+    return str(view["id"]).split(".", 1)[1]
 
-    session = await api.sessions.get(session_id)
-    if session["kind"] == "worker":
-        branch = await worker_branch(api, session_id)
-        machine = None
-        with contextlib.suppress(KeyError, RuntimeError):
-            machine = await api.machines.get(str(session.get("machine_id") or ""))
-        target = views.panel_target_branch(branch, machine)
-    else:
-        target = prakta_sdk.PanelTarget(kind="agent", id=str(session.get("agent_id") or ""))
-    try:
-        return await api.plugins.panel_data(panel_id, target)
-    except ValueError:
-        raise not_found(f"panel {panel_id!r} for this session") from None
+
+async def panel(api: Api, session_id: str, panel_id: str) -> dict[str, Any]:
+    from .actions_routes import view_target
+
+    target = await view_target(api, session_id)
+    for view in await api.plugins.views("side", target=target):
+        if _panel_id(view) == panel_id:
+            data = await api.plugins.view_data(view["id"], target)
+            return {**{k: data[k] for k in ("title", "icon", "data")}, "id": panel_id}
+    raise not_found(f"panel {panel_id!r} for this session")
 
 
 def routes(api: Api) -> list[BaseRoute]:

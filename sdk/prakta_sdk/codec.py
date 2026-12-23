@@ -34,6 +34,11 @@ SHAPE_CLASSES: dict[str, type] = {
     "diff": sh.Diff,
     "file_tree": sh.FileTree,
     "url": sh.Url,
+    "facts": sh.Facts,
+    "metrics": sh.Metrics,
+    "agenda": sh.Agenda,
+    "form": sh.Form,
+    "pages": sh.Pages,
 }
 
 

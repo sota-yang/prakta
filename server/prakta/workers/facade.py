@@ -334,6 +334,14 @@ class Workers(Facade):
                 models.setdefault(model.id, model)
         return list(models.values()) or list(self._workers[worker].models())
 
+    async def _check_reach(self, worker: str, conversation_id: str) -> None:
+        """Refuse an engine the owner switched off for the conversation's Bot."""
+        if not conversation_id:
+            return
+        bot = str((await self.routing.conversation(conversation_id))["agent_id"])
+        if not self.plugins.bot_uses_worker(bot, worker):
+            raise ValueError(f"the owner switched {self._title({'worker': worker})} off for {bot}")
+
     def _check_effort(self, worker: str, model: str, effort: str) -> None:
         """Refuse an effort the engine does not list for ``model`` (empty: its
         default). A model it does not list, such as a relay's, takes any known one."""
@@ -460,6 +468,7 @@ class Workers(Facade):
         Returns once the engine is launched; events flow in the background.
         """
         engine = await self._worker(worker)
+        await self._check_reach(worker, conversation_id)
         self._check_effort(worker, model, effort or "")
         project = await self.projects.get_project(project_id)
         if not title and prompt.strip():
@@ -1014,6 +1023,7 @@ class Workers(Facade):
         exactly this request, so the session still belongs to (and hands
         back to) ``conversation_id``."""
         await self._worker(worker)
+        await self._check_reach(worker, conversation_id)
         project = await self.projects.get_project(project_id)
         if in_place and not read_only:
             # Mirror start(): never create an approval ask that can only fail at

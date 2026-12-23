@@ -1,19 +1,23 @@
-"""The news card against RSS and Atom fixtures served by a mock transport."""
+"""The news view against RSS and Atom fixtures served by a mock transport."""
 
 # ruff: noqa: RUF001  # the fixtures' Chinese titles use full-width punctuation
 
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Callable
+from functools import partial
 from importlib.metadata import entry_points, version
 from pathlib import Path
+from typing import Any
 
 import httpx
 import jsonschema
 from referencing import Registry, Resource
 
 import prakta_sdk
-from prakta_plugin_news import NewsCard
+from prakta_plugin_news import news
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
@@ -24,6 +28,7 @@ SHAPE = jsonschema.Draft202012Validator(
     registry=Registry().with_resource(EVENTS["$id"], Resource.from_contents(EVENTS)),
 )
 RSS_URL = "https://news.example.com/rss"
+TARGET = prakta_sdk.ViewTarget(place="home")
 ATOM_URL = "https://releases.example.com/atom"
 
 
@@ -53,11 +58,17 @@ def context(tmp_path: Path, **settings: object) -> prakta_sdk.PluginContext:
     return prakta_sdk.PluginContext(name="news", settings=values, data_dir=str(tmp_path))
 
 
-async def test_card_merges_feeds_newest_first(tmp_path: Path) -> None:
-    feeds = Feeds()
-    card = NewsCard(transport=httpx.MockTransport(feeds.handler), clock=lambda: 1_000.0)
+def reader(feeds: Feeds, clock: Callable[[], float] = time.time) -> Any:
+    return partial(news, target=TARGET, transport=httpx.MockTransport(feeds.handler), clock=clock)
 
-    shape = await card.data(context(tmp_path))
+
+async def test_news_merges_feeds_newest_first(tmp_path: Path) -> None:
+    feeds = Feeds()
+    read = partial(
+        news, target=TARGET, transport=httpx.MockTransport(feeds.handler), clock=lambda: 1_000.0
+    )
+
+    shape = await read(context(tmp_path))
 
     assert isinstance(shape, prakta_sdk.Rows)
     SHAPE.validate(prakta_sdk.to_json(shape))
@@ -83,8 +94,10 @@ async def test_card_merges_feeds_newest_first(tmp_path: Path) -> None:
             "https://releases.example.com/codex/0.80",
         ),
     ]
-    more = await NewsCard(transport=httpx.MockTransport(feeds.handler)).data(
-        context(tmp_path, limit=10, refresh_minutes=0.0001)
+    more = await news(
+        context(tmp_path, limit=10, refresh_minutes=0.0001),
+        TARGET,
+        transport=httpx.MockTransport(feeds.handler),
     )
     assert isinstance(more, prakta_sdk.Rows)
     assert more.rows[-1].text == "An item & its escaped markup"
@@ -93,20 +106,25 @@ async def test_card_merges_feeds_newest_first(tmp_path: Path) -> None:
 async def test_feeds_are_cached_in_the_data_dir_until_refresh(tmp_path: Path) -> None:
     feeds = Feeds()
     now = [1_000.0]
-    card = NewsCard(transport=httpx.MockTransport(feeds.handler), clock=lambda: now[0])
+    read = partial(
+        news, target=TARGET, transport=httpx.MockTransport(feeds.handler), clock=lambda: now[0]
+    )
 
-    await card.data(context(tmp_path))
+    await read(context(tmp_path))
     assert sorted(feeds.requests) == sorted([ATOM_URL, RSS_URL])
     cached = json.loads((tmp_path / "feeds.json").read_text())["feeds"]
     assert cached[RSS_URL]["title"] == "Hacker News: noeta"
 
     now[0] += 59 * 60
-    await card.data(context(tmp_path))
+    await read(context(tmp_path))
     assert len(feeds.requests) == 2
 
     now[0] += 2 * 60
-    await NewsCard(transport=httpx.MockTransport(feeds.handler), clock=lambda: now[0]).data(
-        context(tmp_path)
+    await news(
+        context(tmp_path),
+        TARGET,
+        transport=httpx.MockTransport(feeds.handler),
+        clock=lambda: now[0],
     )
     assert len(feeds.requests) == 4
 
@@ -114,12 +132,14 @@ async def test_feeds_are_cached_in_the_data_dir_until_refresh(tmp_path: Path) ->
 async def test_a_feed_that_is_down_keeps_what_it_last_had(tmp_path: Path) -> None:
     feeds = Feeds()
     now = [1_000.0]
-    card = NewsCard(transport=httpx.MockTransport(feeds.handler), clock=lambda: now[0])
-    await card.data(context(tmp_path))
+    read = partial(
+        news, target=TARGET, transport=httpx.MockTransport(feeds.handler), clock=lambda: now[0]
+    )
+    await read(context(tmp_path))
 
     feeds.down.add(RSS_URL)
     now[0] += 3600
-    shape = await card.data(context(tmp_path))
+    shape = await read(context(tmp_path))
 
     assert isinstance(shape, prakta_sdk.Rows)
     assert "Hacker News: noeta" in {r.sub for r in shape.rows}
@@ -130,11 +150,11 @@ async def test_a_feed_that_is_down_keeps_what_it_last_had(tmp_path: Path) -> Non
 
 async def test_no_sources_or_a_page_that_is_not_a_feed(tmp_path: Path) -> None:
     feeds = Feeds()
-    card = NewsCard(transport=httpx.MockTransport(feeds.handler))
-    assert await card.data(context(tmp_path, sources="")) == prakta_sdk.Rows()
+    read = reader(feeds)
+    assert await read(context(tmp_path, sources="")) == prakta_sdk.Rows()
     assert feeds.requests == []
 
-    shape = await card.data(context(tmp_path, sources="https://example.com/page"))
+    shape = await read(context(tmp_path, sources="https://example.com/page"))
     assert shape == prakta_sdk.Rows()
     cached = json.loads((tmp_path / "feeds.json").read_text())["feeds"]
     assert cached["https://example.com/page"]["error"] == (
@@ -143,8 +163,8 @@ async def test_no_sources_or_a_page_that_is_not_a_feed(tmp_path: Path) -> None:
 
 
 def test_entry_point_and_manifest() -> None:
-    (entry,) = entry_points(group=prakta_sdk.ENTRY_CARDS, name="news")
-    assert entry.load() is NewsCard
+    (entry,) = entry_points(group=prakta_sdk.ENTRY_PLUGINS, name="news")
+    assert entry.load().news is news
     manifest = json.loads(MANIFEST.read_text())
     assert manifest["name"] == "news"
     assert manifest["version"] == version("prakta-plugin-news")

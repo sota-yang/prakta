@@ -6,9 +6,8 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = ["prakta-sdk"]
 
-[project.entry-points."prakta.panels"]
-changes = "prakta_plugin_branch_panels:ChangesPanel"
-files = "prakta_plugin_branch_panels:FilesPanel"
+[project.entry-points."prakta.plugins"]
+branch_panels = "prakta_plugin_branch_panels"
 
 [tool.uv.sources]
 prakta-sdk = { workspace = true }

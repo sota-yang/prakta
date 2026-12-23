@@ -69,33 +69,6 @@ async def plugin_detail(api: Api, plugin_id: str) -> dict[str, Any]:
     return out
 
 
-#: What a manifest's ``brings`` kinds are called on the market detail page.
-BRINGS_LABELS = {
-    "channels": "渠道",
-    "workers": "写代码的助手",
-    "cards": "首页卡片",
-    "panels": "右侧面板",
-    "jobs": "定时的活",
-    "skills": "技能",
-    "extensions": "助手的工具",
-    "agents": "助手",
-    "commands": "命令",
-    "mcp": "MCP",
-}
-
-
-def market_gives(brings: dict[str, Any]) -> list[dict[str, str]]:
-    """The manifest's ``brings`` as ``MarketGive`` rows: one per kind, its
-    names (the attribute of a ``module:attr`` target) as the detail."""
-    out = []
-    for kind, names in brings.items():
-        if not isinstance(names, list) or not names:
-            continue
-        shown = [str(n).rsplit(":", 1)[-1] for n in names]
-        out.append({"what": BRINGS_LABELS.get(kind, kind), "detail": "、".join(shown)})
-    return out
-
-
 async def market_entry_view(api: Api, entry: dict[str, Any]) -> dict[str, Any]:
     """``MarketEntry`` with the contract's need/give arrays."""
     needs = [
@@ -115,7 +88,7 @@ async def market_entry_view(api: Api, entry: dict[str, Any]) -> dict[str, Any]:
         "version": entry.get("version") or "",
         "source_commit": entry.get("source_commit") or "",
         "needs_after_install": needs,
-        "gives": entry.get("gives") or market_gives(entry.get("brings") or {}),
+        "gives": entry.get("gives") or [],
         "installed": bool(entry.get("installed")),
         **{key: entry[key] for key in PAGE_COPY if key in entry},
     }
@@ -124,13 +97,8 @@ async def market_entry_view(api: Api, entry: dict[str, Any]) -> dict[str, Any]:
 async def run_action(
     api: Api, plugin_id: str, action_id: str, data: dict[str, Any]
 ) -> dict[str, Any]:
-    """Invoke a plugin row action.
-
-    The plugin platform exposes cards/panels/jobs/workers but no generic
-    action contribution yet; settings-bearing plugins implement relogin and
-    credential fills through their settings/secrets. Those map here, every
-    other action is a typed 422 so the shell can surface it.
-    """
+    """A button of the plugin's own page: look for an update, or write the
+    credentials it asked for."""
     item = await api.plugins.get(plugin_id)
     if action_id in ("check_update",):
         await api.plugins.check_update(plugin_id)

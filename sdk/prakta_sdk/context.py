@@ -1,11 +1,11 @@
-"""The per-plugin context handed to cards, panels and jobs."""
+"""The per-plugin context handed to everything a plugin runs."""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from .machine import Machine
 
@@ -29,16 +29,20 @@ class SecretAccessor(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class PluginContext:
-    """Everything a plugin's card/panel/job may use.
+    """Everything a plugin's code may use.
 
     ``settings`` is the plugin's resolved mapping (manifest defaults over
     stored values); ``data_dir`` is this plugin's private directory under
     ``plugin-data/<name>`` (created on demand); ``log`` is a logger named
     for the plugin. ``machine`` is the main machine when the caller has one
-    connected (cards and jobs run their commands there). ``messenger`` is
-    set only for a scheduled job's run: see :meth:`message_agent`.
+    connected. ``messenger`` is set only for a scheduled job's run: see
+    :meth:`message_agent`.
     ``skills`` returns the skills directories Prakta's agents read (see
     :meth:`skill_dirs`).
+
+    When the plugin acts for one Bot, ``bot_id`` names it and ``settings``
+    carry that Bot's values of the ``scope: bot`` fields. ``task_id`` is the
+    conversation an action was started from, ``caller`` who started it.
     """
 
     name: str
@@ -49,6 +53,10 @@ class PluginContext:
     machine: Machine | None = None
     messenger: Callable[[str, str], Awaitable[None]] | None = None
     skills: Callable[[], Sequence[str]] | None = None
+    bot_id: str = ""
+    task_id: str = ""
+    caller: Literal["", "owner", "bot"] = ""
+    reporter: Callable[[str, str, str, Mapping[str, Any]], Awaitable[None]] | None = None
 
     async def secret(self, key: str) -> str:
         """Convenience wrapper around :attr:`secrets`."""
@@ -72,3 +80,17 @@ class PluginContext:
         if self.messenger is None:
             raise RuntimeError("only a scheduled job's context can message an agent")
         await self.messenger(text, agent_id)
+
+    async def emit(
+        self, event: str, *, key: str, text: str = "", data: Mapping[str, Any] | None = None
+    ) -> None:
+        """Report one of the events the manifest declares.
+
+        Bots with a rule on it start a task. ``key`` identifies the
+        occurrence: reporting the same one again does nothing, so a poll may
+        repeat what it sees. ``text`` says what happened in one sentence and
+        ``data`` carries the declared details; both are handed to the Bot.
+        """
+        if self.reporter is None:
+            raise RuntimeError("this plugin context cannot report events")
+        await self.reporter(event, key, text, data or {})

@@ -69,9 +69,10 @@ async def test_mcp_servers_merge_enabled_plugins_and_resolve_secrets() -> None:
     )
     servers = await p.mcp_servers()
     assert servers == {
-        "github": {"command": "gh-mcp", "env": {"TOKEN": "tok-123"}},
+        "github": {"command": "gh-mcp", "env": {"TOKEN": "tok-123"}, "plugin": "gh"},
         "public-docs": {
             "audience": "all",
+            "plugin": "gh",
             "url": "https://docs.example/mcp",
             "headers": {"X-Key": "docs-secret"},
         },

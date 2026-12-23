@@ -1,10 +1,12 @@
+# ruff: noqa: RUF001
 """The ``plugins`` block: discovery, manifests, settings/secrets, kinds, market.
 
 Implements Decisions 25-29. Plugins come from entry points of installed
-packages (groups ``prakta.workers|cards|panels|jobs`` plus noeta's own
+packages (groups ``prakta.workers|jobs|plugins`` plus noeta's own
 ``noeta.channels`` and ``noeta.plugins``) and from plugin directories under
 ``<data dir>/plugins/<name>/`` whose manifest ``brings`` lists ``module:attr``
-per kind. Third-party code is not isolated: it runs in the server process with
+per kind. Actions, events, views, model sources and openers are declared in
+the manifest either way. Third-party code is not isolated: it runs in the server process with
 the owner's file, secret and network reach. MCP declarations default to
 ``audience: owner`` and are filtered by conversation before noeta resolves
 their credentials. Installed metadata and typed settings live in Postgres;
@@ -19,11 +21,12 @@ import logging
 import re
 import shutil
 import tempfile
+import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
@@ -34,59 +37,40 @@ from prakta import Facade, config
 from prakta.auth import Auth
 from prakta.db import Database
 from prakta.noeta_host import NoetaHost
+from prakta_sdk.codec import SHAPE_CLASSES
 
 from . import manifest as mf
 from . import market
 from .discovery import EntryPointSource, Found, discover, from_directory
+from .grants import Grants, Mode
 from .loading import Loaded, LoadError, Made, as_noeta_channel, load, unload
 from .market import MarketError
-from .settings import missing, resolve, split
+from .parts import (
+    ActionFailed,
+    PluginAction,
+    PluginChannel,
+    PluginEvent,
+    PluginJob,
+    PluginModels,
+    PluginWorker,
+)
+from .settings import check_input, missing, resolve, split
 
 log = logging.getLogger("prakta.plugins")
 
-#: How long one card or panel may take to produce its data.
+#: How long one view may take to produce its data.
 DATA_TIMEOUT = 30.0
 
-_SHAPES = (
-    prakta_sdk.Rows,
-    prakta_sdk.Number,
-    prakta_sdk.Markdown,
-    prakta_sdk.Diff,
-    prakta_sdk.FileTree,
-    prakta_sdk.Url,
-)
+#: How long an action may work before its caller is told it failed.
+ACTION_TIMEOUT = 300.0
+#: How long a reported event's key is remembered.
+EVENT_MEMORY_DAYS = 180
+
+_SHAPES = tuple(SHAPE_CLASSES.values())
 
 
 class PluginConflict(Exception):
     """The request clashes with the plugin's state (HTTP 409)."""
-
-
-@dataclass(frozen=True, slots=True)
-class PluginJob:
-    """An active job contribution, for the schedules block."""
-
-    plugin: str
-    name: str
-    title: str
-    default_schedule: str
-    job: prakta_sdk.Job
-
-
-@dataclass(frozen=True, slots=True)
-class PluginWorker:
-    plugin: str
-    name: str
-    worker: prakta_sdk.Worker
-
-
-@dataclass(frozen=True, slots=True)
-class PluginChannel:
-    """An active channel contribution: ``channel`` is a ``prakta_sdk.Channel``
-    (or a plain noeta Channel) instance."""
-
-    plugin: str
-    name: str
-    channel: Any
 
 
 async def _rows(conn: AsyncConnection[Any], sql: str, params: Any = None) -> list[dict[str, Any]]:
@@ -101,6 +85,21 @@ def _installed_entry_points(group: str) -> Iterable[EntryPoint]:
 
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def _action_result(value: Any) -> tuple[str, Any]:
+    """What an action returned as (text, shape JSON)."""
+    if isinstance(value, prakta_sdk.ActionResult):
+        text, shape = value.text, value.shape
+    elif isinstance(value, _SHAPES):
+        text, shape = "", value
+    elif value is None or isinstance(value, str):
+        text, shape = value or "", None
+    else:
+        raise TypeError(f"returned {type(value).__name__}, not text, a shape or an ActionResult")
+    if shape is not None and not isinstance(shape, _SHAPES):
+        raise TypeError(f"returned {type(shape).__name__}, not a prakta_sdk shape")
+    return text, None if shape is None else prakta_sdk.to_json(shape)
 
 
 def _integer(value: Any) -> int:
@@ -121,7 +120,7 @@ class Plugins(Facade):
     * Settings are stored per plugin in ``plugin_settings``; secrets go to
       :class:`prakta.auth.Auth` and are never returned, stored with settings
       or logged.
-    * Disabling a plugin removes its cards/panels/jobs/workers from the
+    * Disabling a plugin removes everything it brings and declares from the
       active registries but keeps its settings. Channels start and stop with
       enable/disable through the noeta host; noeta extensions are handed to
       the host at :meth:`start` and still need a restart to add or remove
@@ -163,6 +162,8 @@ class Plugins(Facade):
         self._host_channels: dict[str, dict[Any, Any]] = {}
         self._lock = asyncio.Lock()
         self._machine: Callable[[], prakta_sdk.Machine | None] = lambda: None
+        self.grants = Grants(db)
+        self._event_listeners: list[Callable[[PluginEvent], Awaitable[None]]] = []
 
     @property
     def plugins_dir(self) -> Path:
@@ -177,10 +178,21 @@ class Plugins(Facade):
     async def start(self) -> None:
         """Discover, load the enabled plugins and hand their noeta extensions
         and channels to the noeta host (before the host starts)."""
+        await self.grants.load()
         await self.sync_installs()
+        async with self.db.transaction() as conn:
+            # An action the last process was running has no one left to finish it.
+            await conn.execute(
+                "UPDATE prakta.action_runs SET status = 'failed', finished_at = now(), "
+                "text = '服务重启，没有做完' WHERE status = 'running'"
+            )
+            await conn.execute(
+                "DELETE FROM prakta.plugin_events WHERE at < now() - make_interval(days => %s)",
+                (EVENT_MEMORY_DAYS,),
+            )
         for name, loaded in sorted(self._loaded.items()):
             for factory in loaded.get("extensions").values():
-                self.noeta_host.register_extension(factory)
+                self.noeta_host.register_extension(factory, plugin=name)
             if loaded.get("extensions"):
                 self._host_extensions.add(name)
         await self._sync_host_channels()
@@ -495,7 +507,7 @@ class Plugins(Facade):
         )
         sub = ""
         if stopped is not None and stopped.get("last_error"):
-            sub = f"渠道已停止，稍后自动重启：{stopped['last_error']}"  # noqa: RUF001
+            sub = f"渠道已停止，稍后自动重启：{stopped['last_error']}"
         elif problems:
             load_state = "previous version still loaded" if loaded is not None else "not loaded"
             sub = f"{load_state}: {'; '.join(problems)}"
@@ -536,7 +548,14 @@ class Plugins(Facade):
             "source_url": row["source_url"] or None,
             "source_commit": row["source_commit"] or None,
             "channel": (brings.get("channels") or [None])[0],
-            "overview_card_id": (brings.get("cards") or [None])[0],
+            "overview_card_id": next(
+                (
+                    f"{name}.{v['name']}"
+                    for v in mf.entries(manifest, "views")
+                    if "home" in (v.get("places") or [])
+                ),
+                None,
+            ),
             "has_settings": bool(mf.setting_fields(manifest) or mf.secret_fields(manifest)),
             "needs_configuration": bool(lacking),
             "missing": lacking,
@@ -638,24 +657,43 @@ class Plugins(Facade):
         *,
         machine: prakta_sdk.Machine | None = None,
         messenger: Callable[[str, str], Awaitable[None]] | None = None,
+        bot_id: str = "",
+        task_id: str = "",
+        caller: Literal["", "owner", "bot"] = "",
     ) -> prakta_sdk.PluginContext:
         """The :class:`prakta_sdk.PluginContext` for a plugin: its resolved
-        settings, its secrets (``auth.plugin_secrets``), its data dir, the
-        shared skills directories, ``machine`` (default: the main machine
-        when connected) and ``messenger`` (a scheduled job's run only)."""
+        settings (with ``bot_id``'s own values over them), its secrets
+        (``auth.plugin_secrets``), its data dir, the shared skills
+        directories, ``machine`` (default: the main machine when connected)
+        and ``messenger`` (a scheduled job's run only)."""
         self._require(name)
         data_dir = self.plugin_data_dir(name)
         data_dir.mkdir(parents=True, exist_ok=True)
         return prakta_sdk.PluginContext(
             name=name,
-            settings=dict(self._settings.get(name, {})),
+            settings=self._settings_for(name, bot_id),
             secrets=self.auth.plugin_secrets(name),
             data_dir=str(data_dir),
             log=logging.getLogger(f"prakta.plugin.{name}"),
             machine=machine or self._machine(),
             messenger=messenger,
             skills=self.skill_dirs,
+            bot_id=bot_id,
+            task_id=task_id,
+            caller=caller,
+            reporter=lambda event, key, text, data: self._report(name, event, key, text, data),
         )
+
+    def _settings_for(self, name: str, bot_id: str) -> dict[str, Any]:
+        values = dict(self._settings.get(name, {}))
+        if bot_id:
+            own = self.grants.values(bot_id, name)
+            scoped = {
+                f.get("key") for f in mf.setting_fields(self._manifest(name))
+                if f.get("scope") == "bot"
+            }  # fmt: skip
+            values.update({k: v for k, v in own.items() if k in scoped})
+        return values
 
     def plugin_skill_dirs(self) -> dict[str, str]:
         """Each enabled, sound plugin's ``skills/`` folder -> plugin name."""
@@ -677,9 +715,10 @@ class Plugins(Facade):
         """MCP servers declared as objects in enabled, sound plugins'
         ``brings.mcp``, merged into every agent's MCP plugin. Bare string
         entries are display-only. ``{"secret": KEY}`` values resolve through
-        the plugin's secret namespace. The internal ``audience`` marker is
-        consumed by the noeta host, never passed to noeta or the model;
-        undeclared audiences fail closed as owner-only."""
+        the plugin's secret namespace. The internal ``plugin`` and
+        ``audience`` markers are consumed by the noeta host, never passed to
+        noeta or the model; undeclared audiences fail closed as
+        owner-only."""
         out: dict[str, dict[str, Any]] = {}
         for name in sorted(self._rows):
             row = self._rows[name]
@@ -693,6 +732,7 @@ class Plugins(Facade):
                     continue
                 audience = entry.get("audience", "owner")
                 server = {k: v for k, v in entry.items() if k not in ("name", "audience")}
+                server["plugin"] = name
                 if audience == "all":
                     server["audience"] = "all"
                 server_name = str(entry.get("name") or "")
@@ -739,15 +779,6 @@ class Plugins(Facade):
                 out[key] = (plugin, item, obj)
         return out
 
-    def _descriptor(self, key: str, plugin: str, item: str, obj: Any) -> dict[str, Any]:
-        icon = getattr(obj, "icon", "") or self._manifest(plugin).get("icon") or ""
-        return {
-            "id": key,
-            "title": getattr(obj, "title", "") or item,
-            "icon": icon or None,
-            "plugin_id": plugin,
-        }
-
     async def _shape(self, plugin: str, what: str, run: Awaitable[Any]) -> Any:
         try:
             shape = await asyncio.wait_for(run, DATA_TIMEOUT)
@@ -759,50 +790,347 @@ class Plugins(Facade):
             log.warning("plugin %s %s failed: %s", plugin, what, message)
             return prakta_sdk.to_json(prakta_sdk.Markdown(text=f"{what} failed: {message}"))
 
-    async def cards(self) -> list[dict[str, Any]]:
-        """``CardDescriptor`` of every active card."""
-        return [
-            {**self._descriptor(key, plugin, item, card), "kind": "plugin"}
-            for key, (plugin, item, card) in self._active("cards").items()
-        ]
+    def _declared(self, kind: str) -> dict[str, tuple[str, dict[str, Any], Any]]:
+        """``<plugin>.<name>`` -> (plugin, its manifest entry, its function)
+        for what active plugins declare."""
+        out: dict[str, tuple[str, dict[str, Any], Any]] = {}
+        for plugin in sorted(self._loaded):
+            if not self._rows.get(plugin, {}).get("enabled"):
+                continue
+            functions = self._loaded[plugin].get(kind)
+            for entry in mf.entries(self._manifest(plugin), kind):
+                if kind == "events" or entry["name"] in functions:
+                    key = f"{plugin}.{entry['name']}"
+                    out[key] = (plugin, entry, functions.get(entry["name"]))
+        return out
 
-    async def card_data(
-        self, card_id: str, *, machine: prakta_sdk.Machine | None = None
-    ) -> dict[str, Any]:
-        """One ``Card``: its descriptor and its ``data(ctx)`` shape as JSON.
-        A failing card yields a Markdown shape saying so."""
-        plugin, item, card = self._active("cards")[card_id]
-        data = await self._shape(
-            plugin, f"card {item}", card.data(self.context(plugin, machine=machine))
-        )
+    def _view_descriptor(self, view_id: str, plugin: str, entry: dict[str, Any]) -> dict[str, Any]:
+        manifest = self._manifest(plugin)
         return {
-            "descriptor": {**self._descriptor(card_id, plugin, item, card), "kind": "plugin"},
-            "data": data,
+            "id": view_id,
+            "title": str(entry["title"]),
+            "icon": str(entry.get("icon") or manifest.get("icon") or "") or None,
+            "plugin_id": plugin,
+            "plugin_name": str(manifest.get("title") or plugin),
+            "places": list(entry.get("places") or []),
+            "needs": entry.get("needs"),
         }
 
-    async def cards_data(
-        self, *, machine: prakta_sdk.Machine | None = None
+    async def views(
+        self, place: str | None = None, *, target: prakta_sdk.ViewTarget | None = None
     ) -> list[dict[str, Any]]:
-        """Every active card with its data (``listCards``)."""
-        keys = list(self._active("cards"))
-        return list(await asyncio.gather(*(self.card_data(k, machine=machine) for k in keys)))
-
-    async def panels_for(self, target_kind: str) -> list[dict[str, Any]]:
-        """Descriptors of the active panels applying to ``branch`` or ``agent``."""
+        """Descriptors of the active views shown at ``place``; with a
+        ``target`` only those it has what they need for, and whose plugin its
+        Bot uses."""
         return [
-            {**self._descriptor(key, plugin, item, panel), "applies_to": panel.applies_to}
-            for key, (plugin, item, panel) in self._active("panels").items()
-            if panel.applies_to == target_kind
+            self._view_descriptor(key, plugin, entry)
+            for key, (plugin, entry, _run) in self._declared("views").items()
+            if (place is None or place in (entry.get("places") or []))
+            and (target is None or self._fits(plugin, entry, target))
         ]
 
-    async def panel_data(self, panel_id: str, target: prakta_sdk.PanelTarget) -> dict[str, Any]:
-        """``PanelData`` for one panel and target (the caller resolves the
-        branch's machine, worktree path and base into ``target``)."""
-        plugin, item, panel = self._active("panels")[panel_id]
-        if panel.applies_to != target.kind:
-            raise ValueError(f"panel {panel_id!r} is for a {panel.applies_to}, not a {target.kind}")
-        data = await self._shape(plugin, f"panel {item}", panel.data(self.context(plugin), target))
-        return {**self._descriptor(panel_id, plugin, item, panel), "data": data}
+    def _fits(self, plugin: str, entry: dict[str, Any], target: prakta_sdk.ViewTarget) -> bool:
+        if target.bot_id and not self.grants.uses(target.bot_id, plugin):
+            return False
+        needs = entry.get("needs")
+        return (needs != "branch" or bool(target.path)) and (
+            needs != "chat" or bool(target.channel)
+        )
+
+    async def view_data(self, view_id: str, target: prakta_sdk.ViewTarget) -> dict[str, Any]:
+        """One view: its descriptor and its shape as JSON, a Markdown shape
+        saying so when it fails. ``KeyError`` when there is no such view,
+        ``ValueError`` when it is not for ``target``."""
+        plugin, entry, run = self._declared("views")[view_id]
+        if target.place not in (entry.get("places") or []) or not self._fits(plugin, entry, target):
+            raise ValueError(f"view {view_id!r} is not shown there")
+        ctx = self.context(plugin, bot_id=target.bot_id, task_id=target.task_id)
+        data = await self._shape(plugin, f"view {entry['name']}", run(ctx, target))
+        return {**self._view_descriptor(view_id, plugin, entry), "data": data}
+
+    # -------------------------------------------------------------- actions
+
+    def actions(self) -> list[PluginAction]:
+        """What the active plugins can do."""
+        out = []
+        for key, (plugin, entry, _run) in self._declared("actions").items():
+            manifest = self._manifest(plugin)
+            out.append(
+                PluginAction(
+                    id=key,
+                    plugin=plugin,
+                    name=entry["name"],
+                    title=str(entry["title"]),
+                    description=str(entry.get("description") or ""),
+                    icon=str(manifest.get("icon") or ""),
+                    input=tuple(entry.get("input") or ()),
+                    by=tuple(entry.get("by") or ("owner", "bot")),
+                    ask=bool(entry.get("ask")),
+                    audience=str(entry.get("audience") or "owner"),
+                )
+            )
+        return out
+
+    def action(self, action_id: str) -> PluginAction:
+        found = next((a for a in self.actions() if a.id == action_id), None)
+        if found is None:
+            raise KeyError(f"no action {action_id!r}")
+        return found
+
+    def action_mode(self, agent_id: str, action: PluginAction) -> Mode:
+        """Whether ``agent_id`` may start ``action``, and whether the owner
+        is asked first."""
+        if "bot" not in action.by:
+            return "off"
+        default: Mode = "ask" if action.ask else "allow"
+        return self.grants.mode(agent_id, action.plugin, action.name, default)
+
+    def check_action_input(self, action: PluginAction, values: Mapping[str, Any]) -> dict[str, Any]:
+        """``values`` with defaults filled in, or :class:`InvalidSettings`."""
+        return check_input(action.input, values)
+
+    async def run_action(
+        self,
+        action_id: str,
+        values: Mapping[str, Any],
+        *,
+        caller: Literal["owner", "bot"],
+        bot_id: str = "",
+        task_id: str = "",
+        run_id: str = "",
+    ) -> dict[str, Any]:
+        """Run an action now and record it; returns the run. Whether the
+        caller may, and whether the owner had to be asked, is decided before.
+        A second run under the same ``run_id`` returns the first one's
+        record. Raises :class:`ActionFailed` when the plugin does."""
+        action = self.action(action_id)
+        checked = self.check_action_input(action, values)
+        run_id = run_id or f"act-{uuid.uuid4().hex[:12]}"
+        async with self.db.transaction() as conn:
+            cursor = await conn.execute(
+                "INSERT INTO prakta.action_runs "
+                "(id, plugin, action, input, caller, agent_id, session_id, status) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'running') ON CONFLICT (id) DO NOTHING",
+                (run_id, action.plugin, action.name, Jsonb(checked), caller, bot_id, task_id),
+            )
+            if cursor.rowcount == 0:
+                return (await self._action_runs(conn, "id = %s", run_id))[0]
+        function = self._declared("actions")[action_id][2]
+        context = self.context(action.plugin, bot_id=bot_id, task_id=task_id, caller=caller)
+        try:
+            result = await asyncio.wait_for(function(context, checked), ACTION_TIMEOUT)
+            text, shape = _action_result(result)
+            status = "done"
+        except Exception as exc:  # noqa: BLE001 -- the plugin's failure is recorded and passed on
+            detail = str(exc) or type(exc).__name__
+            text, shape, status = await self._scrub(action.plugin, detail), None, "failed"
+            log.warning("plugin %s action %s failed: %s", action.plugin, action.name, text)
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                "UPDATE prakta.action_runs SET status = %s, text = %s, shape = %s, "
+                "finished_at = now() WHERE id = %s",
+                (status, text, None if shape is None else Jsonb(shape), run_id),
+            )
+            run = (await self._action_runs(conn, "id = %s", run_id))[0]
+        if status == "failed":
+            raise ActionFailed(text)
+        return run
+
+    async def _action_runs(
+        self, conn: AsyncConnection[Any], where: str, value: str
+    ) -> list[dict[str, Any]]:
+        rows = await _rows(
+            conn, f"SELECT * FROM prakta.action_runs WHERE {where} ORDER BY created_at", (value,)
+        )
+        declared = {(a.plugin, a.name): a.title for a in self.actions()}
+        return [
+            {
+                "id": r["id"],
+                "action_id": f"{r['plugin']}.{r['action']}",
+                "title": declared.get((r["plugin"], r["action"]), r["action"]),
+                "plugin_id": r["plugin"],
+                "input": r["input"],
+                "caller": r["caller"],
+                "status": r["status"],
+                "text": r["text"],
+                "shape": r["shape"],
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ]
+
+    async def action_runs(self, session_id: str) -> list[dict[str, Any]]:
+        """What plugins' actions did in one conversation, oldest first."""
+        async with self.db.transaction() as conn:
+            return await self._action_runs(conn, "session_id = %s", session_id)
+
+    # --------------------------------------------------------------- events
+
+    def events(self) -> list[dict[str, Any]]:
+        """What the active plugins can report."""
+        return [
+            {
+                "id": key,
+                "plugin_id": plugin,
+                "plugin_name": str(self._manifest(plugin).get("title") or plugin),
+                "icon": str(self._manifest(plugin).get("icon") or "") or None,
+                "title": str(entry["title"]),
+                "description": str(entry.get("description") or ""),
+                "data": dict(entry.get("data") or {}),
+            }
+            for key, (plugin, entry, _run) in self._declared("events").items()
+        ]
+
+    def on_event(self, callback: Callable[[PluginEvent], Awaitable[None]]) -> None:
+        """Call ``callback`` once for every new occurrence a plugin reports."""
+        self._event_listeners.append(callback)
+
+    async def _report(
+        self, plugin: str, event: str, key: str, text: str, data: Mapping[str, Any]
+    ) -> None:
+        if f"{plugin}.{event}" not in self._declared("events"):
+            raise ValueError(f"the manifest of {plugin!r} declares no event {event!r}")
+        if not key:
+            raise ValueError("an event needs the key of what happened")
+        async with self.db.transaction() as conn:
+            cursor = await conn.execute(
+                "INSERT INTO prakta.plugin_events (plugin, event, key, text, data) "
+                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                (plugin, event, key, text, Jsonb(dict(data))),
+            )
+            if cursor.rowcount == 0:
+                return
+        happened = PluginEvent(plugin=plugin, event=event, key=key, text=text, data=dict(data))
+        for callback in list(self._event_listeners):
+            try:
+                await callback(happened)
+            except Exception:
+                log.exception("a listener failed on %s.%s", plugin, event)
+
+    # ---------------------------------------------------- models and openers
+
+    async def model_sources(self) -> list[PluginModels]:
+        """Every active model source with what it has right now."""
+
+        async def read(plugin: str, entry: dict[str, Any], run: Any) -> PluginModels:
+            manifest = self._manifest(plugin)
+            out = PluginModels(
+                plugin=plugin,
+                name=entry["name"],
+                title=str(entry.get("title") or manifest.get("title") or plugin),
+                icon=str(manifest.get("icon") or ""),
+            )
+            try:
+                source = await asyncio.wait_for(run(self.context(plugin)), DATA_TIMEOUT)
+                if not isinstance(source, prakta_sdk.ModelSource):
+                    raise TypeError(f"returned {type(source).__name__}, not a ModelSource")
+                return replace(out, source=source)
+            except Exception as exc:  # noqa: BLE001 -- a source that is down is listed as such
+                detail = str(exc) or type(exc).__name__
+                return replace(out, error=await self._scrub(plugin, detail))
+
+        return list(await asyncio.gather(*(read(*v) for v in self._declared("models").values())))
+
+    def openers(self) -> list[dict[str, Any]]:
+        """``{id, title, plugin_id, extensions}`` of every active opener."""
+        return [
+            {
+                "id": key,
+                "title": str(entry["title"]),
+                "plugin_id": plugin,
+                "extensions": list(entry.get("extensions") or []),
+            }
+            for key, (plugin, entry, _run) in self._declared("openers").items()
+        ]
+
+    async def open_file(self, opener_id: str, file: prakta_sdk.OpenedFile) -> Any:
+        """The shape an opener makes of ``file``, as JSON."""
+        plugin, entry, run = self._declared("openers")[opener_id]
+        return await self._shape(plugin, f"opener {entry['name']}", run(self.context(plugin), file))
+
+    # ------------------------------------------------------ a Bot's plugins
+
+    def bot_uses_worker(self, agent_id: str, worker: str) -> bool:
+        """Whether a Bot may start the engine ``worker``."""
+        return all(
+            self.grants.uses(agent_id, plugin)
+            for plugin, name, _worker in self._active("workers").values()
+            if name == worker
+        )
+
+    def _concerns_bots(self, plugin: str) -> bool:
+        """Whether there is anything about the plugin a Bot can use."""
+        manifest = self._manifest(plugin)
+        brings = manifest.get("brings") or {}
+        found = self._found.get(plugin)
+        return bool(
+            any("bot" in a.by for a in self.actions() if a.plugin == plugin)
+            or any(f.get("scope") == "bot" for f in mf.setting_fields(manifest))
+            or brings.get("mcp")
+            or self._loaded[plugin].get("workers")
+            or self._loaded[plugin].get("extensions")
+            or (found is not None and found.root is not None and (found.root / "skills").is_dir())
+        )
+
+    def bot_plugins(self, agent_id: str) -> list[dict[str, Any]]:
+        """What a Bot may use of every active plugin that has something for
+        Bots: the plugin's switch, each action's mode and its own fields."""
+        out = []
+        for plugin in sorted(self._loaded):
+            if not self._rows.get(plugin, {}).get("enabled") or not self._concerns_bots(plugin):
+                continue
+            manifest = self._manifest(plugin)
+            fields = [f for f in mf.setting_fields(manifest) if f.get("scope") == "bot"]
+            values = self._settings_for(plugin, agent_id)
+            out.append(
+                {
+                    "plugin_id": plugin,
+                    "name": str(manifest.get("title") or plugin),
+                    "icon": str(manifest.get("icon") or "") or None,
+                    "desc": str(manifest.get("description") or ""),
+                    "on": self.grants.uses(agent_id, plugin),
+                    "engine": bool(self._loaded[plugin].get("workers")),
+                    "actions": [
+                        {
+                            "id": a.id,
+                            "title": a.title,
+                            "mode": self.grants.mode(
+                                agent_id, plugin, a.name, "ask" if a.ask else "allow"
+                            ),
+                        }
+                        for a in self.actions()
+                        if a.plugin == plugin and "bot" in a.by
+                    ],
+                    "fields": fields,
+                    "values": {f["key"]: values.get(f["key"]) for f in fields},
+                }
+            )
+        return out
+
+    async def set_bot_plugin(
+        self,
+        agent_id: str,
+        plugin: str,
+        *,
+        on: bool | None = None,
+        actions: Mapping[str, Mode | None] | None = None,
+        values: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Change what a Bot may use of ``plugin``; only what is given
+        changes. Takes effect from the Bot's next message."""
+        self._require(plugin)
+        known = {a.name for a in self.actions() if a.plugin == plugin and "bot" in a.by}
+        for name in actions or {}:
+            if name not in known:
+                raise KeyError(f"no action {plugin}.{name}")
+        own, _ = split(self._manifest(plugin), values or {}, for_bot=True)
+        if on is not None:
+            await self.grants.set_mode(agent_id, plugin, "", None if on else "off")
+        for name, mode in (actions or {}).items():
+            await self.grants.set_mode(agent_id, plugin, name, mode)
+        if own:
+            await self.grants.set_values(agent_id, plugin, own)
+        await self._notify()
 
     async def jobs(self) -> list[PluginJob]:
         """Active job contributions for schedule registration."""
@@ -932,6 +1260,7 @@ class Plugins(Facade):
             "source_commit": entry.get("commit") or "",
             "needs": list(entry.get("needs") or []),
             "brings": dict(entry.get("brings") or {}),
+            "gives": list(entry.get("gives") or []),
             "installed": entry["name"] in self._rows,
             "error": entry.get("error") or None,
             **mf.page_copy(entry.get("manifest") or {}, entry["name"]),
@@ -1037,7 +1366,7 @@ class Plugins(Facade):
         return {
             "plugin": plugin,
             "needs_configuration": plugin["needs_configuration"],
-            "card_added": bool(plugin["loaded"] and plugin["brings"].get("cards")),
+            "card_added": bool(plugin["loaded"] and plugin["overview_card_id"]),
             "message": None,
         }
 

@@ -8,7 +8,7 @@
   "service": "feishu",
   "examples": ["在聊天里写 /ai 替我拟一句回复"],
   "abilities": ["用你的账号收发消息", "读取、搜索你所在的聊天"],
-  "api": 1,
+  "api": 2,
   "brings": {
     "channels": ["feishu_own"],
     "skills": ["feishu-own-history"]

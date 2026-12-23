@@ -1,0 +1,112 @@
+"""What the owner switched off for one Bot is gone from its next turn, and
+from no other Bot's."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from noeta import Extension, function_tool
+from noeta.testing import reply
+
+from prakta.noeta_host import Reach
+from tests.server.noeta_host.test_noeta_host import World, skill, start
+from tests.server.noeta_host.test_noeta_host import world as world  # the fixture
+
+pytestmark = pytest.mark.asyncio
+
+
+@function_tool
+def post_letter() -> str:
+    """Post a letter."""
+    return "posted"
+
+
+class PostTools(Extension):
+    name = "post_tools"
+
+    def tools(self, view: Any) -> list[Any]:
+        return [post_letter]
+
+
+async def ask(world: World, bot: str) -> tuple[set[str], str]:
+    """The tools and the text one turn of ``bot`` sends to its model."""
+    world.provider.add(reply("ok"))
+    task_id = await world.host.create_task(bot, "hi")
+    await world.host.wait(task_id, timeout=30)
+    request = world.provider.requests[-1]
+    return {t.name for t in request.tools}, "\n".join(m.text for m in request.messages)
+
+
+async def test_a_bot_loses_only_what_was_switched_off_for_it(world: World) -> None:
+    plugins_off: set[tuple[str, str]] = set()
+    skills_off: set[tuple[str, str]] = set()
+    world.host.register_reach(
+        Reach(
+            uses=lambda bot, plugin: (bot, plugin) not in plugins_off,
+            skills_off=lambda bot: [s for b, s in skills_off if b == bot],
+        )
+    )
+    world.host.register_extension(PostTools, plugin="post")
+    letters = world.root / "post" / "skills"
+    skill(letters, "letters", "How to write letters")
+    skill(world.data / "skills", "write-documents", "Write documents for everyone")
+    skill(world.data / "skills", "refunds", "How refunds work")
+    world.host.set_plugin_skill_dirs({str(letters): "post"})
+    await start(world, "main", "cs")
+
+    for bot in ("main", "cs"):
+        tools, text = await ask(world, bot)
+        assert "post_letter" in tools
+        assert "post:letters" in text and "refunds" in text
+
+    plugins_off.add(("cs", "post"))
+    skills_off.add(("cs", "refunds"))
+    await world.host.reach_changed()
+
+    tools, text = await ask(world, "cs")
+    assert "post_letter" not in tools
+    assert "post:letters" not in text and "refunds" not in text
+    assert "write-documents" in text
+    tools, text = await ask(world, "main")
+    assert "post_letter" in tools
+    assert "post:letters" in text and "refunds" in text
+
+    plugins_off.clear()
+    skills_off.clear()
+    await world.host.reach_changed()
+    tools, text = await ask(world, "cs")
+    assert "post_letter" in tools
+    assert "post:letters" in text and "refunds" in text
+
+
+async def test_a_sub_agent_keeps_within_its_bots_reach(world: World) -> None:
+    world.host.register_reach(
+        Reach(uses=lambda bot, plugin: bot != "cs", skills_off=lambda _bot: ())
+    )
+    world.host.register_extension(PostTools, plugin="post")
+    delegate = ("Agent", {"description": "x", "prompt": "go", "subagent_type": "general-purpose"})
+    await start(world, "main", "cs")
+    for bot in ("main", "cs"):
+        world.provider.add(reply("", delegate), *(reply("fine") for _ in range(4)))
+        before = len(world.provider.requests)
+        task_id = await world.host.create_task(bot, "hi")
+        await world.host.wait(task_id, timeout=30)
+        tree = await world.host.usage(task_id)
+        assert tree.total.calls >= 2
+        offered = [{t.name for t in r.tools} for r in world.provider.requests[before:]]
+        assert len(offered) >= 3
+        assert all(("post_letter" in names) == (bot == "main") for names in offered)
+        world.provider.steps.clear()
+
+
+async def test_mcp_servers_of_a_switched_off_plugin_are_not_configured(world: World) -> None:
+    from prakta.noeta_host import plugin_entries
+
+    reach = Reach(uses=lambda bot, plugin: bot != "cs", skills_off=lambda _bot: ())
+    servers = {"docs": {"url": "https://docs.example/mcp", "plugin": "post"}}
+    task = SimpleNamespace(task_id="dm-main")
+    for bot, expected in (("main", {"docs": {"url": "https://docs.example/mcp"}}), ("cs", {})):
+        entries = dict(plugin_entries(world.spec(bot), plugin_mcp=servers, reach=reach))
+        assert entries["mcp"]["servers"](task) == expected

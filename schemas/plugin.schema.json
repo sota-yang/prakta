@@ -30,7 +30,7 @@
     },
     "icon": {
       "type": "string",
-      "description": "A web shell icon name for the plugin's rows and cards."
+      "description": "A web shell icon name for the plugin and what it shows."
     },
     "service": {
       "type": "string",
@@ -77,7 +77,6 @@
         "channel",
         "worker",
         "connection",
-        "card",
         "capability"
       ],
       "description": "The plugins page group; derived from `brings` when absent."
@@ -94,22 +93,10 @@
     },
     "brings": {
       "type": "object",
-      "description": "A plugin directory's contributions per kind as `module:attr`; an installed package declares them as entry points instead.",
+      "description": "What the plugin adds to Prakta. A plugin directory names its Python parts as `module:attr`; an installed package declares workers, channels, jobs and extensions as entry points instead.",
       "additionalProperties": false,
       "properties": {
         "workers": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Contribution"
-          }
-        },
-        "cards": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Contribution"
-          }
-        },
-        "panels": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Contribution"
@@ -158,6 +145,20 @@
           "items": {
             "$ref": "#/$defs/McpContribution"
           }
+        },
+        "models": {
+          "type": "array",
+          "description": "Model sources.",
+          "items": {
+            "$ref": "#/$defs/ModelSource"
+          }
+        },
+        "openers": {
+          "type": "array",
+          "description": "File kinds the plugin can open beside a conversation.",
+          "items": {
+            "$ref": "#/$defs/Opener"
+          }
         }
       }
     },
@@ -172,6 +173,24 @@
       "items": {
         "$ref": "#/$defs/Secret"
       }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Action"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Event"
+      }
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/View"
+      }
     }
   },
   "$defs": {
@@ -180,7 +199,7 @@
       "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$",
       "description": "Python import target `module:attr` (attribute paths may contain dots), for both directory and installed-package manifests."
     },
-    "Setting": {
+    "Field": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -203,10 +222,17 @@
         "type": {
           "enum": [
             "string",
+            "text",
             "number",
             "boolean",
             "choice",
-            "text"
+            "bot",
+            "project",
+            "machine",
+            "model",
+            "chat",
+            "time",
+            "list"
           ]
         },
         "options": {
@@ -237,6 +263,18 @@
         },
         "required": {
           "type": "boolean"
+        },
+        "of": {
+          "enum": [
+            "string",
+            "bot",
+            "project",
+            "machine",
+            "model",
+            "chat"
+          ],
+          "default": "string",
+          "description": "What a `list` holds."
         }
       },
       "allOf": [
@@ -257,7 +295,115 @@
             ]
           }
         }
-      ]
+      ],
+      "description": "Something to fill in. `bot`, `project`, `machine`, `model` and `chat` are picked from what Prakta has and stored as their id; `time` is HH:MM; `list` holds several of `of`."
+    },
+    "Setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "title",
+        "type"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "text",
+            "number",
+            "boolean",
+            "choice",
+            "bot",
+            "project",
+            "machine",
+            "model",
+            "chat",
+            "time",
+            "list"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Default value; type must match `type`."
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "of": {
+          "enum": [
+            "string",
+            "bot",
+            "project",
+            "machine",
+            "model",
+            "chat"
+          ],
+          "default": "string",
+          "description": "What a `list` holds."
+        },
+        "scope": {
+          "enum": [
+            "plugin",
+            "bot"
+          ],
+          "default": "plugin",
+          "description": "`bot`: every Bot has its own value; the plugin-wide one is what a Bot without its own uses."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "choice"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ]
+          }
+        }
+      ],
+      "description": "A `Field` of the plugin's settings page."
     },
     "Secret": {
       "type": "object",
@@ -280,6 +426,198 @@
         },
         "required": {
           "type": "boolean"
+        }
+      }
+    },
+    "Action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title",
+        "run"
+      ],
+      "description": "Something the plugin can do. A Bot gets it as a tool, the owner as a button.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "description": "What it does and when to use it, for the Bot."
+        },
+        "input": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Field"
+          }
+        },
+        "by": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "owner",
+              "bot"
+            ]
+          },
+          "default": [
+            "owner",
+            "bot"
+          ],
+          "description": "Who may start it."
+        },
+        "ask": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the owner is asked before a Bot's call runs; the owner can change it per Bot."
+        },
+        "audience": {
+          "enum": [
+            "owner",
+            "all"
+          ],
+          "default": "owner",
+          "description": "`all` also offers it in conversations with outsiders."
+        },
+        "run": {
+          "$ref": "#/$defs/Target"
+        }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title"
+      ],
+      "description": "Something the plugin reports with `ctx.emit`; a Bot can have a rule on it.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The details it carries: key -> what it is."
+        }
+      }
+    },
+    "View": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title",
+        "places",
+        "run"
+      ],
+      "description": "Something the plugin shows, drawn by the shell from the shape `run` returns.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "icon": {
+          "type": "string"
+        },
+        "places": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "home",
+              "page",
+              "side"
+            ]
+          },
+          "description": "`home`: on the start page; `page`: its own page in the left column; `side`: beside a conversation."
+        },
+        "needs": {
+          "enum": [
+            "branch",
+            "chat"
+          ],
+          "description": "A `side` view only beside a conversation that works on a branch, or with someone outside."
+        },
+        "run": {
+          "$ref": "#/$defs/Target"
+        }
+      }
+    },
+    "ModelSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "run"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run": {
+          "$ref": "#/$defs/Target"
+        }
+      }
+    },
+    "Opener": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title",
+        "extensions",
+        "run"
+      ],
+      "description": "Turns a file into a shape the shell can draw.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extensions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+$"
+          },
+          "description": "File name extensions without the dot."
+        },
+        "run": {
+          "$ref": "#/$defs/Target"
         }
       }
     },

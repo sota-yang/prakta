@@ -39,6 +39,7 @@ from prakta.usage import Usage
 from prakta.workers import Workers
 
 from . import (
+    actions_routes,
     agents_routes,
     asks_routes,
     machines_routes,
@@ -204,6 +205,7 @@ class Api(Facade):
             *sessions_routes.routes(self),
             *asks_routes.routes(self),
             *plugins_routes.routes(self),
+            *actions_routes.routes(self),
             *settings_routes.routes(self),
             *web.routes(),
         ]

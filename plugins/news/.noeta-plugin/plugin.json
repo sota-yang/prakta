@@ -4,12 +4,14 @@
   "version": "0.1.0",
   "description": "按你订阅的源，挑最新的几条放到首页",
   "examples": ["给资讯加上这个订阅源"],
-  "abilities": ["在首页显示一张资讯卡片"],
+  "abilities": ["在今天页显示最新的几条"],
   "limits": ["不读取你的对话"],
   "icon": "doc",
-  "kind": "card",
-  "api": 1,
-  "brings": { "cards": ["prakta_plugin_news:NewsCard"] },
+  "kind": "connection",
+  "api": 2,
+  "views": [
+    { "name": "news", "title": "值得你看", "places": ["home", "page"], "run": "prakta_plugin_news:news" }
+  ],
   "settings": [
     {
       "key": "sources",

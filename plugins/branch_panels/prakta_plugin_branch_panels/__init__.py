@@ -27,7 +27,7 @@ def _setting(ctx: Any, key: str, default: Any) -> Any:
 
 
 async def _git(
-    target: prakta_sdk.PanelTarget, args: Sequence[str], *, ok: Sequence[int] = (0,)
+    target: prakta_sdk.ViewTarget, args: Sequence[str], *, ok: Sequence[int] = (0,)
 ) -> str:
     if target.machine is None or not target.path:
         raise RuntimeError("the branch has no machine or worktree to read")
@@ -41,7 +41,7 @@ def _split_z(text: str) -> list[str]:
     return [part for part in text.split("\0") if part]
 
 
-async def _merge_base(target: prakta_sdk.PanelTarget, base: str) -> str:
+async def _merge_base(target: prakta_sdk.ViewTarget, base: str) -> str:
     for ref in (base, f"origin/{base}"):
         if target.machine is None:
             break
@@ -51,61 +51,39 @@ async def _merge_base(target: prakta_sdk.PanelTarget, base: str) -> str:
     raise RuntimeError(f"the base branch {base!r} is not in this repository")
 
 
-class ChangesPanel(prakta_sdk.Panel):
+async def changes(ctx: prakta_sdk.PluginContext, target: prakta_sdk.ViewTarget) -> prakta_sdk.Shape:
     """Everything the branch changed since it left its base: commits,
     uncommitted edits and untracked files."""
-
-    name = "changes"
-    title = "改动"
-    icon = "diff"
-    applies_to = "branch"
-
-    async def data(
-        self, ctx: prakta_sdk.PluginContext, target: prakta_sdk.PanelTarget
-    ) -> prakta_sdk.Shape:
-        base = target.base or str(_setting(ctx, "default_base", "main"))
-        max_lines = int(_setting(ctx, "max_patch_lines", 2000))
-        since = await _merge_base(target, base)
-        files = parse_diff(await _git(target, ["diff", *_DIFF, "-M", since]), max_lines)
-        untracked = _split_z(
-            await _git(target, ["ls-files", "--others", "--exclude-standard", "-z"])
+    base = target.base or str(_setting(ctx, "default_base", "main"))
+    max_lines = int(_setting(ctx, "max_patch_lines", 2000))
+    since = await _merge_base(target, base)
+    changed = parse_diff(await _git(target, ["diff", *_DIFF, "-M", since]), max_lines)
+    untracked = _split_z(await _git(target, ["ls-files", "--others", "--exclude-standard", "-z"]))
+    for i, path in enumerate(sorted(untracked)):
+        if i >= MAX_NEW_FILE_PATCHES:
+            changed.append(prakta_sdk.DiffFile(path=path))
+            continue
+        # --no-index exits 1 when the files differ, which they always do here.
+        text = await _git(
+            target, ["diff", *_DIFF, "--no-index", "--", "/dev/null", path], ok=(0, 1)
         )
-        for i, path in enumerate(sorted(untracked)):
-            if i >= MAX_NEW_FILE_PATCHES:
-                files.append(prakta_sdk.DiffFile(path=path))
-                continue
-            # --no-index exits 1 when the files differ, which they always do here.
-            text = await _git(
-                target, ["diff", *_DIFF, "--no-index", "--", "/dev/null", path], ok=(0, 1)
-            )
-            files.extend(parse_diff(text, max_lines) or [prakta_sdk.DiffFile(path=path)])
-        return prakta_sdk.Diff(files=tuple(files), base=base, head=target.branch or "HEAD")
+        changed.extend(parse_diff(text, max_lines) or [prakta_sdk.DiffFile(path=path)])
+    return prakta_sdk.Diff(files=tuple(changed), base=base, head=target.branch or "HEAD")
 
 
-class FilesPanel(prakta_sdk.Panel):
+async def files(ctx: prakta_sdk.PluginContext, target: prakta_sdk.ViewTarget) -> prakta_sdk.Shape:
     """The worktree's files (tracked and untracked, ignored ones left out),
     with what the branch changed since its base marked new, modified or
     deleted."""
-
-    name = "files"
-    title = "文件"
-    icon = "doc"
-    applies_to = "branch"
-
-    async def data(
-        self, ctx: prakta_sdk.PluginContext, target: prakta_sdk.PanelTarget
-    ) -> prakta_sdk.Shape:
-        tracked = _split_z(await _git(target, ["ls-files", "-z"]))
-        untracked = _split_z(
-            await _git(target, ["ls-files", "--others", "--exclude-standard", "-z"])
-        )
-        base = target.base or str(_setting(ctx, "default_base", "main"))
-        since = await _merge_base(target, base)
-        changed = await _git(target, ["diff", "--name-status", "-z", "-M", since])
-        paths: dict[str, str] = dict.fromkeys(tracked, "")
-        paths.update(parse_name_status(changed))
-        paths.update(dict.fromkeys(untracked, "new"))
-        return prakta_sdk.FileTree(root=target.path, nodes=build_tree(paths))
+    tracked = _split_z(await _git(target, ["ls-files", "-z"]))
+    untracked = _split_z(await _git(target, ["ls-files", "--others", "--exclude-standard", "-z"]))
+    base = target.base or str(_setting(ctx, "default_base", "main"))
+    since = await _merge_base(target, base)
+    changed = await _git(target, ["diff", "--name-status", "-z", "-M", since])
+    paths: dict[str, str] = dict.fromkeys(tracked, "")
+    paths.update(parse_name_status(changed))
+    paths.update(dict.fromkeys(untracked, "new"))
+    return prakta_sdk.FileTree(root=target.path, nodes=build_tree(paths))
 
 
-__all__ = ["ChangesPanel", "FilesPanel"]
+__all__ = ["changes", "files"]

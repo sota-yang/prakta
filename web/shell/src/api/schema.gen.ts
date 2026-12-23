@@ -1743,6 +1743,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The views active plugins show on the start page and on pages of their own. */
+        get: operations["listViews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/views/{viewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        /** One view with its data; a failing plugin yields a Markdown shape saying so. */
+        get: operations["getView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{sessionId}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** The views plugins show beside this conversation. */
+        get: operations["listSessionViews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{sessionId}/views/{viewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        /** One view beside this conversation, with its data. */
+        get: operations["getSessionView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{sessionId}/action-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** What plugins' actions did in this conversation, oldest first. */
+        get: operations["listSessionActionRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the active plugins can do. */
+        get: operations["listActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/actions/{actionId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run an action as the owner, right away. */
+        post: operations["runAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the active plugins can report. */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** What this Bot may use of every plugin that has something for Bots. */
+        get: operations["listAgentPlugins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/plugins/{pluginId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                pluginId: components["parameters"]["PluginId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change what this Bot may use of a plugin, from its next message. */
+        patch: operations["updateAgentPlugin"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3323,6 +3509,95 @@ export interface components {
             /** @description Why there is no shell (the session has no branch, its machine is offline...). */
             reason?: string;
         };
+        ViewDescriptor: {
+            /** @description `<plugin>.<name>`. */
+            id: string;
+            title: string;
+            icon?: string | null;
+            plugin_id: string;
+            plugin_name: string;
+            places: ("home" | "page" | "side")[];
+            /**
+             * @description A side view only beside a conversation that has it.
+             * @enum {string|null}
+             */
+            needs?: "branch" | "chat" | null;
+        };
+        ViewData: components["schemas"]["ViewDescriptor"] & {
+            data: components["schemas"]["Shape"];
+        };
+        PluginAction: {
+            /** @description `<plugin>.<name>`. */
+            id: string;
+            plugin_id: string;
+            title: string;
+            description?: string;
+            icon?: string | null;
+            /** @description Manifest `Field` declarations. */
+            input: {
+                [key: string]: unknown;
+            }[];
+            by: ("owner" | "bot")[];
+            ask: boolean;
+        };
+        ActionRun: {
+            id: string;
+            action_id: string;
+            title: string;
+            plugin_id: string;
+            input: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            caller: "owner" | "bot";
+            /** @enum {string} */
+            status: "running" | "done" | "failed";
+            text: string;
+            shape: components["schemas"]["Shape"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PluginEvent: {
+            /** @description `<plugin>.<name>`. */
+            id: string;
+            plugin_id: string;
+            plugin_name: string;
+            icon?: string | null;
+            title: string;
+            description?: string;
+            /** @description The details it carries: key -> what it is. */
+            data?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description Not at all, after asking the owner, or right away.
+         * @enum {string}
+         */
+        ActionMode: "off" | "ask" | "allow";
+        AgentPlugin: {
+            plugin_id: string;
+            name: string;
+            icon?: string | null;
+            desc?: string;
+            /** @description Whether the Bot uses the plugin at all. */
+            on: boolean;
+            /** @description It brings a coding engine the Bot can start Workers with. */
+            engine: boolean;
+            actions: {
+                id: string;
+                title: string;
+                mode: components["schemas"]["ActionMode"];
+            }[];
+            /** @description The plugin's `scope: bot` fields. */
+            fields: {
+                [key: string]: unknown;
+            }[];
+            /** @description This Bot's values, the plugin-wide ones where it has none. */
+            values: {
+                [key: string]: unknown;
+            };
+        };
         Said: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -3424,6 +3699,19 @@ export interface components {
         });
         /** @description One of the six unified worker events, discriminated by `type`. */
         WorkerEvent: components["schemas"]["Said"] | components["schemas"]["Thought"] | components["schemas"]["Tool"] | components["schemas"]["Asked"] | components["schemas"]["$defs-Usage"] | components["schemas"]["Ended"];
+        /**
+         * @description How a value stands: fine, waiting for someone, or broken.
+         * @enum {unknown}
+         */
+        Tone: "" | "good" | "wait" | "bad";
+        /** @description Starts one of the plugin's own actions with `input` filled in; an empty `label` means the action's title. */
+        Button: {
+            action: string;
+            input?: {
+                [key: string]: unknown;
+            };
+            label?: string;
+        };
         Row: {
             text: string;
             sub?: string;
@@ -3431,6 +3719,10 @@ export interface components {
             /** @description Numeric value when the row's trailing figure is a quantity; `aside` may still carry the formatted label. */
             value?: number;
             href?: string;
+            tone?: components["schemas"]["Tone"];
+            /** @description Markdown shown once the row is opened. */
+            body?: string;
+            actions?: components["schemas"]["Button"][];
         };
         Rows: {
             /**
@@ -3440,6 +3732,7 @@ export interface components {
             type: "Rows";
             title?: string;
             rows: components["schemas"]["Row"][];
+            actions?: components["schemas"]["Button"][];
         };
         Number: {
             /**
@@ -3458,6 +3751,7 @@ export interface components {
              */
             type: "Markdown";
             text: string;
+            actions?: components["schemas"]["Button"][];
         };
         "$defs-DiffFile": {
             path: string;
@@ -3503,8 +3797,103 @@ export interface components {
             url: string;
             title?: string;
         };
-        /** @description A plugin card/panel data shape rendered by the shell (Decision 27). */
-        Shape: components["schemas"]["Rows"] | components["schemas"]["Number"] | components["schemas"]["Markdown"] | components["schemas"]["$defs-Diff"] | components["schemas"]["FileTree"] | components["schemas"]["Url"];
+        Fact: {
+            label: string;
+            value: string;
+            tone?: components["schemas"]["Tone"];
+            href?: string;
+        };
+        /** @description What is known about one thing, as label and value pairs. */
+        Facts: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Facts";
+            title?: string;
+            items: components["schemas"]["Fact"][];
+            actions?: components["schemas"]["Button"][];
+        };
+        Metric: {
+            label: string;
+            /** @description Already formatted. */
+            value: string;
+            delta?: string;
+            tone?: components["schemas"]["Tone"];
+        };
+        Metrics: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Metrics";
+            title?: string;
+            items: components["schemas"]["Metric"][];
+            actions?: components["schemas"]["Button"][];
+        };
+        AgendaItem: {
+            /** @description ISO-8601 with an offset, as is `end`; an empty `end` means open. */
+            start: string;
+            end?: string;
+            text: string;
+            sub?: string;
+            href?: string;
+        };
+        Agenda: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Agenda";
+            title?: string;
+            items: components["schemas"]["AgendaItem"][];
+            actions?: components["schemas"]["Button"][];
+        };
+        /** @description Input the owner checks before `action` runs with it; the fields are the action's own input. */
+        Form: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Form";
+            title?: string;
+            action: string;
+            values?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description A named place on a page a comment can point at; positions are fractions of the page. Without a page image the spots themselves are drawn. */
+        Spot: {
+            name: string;
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+            text?: string;
+            image?: string;
+            size?: number;
+            bold?: boolean;
+        };
+        Page: {
+            title?: string;
+            /** @description In a plugin's answer a file in the opener's work directory; the API replaces it with a signed URL. */
+            image?: string;
+            spots: components["schemas"]["Spot"][];
+        };
+        /** @description A paged document. */
+        Pages: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Pages";
+            pages: components["schemas"]["Page"][];
+            /** @description A page's width over its height. */
+            ratio?: number;
+            note?: string;
+        };
+        /** @description What a plugin's view, action result or opener hands the shell to draw (Decision 27). */
+        Shape: components["schemas"]["Rows"] | components["schemas"]["Number"] | components["schemas"]["Markdown"] | components["schemas"]["$defs-Diff"] | components["schemas"]["FileTree"] | components["schemas"]["Url"] | components["schemas"]["Facts"] | components["schemas"]["Metrics"] | components["schemas"]["Agenda"] | components["schemas"]["Form"] | components["schemas"]["Pages"];
     };
     responses: {
         /** @description Missing or invalid credentials. */
@@ -6552,6 +6941,279 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listViews: {
+        parameters: {
+            query?: {
+                place?: "home" | "page";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ViewDescriptor"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewData"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSessionViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ViewDescriptor"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSessionView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewData"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSessionActionRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ActionRun"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PluginAction"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    runAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    input?: {
+                        [key: string]: unknown;
+                    };
+                    /** @description The conversation it was started from. */
+                    session_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRun"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PluginEvent"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listAgentPlugins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentPlugin"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAgentPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                pluginId: components["parameters"]["PluginId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on?: boolean;
+                    /** @description By the action's name; null returns to its default. */
+                    actions?: {
+                        [key: string]: components["schemas"]["ActionMode"] | null;
+                    };
+                    /** @description Its own field values; null returns to the plugin-wide one. */
+                    values?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPlugin"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
 }

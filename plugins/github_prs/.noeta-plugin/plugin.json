@@ -2,50 +2,133 @@
   "name": "github_prs",
   "title": "GitHub",
   "version": "0.1.0",
-  "description": "看等你处理的 PR、检查结果和评审",
+  "description": "看 PR、检查和评审，出问题就叫 Bot 去处理",
   "service": "github",
   "examples": ["把检查没过的 PR 列出来", "这个 PR 的检查过了就告诉我"],
-  "abilities": [
-    "在首页列出等你看的 PR",
-    "在对话旁边显示这个分支的 PR",
-    "PR 和检查有变化时提醒"
-  ],
+  "abilities": ["列出等你看的 PR 和检查结果", "合并、重跑检查、写评论", "PR 有变化时叫 Bot 去处理"],
   "limits": ["用你机器上 gh 的登录，看不到它没权限的仓库"],
   "icon": "gh",
   "kind": "connection",
-  "api": 1,
-  "brings": {
-    "cards": ["prakta_plugin_github_prs:PullRequestsCard"],
-    "panels": ["prakta_plugin_github_prs:PullRequestPanel"],
-    "jobs": ["prakta_plugin_github_prs:PrWatch"]
-  },
+  "api": 2,
+  "actions": [
+    {
+      "name": "merge",
+      "title": "合并 PR",
+      "description": "Merge a pull request with the repository's usual method.",
+      "input": [
+        {
+          "key": "pr",
+          "title": "PR",
+          "description": "PR 的地址，或 owner/repo#编号",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "ask": true,
+      "run": "prakta_plugin_github_prs:merge"
+    },
+    {
+      "name": "rerun",
+      "title": "重跑检查",
+      "description": "Run a pull request's failed GitHub Actions checks again.",
+      "input": [
+        {
+          "key": "pr",
+          "title": "PR",
+          "description": "PR 的地址，或 owner/repo#编号",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "run": "prakta_plugin_github_prs:rerun"
+    },
+    {
+      "name": "comment",
+      "title": "写评论",
+      "description": "Comment on a pull request.",
+      "by": ["bot"],
+      "input": [
+        {
+          "key": "pr",
+          "title": "PR",
+          "description": "PR 的地址，或 owner/repo#编号",
+          "type": "string",
+          "required": true
+        },
+        { "key": "text", "title": "评论", "type": "text", "required": true }
+      ],
+      "run": "prakta_plugin_github_prs:comment"
+    }
+  ],
+  "events": [
+    {
+      "name": "checks_failed",
+      "title": "检查没过",
+      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+    },
+    {
+      "name": "review_requested",
+      "title": "有人请你评审",
+      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+    },
+    {
+      "name": "changes_requested",
+      "title": "评审要求修改",
+      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+    },
+    {
+      "name": "comment",
+      "title": "有新评论",
+      "description": "要先打开「看评论」。",
+      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+    },
+    {
+      "name": "merged",
+      "title": "PR 合并了",
+      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+    }
+  ],
+  "views": [
+    {
+      "name": "prs",
+      "title": "PR",
+      "places": ["home", "page"],
+      "run": "prakta_plugin_github_prs:pull_requests"
+    },
+    {
+      "name": "branch_pr",
+      "title": "这个分支的 PR",
+      "places": ["side"],
+      "needs": "branch",
+      "run": "prakta_plugin_github_prs:branch_pull_request"
+    }
+  ],
   "settings": [
     {
       "key": "repos",
-      "title": "仓库",
-      "description": "每行一个 owner/repo，也可用逗号分隔；卡片留空看所有相关 PR，PR/CI watch 只轮询这里列出的仓库。",
-      "type": "text",
-      "default": ""
+      "title": "关注哪些仓库",
+      "description": "写成 owner/repo。留空时只列出和你有关的 PR，不报告变化。",
+      "type": "list",
+      "default": []
     },
     {
-      "key": "agent_id",
-      "title": "有变化时通知哪个助手",
-      "description": "可选；留空就通知这个定时任务自己的助手。",
-      "type": "string",
-      "default": ""
+      "key": "merge_method",
+      "title": "怎么合并",
+      "type": "choice",
+      "options": [
+        { "value": "merge", "label": "保留每个提交" },
+        { "value": "squash", "label": "合成一个提交" },
+        { "value": "rebase", "label": "接在主分支后面" }
+      ],
+      "default": "merge"
     },
     {
       "key": "include_comments",
-      "title": "Watch 新评论和 review",
-      "description": "开启后在 PR 活动变化时读取 comments/reviews，并提醒新的非空评论。",
+      "title": "看评论",
+      "description": "有新评论时也报告。",
       "type": "boolean",
       "default": false
     },
-    {
-      "key": "limit",
-      "title": "卡片最多几个",
-      "type": "number",
-      "default": 10
-    }
+    { "key": "limit", "title": "最多列几个", "type": "number", "default": 10 }
   ]
 }

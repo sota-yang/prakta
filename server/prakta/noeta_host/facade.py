@@ -43,6 +43,7 @@ from .building import (
     ExecPolicy,
     HostHooks,
     OutsiderFence,
+    PluginGate,
     agent_of,
     build,
     conversation_of,
@@ -50,11 +51,13 @@ from .building import (
     secrets_deny_rules,
 )
 from .values import (
+    EVERYTHING,
     AgentSpec,
     ModelDelta,
     ModelUsage,
     ModelUse,
     PendingRequest,
+    Reach,
     TaskEvent,
     TaskInfo,
     TaskSummary,
@@ -118,9 +121,11 @@ class NoetaHost(Facade):
         self._private_dirs: list[Path] = [config.home_dir() / "backups"]
         self.work_dir = work_dir or config.work_dir()
         self._runtime_options = dict(runtime_options or {})
-        self._extension_factories: list[Callable[[], Any]] = []
+        #: Each with the plugin it comes from, empty for Prakta's own.
+        self._extension_factories: list[tuple[str, Callable[[], Any]]] = []
         self._env_wrappers: list[Callable[[Any, Any], Any]] = []
-        self._extensions: list[Extension] = []
+        self._extensions: list[tuple[str, Extension]] = []
+        self._reach: Reach = EVERYTHING
         self._turn_end: list[Callable[[TurnEnd], Awaitable[None]]] = []
         self._usage: list[Callable[[ModelUse], Awaitable[None]]] = []
         self._delta_sinks: list[Callable[[str, ModelDelta], None]] = []
@@ -136,6 +141,7 @@ class NoetaHost(Facade):
         #: Outsider conversation ids, read synchronously by each task's exec env.
         self._outsiders: set[str] = set()
         self._default_model: str | None = None
+        self._gate = PluginGate((), EVERYTHING)
         self._made: dict[Any, Extension] = {}
         self._hooks = HostHooks(self._report_turn_end, self._report_usage, self.is_outsider)
         self._fence = OutsiderFence(
@@ -173,7 +179,8 @@ class NoetaHost(Facade):
             with contextlib.suppress(LookupError):  # no model yet: set later
                 default_model = await self.models.default_model()
         self._default_model = default_model
-        self._extensions = [factory() for factory in self._extension_factories]
+        self._extensions = [(plugin, factory()) for plugin, factory in self._extension_factories]
+        self._gate = PluginGate(self._extensions, self._reach)
         self._specs = {spec.id: spec for spec in agents}
         built = self._build(self._specs.values(), default_model or _CHECK_MODEL)
         store = PostgresStore(self.db.dsn, schema=self.schema)
@@ -263,6 +270,16 @@ class NoetaHost(Facade):
         self._plugin_mcp = dict(servers)
         self._rebuild()
 
+    def register_reach(self, reach: Reach) -> None:
+        """What each Bot may use; before :meth:`start`. Call
+        :meth:`reach_changed` when an answer of it changes."""
+        self._reach = reach
+
+    async def reach_changed(self) -> None:
+        """Build the Bots again: a plugin, action or skill was switched for
+        one of them. Takes effect from each task's next turn."""
+        self._rebuild()
+
     def set_default_model(self, model: str) -> None:
         """The model of agents whose ``SOUL.md`` names none, from their next
         turn on."""
@@ -304,21 +321,25 @@ class NoetaHost(Facade):
         return build(
             specs,
             model=model,
-            extensions=[*self._extensions, self._hooks, self._fence],
+            extensions=[
+                *self._extensions,
+                *(("", ext) for ext in (self._hooks, self._fence, self._gate)),
+            ],
             made=self._made,
             plugin_skills=self._plugin_skills,
             plugin_mcp=self._plugin_mcp,
             outsider=self.is_outsider,
+            reach=self._reach,
         )
 
     # ---------------------------------------------------------------- seams
 
-    def register_extension(self, factory: Callable[[], Any]) -> None:
-        """Register a factory for a noeta Extension (e.g. the workers' agent
-        tools) loaded into every agent. Factories run at :meth:`start`, so
+    def register_extension(self, factory: Callable[[], Any], *, plugin: str = "") -> None:
+        """Register a factory for a noeta Extension loaded into every agent,
+        or into those that use ``plugin``. Factories run at :meth:`start`, so
         blocks that depend on noeta_host can contribute tools without a
         construction cycle."""
-        self._extension_factories.append(factory)
+        self._extension_factories.append((plugin, factory))
 
     def wrap_exec_env(self, wrapper: Callable[[Any, Any], Any]) -> None:
         """Lay ``wrapper(task_state, env)`` over the exec env each task's tools
