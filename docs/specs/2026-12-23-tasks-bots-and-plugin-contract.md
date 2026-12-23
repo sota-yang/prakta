@@ -132,7 +132,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] SDK and schema: `API = 2`, field types, `Action`, `ctx.emit`, `View`, model source, opener, new shapes
 - [x] Plugins block: load the new kinds, per-Bot fields, grants table and API
 - [x] Runtime host: actions as tools, per-Bot skills, MCP servers and extensions, ask-first through asks
-- [ ] Rules on events, beside schedules
+- [x] Rules on events, beside schedules
 - [ ] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
 - [ ] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
 - [ ] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
@@ -187,3 +187,6 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Strength measured by reasoning length, one run per level: on the OpenAI formats four of six models think more the higher the level; on the Anthropic format none does. The bundled source therefore defaults to the OpenAI responses format when a relay has one.
 - 2026-12-23: SDK, manifest, plugins block and runtime host done. A Bot's agent is built without what is switched off for it; sub-agent types are shared by all Bots, so there the tools are withheld per task. Sub-agents get no actions.
 - 2026-12-23: The contract walk took 97 of the suite's 150 seconds because every match parsed the API file twice; parsing it once brought it to 11.
+- 2026-12-23: Event rules done as a third kind of schedule. What a plugin reports is quoted in the message: other people wrote it.
+- 2026-12-23: Found on the way: a service killed during a scheduled run could not start again, because the table refused the state `interrupted`. Fixed with a test.
+- 2026-12-23: Every database test migrates from scratch, 0.3 s idle and over 1 s under load, mostly waiting for the disk. The test database no longer waits for it; an existing container keeps its old settings until it is made again.

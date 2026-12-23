@@ -1,9 +1,11 @@
-"""``prakta schedule`` verbs: list/create/update/delete scheduled jobs.
+"""``prakta schedule`` verbs: list/create/update/delete scheduled jobs and
+event rules.
 
 Thin wrappers over ``/api/schedules`` with the owner token. A schedule either
 sends a message to an agent (``--agent`` + ``--message``) or runs a plugin job
 (``--plugin`` + ``--job``), on a five-field ``--cron`` or a natural ``--when``
-("每天 9:00").
+("每天 9:00"). With ``--event`` it instead opens a task with the message each time
+a plugin reports that event; ``prakta schedule events`` lists them.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     when = create.add_mutually_exclusive_group(required=True)
     when.add_argument("--cron", help="five-field cron expression")
     when.add_argument("--when", help='natural schedule, e.g. "每天 9:00"')
+    when.add_argument("--event", help="fire on a plugin's event, as `<plugin>.<event>`")
     create.add_argument("--timezone")
     create.add_argument("--session", help=SESSION_HELP)
     create.add_argument("--disable", action="store_true", help="create disabled")
@@ -57,6 +60,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     state.add_argument("--disable", action="store_true")
     update.add_argument("--json", action="store_true")
 
+    events = sub.add_parser("events", help="list what the plugins can report")
+    events.add_argument("--json", action="store_true")
+
     delete = sub.add_parser("delete", help="delete a schedule")
     delete.add_argument("schedule_id")
     delete.add_argument("--json", action="store_true")
@@ -73,6 +79,8 @@ def run(args: argparse.Namespace) -> None:
             _update(client, args)
         elif args.schedule_command == "delete":
             _delete(client, args)
+        elif args.schedule_command == "events":
+            _events(client, args)
         else:  # pragma: no cover
             raise CliError("unknown schedule command")
     except CliError as exc:
@@ -94,11 +102,22 @@ def _list(client: Client, args: argparse.Namespace) -> None:
         print(f"{s['id']}  [{state}]  {when:<16} {label}{target}")
 
 
+def _events(client: Client, args: argparse.Namespace) -> None:
+    items = client.get("/api/events")["items"]
+    if args.json:
+        print(json.dumps(items, ensure_ascii=False, indent=2))
+        return
+    for e in items:
+        print(f"{e['id']}  {e['plugin_name']}: {e['title']}")
+
+
 def _when_fields(args: argparse.Namespace) -> dict[str, Any]:
     if getattr(args, "cron", None):
         return {"cron": args.cron}
     if getattr(args, "when", None):
         return {"when": args.when}
+    if getattr(args, "event", None):
+        return {"event": args.event}
     return {}
 
 

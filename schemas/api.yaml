@@ -5865,7 +5865,7 @@ components:
           type: string
         when:
           type: string
-          description: Human schedule text, e.g. 每天 09:00.
+          description: 'When it runs, for people: 每天 09:00, or the title of the event it waits for.'
         cron:
           type:
           - string
@@ -5886,8 +5886,9 @@ components:
           enum:
           - message
           - job
+          - event
           description: '`message` sends `message` to the agent; `job` runs the plugin job `job` of `plugin_id` (edited on
-            the plugin page).'
+            the plugin page); `event` opens a task with `message` each time a plugin reports `event`.'
         message:
           type: string
           description: What a `message` schedule says to its agent.
@@ -5899,6 +5900,11 @@ components:
           type:
           - string
           - 'null'
+        event:
+          type:
+          - string
+          - 'null'
+          description: The event an `event` rule waits for, as `<plugin>.<event>`.
         enabled:
           type: boolean
         session_id:
@@ -5922,8 +5928,8 @@ components:
           format: date-time
     ScheduleCreate:
       type: object
-      description: A cron expression or a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`), and either a `message` for the
-        agent or a plugin's `plugin_id` + `job`.
+      description: A cron expression, a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`) or the `event` it waits for; and
+        either a `message` for the agent or, for a time, a plugin's `plugin_id` + `job`.
       required:
       - title
       - agent_id
@@ -5944,6 +5950,9 @@ components:
           type: string
         job:
           type: string
+        event:
+          type: string
+          description: '`<plugin>.<event>`, one of `listEvents`.'
         session_id:
           type: string
           description: Conversation each run is delivered to (e.g. `dm-review`); omitted or empty means the schedule's own

@@ -679,21 +679,24 @@ class Routing(Facade):
         """Open a fresh owner web task: its own conversation and noeta task
         tree, titled from the first line. The permanent ``owner_dm`` shared with
         the channels is untouched."""
-        agent = agent_id or self.fallback_agent
-        await self._check_agent(agent)
-        chat_id = uuid.uuid4().hex[:12]
-        task_title = title.strip() or short_task_title(text)
+        conv = await self._new_task(
+            agent_id or self.fallback_agent, title.strip() or short_task_title(text)
+        )
+        return await self.owner_message(text, agent_id=conv["agent_id"], conversation_id=conv["id"])
+
+    async def _new_task(self, agent_id: str, title: str) -> dict[str, Any]:
+        """A task's own conversation, empty."""
+        await self._check_agent(agent_id)
         async with self.db.transaction() as conn:
-            conv = await store.ensure_conversation(
+            return await store.ensure_conversation(
                 conn,
-                agent_id=agent,
+                agent_id=agent_id,
                 place_kind="web_task",
                 channel=WEB_CHANNEL,
-                chat_id=chat_id,
-                chat_title=task_title,
+                chat_id=uuid.uuid4().hex[:12],
+                chat_title=title,
                 chat_kind="dm",
             )
-        return await self.owner_message(text, agent_id=agent, conversation_id=conv["id"])
 
     # -- deliveries for other blocks ------------------------------------
 
@@ -742,17 +745,23 @@ class Routing(Facade):
         text: str,
         session_id: str = "",
         title: str = "",
+        new_task: bool = False,
     ) -> dict[str, Any]:
         """A schedule's message to ``agent_id``: into ``session_id`` when
-        given, else the schedule's own job conversation; the turn cause is
+        given, into a task of its own with ``new_task``, else into the
+        schedule's own job conversation; the turn cause is
         ``schedule`` with the schedule id. An owner DM target (``dm-<agent>``)
         is created when the owner has not written there yet."""
         if session_id:
             await self._ensure_owner_dm(session_id)
-        conversation_id = (
-            session_id
-            or (await self.job_conversation(agent_id, f"schedule-{schedule_id}", title=title))["id"]
-        )
+            conversation_id = session_id
+        elif new_task:
+            conversation_id = (await self._new_task(agent_id, title or short_task_title(text)))[
+                "id"
+            ]
+        else:
+            job = await self.job_conversation(agent_id, f"schedule-{schedule_id}", title=title)
+            conversation_id = job["id"]
         delivery = await self.deliver(conversation_id, text, Cause("schedule", ref=schedule_id))
         return {"session_id": conversation_id, "delivery_id": delivery.id}
 

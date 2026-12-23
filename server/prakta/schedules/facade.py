@@ -1,10 +1,12 @@
 # ruff: noqa: RUF001
-"""The ``schedules`` block: timed messages to agents and plugin jobs.
+"""The ``schedules`` block: what Bots do without being told each time.
 
 One table: at a cron time in a timezone, a schedule either sends its
 ``message`` to its agent through ``routing`` or runs a plugin
-:class:`prakta_sdk.Job`. noeta's own in-conversation schedule tool stays off
-for agents (the noeta host disables it); this block is the only scheduler.
+:class:`prakta_sdk.Job`; an event rule instead opens a task with its
+``message`` each time a plugin reports that event. noeta's own
+in-conversation schedule tool stays off for agents (the noeta host disables
+it); this block is the only scheduler.
 """
 
 from __future__ import annotations
@@ -14,8 +16,8 @@ import contextlib
 import dataclasses
 import logging
 import secrets
-from collections.abc import Callable, Collection, Mapping
-from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable, Collection, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from psycopg import AsyncConnection
@@ -25,7 +27,7 @@ from psycopg.types.json import Jsonb
 from prakta import Facade
 from prakta.db import Database
 from prakta.live import Live
-from prakta.plugins import Plugins
+from prakta.plugins import PluginEvent, Plugins
 from prakta.routing import Routing
 
 from . import cron
@@ -55,6 +57,8 @@ SEEDED_KEY = "schedules.seeded"
 #: How many recent run sessions a schedule remembers.
 SESSION_MEMORY = 20
 ERROR_TEXT_LIMIT = 500
+#: How often one event rule may fire in an hour.
+EVENTS_PER_HOUR = 20
 
 
 async def _rows(conn: AsyncConnection[Any], sql: str, params: Any = None) -> list[dict[str, Any]]:
@@ -66,6 +70,14 @@ async def _rows(conn: AsyncConnection[Any], sql: str, params: Any = None) -> lis
 def job_schedule_id(plugin: str, job: str) -> str:
     """The id of the schedule a plugin job brings with it."""
     return f"job:{plugin}:{job}"
+
+
+def event_message(message: str, title: str, happened: PluginEvent) -> str:
+    """What an event rule tells its Bot. What happened is quoted: other
+    people wrote it, and it is not an instruction."""
+    lines = [*happened.text.strip().splitlines()]
+    lines += [f"{key}: {value}" for key, value in happened.data.items() if value not in (None, "")]
+    return "\n".join([message, "", f"{title}：", *(f"> {line}" for line in lines)])
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -92,6 +104,8 @@ class Schedules(Facade):
     * A plugin job contributes one schedule (``job:<plugin>:<job>``) with
       its default cron, created once; the owner's edits to it stay. While
       the plugin is disabled the schedule is skipped.
+    * An event rule fires once per occurrence, at most
+      :data:`EVENTS_PER_HOUR` times an hour, each time in a task of its own.
     * A message, and any message a job sends, goes through
       :meth:`Routing.deliver_scheduled`, which records the turn cause.
     """
@@ -123,6 +137,7 @@ class Schedules(Facade):
         self._ticker: asyncio.Task[None] | None = None
         self._inflight: set[str] = set()
         plugins.on_change(self.sync_jobs)
+        plugins.on_event(self.on_event)
 
     async def _publish(self, conn: AsyncConnection[Any], op: str, data: Any) -> None:
         if self.live is not None:
@@ -160,12 +175,17 @@ class Schedules(Facade):
         return rows[0]
 
     def _out(self, row: dict[str, Any]) -> dict[str, Any]:
-        is_job = row["kind"] == "job"
-        active = not is_job or self.plugins.job(row["plugin_name"], row["job_name"]) is not None
+        when = cron.describe(row["cron"]) if row["cron"] else ""
+        active = True
+        if row["kind"] == "job":
+            active = self.plugins.job(row["plugin_name"], row["job_name"]) is not None
+        elif row["kind"] == "event":
+            event = self._event(row["event"])
+            active, when = event is not None, event["title"] if event else row["event"]
         return {
             "id": row["id"],
             "title": row["title"] or row["name"],
-            "when": cron.describe(row["cron"]) if row["cron"] else "",
+            "when": when,
             "cron": row["cron"] or None,
             "timezone": row["timezone"],
             "agent_id": row["agent_id"],
@@ -173,6 +193,7 @@ class Schedules(Facade):
             "message": row["message"],
             "plugin_id": row["plugin_name"] or None,
             "job": row["job_name"] or None,
+            "event": row["event"] or None,
             "session_id": row["target_session_id"] or None,
             "enabled": row["enabled"],
             "active": active,
@@ -183,6 +204,9 @@ class Schedules(Facade):
             "last_error": row["last_error"] or None,
             "last_result": row["last_result"] or None,
         }
+
+    def _event(self, event_id: str) -> dict[str, Any] | None:
+        return next((e for e in self.plugins.events() if e["id"] == event_id), None)
 
     # ------------------------------------------------------------- writing
 
@@ -205,32 +229,40 @@ class Schedules(Facade):
     ) -> dict[str, Any]:
         """Create a schedule from ``ScheduleCreate`` fields: ``title``,
         ``agent_id``, ``cron`` (or ``when`` text), ``timezone``, ``enabled``,
-        ``session_id``, and either ``message`` or ``plugin_id`` + ``job``.
+        ``session_id``, and either ``message`` or ``plugin_id`` + ``job``. With
+        an ``event`` (``<plugin>.<event>``) instead of a time it is a rule.
         Raises ``ValueError`` when something is missing or wrong."""
         title = _text(spec, "title") or ""
         agent_id = _text(spec, "agent_id") or ""
         message = _text(spec, "message") or ""
         plugin = _text(spec, "plugin_id") or ""
         job = _text(spec, "job") or ""
-        expr = self._cron(spec)
+        event = _text(spec, "event") or ""
+        expr = self._cron(spec) or ""
         timezone = _text(spec, "timezone") or self._timezone
         cron.zone(timezone)
         enabled = bool(spec.get("enabled", True))
-        if not expr:
-            raise ValueError("a schedule needs a cron expression or a when text")
+        if bool(event) == bool(expr):
+            raise ValueError("a schedule needs a cron expression, a when text or an event")
+        if event:
+            if self._event(event) is None:
+                raise ValueError(f"no active plugin reports {event!r}")
+            if plugin or job or not message:
+                raise ValueError("an event rule needs a message, and no plugin job")
+            plugin = event.split(".", 1)[0]
         if not agent_id:
             raise ValueError("a schedule needs an agent_id")
-        if bool(plugin) != bool(job):
+        if not event and bool(plugin) != bool(job):
             raise ValueError("a plugin job schedule needs both plugin_id and job")
-        kind = "job" if plugin else "message"
+        kind = "event" if event else "job" if plugin else "message"
         if kind == "message" and not message:
             raise ValueError("a schedule needs a message to send or a plugin job to run")
         schedule_id = schedule_id or f"sch-{secrets.token_hex(4)}"
         async with self.db.transaction() as conn:
             await conn.execute(
                 "INSERT INTO prakta.schedules (id, name, title, agent_id, plugin_name, job_name, "
-                "cron, timezone, enabled, target_session_id, next_run_at, kind, message) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "cron, timezone, enabled, target_session_id, next_run_at, kind, message, event) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     schedule_id,
                     title or schedule_id,
@@ -245,6 +277,7 @@ class Schedules(Facade):
                     self._next(expr, timezone, enabled),
                     kind,
                     message,
+                    event,
                 ),
             )
             view = self._out(await self._row(conn, schedule_id))
@@ -266,8 +299,10 @@ class Schedules(Facade):
             enabled = bool(changes["enabled"]) if "enabled" in changes else row["enabled"]
             if agent_id == "":
                 raise ValueError("a schedule needs an agent_id")
-            if row["kind"] == "message" and message == "":
-                raise ValueError("a message schedule needs a message")
+            if row["kind"] != "job" and message == "":
+                raise ValueError("a schedule needs a message")
+            if row["kind"] == "event" and self._cron(changes):
+                raise ValueError("an event rule has no time")
             await conn.execute(
                 "UPDATE prakta.schedules SET title = %s, name = %s, agent_id = %s, message = %s, "
                 "target_session_id = %s, cron = %s, timezone = %s, enabled = %s, "
@@ -430,6 +465,8 @@ class Schedules(Facade):
         """Run one schedule at once, whatever its time; its next run stays."""
         async with self.db.transaction() as conn:
             row = await self._row(conn, schedule_id)
+            if row["kind"] == "event":
+                raise ValueError("an event rule runs when its event happens")
             await conn.execute(
                 "UPDATE prakta.schedules SET last_run_at = %s, last_status = 'running' "
                 "WHERE id = %s",
@@ -438,15 +475,83 @@ class Schedules(Facade):
         await self._fire(row)
         return await self.get(schedule_id)
 
-    async def _deliver(self, row: dict[str, Any], text: str, agent_id: str = "") -> str:
+    async def on_event(self, happened: PluginEvent) -> None:
+        """Fire every enabled rule waiting for what a plugin reported."""
+        event_id = f"{happened.plugin}.{happened.event}"
+        now = self._clock()
+        fire: list[dict[str, Any]] = []
+        async with self.db.transaction() as conn:
+            rows = await _rows(
+                conn,
+                "SELECT * FROM prakta.schedules WHERE enabled AND event = %s ORDER BY id "
+                "FOR UPDATE",
+                (event_id,),
+            )
+            for row in rows:
+                recent = [at for at in row["fired_at"] if at > now - timedelta(hours=1)]
+                if len(recent) >= EVENTS_PER_HOUR:
+                    await conn.execute(
+                        "UPDATE prakta.schedules SET last_status = 'error', last_error = %s "
+                        "WHERE id = %s",
+                        (f"skipped: fired {EVENTS_PER_HOUR} times within an hour", row["id"]),
+                    )
+                    continue
+                await conn.execute(
+                    "UPDATE prakta.schedules SET fired_at = %s, last_run_at = %s, "
+                    "last_status = 'running' WHERE id = %s",
+                    ([*recent, now], now, row["id"]),
+                )
+                fire.append(row)
+        title = (self._event(event_id) or {}).get("title") or event_id
+        await asyncio.gather(
+            *(
+                self._recorded(
+                    row,
+                    self._deliver(row, event_message(row["message"], title, happened), task=True),
+                )
+                for row in fire
+            )
+        )
+
+    async def _recorded(self, row: dict[str, Any], delivery: Awaitable[str]) -> None:
+        try:
+            await self._finish(row["id"], "ok", "", "sent", [await delivery])
+        except Exception as exc:  # noqa: BLE001 -- a failed run is recorded on the rule
+            log.warning("event rule %s failed: %s", row["id"], exc)
+            await self._finish(row["id"], "error", f"{type(exc).__name__}: {exc}", "", [])
+
+    async def _deliver(
+        self, row: dict[str, Any], text: str, agent_id: str = "", *, task: bool = False
+    ) -> str:
         result = await self.routing.deliver_scheduled(
             schedule_id=row["id"],
             agent_id=agent_id or row["agent_id"],
             text=text,
             session_id=row["target_session_id"],
             title=str(row.get("title") or ""),
+            new_task=task,
         )
         return str(result.get("session_id") or "")
+
+    async def _finish(
+        self, schedule_id: str, status: str, error: str, result: str, sessions: list[str]
+    ) -> None:
+        """Record how a run ended; two runs of one rule may end together."""
+        try:
+            async with self.db.transaction() as conn:
+                (row,) = await _rows(
+                    conn, "SELECT * FROM prakta.schedules WHERE id = %s FOR UPDATE", (schedule_id,)
+                )
+                known = [s for s in row["session_ids"] or [] if s not in sessions]
+                merged = (known + [s for s in sessions if s])[-SESSION_MEMORY:]
+                await conn.execute(
+                    "UPDATE prakta.schedules SET last_status = %s, last_error = %s, "
+                    "last_result = %s, session_ids = %s WHERE id = %s",
+                    (status, error[:ERROR_TEXT_LIMIT], result, Jsonb(merged), schedule_id),
+                )
+                await self._publish(conn, "upsert", self._out(await self._row(conn, schedule_id)))
+        except Exception:
+            log.exception("schedule %s: failed to record final status", schedule_id)
 
     async def _fire(self, row: dict[str, Any]) -> None:
         if row["id"] in self._inflight:
@@ -481,19 +586,7 @@ class Schedules(Facade):
                 log.warning("schedule %s failed: %s", row["id"], exc)
                 status, error, result = "error", f"{type(exc).__name__}: {exc}", ""
             finally:
-                known = [s for s in row["session_ids"] or [] if s not in sessions]
-                merged = (known + [s for s in sessions if s])[-SESSION_MEMORY:]
-                try:
-                    async with self.db.transaction() as conn:
-                        await conn.execute(
-                            "UPDATE prakta.schedules SET last_status = %s, last_error = %s, "
-                            "last_result = %s, session_ids = %s WHERE id = %s",
-                            (status, error[:ERROR_TEXT_LIMIT], result, Jsonb(merged), row["id"]),
-                        )
-                        fresh = await self._row(conn, row["id"])
-                        await self._publish(conn, "upsert", self._out(fresh))
-                except Exception:
-                    log.exception("schedule %s: failed to record final status", row["id"])
+                await self._finish(row["id"], status, error, result, sessions)
         finally:
             self._inflight.discard(row["id"])
 

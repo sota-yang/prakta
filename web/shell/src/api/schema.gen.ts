@@ -2903,21 +2903,23 @@ export interface components {
         Schedule: {
             id: string;
             title: string;
-            /** @description Human schedule text, e.g. 每天 09:00. */
+            /** @description When it runs, for people: 每天 09:00, or the title of the event it waits for. */
             when?: string;
             cron?: string | null;
             timezone?: string | null;
             agent_id: string;
             agent?: components["schemas"]["ActorRef"] | null;
             /**
-             * @description `message` sends `message` to the agent; `job` runs the plugin job `job` of `plugin_id` (edited on the plugin page).
+             * @description `message` sends `message` to the agent; `job` runs the plugin job `job` of `plugin_id` (edited on the plugin page); `event` opens a task with `message` each time a plugin reports `event`.
              * @enum {string}
              */
-            kind?: "message" | "job";
+            kind?: "message" | "job" | "event";
             /** @description What a `message` schedule says to its agent. */
             message?: string;
             plugin_id?: string | null;
             job?: string | null;
+            /** @description The event an `event` rule waits for, as `<plugin>.<event>`. */
+            event?: string | null;
             enabled: boolean;
             /** @description Conversation each run is delivered to; null means the schedule's own job conversation. */
             session_id?: string | null;
@@ -2927,7 +2929,7 @@ export interface components {
             /** Format: date-time */
             next_run_at?: string | null;
         };
-        /** @description A cron expression or a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`), and either a `message` for the agent or a plugin's `plugin_id` + `job`. */
+        /** @description A cron expression, a `when` text (`每天 09:00`, `工作日 09:30`, `每周三 11:00`) or the `event` it waits for; and either a `message` for the agent or, for a time, a plugin's `plugin_id` + `job`. */
         ScheduleCreate: {
             title: string;
             when?: string;
@@ -2937,6 +2939,8 @@ export interface components {
             message?: string;
             plugin_id?: string;
             job?: string;
+            /** @description `<plugin>.<event>`, one of `listEvents`. */
+            event?: string;
             /** @description Conversation each run is delivered to (e.g. `dm-review`); omitted or empty means the schedule's own job conversation. */
             session_id?: string;
             /** @default true */

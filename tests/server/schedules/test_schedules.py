@@ -1,9 +1,11 @@
+# ruff: noqa: RUF001
 """Schedules fire both kinds (a message to an agent, a plugin job) on a fake
 clock; plugin jobs bring their schedules; the ticker runs them."""
 
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -224,3 +226,86 @@ async def test_the_ticker_fires_due_schedules(
         await asyncio.sleep(0.01)
     await schedules.stop()
     assert [s["text"] for s in routing.sent] == ["ping"]
+
+
+async def rule(schedules: Schedules, plugins: Any, **more: Any) -> dict[str, Any]:
+    plugins.reported.append({"id": "github.checks_failed", "title": "Checks failed"})
+    return await schedules.create(
+        {
+            "title": "Fix it",
+            "agent_id": "main",
+            "message": "find the cause",
+            "event": "github.checks_failed",
+            **more,
+        }
+    )
+
+
+async def test_an_event_rule_opens_a_task_for_each_occurrence(
+    schedules: Schedules, plugins: Any, routing: Any
+) -> None:
+    made = await rule(schedules, plugins)
+    assert (made["kind"], made["when"], made["plugin_id"]) == ("event", "Checks failed", "github")
+    assert made["next_run_at"] is None and made["active"] is True
+
+    await plugins.report("github.checks_failed", "pr1", "PR 7: tests\nred", repo="shop", url="")
+    await plugins.report("github.other", "x")
+    assert [s["text"] for s in routing.sent] == [
+        "find the cause\n\nChecks failed：\n> PR 7: tests\n> red\n> repo: shop"
+    ]
+    await asyncio.gather(
+        plugins.report("github.checks_failed", "pr2", "two"),
+        plugins.report("github.checks_failed", "pr3", "three"),
+    )
+    after = await schedules.get(made["id"])
+    assert (after["last_status"], after["last_error"]) == ("ok", None)
+    assert sorted(after["session_ids"]) == ["task-1", "task-2", "task-3"]
+
+    await schedules.set_enabled(made["id"], False)
+    await plugins.report("github.checks_failed", "pr4")
+    assert len(routing.sent) == 3
+    # Its plugin went away: the rule stays, and says it is not at work.
+    plugins.reported.clear()
+    assert (await schedules.get(made["id"]))["active"] is False
+
+
+async def test_an_event_rule_stops_at_twenty_an_hour(
+    schedules: Schedules, plugins: Any, routing: Any, clock: Any
+) -> None:
+    made = await rule(schedules, plugins)
+    for n in range(22):
+        await plugins.report("github.checks_failed", f"pr{n}")
+    assert len(routing.sent) == 20
+    assert "20 times" in (await schedules.get(made["id"]))["last_error"]
+    clock.now += timedelta(minutes=61)
+    await plugins.report("github.checks_failed", "later")
+    assert len(routing.sent) == 21
+    assert (await schedules.get(made["id"]))["last_status"] == "ok"
+
+
+async def test_what_an_event_rule_needs(schedules: Schedules, plugins: Any) -> None:
+    made = await rule(schedules, plugins)
+    for wrong in (
+        {"event": "github.nope"},
+        {"cron": "0 9 * * *"},
+        {"message": ""},
+        {"plugin_id": "github", "job": "watch"},
+    ):
+        with pytest.raises(ValueError):
+            await rule(schedules, plugins, **wrong)
+    with pytest.raises(ValueError):
+        await schedules.update(made["id"], {"cron": "0 9 * * *"})
+    with pytest.raises(ValueError):
+        await schedules.run_now(made["id"])
+
+
+async def test_a_run_cut_off_by_a_restart_is_marked_and_the_block_starts(
+    schedules: Schedules,
+) -> None:
+    made = await schedules.create(
+        {"title": "x", "agent_id": "main", "message": "x", "cron": "0 9 * * *"}
+    )
+    async with schedules.db.transaction() as conn:
+        await conn.execute("UPDATE prakta.schedules SET last_status = 'running'")
+    await schedules.start()
+    assert (await schedules.get(made["id"]))["last_status"] == "interrupted"

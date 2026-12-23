@@ -10,7 +10,7 @@ import pytest
 
 import prakta_sdk
 from prakta.db import Database
-from prakta.plugins import PluginJob
+from prakta.plugins import PluginEvent, PluginJob
 from prakta.schedules import Schedules
 
 
@@ -46,6 +46,8 @@ class FakeRouting:
 
     async def deliver_scheduled(self, **kwargs: Any) -> dict[str, Any]:
         self.sent.append(kwargs)
+        if kwargs.pop("new_task"):
+            return {"session_id": f"task-{len(self.sent)}"}
         return {"session_id": kwargs["session_id"] or f"job-{kwargs['schedule_id']}"}
 
 
@@ -57,6 +59,8 @@ class FakePlugins:
     active: dict[tuple[str, str], prakta_sdk.Job] = field(default_factory=dict)
     installed: set[str] = field(default_factory=set)
     listeners: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
+    event_listeners: list[Callable[[PluginEvent], Awaitable[None]]] = field(default_factory=list)
+    reported: list[dict[str, Any]] = field(default_factory=list)
 
     def add(self, plugin: str, job: prakta_sdk.Job) -> None:
         self.active[(plugin, job.name)] = job
@@ -64,6 +68,17 @@ class FakePlugins:
 
     def on_change(self, callback: Callable[[], Awaitable[None]]) -> None:
         self.listeners.append(callback)
+
+    def on_event(self, callback: Callable[[PluginEvent], Awaitable[None]]) -> None:
+        self.event_listeners.append(callback)
+
+    def events(self) -> list[dict[str, Any]]:
+        return self.reported
+
+    async def report(self, event_id: str, key: str, text: str = "", **data: Any) -> None:
+        plugin, event = event_id.split(".")
+        for callback in self.event_listeners:
+            await callback(PluginEvent(plugin, event, key, text, data))
 
     async def changed(self) -> None:
         for callback in self.listeners:

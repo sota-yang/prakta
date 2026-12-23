@@ -3,6 +3,7 @@ from no other Bot's."""
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 
@@ -81,24 +82,23 @@ async def test_a_bot_loses_only_what_was_switched_off_for_it(world: World) -> No
     assert "post:letters" in text and "refunds" in text
 
 
-async def test_a_sub_agent_keeps_within_its_bots_reach(world: World) -> None:
+@pytest.mark.parametrize("bot", ["main", "cs"])
+async def test_a_sub_agent_keeps_within_its_bots_reach(world: World, bot: str) -> None:
     world.host.register_reach(
         Reach(uses=lambda bot, plugin: bot != "cs", skills_off=lambda _bot: ())
     )
     world.host.register_extension(PostTools, plugin="post")
     delegate = ("Agent", {"description": "x", "prompt": "go", "subagent_type": "general-purpose"})
+    world.provider.add(reply("", delegate), *(reply("fine") for _ in range(4)))
     await start(world, "main", "cs")
-    for bot in ("main", "cs"):
-        world.provider.add(reply("", delegate), *(reply("fine") for _ in range(4)))
-        before = len(world.provider.requests)
-        task_id = await world.host.create_task(bot, "hi")
-        await world.host.wait(task_id, timeout=30)
-        tree = await world.host.usage(task_id)
-        assert tree.total.calls >= 2
-        offered = [{t.name for t in r.tools} for r in world.provider.requests[before:]]
-        assert len(offered) >= 3
-        assert all(("post_letter" in names) == (bot == "main") for names in offered)
-        world.provider.steps.clear()
+    await world.host.create_task(bot, "hi")
+    # The Bot, its sub-agent, and the Bot again after starting it.
+    async with asyncio.timeout(30):
+        while len(world.provider.requests) < 3:
+            await asyncio.sleep(0.02)
+    offered = [{t.name for t in r.tools} for r in world.provider.requests]
+    assert {"Agent" in names for names in offered} == {True, False}
+    assert all(("post_letter" in names) == (bot == "main") for names in offered)
 
 
 async def test_mcp_servers_of_a_switched_off_plugin_are_not_configured(world: World) -> None:

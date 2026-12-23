@@ -129,7 +129,11 @@ owner CLI 工人，需要自己 `collect` 结果。
 "$P" schedule update sch-xxxx --session dm-review   # 到点的消息送进这个对话
 "$P" schedule update sch-xxxx --session ""          # 清掉：回到这个日程自己的对话
 "$P" schedule delete sch-xxxx
+"$P" schedule events                                # 插件能报告的事
+"$P" schedule create --agent <agent-id> --title "检查没过" --event github_prs.checks_failed --message "看日志找原因，能修就修"
 ```
+
+带 `--event` 的不看时间：插件每报告一次这件事，就开一个新任务去办，同一件事只办一次。
 
 不带 `--session` 的日程每次跑在它自己的独立对话里；`schedule list` 用 `→ <对话 id>`
 标出送达的对话。
