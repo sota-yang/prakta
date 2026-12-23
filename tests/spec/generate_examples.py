@@ -822,7 +822,7 @@ class Builder:
                 "name": "USER.md",
                 "path": "USER.md",
                 "type": "file",
-                "note": "所有助手共用",
+                "note": "所有 Bot 共用",
             },
             {
                 "name": agent_id,
@@ -1734,7 +1734,7 @@ def build() -> None:
                 },
                 {
                     "kind": "agent",
-                    "label": "助手",
+                    "label": "Bot",
                     "items": [
                         {
                             "id": a["id"],

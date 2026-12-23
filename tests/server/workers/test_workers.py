@@ -185,7 +185,7 @@ async def test_start_events_end_and_hand_back(world: World) -> None:
     _, report, cause = world.routing.reports[-1]
     assert (
         report
-        == f"Claude Code 在 {session['branch']} 上做完了。\n\ndone\n\n（工人会话 {session_id}）"
+        == f"Claude Code 在 {session['branch']} 上做完了。\n\ndone\n\n（Worker 对话 {session_id}）"
     )
     assert cause.kind == "worker_session"
     assert world.projects.touched[-1] == (session["branch_id"], False)
@@ -226,7 +226,7 @@ async def test_failure_is_recorded_and_reported(world: World) -> None:
     assert session["state"] == "failed" and session["failure"] == "quota"
     report = world.routing.reports[-1][1]
     assert report.startswith(f"Claude Code 在 {session['branch']} 上停了：额度用完了。\n\n")
-    assert report.endswith(f"（工人会话 {session_id}）")
+    assert report.endswith(f"（Worker 对话 {session_id}）")
 
 
 async def test_send_continues_an_ended_session(world: World) -> None:

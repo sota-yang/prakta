@@ -1,7 +1,10 @@
 # ruff: noqa: RUF001
-"""The tool a Bot has in a chat with people other than its owner: their
-requests become work only once the owner agreed. Everywhere else a Bot opens
-tasks with the ``prakta`` command, which such a chat cannot reach."""
+"""What a Bot knows about tasks where it works.
+
+In its main chat and in a task it opens them with the ``prakta`` command and is
+told when. A chat with people other than its owner cannot reach that command:
+there it has a tool, and their requests become work only once the owner agreed.
+"""
 
 from __future__ import annotations
 
@@ -9,10 +12,46 @@ import hashlib
 from collections.abc import Awaitable, Callable
 from typing import Any, ClassVar
 
-from noeta import Extension, TaskView, ToolContext, ToolOutput, text_output
+from noeta import ContextPart, Extension, TaskView, ToolContext, ToolOutput, text_output
+
+from prakta.routing import PLACE_KEY
 
 #: The action an approval ask names.
 OPEN_TASK = "open_task"
+
+_WHERE = {
+    "owner_dm": """\
+# Where you are
+
+This is your main chat with your owner. It is one long conversation, so it stays for talking: \
+questions, short answers, instructions.
+
+When your owner wants something done that takes more than looking something up (changing code, \
+finding the cause of a problem, writing or comparing something, a chore with several steps), open \
+a task for it at once, without asking first:
+
+    "${PRAKTA_CLI:-prakta}" task start --title "…" --prompt "everything the work needs to know"
+
+A task is a conversation of its own that cannot see this one. Say in one sentence that you opened \
+it and stop there: its result comes back here by itself. A question you can answer now gets an \
+answer, not a task. When they add something to work that is under way, pass it on with \
+`task tell` instead of opening another one.""",
+    "task": """\
+# Where you are
+
+You are working in a task: one piece of work your owner follows from start to finish, with \
+everything it needs in this conversation. Do it here, on your own or with Workers, and do not open \
+another task for it.
+
+What your owner should look at (a document, a page, a picture, a table) is a file you hand over; \
+a path in your message is no use to them:
+
+    "${PRAKTA_CLI:-prakta}" output add <file or folder> --title "…"
+
+A change to it is a new version of the same output (`--replaces <output id>`). End with the result \
+in a few sentences. That last message is what your owner reads, and what goes back to where the \
+task was asked for.""",
+}
 
 
 class TaskTools(Extension):
@@ -27,6 +66,11 @@ class TaskTools(Extension):
     ) -> None:
         self._is_outsider = is_outsider
         self._tool = _AskForTask(ask_owner, session_of)
+
+    def context(self, view: TaskView) -> list[ContextPart]:
+        root = view.task_id == view.state.root_id
+        text = _WHERE.get(str(view.state.config.get(PLACE_KEY) or "")) if root else None
+        return [ContextPart(text=f"\n{text}")] if text and not self._is_outsider(view) else []
 
     def tools(self, view: TaskView) -> list[Any]:
         root = view.task_id == view.state.root_id

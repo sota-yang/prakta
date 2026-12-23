@@ -124,7 +124,7 @@ async def the_502_story(world: World) -> tuple[str, str, dict[str, Any]]:
     await world.hand_back(
         worker,
         f"Claude Code 在 fix-502 上做完了。\n\n**做了**：重试改成退避。\n## 验过\n"
-        f"make check 全过。\n\n（工人会话 {worker}）",
+        f"make check 全过。\n\n（Worker 对话 {worker}）",
     )
     await world.settle()
     [ask] = await world.asks.sync()

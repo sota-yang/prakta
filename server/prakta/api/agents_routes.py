@@ -261,7 +261,7 @@ async def things_view(api: Api, agent_id: str) -> dict[str, Any]:
 SHARED_SKILLS = "shared"
 PLUGIN_SKILLS = "plugin"
 #: Scope label shown in the settings → 技能 tree (prototype wording).
-SHARED_LABEL = "所有助手"
+SHARED_LABEL = "所有 Bot"
 
 
 def skill_id(agent_id: str, name: str) -> str:

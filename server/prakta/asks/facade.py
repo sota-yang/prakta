@@ -961,7 +961,7 @@ class Asks(Facade):
             task_id=task_id,
             title=f"{agent_id} 请求修改 {target}",
             question=(
-                f"助手 {agent_id} 在群聊工作时请求修改 {path}。\n\n"
+                f"Bot {agent_id} 在群聊里请求修改 {path}。\n\n"
                 "批准后该文件按提议内容提交；拒绝则不写入。"
             ),
             facts=[

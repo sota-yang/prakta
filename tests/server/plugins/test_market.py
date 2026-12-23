@@ -14,6 +14,7 @@ import pytest
 
 import prakta_sdk
 from prakta.plugins import MarketError, PluginConflict, Plugins
+from tests.server.plugins.conftest import start
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -128,7 +129,7 @@ async def test_install_copies_the_pinned_commit_and_runs_nothing(
     make_plugins: Any, repos: dict[str, Any], data_dir: Path
 ) -> None:
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     source = await plugins.add_market(str(repos["market"]))
     assert source["id"] == "team-plugins"
     assert source["entries_count"] == 4
@@ -182,7 +183,7 @@ async def test_install_copies_the_pinned_commit_and_runs_nothing(
 
     # A restart finds the directory and keeps it a market install.
     restarted: Plugins = make_plugins()
-    await restarted.start()
+    await start(restarted)
     again = await restarted.get("hello")
     assert again["source"] == "market" and again["source_commit"] == repos["first"]
 
@@ -191,7 +192,7 @@ async def test_check_update_shows_what_changed_and_update_installs_it(
     make_plugins: Any, repos: dict[str, Any]
 ) -> None:
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     await plugins.add_market(str(repos["market"]))
     await plugins.install("team-plugins:hello")
     nothing = await plugins.check_update("hello")
@@ -242,7 +243,7 @@ async def test_failed_update_restores_the_previous_directory_and_reports_the_err
     make_plugins: Any, repos: dict[str, Any], data_dir: Path
 ) -> None:
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     await plugins.add_market(str(repos["market"]))
     installed = await plugins.install("team-plugins:hello")
     old_commit = installed["plugin"]["source_commit"]
@@ -272,7 +273,7 @@ async def test_a_repository_entry_installs_from_its_own_repo(
     make_plugins: Any, repos: dict[str, Any]
 ) -> None:
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     await plugins.add_market(str(repos["market"]))
     result = await plugins.install("team-plugins:remote")
     assert result["plugin"]["source_url"] == f"file://{repos['remote']}"
@@ -284,7 +285,7 @@ async def test_uninstall_removes_code_settings_and_secrets_but_not_bundled(
     make_plugins: Any, repos: dict[str, Any], data_dir: Path, installed_distribution: Path
 ) -> None:
     plugins: Plugins = make_plugins(entry_points=None)
-    await plugins.start()
+    await start(plugins)
     await plugins.add_market(str(repos["market"]))
     await plugins.install("team-plugins:hello")
     await plugins.update_settings("hello", {"HELLO_TOKEN": "tok", "name": "me"})
@@ -317,7 +318,7 @@ async def test_unsafe_market_urls_are_refused(make_plugins: Any, url: str) -> No
 
 async def test_markets_by_name_and_sync_errors(make_plugins: Any, repos: dict[str, Any]) -> None:
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     await plugins.add_market(str(repos["market"]))
     with pytest.raises(PluginConflict):
         await plugins.add_market(f"file://{repos['market']}")

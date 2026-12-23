@@ -13,6 +13,7 @@ from referencing import Registry, Resource
 
 import prakta_sdk
 from prakta.plugins import PluginConflict, Plugins, from_directory, load, unload
+from tests.server.plugins.conftest import start
 
 REPO = Path(__file__).resolve().parents[3]
 EVENTS = json.loads((REPO / "schemas" / "events.schema.json").read_text())
@@ -46,7 +47,7 @@ def test_every_builtin_directory_validates_and_loads_independently(name: str) ->
 
 async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     plugins: Plugins = make_plugins(entry_points=None)
-    await plugins.start()
+    await start(plugins)
 
     listed = {p["id"]: p for p in await plugins.list_installed()}
     for name, kind in BUILT_INS.items():

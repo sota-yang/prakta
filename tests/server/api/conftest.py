@@ -261,6 +261,11 @@ async def world(
     git(repo, "commit", "-q", "-m", "initial")
 
     await container.live.start()
+    await container.plugins.sync_installs()
+    async with container.db.transaction() as conn:
+        await conn.execute(
+            "UPDATE prakta.plugin_installs SET enabled = true WHERE name = 'demo_card'"
+        )
     await container.plugins.start()
     await container.schedules.start()
     await container.workers.open()

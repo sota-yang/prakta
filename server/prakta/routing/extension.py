@@ -32,6 +32,8 @@ log = logging.getLogger("prakta.routing")
 EXTENSION_NAME = "prakta_routing"
 #: Task config key naming the routing conversation a task belongs to.
 CONVERSATION_KEY = "prakta_conversation"
+#: And the kind of place it is (``owner_dm``, ``task``, …).
+PLACE_KEY = "prakta_place"
 
 
 def current_turn(state: Any) -> dict[str, Any]:

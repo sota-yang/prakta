@@ -107,7 +107,7 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
                         "怎么改",
                         "到 设置 → 模型 接一个，再把刚才的话发一遍",
                     ),
-                    ("影响", "SOUL.md 里没写 model 的助手都回不了话"),
+                    ("影响", "SOUL.md 里没写 model 的 Bot 都回不了话"),
                 ),
                 options=("加好了", "先不管"),
             )
@@ -123,7 +123,7 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
                     "怎么改",
                     f"到 设置 → 模型来源 加上 {model} 并打开它的服务，或在 SOUL.md 开头换一个模型",
                 ),
-                ("影响", "用它的助手回不了话"),
+                ("影响", "用它的 Bot 回不了话"),
             ),
             options=("加好了", "先不管"),
         )
@@ -149,7 +149,7 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
         question=f"**{who} 的登录过期了。**\n\n重新登录后接着做？",
         facts=(
             ("问题", message or "模型调用被拒：登录过期了"),
-            ("怎么改", "在设置里重新登录（模型的密钥，或写代码助手的账号）"),
+            ("怎么改", "在设置里重新登录（模型的密钥，或 Worker 的账号）"),
             ("影响", "用它的对话都停在这一步"),
         ),
         options=("重新登录好了，接着做", "先不管"),

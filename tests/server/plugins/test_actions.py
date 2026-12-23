@@ -11,6 +11,7 @@ import pytest
 import prakta_sdk
 from prakta.db import Database
 from prakta.plugins import ActionFailed, InvalidSettings, PluginEvent, Plugins, manifest_problems
+from tests.server.plugins.conftest import start
 
 MODULE = """\
 import prakta_sdk
@@ -90,7 +91,7 @@ MANIFEST = {
 async def plugins(write_plugin: Any, make_plugins: Any, data_dir: Path) -> Plugins:
     write_plugin(data_dir / "plugins", "post", manifest=MANIFEST, modules={"post_parts": MODULE})
     made: Plugins = make_plugins()
-    await made.start()
+    await start(made)
     assert (await made.get("post"))["problems"] == []
     return made
 
@@ -143,7 +144,7 @@ async def test_grants_say_what_each_bot_may_start(plugins: Plugins, make_plugins
     await plugins.set_bot_plugin("main", "post", actions={"send": "allow", "peek": "off"})
     await plugins.set_bot_plugin("cs", "post", on=False)
     for made in (plugins, make_plugins()):
-        await made.start()
+        await start(made)
         assert [made.action_mode("main", a) for a in (send, peek)] == ["allow", "off"]
         assert made.action_mode("cs", send) == "off"
         assert made.action_mode("work", send) == "ask"

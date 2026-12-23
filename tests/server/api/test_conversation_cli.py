@@ -77,7 +77,7 @@ async def test_conversations_list_and_read(
         assert code == 0
         body = out.splitlines()[2:]
         assert body[0].endswith("owner: 502 是怎么回事？")
-        assert "我的助理 (main): 我看一下。" in body[1]
+        assert "主 Bot (main): 我看一下。" in body[1]
         assert "used tools: Bash echo 1284 upstream timeouts" in body[2]
         assert body[3].endswith("中午起上游超时 1284 次，重试太猛了。")
 
@@ -187,7 +187,8 @@ async def test_outsider_conversations_only_on_request_and_framed_as_untrusted(
 
 def test_serve_tells_agent_shells_where_it_answers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PRAKTA_URL", raising=False)
-    monkeypatch.delenv("PRAKTA_CLI", raising=False)
+    # Set first, or what `advertise` puts there would outlive this test.
+    monkeypatch.setenv("PRAKTA_CLI", "")
     conversation_cli.advertise("0.0.0.0", 7899)
 
     assert os.environ["PRAKTA_URL"] == "http://127.0.0.1:7899"

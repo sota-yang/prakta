@@ -66,6 +66,9 @@ async def plugin_detail(api: Api, plugin_id: str) -> dict[str, Any]:
     out["schedules"] = [await views.schedule_view(s, infos) for s in schedules]
     settings = await api.plugins.settings(plugin_id)
     out["settings_schema"] = settings["fields"]
+    out["manifest"] = item["manifest"]
+    out["problems"] = item["problems"]
+    out["path"] = item["path"]
     return out
 
 
@@ -136,6 +139,9 @@ def routes(api: Api) -> list[BaseRoute]:
     async def disable_plugin(request: Request) -> Response:
         return ok(_plugin_row(await api.plugins.disable(path(request, "pluginId"))))
 
+    async def reload_plugin(request: Request) -> Response:
+        return ok(_plugin_row(await api.plugins.reread(path(request, "pluginId"))))
+
     async def update_plugin(request: Request) -> Response:
         return ok(_plugin_row(await api.plugins.update(path(request, "pluginId"))))
 
@@ -204,6 +210,7 @@ def routes(api: Api) -> list[BaseRoute]:
         route(plugin, uninstall_plugin, "DELETE"),
         route(plugin + "/enable", enable_plugin, "POST"),
         route(plugin + "/disable", disable_plugin, "POST"),
+        route(plugin + "/reload", reload_plugin, "POST"),
         route(plugin + "/update", update_plugin, "POST"),
         route(plugin + "/check-update", check_plugin_update, "POST"),
         route(plugin + "/settings", get_plugin_settings, "GET"),

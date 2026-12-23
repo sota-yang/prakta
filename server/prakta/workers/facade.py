@@ -97,7 +97,7 @@ PROJECT_MEMORY_LIMIT = 12_000
 #: Live topic of one worker session (shared with the sessions block).
 TOPIC = "session:{}"
 #: Last line of a hand-back; the sessions block drops it from the bubble.
-WORKER_TAIL = "（工人会话 {}）"
+WORKER_TAIL = "（Worker 对话 {}）"
 
 AskListener = Callable[[str, dict[str, Any]], Awaitable[None]]
 #: Records an owner approval ask and returns its id (``Asks.create_action_ask``,
@@ -506,7 +506,9 @@ class Workers(Facade):
         if in_place or branch == "@base":
             in_place = True
             if not read_only:
-                raise ProjectError("invalid", "本地目录只能跑只读的助手；要改代码请新建分支工作区")
+                raise ProjectError(
+                    "invalid", "本地目录只能跑只看不改的 Worker；要改代码请新建分支工作区"
+                )
             # The base checkout is project.path; its identity is the branch
             # actually checked out there, which can differ from the stored
             # canonical default after a manual checkout switch.
@@ -522,7 +524,7 @@ class Workers(Facade):
                 raise ProjectError(
                     "conflict",
                     f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请直接在那个工作区开写代码的助手，或新建分支工作区",
+                    "请直接在那个工作区起 Worker，或新建分支工作区",
                 )
             branch = live_branch
             branch_info: Mapping[str, Any] = {
@@ -541,7 +543,7 @@ class Workers(Facade):
                     if not read_only:
                         raise ProjectError(
                             "invalid",
-                            f"{default_branch} 正停在你的本地目录里，不能直接开写代码的助手；"
+                            f"{default_branch} 正停在你的本地目录里，不能直接在那里改代码；"
                             "请新建分支工作区",
                         ) from exc
                     branch_info = {
@@ -1090,7 +1092,9 @@ class Workers(Facade):
         if in_place and not read_only:
             # Mirror start(): never create an approval ask that can only fail at
             # apply, and don't show a contradictory read-only/writable question.
-            raise ProjectError("invalid", "本地目录只能跑只读的助手；要改代码请新建分支工作区")
+            raise ProjectError(
+                "invalid", "本地目录只能跑只看不改的 Worker；要改代码请新建分支工作区"
+            )
         # Resolve where the run will actually land so the approval discloses the
         # real directory. A base-checkout ref with no branch row is the owner's
         # main checkout, not a worktree, and normalizes to the in-place target.
@@ -1106,7 +1110,7 @@ class Workers(Facade):
                 raise ProjectError(
                     "conflict",
                     f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请直接在那个工作区开写代码的助手，或新建分支工作区",
+                    "请直接在那个工作区起 Worker，或新建分支工作区",
                 )
             base_checkout = True
             branch = live_branch
@@ -1146,12 +1150,12 @@ class Workers(Facade):
             where = "新分支（新建 worktree）"
         target_warning = (
             f"\n\n目标是你的本地目录 `{target_path}`，不是隔离 worktree："
-            "只读的助手也能看到该目录里尚未提交的改动。"
+            "只看不改的 Worker 也能看到该目录里尚未提交的改动。"
             if base_checkout
             else ""
         )
         facts = [
-            {"label": "助手", "text": name},
+            {"label": "Worker", "text": name},
             {"label": "项目", "text": project_id},
             {"label": "目标", "text": where},
             {"label": "方式", "text": "只看不改" if read_only else "可以改"},
@@ -1162,19 +1166,19 @@ class Workers(Facade):
             START_ACTION,
             spec,
             conversation_id=conversation_id,
-            title="开写代码的助手",
+            title="起 Worker",
             question=(
-                f"**{started_by.get('id') or '助手'} 要在 {project_id} 上起 {name}（{where}）。**"
+                f"**{started_by.get('id') or 'Bot'} 要在 {project_id} 上起 {name}（{where}）。**"
                 + target_warning
                 + (
-                    "\n\n这个对话里有外人。只看不改的助手也能读你机器上的文件，批准前看清任务：\n\n"
+                    "\n\n这个对话里有外人。只看不改也能读到你机器上的文件，批准前看清任务：\n\n"
                     if read_only
-                    else "\n\n这个对话里有外人，批准后助手用你的权限改代码。任务：\n\n"
+                    else "\n\n这个对话里有外人，批准后它用你的权限改代码。任务：\n\n"
                 )
                 + "\n".join(f"> {line}" for line in prompt.strip().splitlines())
             ),
             facts=facts,
-            refusal=f"主人没批准开写代码的助手（{name}，{project_id}，{where}）。",
+            refusal=f"主人没批准起 Worker（{name}，{project_id}，{where}）。",
             task_id=task_id,
             root_task_id=root_task_id,
         )
@@ -1199,10 +1203,10 @@ class Workers(Facade):
                 conversation_id=str(spec["conversation_id"]),
             )
         except (LookupError, ValueError, RuntimeError, OSError, ProjectError, MachineError) as exc:
-            return f"主人批准了开写代码的助手，但 {name} 没启动起来：{exc}"
+            return f"主人批准了起 Worker，但 {name} 没启动起来：{exc}"
         session = await self.get_session(session_id)
         return (
-            f"主人批准了开写代码的助手：{name} 已在 {session['branch']} 上开工，对话 {session_id}。"
+            f"主人批准了起 Worker：{name} 已在 {session['branch']} 上开工，对话 {session_id}。"
             "它做完会把结果发到这里。"
         )
 
@@ -1237,7 +1241,7 @@ class Workers(Facade):
             conversation_id=conversation_id,
             title="合分支",
             question=(
-                f"**{session['started_by'].get('id') or '助手'} 要把 {session['branch']} "
+                f"**{session['started_by'].get('id') or 'Bot'} 要把 {session['branch']} "
                 f"合进 {base or '它的基础分支'}（{session['project_id']}）。**\n\n"
                 "这个对话里有外人，合并要你点头。"
             ),
@@ -1246,7 +1250,7 @@ class Workers(Facade):
                 {"label": "合进", "text": base},
                 {"label": "方式", "text": method},
                 {"label": "提交", "text": head[:12]},
-                {"label": "助手", "text": f"{self._title(session)}（{session_id}）"},
+                {"label": "Worker", "text": f"{self._title(session)}（{session_id}）"},
             ],
             refusal=f"主人没批准合并 {session['branch']}。",
             extra_actions=[

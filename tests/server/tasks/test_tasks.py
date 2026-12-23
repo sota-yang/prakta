@@ -82,7 +82,7 @@ async def test_a_task_is_one_thing_whatever_is_said_in_it(world: World) -> None:
     world.workers.emit(worker, {"type": "ended", "final_text": "改完了"})
     await world.things.refresh(worker, "worker")
     assert (await world.tasks.get(task_id))["state"] == "running"
-    await world.hand_back(worker, f"改完了。\n\n（工人会话 {worker}）")
+    await world.hand_back(worker, f"改完了。\n\n（Worker 对话 {worker}）")
     task = await finished(world, task_id)
     assert (task["state"], task["result"], task["seen"]) == ("done", "改好了，已经上线。", False)
     states = [state for i, state in world.extra["states"] if i == task_id]
@@ -185,6 +185,24 @@ async def test_only_chats_with_others_have_the_asking_tool(world: World) -> None
     assert "ask_for_task" in tool_names(world, "cs")
 
 
+async def test_a_bot_is_told_whether_it_is_in_its_main_chat_or_a_task(world: World) -> None:
+    await world.routing.owner_message("在吗", agent_id="main")
+    await world.tasks.open("写周报", agent_id="cs", title="周报")
+    await world.settle()
+    main, cs = system(world, "main"), system(world, "cs")
+    assert "This is your main chat" in main and 'prakta}" task start' in main
+    assert "You are working in a task" in cs and 'prakta}" output add' in cs
+    assert "main chat with your owner" not in cs
+
+    await world.group_message("有人吗", "m1")
+    await world.settle()
+    assert "Where you are" not in system(world, "cs")
+
+
+def system(world: World, agent: str) -> str:
+    return "\n".join(part.text for part in world.models[agent].requests[-1].system)
+
+
 def tool_names(world: World, agent: str) -> set[str]:
     return {t.name for t in world.models[agent].requests[-1].tools}
 
@@ -281,7 +299,7 @@ async def test_another_bot_goes_on_with_the_history(world: World) -> None:
     page = await world.sessions.entry_page(task_id)
     speakers = [(e["speaker"].get("id"), e.get("text")) for e in page["items"]]
     assert ("cs", "查到是重试太密。") in speakers and ("main", "接手了，改好了。") in speakers
-    assert any(text == "交给了 我的助理" for _, text in speakers)
+    assert any(text == "交给了 主 Bot" for _, text in speakers)
     assert (await world.things.get(task_id))["session_ids"] == [task_id]
     with pytest.raises(ValueError, match="already"):
         await world.tasks.hand_over(task_id, "main")

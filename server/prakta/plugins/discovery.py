@@ -18,7 +18,7 @@ EntryPointSource = Callable[[str], Iterable[EntryPoint]]
 
 log = logging.getLogger("prakta.plugins")
 
-_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +208,7 @@ def from_directory(plugins_dir: Path) -> list[Found]:
                         )
                     # mf.problems reports invalid target syntax.
             contributions += _declared(data)
-        if not _NAME.match(child.name):
+        if not NAME.match(child.name):
             problems.append(f"name: {child.name!r} is not a usable plugin name")
         found.append(
             Found(

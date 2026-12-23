@@ -1,5 +1,6 @@
 """Public surface of the ``routing`` block."""
 
+from .extension import PLACE_KEY
 from .facade import Routing
 from .framing import task_brief, task_done, task_done_note, without_notes
 from .store import conversation_id
@@ -18,6 +19,7 @@ __all__ = [
     "FALLBACK_AGENT",
     "MAX_AGENT_HOPS",
     "OWNER_ACCOUNT_SIGNATURE",
+    "PLACE_KEY",
     "Cause",
     "CauseKind",
     "Delivery",

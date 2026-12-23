@@ -17,6 +17,7 @@ from referencing import Registry, Resource
 
 import prakta_sdk
 from prakta.plugins import InvalidSettings, Plugins, manifest_problems
+from tests.server.plugins.conftest import start
 
 REPO = Path(__file__).resolve().parents[3]
 EVENTS = json.loads((REPO / "schemas" / "events.schema.json").read_text())
@@ -71,7 +72,7 @@ async def test_directory_plugin_is_discovered_and_its_view_validates(
 ) -> None:
     write_plugin(data_dir / "plugins", "hello", manifest={"title": "Hello plugin"})
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
 
     (item,) = await plugins.list_installed()
     assert item["id"] == "hello"
@@ -105,7 +106,7 @@ async def test_entry_point_plugin_is_discovered_from_an_installed_distribution(
     make_plugins: Any, installed_distribution: Path
 ) -> None:
     plugins: Plugins = make_plugins(entry_points=None)
-    await plugins.start()
+    await start(plugins)
 
     item = await plugins.get("fake_kinds")
     assert item["source"] == "entrypoint"
@@ -164,7 +165,7 @@ async def test_worker_display_title_comes_from_manifest(
         modules={"title_worker": WORKER_MODULE},
     )
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     assert plugins.title_for_worker("title_worker") == "Title Worker"
 
     await plugins.disable("title_worker")
@@ -182,7 +183,7 @@ async def test_api_and_ui_api_mismatches_do_not_load_and_say_what_differs(
     write_plugin(data_dir / "plugins", "sloppy", manifest={"version": ""})
     write_plugin(data_dir / "plugins", "renamed", manifest={"name": "other"})
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
 
     future = await plugins.get("future")
     assert future["error"] and not future["loaded"]
@@ -238,7 +239,7 @@ async def test_a_plugin_that_fails_to_import_is_reported(
         modules={"json": "X = 1\n"},
     )
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
 
     broken = await plugins.get("broken")
     assert not broken["loaded"]
@@ -255,7 +256,7 @@ async def test_disable_is_persisted_and_enable_brings_contributions_back(
 ) -> None:
     write_plugin(data_dir / "plugins", "hello")
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
 
     disabled = await plugins.disable("hello")
     assert disabled["enabled"] is False and disabled["loaded"] is False
@@ -295,7 +296,7 @@ async def test_settings_resolve_defaults_validate_and_reload_the_plugin(
 ) -> None:
     write_plugin(data_dir / "plugins", "hello", manifest=SETTINGS)
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     module = sys.modules["hello_view"]
     first = await first_row(plugins)
     assert first["text"] == "hi"
@@ -341,7 +342,7 @@ async def test_secrets_never_reach_settings_descriptors_or_logs(
     )
     write_plugin(data_dir / "plugins", "hello", manifest=SETTINGS, modules={"hello_view": failing})
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     assert (await plugins.get("hello"))["missing"] == ["API_TOKEN"]
     caplog.set_level(logging.DEBUG)
 
@@ -386,7 +387,7 @@ async def test_side_views_need_what_they_are_about(
         },
     )
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
 
     branch = prakta_sdk.ViewTarget(bot_id="main", path="/w/b", branch="b", base="main")
     chat = prakta_sdk.ViewTarget(bot_id="main", channel="telegram", chat_id="7")
@@ -446,7 +447,7 @@ async def test_jobs_and_noeta_host_contributions(
         },
     )
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
 
     (job,) = await plugins.jobs()
     assert (job.plugin, job.name, job.title, job.default_schedule) == (
@@ -501,7 +502,7 @@ async def test_a_stopped_channel_shows_its_sanitized_error_on_the_plugin_row(
         },
     )
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     health = {"name": "pigeon", "running": False, "last_error": "RuntimeError", "restarts": 2}
     host.channel_health = lambda name: [health] if name == "pigeon" else []
 
@@ -520,7 +521,7 @@ async def test_change_listeners_hear_enable_disable_and_settings(
 ) -> None:
     write_plugin(data_dir / "plugins", "hello", manifest=SETTINGS)
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     heard: list[int] = []
 
     async def listener() -> None:
@@ -538,7 +539,7 @@ async def test_a_plugin_directory_removed_from_disk_is_unloaded_on_sync(
 ) -> None:
     plugin = write_plugin(data_dir / "plugins", "hello")
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     shutil.rmtree(plugin)
 
     await plugins.sync_installs()
@@ -557,7 +558,7 @@ async def test_a_plugin_marked_off_by_default_installs_disabled_and_keeps_the_ow
 ) -> None:
     write_plugin(data_dir / "plugins", "own", manifest={"enabled_by_default": False})
     plugins: Plugins = make_plugins()
-    await plugins.start()
+    await start(plugins)
     (item,) = await plugins.list_installed()
     assert item["enabled"] is False
     assert await plugins.views() == []

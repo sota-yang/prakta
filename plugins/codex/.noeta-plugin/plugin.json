@@ -25,7 +25,7 @@
     {
       "key": "home",
       "title": "CODEX_HOME",
-      "description": "助手运行时的配置、登录和对话记录，不能放在临时目录下。",
+      "description": "Worker 运行时的配置、登录和对话记录，不能放在临时目录下。",
       "type": "string",
       "default": "~/.prakta/workers/codex"
     },

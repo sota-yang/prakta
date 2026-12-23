@@ -25,7 +25,7 @@
     {
       "key": "config_dir",
       "title": "配置目录",
-      "description": "助手运行时用的 CLAUDE_CONFIG_DIR，和你自己的分开。",
+      "description": "Worker 运行时用的 CLAUDE_CONFIG_DIR，和你自己的分开。",
       "type": "string",
       "default": "~/.prakta/workers/claude-code"
     },

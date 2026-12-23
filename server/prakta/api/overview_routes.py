@@ -192,7 +192,7 @@ async def search(api: Api, q: str, limit: int) -> dict[str, Any]:
     agents = await api.agents.list_agents()
     group(
         "agent",
-        "助手",
+        "Bot",
         [
             {"id": a.id, "title": a.name, "subtitle": a.description or None,
              "action": f"agent:{a.id}"}
@@ -203,7 +203,7 @@ async def search(api: Api, q: str, limit: int) -> dict[str, Any]:
     workers = await views.workers(api)
     group(
         "worker",
-        "写代码的助手",
+        "Worker",
         [
             {
                 "id": w["id"],

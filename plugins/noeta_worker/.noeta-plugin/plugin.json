@@ -20,8 +20,8 @@
     },
     {
       "key": "home",
-      "title": "助手目录",
-      "description": "助手运行时用的 NOETA_HOME，任务存储也在里面。",
+      "title": "它的文件夹",
+      "description": "Worker 运行时用的 NOETA_HOME，任务存储也在里面。",
       "type": "string",
       "default": "~/.prakta/workers/noeta"
     },

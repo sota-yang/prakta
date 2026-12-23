@@ -79,7 +79,7 @@ async def test_first_start_creates_the_assistant_and_the_repo(
     for sub in ("skills", "plugins", "plugin-data"):
         assert (data / sub).is_dir()
     main = await agents.get_agent("main")
-    assert main.name == "我的助理" and main.is_owner_assistant and main.color == "violet"
+    assert main.name == "主 Bot" and main.is_owner_assistant and main.color == "violet"
     assert git(agents, "log", "--format=%an").split() == [OWNER]
     tracked = set(git(agents, "ls-files").split())
     assert tracked == {
@@ -245,7 +245,7 @@ async def test_header_edits_rewrite_only_their_line(setup: tuple[Agents, SpyHost
 
 async def test_header_values_that_need_quoting_round_trip(setup: tuple[Agents, SpyHost]) -> None:
     agents, _ = setup
-    for value in ("yes", "1.5", "#tag", "- dash", "[x]", "我的助理"):
+    for value in ("yes", "1.5", "#tag", "- dash", "[x]", "主 Bot"):
         await agents.set_header("main", "name", value)
         assert (await agents.get_agent("main")).name == value
     with pytest.raises(InvalidAgentFile):  # noeta: a name may not contain ':'

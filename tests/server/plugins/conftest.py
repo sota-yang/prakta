@@ -86,6 +86,17 @@ def no_entry_points(_group: str) -> list[Any]:
     return []
 
 
+async def start(plugins: Plugins) -> None:
+    """Start with every plugin directory switched on, as after the owner did
+    it; one whose manifest says off by default stays off."""
+    await plugins.grants.load()
+    for item in await plugins.sync_installs():
+        manifest = (await plugins.get(item["id"]))["manifest"]
+        if item["source"] == "local" and manifest.get("enabled_by_default", True):
+            await plugins.enable(item["id"])
+    await plugins.start()
+
+
 @pytest.fixture
 def make_plugins(db: Database, auth: Auth, host: FakeNoetaHost, data_dir: Path):
     """Build a ``Plugins`` the way the container does; directory plugins

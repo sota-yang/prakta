@@ -38,7 +38,7 @@ from prakta.things import Things
 from prakta.usage import Usage
 
 AGENTS = {
-    "main": ("我的助理", "violet"),
+    "main": ("主 Bot", "violet"),
     "cs": ("relaydesk 客服", "teal"),
 }
 WORKERS = {"cc": ("Claude Code", "cc"), "codex": ("Codex", "codex")}

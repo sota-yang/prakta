@@ -37,7 +37,6 @@ from prakta import Facade, config
 from prakta.auth import Auth
 from prakta.db import Database
 from prakta.noeta_host import NoetaHost
-from prakta_sdk.codec import SHAPE_CLASSES
 
 from . import manifest as mf
 from . import market
@@ -53,6 +52,8 @@ from .parts import (
     PluginJob,
     PluginModels,
     PluginWorker,
+    action_result,
+    shape_json,
 )
 from .settings import check_input, missing, resolve, split
 
@@ -67,8 +68,6 @@ OPEN_TIMEOUT = 180.0
 ACTION_TIMEOUT = 300.0
 #: How long a reported event's key is remembered.
 EVENT_MEMORY_DAYS = 180
-
-_SHAPES = tuple(SHAPE_CLASSES.values())
 
 
 class PluginConflict(Exception):
@@ -87,21 +86,6 @@ def _installed_entry_points(group: str) -> Iterable[EntryPoint]:
 
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-
-
-def _action_result(value: Any) -> tuple[str, Any]:
-    """What an action returned as (text, shape JSON)."""
-    if isinstance(value, prakta_sdk.ActionResult):
-        text, shape = value.text, value.shape
-    elif isinstance(value, _SHAPES):
-        text, shape = "", value
-    elif value is None or isinstance(value, str):
-        text, shape = value or "", None
-    else:
-        raise TypeError(f"returned {type(value).__name__}, not text, a shape or an ActionResult")
-    if shape is not None and not isinstance(shape, _SHAPES):
-        raise TypeError(f"returned {type(shape).__name__}, not a prakta_sdk shape")
-    return text, None if shape is None else prakta_sdk.to_json(shape)
 
 
 def _integer(value: Any) -> int:
@@ -324,8 +308,10 @@ class Plugins(Facade):
                 "path": str(found.root or ""),
                 "bundled": found.source == "entrypoint",
                 "error": "\n".join(found.problems),
-                # Only the first install takes the default; later the owner's choice stands.
-                "enabled": manifest.get("enabled_by_default", True) is not False,
+                # Only the first install takes the default; later the owner's choice
+                # stands. A folder put there by hand or by a Bot waits for the owner.
+                "enabled": origin != "local"
+                and manifest.get("enabled_by_default", True) is not False,
             },
         )
 
@@ -484,6 +470,7 @@ class Plugins(Facade):
             settings=dict(self._settings.get(name, {})),
             secrets_configured=sorted(configured),
             distribution=found.distribution if found else "",
+            manifest=manifest,
         )
         return item
 
@@ -593,6 +580,17 @@ class Plugins(Facade):
             await self._sync_host_channels()
         await self._notify()
         return await self._describe(name, await self._market_updates())
+
+    async def reread(self, name: str) -> dict[str, Any]:
+        """Look at a plugin's folder again: a new one is listed, switched off;
+        one that is on is loaded afresh with what changed."""
+        async with self._lock:
+            self._found.pop(name, None)
+            self._unload(name)
+        await self.sync_installs()
+        await self._sync_host_channels()
+        await self._notify()
+        return await self.get(name)
 
     async def reload(self, name: str) -> None:
         """Make the plugin's contributions afresh (a plugin directory's
@@ -791,10 +789,7 @@ class Plugins(Facade):
         self, plugin: str, what: str, run: Awaitable[Any], timeout: float = DATA_TIMEOUT
     ) -> Any:
         try:
-            shape = await asyncio.wait_for(run, timeout)
-            if not isinstance(shape, _SHAPES):
-                raise TypeError(f"returned {type(shape).__name__}, not a prakta_sdk shape")
-            return prakta_sdk.to_json(shape)
+            return shape_json(await asyncio.wait_for(run, timeout))
         except Exception as exc:  # noqa: BLE001 -- a failing plugin shows as an error shape
             message = await self._scrub(plugin, f"{type(exc).__name__}: {exc}")
             log.warning("plugin %s %s failed: %s", plugin, what, message)
@@ -929,7 +924,7 @@ class Plugins(Facade):
         context = self.context(action.plugin, bot_id=bot_id, task_id=task_id, caller=caller)
         try:
             result = await asyncio.wait_for(function(context, checked), ACTION_TIMEOUT)
-            text, shape = _action_result(result)
+            text, shape = action_result(result)
             status = "done"
         except Exception as exc:  # noqa: BLE001 -- the plugin's failure is recorded and passed on
             detail = str(exc) or type(exc).__name__

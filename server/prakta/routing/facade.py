@@ -32,7 +32,7 @@ from prakta.things import Things
 from prakta_sdk import CallbackResult, InboundMessage, OutboundMessage
 
 from . import framing, store
-from .extension import CONVERSATION_KEY, RoutingExtension
+from .extension import CONVERSATION_KEY, PLACE_KEY, RoutingExtension
 from .framing import ChatLine
 from .values import (
     BACKGROUND_CAP,
@@ -1403,7 +1403,7 @@ class Routing(Facade):
         except KeyError:
             gone = f"the Bot of this conversation is gone: {conv['agent_id']}"
             raise ValueError(gone) from None
-        config = {CONVERSATION_KEY: conv["id"]}
+        config = {CONVERSATION_KEY: conv["id"], PLACE_KEY: conv["place_kind"]}
         config.update({k: conv[k] for k in ("model", "effort") if conv[k]})
         if not conv["current_task_id"]:
             task_id = conv["id"]

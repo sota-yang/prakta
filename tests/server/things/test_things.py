@@ -236,8 +236,8 @@ async def test_a_busy_conversation_in_another_thing_does_not_run_this_one(
 async def test_agent_messages_and_owner_workers_make_things(
     things: Things, source: FakeSource
 ) -> None:
-    source.add(Participant("dm-main", "conversation", MAIN, "我的助理"))
-    source.add(Participant("agent-cs-main", "conversation", CS, "我的助理"))
+    source.add(Participant("dm-main", "conversation", MAIN, "主 Bot"))
+    source.add(Participant("agent-cs-main", "conversation", CS, "主 Bot"))
     root = await cause(things, "dm-main", "owner", "web:m1", 1, text="502 那个修得怎么样了")
     told = await cause(things, "agent-cs-main", "agent_message", "dm-main", 1)
     back = await cause(things, "dm-main", "agent_message", "agent-cs-main", 2, answer=True)

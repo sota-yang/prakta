@@ -15,7 +15,7 @@ from prakta.things import Participant, Things, TimelineEntry
 T0 = datetime(2026, 12, 16, 14, 2, tzinfo=timezone(timedelta(hours=8)))
 
 CS = {"kind": "agent", "id": "cs", "name": "relaydesk 客服", "color": "teal"}
-MAIN = {"kind": "agent", "id": "main", "name": "我的助理", "color": "violet"}
+MAIN = {"kind": "agent", "id": "main", "name": "主 Bot", "color": "violet"}
 CC = {"kind": "worker", "id": "cc", "name": "Claude Code", "icon": "cc"}
 CODEX = {"kind": "worker", "id": "codex", "name": "Codex", "icon": "codex"}
 USER1 = {"kind": "person", "id": "person:tg:user1", "name": "@user1"}

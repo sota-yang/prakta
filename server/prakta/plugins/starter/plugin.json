@@ -1,0 +1,28 @@
+{
+  "name": "NAME",
+  "title": "TITLE",
+  "version": "0.1.0",
+  "description": "记一条，列出最近几条",
+  "icon": "doc",
+  "api": 2,
+  "examples": ["帮我记一条：周五交周报"],
+  "limits": ["只存在这台机器上"],
+  "settings": [
+    { "key": "limit", "title": "最多列几条", "type": "number", "default": 10 }
+  ],
+  "views": [
+    { "name": "latest", "title": "最近记的", "places": ["home", "page"], "run": "MODULE:latest" }
+  ],
+  "actions": [
+    {
+      "name": "add",
+      "title": "记一条",
+      "description": "Write down one line the owner wants to keep.",
+      "input": [{ "key": "text", "title": "内容", "type": "text", "required": true }],
+      "run": "MODULE:add"
+    }
+  ],
+  "events": [
+    { "name": "added", "title": "记了一条", "data": { "text": "写下的内容" } }
+  ]
+}

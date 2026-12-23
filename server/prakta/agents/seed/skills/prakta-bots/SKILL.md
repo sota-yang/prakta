@@ -1,10 +1,10 @@
 ---
 name: prakta-bots
-description: 新建或修改 Bot 和它的定时任务。主人的消息以「新建 Bot：」「编辑 Bot「名字」（id）：」「新建定时任务（Bot「名字」，id）：」「编辑定时任务「标题」（id）：」开头，或让你建一个 Bot、改某个 Bot 的人设、模型、颜色、渠道或定时任务时用。
+description: 新建或修改 Bot 和它的定时任务。主人的消息以「新建 Bot：」「编辑 Bot「名字」（id）：」「新建定时任务（Bot「名字」，id）：」「编辑定时任务「标题」（id）：」开头，或让你建一个 Bot、改某个 Bot 的说明、模型、颜色、渠道或定时任务时用。
 ---
 # 新建和修改 Bot
 
-界面上叫「助手」，消息前缀里写作 Bot，CLI 里是 agent，三个是一回事；跟主人说话时用「助手」。命令写法见 `prakta-cli` 技能的「Bot、提问和渠道绑定」
+CLI 里的 `agent` 就是 Bot。命令写法见 `prakta-cli` 技能的「Bot、提问和渠道绑定」
 和「日程」两节；下面的 `$P` 是 `"${PRAKTA_CLI:-prakta}"`。Bot 的文件不在你的工作目录里，
 一律用命令改，不要直接写文件。
 
@@ -27,7 +27,7 @@ description: 新建或修改 Bot 和它的定时任务。主人的消息以「�
 再看 `schedule list`、`binding list`），用一两句话说明打算怎么改，主人同意后再改。
 
 - 名字、描述、模型、颜色：`$P agent update <id> --name … --description … --model … --color …`
-- 人设和做事规则：把完整的新正文（`---` 头部之后的部分）写进临时文件，
+- 说明（它是谁、怎么做事）：把完整的新正文（`---` 头部之后的部分）写进临时文件，
   `$P agent update <id> --persona-file <文件>`；只改主人提到的部分，其余原样保留。
 - 定时任务：`$P schedule list --agent <id>`，再 `schedule update` 或 `schedule create`。
 - 渠道：`$P binding list --agent <id>`，再 `binding set`。

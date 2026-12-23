@@ -17,8 +17,10 @@ from .parts import (
     PluginWorker,
 )
 from .settings import InvalidSettings
+from .trying import PARTS, PluginProblem, check_folder, new_folder, try_part
 
 __all__ = [
+    "PARTS",
     "RUN_ACTION",
     "ActionFailed",
     "InvalidSettings",
@@ -31,10 +33,14 @@ __all__ = [
     "PluginEvent",
     "PluginJob",
     "PluginModels",
+    "PluginProblem",
     "PluginWorker",
     "Plugins",
+    "check_folder",
     "from_directory",
     "load",
     "manifest_problems",
+    "new_folder",
+    "try_part",
     "unload",
 ]

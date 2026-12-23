@@ -3,7 +3,7 @@
   "title": "Telegram 机器人",
   "icon": "tg",
   "version": "0.0.0",
-  "description": "在 Telegram 里和助手说话，或让它替你答复用户",
+  "description": "在 Telegram 里和 Bot 说话，或让它替你答复用户",
   "service": "telegram",
   "examples": ["把今天用户群里没回的问题列出来", "有人报错就马上告诉我"],
   "abilities": ["收发机器人所在群和私聊的消息"],

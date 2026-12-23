@@ -234,17 +234,17 @@ async def test_an_action_ask_applies_its_stored_spec_once_after_a_restart(world:
         action="worker_start",
         spec=spec,
         session_id="dm-main",
-        title="起工人",
+        title="起 Worker",
         question="**main 要起 cc。**",
-        refusal="主人没批准起工人。",
+        refusal="主人没批准起 Worker。",
     )
     second = await world.asks.create_action_ask(
         action="worker_start",
         spec={**spec, "prompt": "rewrite it"},
         session_id="dm-main",
-        title="起工人",
+        title="起 Worker",
         question="**main 要起 cc。**",
-        refusal="主人没批准起工人。",
+        refusal="主人没批准起 Worker。",
     )
     [shown] = [a for a in await world.asks.list_open(session_id="dm-main") if a["id"] == first]
     assert [o["label"] for o in shown["options"]] == ["批准", "拒绝"]
@@ -255,7 +255,7 @@ async def test_an_action_ask_applies_its_stored_spec_once_after_a_restart(world:
 
     async def start(stored: dict[str, Any]) -> str:
         applied.append(stored)
-        return "主人批准了起工人：开工了。"
+        return "主人批准了起 Worker：开工了。"
 
     workers = cast(Any, world.workers)
     restarted = Asks(world.db, world.host, workers, world.routing, None, world.things)
@@ -271,7 +271,10 @@ async def test_an_action_ask_applies_its_stored_spec_once_after_a_restart(world:
         for d in await world.routing.deliveries("dm-main")
         if d["cause_kind"] == "ask_answer"
     ]
-    assert told == ["主人批准了起工人：开工了。", "主人没批准起工人。\n\n主人说：不行，先别动"]
+    assert told == [
+        "主人批准了起 Worker：开工了。",
+        "主人没批准起 Worker。\n\n主人说：不行，先别动",
+    ]
     assert await world.asks.list_open() == []
 
 
@@ -378,14 +381,14 @@ async def test_an_applied_action_stays_answered_when_its_message_fails(world: Wo
 
     async def start(stored: dict[str, Any]) -> str:
         applied.append(stored)
-        return "主人批准了起工人：开工了。"
+        return "主人批准了起 Worker：开工了。"
 
     world.asks.register_action_applier("worker_start", start)
     ask_id = await world.asks.create_action_ask(
         action="worker_start",
         spec={"worker": "cc"},
         session_id="dm-main",
-        title="起工人",
+        title="起 Worker",
         question="**main 要起 cc。**",
     )
 

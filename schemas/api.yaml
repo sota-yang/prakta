@@ -3962,6 +3962,25 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/plugins/{pluginId}/reload:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    post:
+      tags:
+      - plugins
+      operationId: reloadPlugin
+      summary: 'Look at a plugin''s folder again: a new one is listed, switched off; one that is on is loaded afresh.'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     cookieAuth:
@@ -7071,6 +7090,18 @@ components:
             items:
               type: object
               additionalProperties: true
+          manifest:
+            type: object
+            additionalProperties: true
+            description: The plugin's manifest as its author wrote it (plugin.schema.json).
+          problems:
+            type: array
+            items:
+              type: string
+            description: Why it does not load; empty when it does.
+          path:
+            type: string
+            description: Where its files are on the server.
     PluginSettings:
       type: object
       required:
