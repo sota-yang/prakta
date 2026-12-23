@@ -43,6 +43,7 @@ from prakta.config import Config
 from prakta.db import Database
 from prakta.live import Live
 from prakta.machines import Machines, TerminalPlace
+from prakta.memories import Memories
 from prakta.models import Models, Source
 from prakta.noeta_host import NoetaHost, Reach
 from prakta.ops import Ops, OpsToolsExtension
@@ -75,6 +76,7 @@ class Container:
     things: Things
     tasks: Tasks
     outputs: Outputs
+    memories: Memories
     asks: Asks
     routing: Routing
     schedules: Schedules
@@ -201,6 +203,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     projects = Projects(db, machines, live)
     things = Things(db, live)
     routing = Routing(db, noeta_host, agents, plugins, things, live)
+    memories = Memories(db, noeta_host, agents, routing, live)
     usage = Usage(db)
     workers = Workers(
         db, machines, projects, plugins, things, live, routing, usage, data_dir=config.data_dir
@@ -314,6 +317,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     workers.register_completion(models.complete)
     prakta_sdk.set_host(routing)
     plugins.set_machine_provider(machines.main_handle)
+    plugins.set_bot_list(memories.bots)
 
     async def _main_machine_names() -> set[str]:
         return {
@@ -415,6 +419,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         sessions=sessions,
         tasks=tasks,
         outputs=outputs,
+        memories=memories,
         workers=workers,
         projects=projects,
         machines=machines,
@@ -444,6 +449,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         things=things,
         tasks=tasks,
         outputs=outputs,
+        memories=memories,
         asks=asks,
         routing=routing,
         schedules=schedules,

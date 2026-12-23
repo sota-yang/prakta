@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from noeta.agents.agent_files import AgentFile
 from noeta.core.types import Usage
@@ -17,7 +17,9 @@ class AgentSpec:
 
     ``file`` is the parsed ``SOUL.md`` with its noeta name already set to
     ``id``; the paths are where the agent's memory, skills and the shared
-    ``USER.md`` live (the agents block owns the data-dir layout).
+    ``USER.md`` live (the agents block owns the data-dir layout). ``recall``
+    has a model pick the memories that bear on each message: for a Bot whose
+    memory index no longer fits into its prompt.
     """
 
     id: str
@@ -25,6 +27,7 @@ class AgentSpec:
     memory_dir: Path
     skill_dirs: tuple[Path, ...]
     user_md: Path
+    recall: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +153,19 @@ class TurnEnd:
     root_id: str
     agent_id: str
     ended: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryUse:
+    """Files of a Bot's memory directory a task read or was handed
+    (``how`` = ``used``), or changed (``written``)."""
+
+    task_id: str
+    root_id: str
+    agent_id: str
+    files: tuple[str, ...]
+    how: Literal["used", "written"]
+    at: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

@@ -21,10 +21,11 @@ import dataclasses
 import functools
 import logging
 import os
+import posixpath
 import re
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import msgspec
 from noeta import Agent, Deny, Extension, TaskState, TaskView, ToolUse
@@ -41,6 +42,7 @@ from noeta.core.events import (
     Waiting,
 )
 from noeta.core.extension import ToolChanges
+from noeta.core.tool import ToolOutput
 from noeta.core.types import Usage
 from noeta.plugins.skills import Skills
 from noeta.plugins.skills.registry import SkillRegistry
@@ -48,7 +50,7 @@ from noeta.toolkit.sandbox import SandboxSettings
 
 from prakta.config import CONVERSATION_ENV
 
-from .values import EVERYTHING, AgentSpec, ModelUse, Reach, TurnEnd
+from .values import EVERYTHING, AgentSpec, MemoryUse, ModelUse, Reach, TurnEnd
 
 log = logging.getLogger("prakta.noeta_host")
 
@@ -232,6 +234,7 @@ def plugin_entries(
     agent_mcp: Mapping[str, Any] | None = None,
     outsider: Callable[[Any], bool] | None = None,
     reach: Reach = EVERYTHING,
+    recall_model: str | None = None,
 ) -> tuple[PluginEntry, ...]:
     ordered = dict(agent_mcp or {})
     for name, server in _bot_mcp(spec, plugin_mcp or {}, reach).items():
@@ -255,7 +258,7 @@ def plugin_entries(
                 "workspace": False,
             },
         ),
-        ("memory", {"directory": str(spec.memory_dir)}),
+        ("memory", {"directory": str(spec.memory_dir), "recall_model": recall_model}),
         ("instructions", {"file": str(spec.user_md)}),
         ("environment", {}),
         ("todos", {}),
@@ -388,6 +391,7 @@ def build(
             agent_mcp=inline_agent_mcp(spec.file),
             outsider=outsider,
             reach=reach,
+            recall_model=(spec.file.model or model) if spec.recall else None,
         )
         agent_file = spec.file
         if inline_agent_mcp(agent_file):
@@ -478,6 +482,14 @@ class OutsiderFence(Extension):
 
 TurnEndSink = Callable[[TurnEnd], Awaitable[None]]
 UsageSink = Callable[[ModelUse], Awaitable[None]]
+MemorySink = Callable[[MemoryUse], Awaitable[None]]
+
+#: File tools that read or change a memory file.
+_MEMORY_TOOLS: Mapping[str, Literal["used", "written"]] = {
+    "Read": "used",
+    "Write": "written",
+    "Edit": "written",
+}
 
 #: Core records carrying a model call's usage besides ``ModelReplied``:
 #: dropped replies (``continue``, ``turn_done``) and side calls (``spent``).
@@ -518,8 +530,8 @@ def model_use(state: TaskState, recorded: Recorded, model: str) -> ModelUse | No
 
 class HostHooks(Extension):
     """Loaded into every agent: passes the agent key, the outsider mark and
-    the model and strength to child tasks and reports each turn's end and each model call's usage
-    to the host."""
+    the model and strength to child tasks and reports each turn's end, each
+    model call's usage and each use of a memory file to the host."""
 
     name = "prakta_host"
 
@@ -529,7 +541,11 @@ class HostHooks(Extension):
         on_usage: UsageSink | None = None,
         outsider: Callable[[TaskState], bool] | None = None,
         runs_on: Callable[[TaskState], Mapping[str, str]] | None = None,
+        on_memory: MemorySink | None = None,
+        memory_dir: Callable[[str], Path | None] = lambda _agent: None,
     ) -> None:
+        self._on_memory = on_memory
+        self._memory_dir = memory_dir
         self._on_turn_end = on_turn_end
         self._on_usage = on_usage
         self._outsider = outsider
@@ -546,16 +562,54 @@ class HostHooks(Extension):
             out.update(self._runs_on(state))
         return out
 
+    async def after_tool(self, view: TaskView, call: ToolUse, output: ToolOutput) -> ToolOutput:
+        how = _MEMORY_TOOLS.get(call.name)
+        path = call.input.get("file_path")
+        if how is not None and isinstance(path, str) and not output.is_error:
+            self._note_memory(view.state, [path], how)
+        return output
+
+    def _note_memory(
+        self,
+        state: TaskState,
+        paths: Iterable[str],
+        how: Literal["used", "written"],
+        at: float = 0.0,
+    ) -> None:
+        agent_id = agent_of(state)
+        directory = self._memory_dir(agent_id)
+        if self._on_memory is None or directory is None:
+            return
+        named = [posixpath.split(posixpath.normpath(path)) for path in paths]
+        files = tuple(file for folder, file in named if folder == str(directory))
+        if files:
+            use = MemoryUse(
+                task_id=state.task_id,
+                root_id=state.root_id or state.task_id,
+                agent_id=agent_id,
+                files=files,
+                how=how,
+                at=at,
+            )
+            self._background(self._deliver_report(self._on_memory, use, state.task_id))
+
     async def on_event(self, view: TaskView, recorded: Recorded) -> None:
         event = recorded.event
         state = view.state
+        if (
+            isinstance(event, ExtensionRecorded)
+            and (event.extension, event.kind) == ("memory", "recalled")
+            and isinstance(event.data, dict)
+        ):
+            self._note_memory(state, event.data.get("paths") or (), "used", recorded.at)
+            return
         if isinstance(event, ModelCalled):
             self._models[state.task_id] = event.model
             return
         if self._on_usage is not None:
             use = model_use(state, recorded, self._models.get(state.task_id, ""))
             if use is not None:
-                self._background(self._report_usage(self._on_usage, use))
+                self._background(self._deliver_report(self._on_usage, use, state.task_id))
                 return
         if isinstance(event, Waiting) and event.on != "input":
             return
@@ -569,7 +623,7 @@ class HostHooks(Extension):
             agent_id=agent_of(state),
             ended=isinstance(event, TaskEnded),
         )
-        self._background(self._report(turn))
+        self._background(self._deliver_report(self._on_turn_end, turn, state.task_id))
 
     def _background(self, work: Coroutine[Any, Any, None]) -> None:
         # The runner must not wait on the host's work.
@@ -577,17 +631,13 @@ class HostHooks(Extension):
         self._running.add(task)
         task.add_done_callback(self._running.discard)
 
-    async def _report(self, turn: TurnEnd) -> None:
+    async def _deliver_report(
+        self, sink: Callable[[Any], Awaitable[None]], report: Any, task_id: str
+    ) -> None:
         try:
-            await self._on_turn_end(turn)
+            await sink(report)
         except Exception:
-            log.exception("turn-end hook failed for task %s", turn.task_id)
-
-    async def _report_usage(self, sink: UsageSink, use: ModelUse) -> None:
-        try:
-            await sink(use)
-        except Exception:
-            log.exception("usage hook failed for task %s", use.task_id)
+            log.exception("%s hook failed for task %s", type(report).__name__, task_id)
 
     async def drain(self) -> None:
         """Wait for the turn-end reports still running."""

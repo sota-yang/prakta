@@ -11,6 +11,7 @@ from .building import (
 from .facade import NoetaHost
 from .values import (
     AgentSpec,
+    MemoryUse,
     ModelDelta,
     ModelUsage,
     ModelUse,
@@ -26,6 +27,7 @@ from .values import (
 __all__ = [
     "CONVERSATION_ENV",
     "AgentSpec",
+    "MemoryUse",
     "ModelDelta",
     "ModelUsage",
     "ModelUse",

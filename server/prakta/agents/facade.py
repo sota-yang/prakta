@@ -22,6 +22,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from importlib import resources
 from pathlib import Path
 
+from noeta.toolkit.memory_index import trim_memory_index
 from psycopg.types.json import Jsonb
 
 from prakta import Facade, config
@@ -114,6 +115,8 @@ class Agents(Facade):
         self.repo = GitRepo(self.data_dir)
         self._lock = asyncio.Lock()
         self._main_machine: Callable[[], Awaitable[Collection[str]]] | None = None
+        #: The Bots built with a model picking their memories.
+        self._recalling: frozenset[str] = frozenset()
 
     # ------------------------------------------------------------ layout
 
@@ -132,7 +135,16 @@ class Agents(Facade):
             memory_dir=home / "memory",
             skill_dirs=(self.data_dir / "skills", home / "skills"),
             user_md=self.user_md,
+            recall=self._index_overflows(agent_id),
         )
+
+    def _index_overflows(self, agent_id: str) -> bool:
+        """Whether the runtime shows a Bot only part of its memory index."""
+        try:
+            text = _read(self.agent_dir(agent_id) / "memory" / "MEMORY.md")
+        except (OSError, UnicodeDecodeError):
+            return False
+        return trim_memory_index(text) != text.strip()
 
     # -------------------------------------------------------------- setup
 
@@ -418,6 +430,13 @@ class Agents(Facade):
             {path: content}, author=author, message=message or f"{verb} {path}"
         )
 
+    async def write_files(
+        self, changes: Mapping[str, str | None], *, author: str = OWNER, message: str
+    ) -> FileCommit | None:
+        """Write (or, with ``None``, delete) several files in one commit;
+        ``None`` when nothing changed."""
+        return await self._change(changes, author=author, message=message)
+
     async def write_soul(
         self, agent_id: str, content: str, *, author: str = OWNER
     ) -> FileCommit | None:
@@ -495,7 +514,7 @@ class Agents(Facade):
                 for path, data in previous.items():
                     _put_back(targets[path], data)
                 raise
-            if souls and commit is not None:
+            if commit is not None and (souls or self._recall_changed()):
                 await self._publish()
             return commit
 
@@ -549,7 +568,13 @@ class Agents(Facade):
             raise InvalidAgentFile(str(exc)) from None
 
     async def _publish(self) -> None:
-        await self.noeta_host.replace_agents(await self.specs())
+        specs = await self.specs()
+        self._recalling = frozenset(spec.id for spec in specs if spec.recall)
+        await self.noeta_host.replace_agents(specs)
+
+    def _recall_changed(self) -> bool:
+        now = {a for a in self._agent_ids() if self._index_overflows(a)}
+        return now != self._recalling
 
     async def reload(self) -> None:
         """Hand the noeta host the agent set as on disk."""
@@ -625,7 +650,7 @@ class Agents(Facade):
             commit = None
             if paths:
                 commit = await self.repo.commit(paths, author=author, message=_sync_message(paths))
-            if souls and commit is not None:
+            if commit is not None and (souls or self._recall_changed()):
                 await self._publish()
             return SyncResult(commit=commit, rejected=tuple(rejected))
 

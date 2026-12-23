@@ -54,6 +54,7 @@ from .building import (
 from .values import (
     EVERYTHING,
     AgentSpec,
+    MemoryUse,
     ModelDelta,
     ModelUsage,
     ModelUse,
@@ -70,6 +71,8 @@ ProviderLike = Provider | Callable[[str], Provider]
 
 log = logging.getLogger("prakta.noeta_host")
 
+#: Texts added to those the runtime gives a model, as it lays them out.
+PROMPTS = Path(__file__).parent / "prompts"
 #: Model used to check that agents build before the host knows the default.
 _CHECK_MODEL = "default"
 #: Bound on channel shutdown: channels must return once ``stop`` is set, but a
@@ -129,6 +132,7 @@ class NoetaHost(Facade):
         self._reach: Reach = EVERYTHING
         self._turn_end: list[Callable[[TurnEnd], Awaitable[None]]] = []
         self._usage: list[Callable[[ModelUse], Awaitable[None]]] = []
+        self._memory_uses: list[Callable[[MemoryUse], Awaitable[None]]] = []
         self._delta_sinks: list[Callable[[str, ModelDelta], None]] = []
         self._plugin_skills: dict[str, str] = {}
         self._plugin_mcp: dict[str, dict[str, Any]] = {}
@@ -148,7 +152,12 @@ class NoetaHost(Facade):
         self._gate = PluginGate((), EVERYTHING)
         self._made: dict[Any, Extension] = {}
         self._hooks = HostHooks(
-            self._report_turn_end, self._report_usage, self.is_outsider, self.runs_on
+            self._report_turn_end,
+            self._report_usage,
+            self.is_outsider,
+            self.runs_on,
+            self._report_memory_use,
+            self._memory_dir,
         )
         self._fence = OutsiderFence(
             self.is_outsider, lambda: secrets_deny_rules(self.secrets_path, self._private_dirs)
@@ -192,7 +201,11 @@ class NoetaHost(Facade):
         self._specs = {spec.id: spec for spec in agents}
         built = self._build(self._specs.values(), default_model or _CHECK_MODEL)
         store = PostgresStore(self.db.dsn, schema=self.schema)
-        options = {"env_for": self._env_for, **self._runtime_options}
+        options = {
+            "env_for": self._env_for,
+            "prompt_dirs": [str(PROMPTS)],
+            **self._runtime_options,
+        }
         self.app = LocalApp(store, built, _catalog_misses_fail_the_call(provider), **options)
         self.client = self.app.client
         self.app.deltas(self._relay_delta)
@@ -414,6 +427,15 @@ class NoetaHost(Facade):
         records it (kept and dropped replies, side calls). Runs in the
         background; a failure is logged."""
         self._usage.append(callback)
+
+    def register_memory_use(self, callback: Callable[[MemoryUse], Awaitable[None]]) -> None:
+        """Call ``callback`` when a task read, was handed or changed files of
+        its Bot's memory. Runs in the background; a failure is logged."""
+        self._memory_uses.append(callback)
+
+    async def _report_memory_use(self, use: MemoryUse) -> None:
+        for callback in list(self._memory_uses):
+            await callback(use)
 
     async def _report_usage(self, use: ModelUse) -> None:
         for callback in list(self._usage):

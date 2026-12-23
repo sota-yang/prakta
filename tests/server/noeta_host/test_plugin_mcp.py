@@ -23,6 +23,7 @@ def _spec() -> SimpleNamespace:
         skill_dirs=[],
         memory_dir="/tmp/mem",
         user_md="/tmp/USER.md",
+        recall=False,
     )
 
 

@@ -28,6 +28,18 @@ class SecretAccessor(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class BotInfo:
+    """A Bot as a scheduled job sees it. ``main`` marks the owner's main Bot;
+    ``memories_changed_at`` is in epoch seconds, 0 when it has none."""
+
+    id: str
+    name: str
+    main: bool = False
+    memories: int = 0
+    memories_changed_at: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
 class PluginContext:
     """Everything a plugin's code may use.
 
@@ -57,6 +69,7 @@ class PluginContext:
     task_id: str = ""
     caller: Literal["", "owner", "bot"] = ""
     reporter: Callable[[str, str, str, Mapping[str, Any]], Awaitable[None]] | None = None
+    bot_list: Callable[[], Awaitable[Sequence[BotInfo]]] | None = None
 
     async def secret(self, key: str) -> str:
         """Convenience wrapper around :attr:`secrets`."""
@@ -80,6 +93,12 @@ class PluginContext:
         if self.messenger is None:
             raise RuntimeError("only a scheduled job's context can message an agent")
         await self.messenger(text, agent_id)
+
+    async def bots(self) -> Sequence[BotInfo]:
+        """The owner's Bots a job may message, the main one first."""
+        if self.bot_list is None:
+            raise RuntimeError("this plugin context cannot list Bots")
+        return await self.bot_list()
 
     async def emit(
         self, event: str, *, key: str, text: str = "", data: Mapping[str, Any] | None = None

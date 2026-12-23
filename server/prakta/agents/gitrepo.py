@@ -88,6 +88,12 @@ class GitRepo:
     async def commit(self, paths: Sequence[str], *, author: str, message: str) -> FileCommit | None:
         """Commit the working-tree state of ``paths`` only; ``None`` when
         they hold no change."""
+        tracked = set((await self.run("ls-files", "-z", "--", *paths)).split("\0"))
+        # Git refuses a path it does not know: a file an agent wrote this
+        # turn may be deleted before it was ever committed.
+        paths = [p for p in paths if p in tracked or (self.root / p).exists()]
+        if not paths:
+            return None
         await self.run("add", "-A", "--", *paths)
         staged = await self.run("diff", "--cached", "--name-only", "-z", "--", *paths)
         if not staged.strip("\0"):

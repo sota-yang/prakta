@@ -22,7 +22,7 @@ import re
 import shutil
 import tempfile
 import uuid
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
@@ -164,6 +164,7 @@ class Plugins(Facade):
         self._host_channels: dict[str, dict[Any, Any]] = {}
         self._lock = asyncio.Lock()
         self._machine: Callable[[], prakta_sdk.Machine | None] = lambda: None
+        self._bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]] | None = None
         self.grants = Grants(db)
         self._event_listeners: list[Callable[[PluginEvent], Awaitable[None]]] = []
 
@@ -216,6 +217,10 @@ class Plugins(Facade):
             for channel in channels - set(running):
                 running[channel] = as_noeta_channel(channel)
                 self.noeta_host.register_channel(running[channel])
+
+    def set_bot_list(self, bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]]) -> None:
+        """What :meth:`prakta_sdk.PluginContext.bots` answers."""
+        self._bots = bots
 
     def set_machine_provider(self, provider: Callable[[], prakta_sdk.Machine | None]) -> None:
         """Where :meth:`context` finds the main machine when its caller
@@ -684,6 +689,7 @@ class Plugins(Facade):
             task_id=task_id,
             caller=caller,
             reporter=lambda event, key, text, data: self._report(name, event, key, text, data),
+            bot_list=self._bots,
         )
 
     def _settings_for(self, name: str, bot_id: str) -> dict[str, Any]:

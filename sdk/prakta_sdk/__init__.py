@@ -21,7 +21,7 @@ from .channels import (
     set_host,
 )
 from .codec import event_from_json, shape_from_json, to_json
-from .context import PluginContext, SecretAccessor
+from .context import BotInfo, PluginContext, SecretAccessor
 from .contributions import (
     ActionResult,
     Job,
@@ -132,6 +132,7 @@ __all__ = [
     "AskOption",
     "AskQuestion",
     "Asked",
+    "BotInfo",
     "BufferedRun",
     "Button",
     "CallbackEvent",

@@ -3451,6 +3451,220 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/memories:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: listMemories
+      summary: What a Bot remembers, the latest changed first.
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          description: Words the title, folder or text must hold.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - agents
+      operationId: createMemory
+      summary: Give a Bot something to remember.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - text
+              properties:
+                text:
+                  type: string
+                title:
+                  type: string
+                folder:
+                  type: string
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/forgotten-memories:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    post:
+      tags:
+      - agents
+      operationId: forgetMemories
+      summary: Have a Bot forget several memories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - files
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - forgotten
+                properties:
+                  forgotten:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/memories/{file}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: file
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - agents
+      operationId: getMemory
+      summary: One memory with its text and who used it.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - agents
+      operationId: updateMemory
+      summary: Correct a memory, name it or put it into a folder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                text:
+                  type: string
+                folder:
+                  type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags:
+      - agents
+      operationId: deleteMemory
+      summary: Have a Bot forget a memory.
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/memories/{file}/keep:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: file
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - agents
+      operationId: keepMemory
+      summary: 'Settle a contradiction: this memory holds, those it contradicts are forgotten.'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/sessions/{sessionId}/memories:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionMemories
+      summary: The memories a conversation used or wrote.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SessionMemory'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 components:
   securitySchemes:
     cookieAuth:
@@ -8477,3 +8691,126 @@ components:
           $ref: '#/components/schemas/OutputKind'
         name:
           type: string
+    Memory:
+      type: object
+      required:
+      - file
+      - title
+      - about
+      - type
+      - folder
+      - updated_at
+      - last_used_at
+      - unused
+      - contradicts
+      properties:
+        file:
+          type: string
+        title:
+          type: string
+        about:
+          type: string
+        type:
+          type:
+          - string
+          - 'null'
+        folder:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type: string
+          format: date-time
+        last_used_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        unused:
+          type: boolean
+          description: Neither changed nor used for the days `MemoryList.unused_after_days` names.
+        contradicts:
+          type: array
+          items:
+            type: string
+          description: Files of the memories it cannot be true together with.
+      description: 'One thing a Bot remembers: a file in its memory folder.'
+    MemoryList:
+      type: object
+      required:
+      - items
+      - total
+      - unused_after_days
+      - path
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/Memory'
+            - type: object
+              required:
+              - match
+              properties:
+                match:
+                  type:
+                  - string
+                  - 'null'
+                  description: 'With a search: the line that matches.'
+        total:
+          type: integer
+        unused_after_days:
+          type: integer
+        path:
+          type: string
+    MemoryDetail:
+      allOf:
+      - $ref: '#/components/schemas/Memory'
+      - type: object
+        required:
+        - text
+        - path
+        - uses
+        properties:
+          text:
+            type: string
+          path:
+            type: string
+          uses:
+            type: array
+            items:
+              type: object
+              required:
+              - session_id
+              - title
+              - how
+              - at
+              properties:
+                session_id:
+                  type: string
+                title:
+                  type: string
+                how:
+                  type: string
+                  enum:
+                  - used
+                  - written
+                at:
+                  type: string
+                  format: date-time
+            description: The conversations that used or wrote it, the latest first.
+    SessionMemory:
+      allOf:
+      - $ref: '#/components/schemas/Memory'
+      - type: object
+        required:
+        - agent_id
+        - used
+        - written
+        properties:
+          agent_id:
+            type: string
+          used:
+            type: boolean
+          written:
+            type: boolean

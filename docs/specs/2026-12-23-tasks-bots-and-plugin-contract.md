@@ -138,7 +138,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
 - [x] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
 - [x] Outputs block, `prakta output`, signed serving, comments as one message
-- [ ] Memory: folders, use records, contradictions, tidy
+- [x] Memory: folders, use records, contradictions, tidy
 - [ ] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
 - [ ] Seed instructions and skills: when to open a task, how to add outputs, how to write a plugin
 - [ ] Shell: tokens, frame, left column, movement
@@ -197,3 +197,6 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Found on the way: reading a thing stored its new state without telling anyone, so "done" could go unannounced; and a Worker between its end and its report left the work looking finished. Both fixed with tests.
 - 2026-12-23: Outputs done on the server. Signed paths live under `/files/`, outside the API, and carry a `sandbox` policy in the response itself, so a page opened on its own is as cut off as one in the frame. A folder with an `index.html` is one output. Workers on the server's machine get the `prakta` command; for one elsewhere its Bot takes the file with `--worker`.
 - 2026-12-23: What an owner corrects or restores reaches the Bot with their next message and wakes nobody; comments wake it. `branch_panels` stays until the shell that uses it is replaced.
+- 2026-12-23: Memory done on the server. The runtime can have a model pick memories for each message; that costs one more call per message, so it is on only for a Bot whose index no longer fits into its prompt (200 lines or 25,000 characters). Reads by a plugin's scheduled job count as no use, or the daily tidy would keep every memory "used".
+- 2026-12-23: The daily tidy now asks every Bot, but only one whose memories changed since it was last asked.
+- 2026-12-23: Found on the way: deleting a file a Bot wrote in the same turn failed, because Git refuses a path it never knew. Fixed with a test.
