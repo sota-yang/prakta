@@ -64,7 +64,6 @@ export function TasksPage() {
     <Page>
       <div className="page mid" ref={rows}>
         <Hero title="任务">
-          <span className="sp" />
           <SearchBox value={typed} onChange={setTyped} label="搜任务和结果" />
         </Hero>
         <Tabs

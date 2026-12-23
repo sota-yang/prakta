@@ -62,6 +62,9 @@ export function setParam(name: string, value: string | null) {
   if (hash !== window.location.hash) swap(hash, window.history.state);
 }
 
+/** Whether the address itself names what is open beside the page. */
+export const namesPane = () => parseRoute(window.location.hash).params.has("open");
+
 const inPane = () => (window.history.state as { pane?: boolean } | null)?.pane === true;
 
 /**

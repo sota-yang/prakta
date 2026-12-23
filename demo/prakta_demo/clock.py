@@ -14,6 +14,7 @@ way to rewrite history, nor should one.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from psycopg import sql
+from psycopg import AsyncConnection, sql
 
 from prakta_demo.world import Seed
 
@@ -107,6 +108,33 @@ def _case(
     return sql.SQL("CASE {} ELSE {} END").format(sql.SQL(" ").join(whens), column)
 
 
+def _placed(at: float, parts: list[Segment], shift: float) -> float:
+    """One time mapped as ``_case`` maps a column."""
+    part = next((p for p in reversed(parts) if at >= p.start), None)
+    return at if part is None else part.world + shift + min(at - part.start, part.cap)
+
+
+async def _backdate_messages(
+    conn: AsyncConnection[Any], noeta: str, parts: list[Segment], shift: float
+) -> None:
+    """A message keeps when it was sent inside its event."""
+    events = sql.Identifier(noeta, "events")
+    rows = await (
+        await conn.execute(
+            sql.SQL("SELECT task_id, seq, data FROM {} WHERE type = 'InputTaken'").format(events)
+        )
+    ).fetchall()
+    for task_id, seq, data in rows:
+        event = json.loads(bytes(data))
+        for item in event["items"]:
+            if item.get("at"):
+                item["at"] = _placed(item["at"], parts, shift)
+        await conn.execute(
+            sql.SQL("UPDATE {} SET data = %s WHERE task_id = %s AND seq = %s").format(events),
+            (json.dumps(event, ensure_ascii=False).encode(), task_id, seq),
+        )
+
+
 def moved(world: Mapping[str, Any]) -> tuple[datetime, float]:
     """The world's "now" on the real timeline, and how far that moves it.
 
@@ -157,6 +185,7 @@ async def backdate(seed: Seed, marks: list[tuple[float, str]]) -> None:
                     _case(target, parts, shift, epoch=True),
                 )
             )  # fmt: skip
+        await _backdate_messages(conn, noeta, parts, shift)
 
 
 async def seed(seed: Seed) -> None:

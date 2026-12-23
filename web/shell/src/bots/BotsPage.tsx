@@ -1,8 +1,8 @@
-import { useAgentPlugins } from "../api/plugins";
 import { useAgents } from "../api/queries";
 import type { Agent } from "../api/types";
 import { Page } from "../frame/Page";
 import { go } from "../frame/route";
+import { useBotPlugins } from "../plugins/useGrants";
 import { Button } from "../ui/controls";
 import { BotMark, PluginMark } from "../ui/marks";
 import { Hero } from "../ui/rows";
@@ -32,7 +32,7 @@ export function BotsPage() {
 
 function BotCard({ bot }: { bot: Agent }) {
   const menu = useBotMenu();
-  const plugins = useAgentPlugins(bot.id).data?.items.filter((p) => p.on);
+  const plugins = useBotPlugins(bot.id)?.filter((p) => p.on);
   return (
     <button
       type="button"

@@ -45,6 +45,26 @@ test("on a phone what is beside a task covers it, and going back shows it again"
   await expect(main(page).getByRole("textbox")).toBeInViewport();
 });
 
+test("on a phone an address that names what is open shows it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/t/k-quota?open=w:wquota");
+  await expect(beside(page).getByRole("heading", { name: "额度页加一行重置时间" })).toBeInViewport();
+  await beside(page).getByRole("button", { name: "关上右栏" }).click();
+  await expect(main(page).getByRole("textbox")).toBeInViewport();
+});
+
+test("the bars of the usage chart are as high as their days", async ({ page }) => {
+  await page.goto("/#/set/usage");
+  const days = page.getByRole("list", { name: "每天用了多少 token" }).getByRole("listitem");
+  await expect(days).toHaveCount(7);
+  await page.waitForTimeout(700); // the bars grow in
+  const bars = await days.evaluateAll((all) =>
+    all.map((day) => ({ tokens: Number.parseFloat(/([\d.]+) 万/.exec(day.getAttribute("aria-label")!)![1]!), height: day.querySelector("i")!.getBoundingClientRect().height })),
+  );
+  const most = bars.reduce((a, b) => (b.tokens > a.tokens ? b : a));
+  for (const bar of bars) expect(bar.height / most.height).toBeCloseTo(bar.tokens / most.tokens, 1);
+});
+
 test("a long conversation opens at its end, and shows the way back down", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 420 });
   await page.goto("/#/b/main");

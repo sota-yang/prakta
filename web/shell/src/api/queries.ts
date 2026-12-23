@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, authState, done, must } from "./client";
-import { patchAskEverywhere, patchUnread, putSession, qk, upsertEntry, type LiveTail } from "./liveCache";
+import { patchAskEverywhere, patchUnread, pluginsChanged, putSession, qk, upsertEntry, type LiveTail } from "./liveCache";
 import type {
   AgentDetail,
   AgentUpdate,
@@ -677,10 +677,7 @@ export function useSetPluginEnabled() {
           params: { path: { pluginId } },
         }),
       ),
-    onSuccess: (_d, vars) => {
-      void qc.invalidateQueries({ queryKey: ["plugins"] });
-      void qc.invalidateQueries({ queryKey: qk.plugin(vars.pluginId) });
-    },
+    onSuccess: () => pluginsChanged(qc),
   });
 }
 
@@ -689,9 +686,8 @@ export function useUpdatePlugin() {
   return useMutation({
     mutationFn: async (pluginId: string) =>
       must(await api.POST("/api/plugins/{pluginId}/update", { params: { path: { pluginId } } })),
-    onSuccess: (_d, pluginId) => {
-      void qc.invalidateQueries({ queryKey: ["plugins"] });
-      void qc.invalidateQueries({ queryKey: qk.plugin(pluginId) });
+    onSuccess: () => {
+      pluginsChanged(qc);
       void qc.invalidateQueries({ queryKey: qk.marketEntries });
     },
   });
@@ -705,7 +701,7 @@ export function useUninstallPlugin() {
       if (!r.response.ok) must(r as { data?: unknown; error?: unknown; response: Response });
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["plugins"] });
+      pluginsChanged(qc);
       void qc.invalidateQueries({ queryKey: qk.marketEntries });
     },
   });
@@ -726,7 +722,7 @@ export function useInstallMarketEntry() {
     mutationFn: async (entryId: string) =>
       must(await api.POST("/api/market/entries/{entryId}/install", { params: { path: { entryId } } })),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["plugins"] });
+      pluginsChanged(qc);
       void qc.invalidateQueries({ queryKey: qk.marketEntries });
     },
   });

@@ -35,7 +35,7 @@ const PAGES = [
   "plugins/new",
   "plugins/github_prs",
   "skills",
-  "skills/relaydesk-ops",
+  "skills/cs%3Arelaydesk-ops",
   "set/me",
   "set/look",
   "set/model",

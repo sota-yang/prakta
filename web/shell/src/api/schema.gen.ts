@@ -3800,9 +3800,9 @@ export interface components {
             rows: number;
         };
         LiveServerMessage: components["schemas"]["LiveDataFrame"] | components["schemas"]["LivePong"] | components["schemas"]["LiveTerminalOpen"] | components["schemas"]["LiveTerminalOutput"] | components["schemas"]["LiveTerminalExit"];
-        /** @description A `snapshot` comes after each subscribe to a topic that has one. A `snapshot` with `data` null means changes may have been missed (the server's change feed reconnected); refetch the topic over HTTP. `data` is shaped per topic by `LiveFrameData`. */
+        /** @description Every subscribe is answered with a `snapshot`, and so is every reconnect of the server's change feed. A `snapshot` with `data` null means what was read of the topic before may be out of date; refetch it over HTTP. `data` is shaped per topic by `LiveFrameData`. */
         LiveDataFrame: {
-            /** @description `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `tasks`, `plugins`, `machines`, `projects`. */
+            /** @description One of the topics `liveStream` lists. */
             topic: string;
             /** @enum {string} */
             op: "snapshot" | "upsert" | "append" | "remove";

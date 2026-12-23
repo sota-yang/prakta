@@ -129,6 +129,8 @@ async def test_subscribe_snapshot_frames_ping_and_unsubscribe(
     async with socket(address, await login(address, auth)) as ws:
         await send(ws, {"op": "subscribe", "topics": ["tree", "session:w502", "*"]})
         assert await frame(ws) == {"topic": "tree", "op": "snapshot", "data": {"agents": ["main"]}}
+        # A topic without a snapshot is answered too: read it again.
+        assert await frame(ws) == {"topic": "session:w502", "op": "snapshot", "data": None}
 
         await live.publish_now("session:w502", "append", {"seq": 7})
         await live.publish_now("session:other", "append", {"seq": 1})
@@ -187,7 +189,7 @@ async def test_a_listen_reconnect_resends_snapshots(
     address, auth, live = stack
     async with socket(address, await login(address, auth)) as ws:
         await send(ws, {"op": "subscribe", "topics": ["tree", "asks"]})
-        assert (await frame(ws))["op"] == "snapshot"
+        assert [(await frame(ws))["op"] for _ in range(2)] == ["snapshot", "snapshot"]
 
         pid = live.listener_pid()
         async with await psycopg.AsyncConnection.connect(database_url, autocommit=True) as admin:

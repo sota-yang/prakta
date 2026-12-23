@@ -16,8 +16,15 @@ const open = async (hash: string, opts?: Parameters<typeof renderApp>[1]) => {
 
 test("who the owner is and where they are is saved when the box is left", async () => {
   const r = await open("#/set");
-  retype(await page().findByRole("textbox", { name: "所有 Bot 都知道的事" }), "叫我小林");
-  await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PUT", path: "/api/owner/profile", body: { content: "叫我小林" } }));
+  // One part is retyped; the others stay as they are.
+  retype(await page().findByRole("textbox", { name: "用词" }), "叫我小林");
+  await waitFor(() =>
+    expect(r.world.writes).toContainEqual({
+      method: "PUT",
+      path: "/api/owner/profile",
+      body: { content: expect.stringMatching(/^## 怎么跟他说\n[^]+## 用词\n叫我小林\n$/) as string },
+    }),
+  );
   await click(page().getByRole("button", { name: /^时区：/ }));
   await click(screen.getByRole("menuitem", { name: /Europe\/London/ }));
   await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PUT", path: "/api/settings/general", body: { timezone: "Europe/London" } }));

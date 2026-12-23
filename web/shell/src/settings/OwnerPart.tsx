@@ -2,11 +2,12 @@ import { useOwnerProfile, useSaveOwnerProfile } from "../api/memories";
 import { useAgentDetail, useAgents, useUpdateAgent } from "../api/queries";
 import type { Agent } from "../api/types";
 import { OWNER_SECTION, readSections, withSection } from "../bots/soulSections";
+import { TextByHeading } from "../bots/TextByHeading";
 import { useShell } from "../frame/shell";
 import { Pick } from "../ui/controls";
 import { BotMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
-import { SavedInput, SavedTextArea } from "../ui/SavedText";
+import { SavedInput } from "../ui/SavedText";
 import { useGeneral } from "./useGeneral";
 import { hereZone, zoneName, zones } from "./zones";
 
@@ -24,14 +25,14 @@ export function OwnerPart() {
       <p className="lead">都可以空着。聊着聊着 Bot 会问你要不要记下来，你也可以在这里直接改。</p>
       <Section title="所有 Bot 都知道的事" about="每次开口前都会读" />
       <div className="paper">
-        <SavedTextArea
-          className="pt"
-          label="所有 Bot 都知道的事"
-          rows={6}
-          placeholder={"比如：\n叫我小林\n做两个产品，一个人\n先说结论，回复短一点"}
-          value={profile?.body_md ?? ""}
-          onSave={(text) => void save(text).catch((error: unknown) => shell.failed(error, "没存上，请重试"))}
-        />
+        {profile ? (
+          <TextByHeading
+            label="所有 Bot 都知道的事"
+            placeholder={"比如：\n叫我小林\n做两个产品，一个人\n先说结论，回复短一点"}
+            text={profile.body_md}
+            onSave={(text) => void save(text).catch((error: unknown) => shell.failed(error, "没存上，请重试"))}
+          />
+        ) : null}
         <footer>
           <span className="mono">{profile?.path}</span>
         </footer>

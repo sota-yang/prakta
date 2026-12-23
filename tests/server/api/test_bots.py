@@ -202,6 +202,26 @@ async def test_trying_and_rewording_instructions(world: dict[str, Any]) -> None:
         assert refused.status_code == status, refused.text
 
 
+async def test_the_history_names_files_as_the_owner_knows_them(world: dict[str, Any]) -> None:
+    http, agents = world["http"], world["container"].agents
+    await agents.create_agent("cs", name="客服", body="Be brief.")
+    memory = "---\nname: a\ndescription: d\n---\nx\n"
+    for file, text in (
+        ("memory/refunds.md", memory),
+        ("skills/ops/SKILL.md", "---\nname: ops\ndescription: d\n---\nx\n"),
+        ("skills/ops/scripts/usage.py", "print()\n"),
+    ):
+        path = f"agents/cs/{file}"
+        await agents.write_files({path: text}, message=f"Create {path}")
+    items = (await http.get("/api/agents/cs/history")).json()["items"]
+    assert [i["summary"] for i in items] == [
+        "新建了技能「ops」里的 usage.py",
+        "新建了技能「ops」",
+        "新建了记忆「refunds」",
+        "建了这个 Bot",
+    ]
+
+
 async def test_a_change_of_a_bot_is_taken_back(world: dict[str, Any]) -> None:
     http, agents = world["http"], world["container"].agents
     await agents.create_agent("cs", name="客服", body="Be brief.")

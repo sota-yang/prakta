@@ -352,10 +352,15 @@ function applyEntry(qc: QueryClient, sessionId: string, e: SessionEntry, appende
   if (session && e.kind === "tool" && completedSteps(e) > completedSteps(before)) workMoved(qc, session);
 }
 
+/** What a plugin brings shows up all over: views, actions, events, models, skills. */
+export function pluginsChanged(qc: QueryClient) {
+  invalidate(qc, keysForTopic("plugins", ""));
+}
+
 /**
  * Applies one `/api/live` data frame to the query cache. A `snapshot` whose
- * `data` is null means the server may have missed changes: the topic's
- * resources are refetched over HTTP instead.
+ * `data` is null means what was read before may be out of date: the topic's
+ * resources are refetched over HTTP.
  */
 export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
   const { topic, op } = frame;
@@ -364,7 +369,7 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
   const id = rest.join(":");
 
   if (op === "snapshot" && data == null) {
-    for (const key of keysForTopic(kind ?? "", id)) void qc.invalidateQueries({ queryKey: key });
+    invalidate(qc, keysForTopic(kind ?? "", id));
     return;
   }
 
@@ -383,6 +388,8 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
       if (op === "snapshot" && Array.isArray(data)) {
         const asks = data as Ask[];
         qc.setQueryData<Items<Ask>>(qk.asks, { items: asks.filter((a) => a.state === "open") });
+        // Only the open ones are listed: one answered meanwhile is still open here.
+        invalidate(qc, [["ask"]]);
         asks.forEach((a) => patchAskEverywhere(qc, a));
       } else if ((op === "upsert" || op === "append") && data && typeof data === "object") {
         patchAskEverywhere(qc, data as Ask);
@@ -465,6 +472,7 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
       if (op === "snapshot" && data && typeof data === "object" && "items" in data) {
         const items = (data as Items<Task>).items;
         qc.setQueryData<Items<Task>>(qk.following, { items });
+        invalidate(qc, [["tasks", "list"], ["task"]]);
       } else if (op === "upsert" && data && typeof data === "object" && "bot_id" in data) {
         putTask(qc, data as Task);
       }
@@ -487,17 +495,12 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
       invalidate(qc, [at.agent_id ? qk.chats(at.agent_id) : ["chats"]]);
       return;
     }
-    case "plugins": {
-      if (op === "snapshot") return;
-      // What a plugin brings shows up all over: views, actions, models, skills.
-      invalidate(qc, [["plugins"], ["plugin"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers]);
-      return;
-    }
+    case "plugins":
     case "schedules":
     case "bindings":
     case "machines":
     case "projects": {
-      if (op !== "snapshot") invalidate(qc, [[kind], ...(kind === "bindings" ? [["chats"]] : [])]);
+      invalidate(qc, keysForTopic(kind, id));
       return;
     }
     case "thing": {
@@ -523,7 +526,7 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
           predicate: (q) => (q.state.data as SessionTrace | undefined)?.thing.id === id,
         });
       } else {
-        for (const key of keysForTopic("thing", id)) void qc.invalidateQueries({ queryKey: key });
+        invalidate(qc, keysForTopic("thing", id));
       }
       return;
     }
@@ -550,14 +553,15 @@ function keysForTopic(kind: string, id: string): ReadonlyArray<readonly unknown[
       return [["outputs"], ["output"]];
     case "memories":
       return [["memories"], ["memory"], ["sessionMemories"]];
+    case "bindings":
+      return [qk.bindings, ["chats"]];
     case "chats":
     case "schedules":
-    case "bindings":
     case "machines":
     case "projects":
       return [[kind]];
     case "plugins":
-      return [["plugins"], ["plugin"], qk.views];
+      return [["plugins"], ["plugin"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
     case "thing":
       return [qk.thing(id), ["trace"]];
     default:

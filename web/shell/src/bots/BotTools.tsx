@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { useAgentPlugins } from "../api/plugins";
 import { useAgents, usePlugins, useSkills } from "../api/queries";
 import { useSetBotSkill } from "../api/skills";
 import type { Agent } from "../api/types";
 import { go } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { GrantRow } from "../plugins/GrantRow";
+import { useBotPlugins } from "../plugins/useGrants";
 import { SkillMark } from "../skills/marks";
 import { SkillPane } from "../skills/SkillPane";
 import { Button, Switch } from "../ui/controls";
@@ -16,7 +16,7 @@ import { BotFrame, botPath } from "./BotFrame";
 /** Which plugins and skills one Bot has; the plugin's and the skills' pages show the same. */
 export function BotTools({ bot, skillId }: { bot: Agent; skillId?: string }) {
   const shell = useShell();
-  const plugins = useAgentPlugins(bot.id).data?.items;
+  const plugins = useBotPlugins(bot.id);
   const installed = usePlugins().data?.items;
   const bots = useAgents().data?.items;
   const skills = useSkills().data?.items.filter((s) => s.available_to.includes(bot.id));

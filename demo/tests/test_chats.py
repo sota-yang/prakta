@@ -104,3 +104,7 @@ async def test_history_lands_on_the_world_timeline(seeded: Seed) -> None:
     assert sum(c["count"] for c in overview["conversations_today"]) < 25
     running = {r["title"]: r for r in overview["running"]}
     assert "回 @user2 额度怎么重置" in running or any("user2" in t for t in running)
+    # What people and Bots said reads in the order it was sent.
+    page = await seeded.container.sessions.entry_page(seeded.ids["cs-group"])
+    said = [e["at"] for e in page["items"] if e["kind"] == "message"]
+    assert said == sorted(said)

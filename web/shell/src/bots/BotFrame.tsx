@@ -7,6 +7,7 @@ import { Page, PageWho, type PaneSpec } from "../frame/Page";
 import { go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { Button, IconButton } from "../ui/controls";
+import { intoView } from "../ui/intoView";
 import { BotMark } from "../ui/marks";
 import { useUpdateAgent } from "../api/queries";
 import { useBotMenu } from "./useBotMenu";
@@ -69,7 +70,7 @@ export function BotFrame({
     >
       <nav className="btabs" aria-label="这个 Bot 的">
         {TABS.map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={id === tab} onClick={() => go(botPath(bot.id, id))}>
+          <button key={id} ref={id === tab ? intoView : undefined} type="button" aria-pressed={id === tab} onClick={() => go(botPath(bot.id, id))}>
             {label}
             {id === "chat" && waiting ? <span className="dot wait" title="在等你定" /> : null}
             {count[id] ? <span className="n">{count[id]}</span> : null}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useUsage } from "../api/queries";
 import type { Usage } from "../api/types";
 import { go, path } from "../frame/route";
@@ -71,6 +71,8 @@ export function UsagePart() {
 }
 
 const dayLabel = (d: Day, days: Day[]) => (d === days.at(-1) ? "今天" : `${Number(d.date.slice(5, 7))} 月 ${Number(d.date.slice(8))} 日`);
+/** `12/18`: seven of them stand side by side on a phone. */
+const dayMark = (d: Day, days: Day[]) => (d === days.at(-1) ? "今天" : `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))}`);
 
 /** One hue: there is one thing to compare. Only the highest day and today carry their number; the others say it when pointed at. */
 function DayColumns({ days }: { days: Day[] }) {
@@ -81,8 +83,8 @@ function DayColumns({ days }: { days: Day[] }) {
       {days.map((d, i) => (
         <div key={d.date} role="listitem" tabIndex={0} aria-label={`${dayLabel(d, days)}，${tokensText(d.tokens)}`}>
           <span className={i === top || i === days.length - 1 ? "n" : "n tip"}>{tokensText(d.tokens)}</span>
-          <i style={{ height: `${(d.tokens / max) * 100}%` }} />
-          <span className="d">{dayLabel(d, days)}</span>
+          <i style={{ "--share": d.tokens / max } as CSSProperties} />
+          <span className="d">{dayMark(d, days)}</span>
         </div>
       ))}
     </div>

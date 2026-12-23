@@ -40,6 +40,7 @@ FIXED = (
     "/api/settings/about",
     "/api/usage",
     "/api/skills",
+    "/api/skills/cs%3Arelaydesk-ops/files/SKILL.md",
     "/api/schedules",
     "/api/bindings",
     "/api/bindings/unbound",

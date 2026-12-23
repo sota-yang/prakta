@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSessionTrace } from "../api/queries";
-import type { TraceStep } from "../api/types";
+import { cjkSpace, type TraceStep } from "../api/types";
 import { PaneHead } from "../frame/Page";
 import { Icon } from "../icons";
 import { Button, cx } from "../ui/controls";
@@ -15,7 +15,11 @@ export function TracePane({ sessionId, back }: { sessionId: string; back: () => 
   const lanes = useMemo(() => new Map(data?.trace.lanes.map((l) => [l.id, l.actor])), [data]);
   const nameOf = (lane: string | null | undefined) => lanes.get(lane ?? "")?.name ?? "";
   const told = (s: TraceStep) =>
-    s.kind === "handoff" && s.handoff_to_lane ? `交给 ${nameOf(s.handoff_to_lane)}：${s.handoff_label ?? s.text ?? ""}` : (s.text ?? "");
+    s.kind !== "handoff" || !s.handoff_to_lane
+      ? (s.text ?? "")
+      : lanes.get(s.handoff_to_lane)?.kind === "owner"
+        ? "来问你"
+        : cjkSpace(`交给${nameOf(s.handoff_to_lane)}：${s.handoff_label ?? s.text ?? ""}`);
   return (
     <>
       <PaneHead title="过程" back={back}>

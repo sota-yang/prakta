@@ -239,7 +239,7 @@ function Written({ doc, path: file, added }: { doc: string; path?: string; added
         )}
         <h3>接上的</h3>
         <Card>
-          {config?.sources.map((s) => (
+          {config?.sources.filter((s) => s.model_count).map((s) => (
             <Row key={s.id} icon={<PluginMark icon={s.icon} id={s.plugin_id ?? s.id} size="l" />} title={s.title} about={`${s.model_count} 个模型${model?.source === s.id ? `，先用 ${model.title}` : ""}`} />
           ))}
           {added.map((p) => (

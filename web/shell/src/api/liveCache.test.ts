@@ -134,6 +134,21 @@ describe("live cache reducer", () => {
     expect(qc.getQueryState(qk.session("w502"))!.isInvalidated).toBe(true);
     applyLiveFrame(qc, frame("asks", "snapshot", null));
     expect(qc.getQueryState(qk.overview)!.isInvalidated).toBe(true);
+    // A plugin connected meanwhile brings more than its row in the list.
+    const brought = [qk.plugin("news"), qk.views, qk.actions, qk.events, qk.models, qk.agentPlugins("cs")];
+    for (const key of brought) qc.setQueryData(key, { items: [] });
+    applyLiveFrame(qc, frame("plugins", "snapshot", null));
+    for (const key of brought) expect(qc.getQueryState(key)!.isInvalidated, key.join(" ")).toBe(true);
+  });
+
+  test("a snapshot that lists only some rows leaves the others to be read again", () => {
+    const qc = seeded();
+    qc.setQueryData(qk.task("t-old"), { id: "t-old", state: "running" });
+    qc.setQueryData(qk.ask("answered-meanwhile"), { id: "answered-meanwhile", state: "open" });
+    applyLiveFrame(qc, frame("tasks", "snapshot", { items: [] }));
+    applyLiveFrame(qc, frame("asks", "snapshot", []));
+    expect(qc.getQueryState(qk.task("t-old"))!.isInvalidated).toBe(true);
+    expect(qc.getQueryState(qk.ask("answered-meanwhile"))!.isInvalidated).toBe(true);
   });
 
   test("a session snapshot fills the timeline from items and keeps an untaken send", () => {

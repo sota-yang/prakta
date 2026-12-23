@@ -9,10 +9,11 @@ import { BotModel } from "../models/SessionModel";
 import { Button, cx } from "../ui/controls";
 import { BotMark } from "../ui/marks";
 import { Card, Section } from "../ui/rows";
-import { SavedInput, SavedTextArea } from "../ui/SavedText";
+import { SavedInput } from "../ui/SavedText";
 import { BotFrame, botPath } from "./BotFrame";
 import { ProfilePane } from "./ProfilePane";
-import { OWNER_SECTION, readSections, withSection, writeSections, type SoulSection } from "./soulSections";
+import { OWNER_SECTION, readSections, withSection } from "./soulSections";
+import { TextByHeading } from "./TextByHeading";
 import { TrialPane } from "./TrialPane";
 import { WholeSoulPane } from "./WholeSoulPane";
 
@@ -37,8 +38,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   // Counts the changes made for the owner, so that the text shows it.
   const [changed, setChanged] = useState(0);
   const body = detail?.soul?.body_md ?? "";
-  const sections = readSections(body);
-  const own = sections.find((s) => s.title === OWNER_SECTION)?.text ?? "";
+  const own = readSections(body).find((s) => s.title === OWNER_SECTION)?.text ?? "";
 
   const change = async (next: Record<string, unknown>) => {
     try {
@@ -47,8 +47,6 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
       shell.failed(error, "没存上，请重试");
     }
   };
-  const write = (index: number, part: Partial<SoulSection>) =>
-    void change({ persona: writeSections(sections.map((s, i) => (i === index ? { ...s, ...part } : s))) });
   const face = (at: HTMLElement) =>
     shell.menu(at, [
       { heading: "颜色" },
@@ -99,22 +97,13 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
 
       <Section title="它照着做的说明" about="你来写，每次开口前都会读" />
       <div className={cx("paper", changed > 0 && "flash")} key={changed}>
-        {sections.map((s, i) =>
-          s.title === OWNER_SECTION ? null : (
-            <section key={`${i}-${s.title}`}>
-              {s.title ? <h3>{s.title}</h3> : null}
-              <SavedTextArea className="pt" label={s.title || "开头"} rows={2} value={s.text} onSave={(text) => write(i, { text })} />
-            </section>
-          ),
-        )}
-        {detail && !sections.length ? (
-          <SavedTextArea
-            className="pt"
+        {detail ? (
+          <TextByHeading
+            text={body}
+            except={OWNER_SECTION}
             label="说明"
-            rows={4}
             placeholder="它是谁、怎么做事、什么不做"
-            value=""
-            onSave={(text) => void change({ persona: `${text.trim()}\n` })}
+            onSave={(persona) => void change({ persona })}
           />
         ) : null}
         <footer>

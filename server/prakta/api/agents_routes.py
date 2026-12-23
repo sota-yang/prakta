@@ -112,13 +112,26 @@ def commit_summary(message: str) -> str | None:
         if match is None:
             continue
         groups = match.groups()
-        name = posixpath.basename(groups[-1])
         return template.format(
             *(_spaced(g) for g in groups),
             key=HEADER_NAMES.get(groups[0], _spaced(groups[0])),
-            file=FILE_NAMES.get(name, _spaced(name)),
+            file=_file_name(groups[-1]),
         )
     return None
+
+
+def _file_name(file_path: str) -> str:
+    """A file of a Bot as the owner knows it, not by its path."""
+    folder, name = posixpath.split(file_path)
+    if name in FILE_NAMES:
+        return FILE_NAMES[name]
+    skill = re.search(r"(?:^|/)skills/([^/]+)", folder)
+    if skill:
+        inside = "" if name == "SKILL.md" else f"里的 {name}"
+        return f"技能「{skill[1]}」{inside}"
+    if re.search(r"(?:^|/)memory(?:/|$)", folder):
+        return f"记忆「{name.removesuffix('.md')}」"
+    return _spaced(name)
 
 
 def history_view(commit: Any, infos: Any, diff: str | None = None) -> dict[str, Any]:

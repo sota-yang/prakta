@@ -5,7 +5,7 @@ import { DraftStore } from "../conversation/drafts";
 import { Menu, type MenuSpec } from "../ui/Menu";
 import { FieldDialog } from "./FieldDialog";
 import { SearchDialog } from "./SearchDialog";
-import { paneStep } from "./route";
+import { namesPane, paneStep } from "./route";
 import { ShellContext, type DialogSpec, type Shell, type Theme } from "./shell";
 
 const THEME_KEY = "prakta-theme";
@@ -55,7 +55,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState("");
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem(LEFT_KEY) !== "closed");
   const [leftOver, setLeftOver] = useState(false);
-  const [paneOpen, setPaneOpen] = useState(!narrow);
+  const [paneOpen, setPaneOpen] = useState(() => !narrow || paneStep.here() || namesPane());
   const count = useRef(0);
 
   const theme = appearance?.theme ?? savedTheme();
@@ -80,14 +80,15 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     asked.current = dialog;
   }, [dialog]);
   useEffect(() => {
+    const covers = () => window.matchMedia?.(NARROW).matches;
     const onMove = () => {
       setLeftOver(false);
       asked.current?.done(null);
       setDialog(null);
-      onStep();
+      if (covers()) setPaneOpen(paneStep.here() || namesPane());
     };
     const onStep = () => {
-      if (window.matchMedia?.(NARROW).matches) setPaneOpen(paneStep.here());
+      if (covers()) setPaneOpen(paneStep.here());
     };
     window.addEventListener("hashchange", onMove);
     window.addEventListener("popstate", onStep);

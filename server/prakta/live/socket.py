@@ -141,8 +141,9 @@ class LiveSocket:
             async with self.send_lock:
                 self.subscription.add([topic])
                 found, data = await self.live.snapshot(topic)
-                if found:
-                    await self.send({"topic": topic, "op": "snapshot", "data": data})
+                # Always answered: what the client read before now may be older
+                # than the subscription, and nothing else would tell it.
+                await self.send({"topic": topic, "op": "snapshot", "data": data if found else None})
 
     async def unsubscribe(self, topics: list[str]) -> None:
         self.subscription.remove(topics)

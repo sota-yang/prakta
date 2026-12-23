@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, must } from "./client";
-import { qk } from "./liveCache";
+import { pluginsChanged, qk } from "./liveCache";
 import type { ActionMode, AgentPlugin, ViewData } from "./types";
 
 /** Plugins' views on 今天 and on pages of their own. */
@@ -109,9 +109,6 @@ export function useReloadPlugin() {
   return useMutation({
     mutationFn: async (pluginId: string) =>
       must(await api.POST("/api/plugins/{pluginId}/reload", { params: { path: { pluginId } } })),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["plugins"] });
-      void qc.invalidateQueries({ queryKey: ["plugin"] });
-    },
+    onSuccess: () => pluginsChanged(qc),
   });
 }

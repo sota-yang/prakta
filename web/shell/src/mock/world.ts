@@ -18,6 +18,7 @@ import type {
   Task,
   TaskCreate,
   Tree,
+  Usage,
 } from "../api/types";
 import recording from "./world.json?raw";
 
@@ -38,9 +39,17 @@ const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 /** The recorded world, moved so that its timeline ends now. */
 function load(): Recording {
   const late = Date.now() - Date.parse((JSON.parse(recording) as Recording).now);
-  return JSON.parse(recording, (_key, value: unknown) =>
+  const moved = JSON.parse(recording, (_key, value: unknown) =>
     typeof value === "string" && INSTANT.test(value) ? new Date(Date.parse(value) + late).toISOString() : value,
   ) as Recording;
+  // Days carry no hour to move: the last one is today, wherever this runs.
+  const days = (moved.answers["/api/usage"] as Usage).by_day;
+  days.forEach((day, i) => {
+    const at = new Date();
+    at.setDate(at.getDate() - (days.length - 1 - i));
+    day.date = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  });
+  return moved;
 }
 
 const json = (body: unknown, status = 200) => HttpResponse.json(body as Row, { status });
@@ -431,8 +440,7 @@ export class MockWorld {
         if (message.op !== "subscribe") return;
         for (const topic of message.topics) {
           topics.add(topic);
-          const data = this.snapshot(topic);
-          if (data !== undefined) send({ topic, op: "snapshot", data });
+          send({ topic, op: "snapshot", data: this.snapshot(topic) ?? null });
         }
       });
       client.addEventListener("close", off);

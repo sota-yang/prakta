@@ -159,19 +159,21 @@ function SourceModels({ source, models, first }: { source: ModelSourceState; mod
         }
       />
       {source.error ? <p className="none bad">现在读不到：{source.error}</p> : null}
-      <Card className="mlist" empty={words ? "没有找到" : "它没有列出模型"}>
-        {shown.map((m) => (
-          <Row key={m.id} title={<span className="mono">{m.title}</span>}>
-            {m.id === first ? <span className="v">Bot 默认用</span> : null}
-            <Switch
-              label={`常用 ${m.title}`}
-              on={m.usual}
-              onChange={(usual) => void setUsual({ model: m.id, usual }).catch((error: unknown) => shell.failed(error, "没存上，请重试"))}
-            />
-          </Row>
-        ))}
-        {found.length > shown.length ? <p className="none pad">还有 {found.length - shown.length} 个，搜名字就能找到。</p> : null}
-      </Card>
+      {source.error && !models.length ? null : (
+        <Card className="mlist" empty={words ? "没有找到" : "它没有列出模型"}>
+          {shown.map((m) => (
+            <Row key={m.id} title={<span className="mono">{m.title}</span>}>
+              {m.id === first ? <span className="v">Bot 默认用</span> : null}
+              <Switch
+                label={`常用 ${m.title}`}
+                on={m.usual}
+                onChange={(usual) => void setUsual({ model: m.id, usual }).catch((error: unknown) => shell.failed(error, "没存上，请重试"))}
+              />
+            </Row>
+          ))}
+          {found.length > shown.length ? <p className="none pad">还有 {found.length - shown.length} 个，搜名字就能找到。</p> : null}
+        </Card>
+      )}
     </>
   );
 }

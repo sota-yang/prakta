@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { Page } from "../frame/Page";
 import { go } from "../frame/route";
+import { intoView } from "../ui/intoView";
 import { AboutPart } from "./AboutPart";
 import { LookPart } from "./LookPart";
 import { MachinesPart } from "./MachinesPart";
@@ -27,7 +28,13 @@ export function SettingsPage({ part }: { part?: string }) {
       <div className="page setp">
         <nav aria-label="设置分类">
           {PARTS.map(([key, label]) => (
-            <button key={key} type="button" aria-current={key === id ? "page" : undefined} onClick={() => go(`set/${key}`)}>
+            <button
+              key={key}
+              ref={key === id ? intoView : undefined}
+              type="button"
+              aria-current={key === id ? "page" : undefined}
+              onClick={() => go(`set/${key}`)}
+            >
               {label}
             </button>
           ))}

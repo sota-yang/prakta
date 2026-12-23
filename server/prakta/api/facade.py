@@ -191,25 +191,12 @@ class Api(Facade):
             except KeyError:
                 return {"thing_id": thing_id, "lanes": [], "steps": []}
 
-        async def plugins_snapshot(_topic: str) -> dict[str, Any]:
-            items = await self.plugins.list_installed()
-            return {"items": [plugins_routes._plugin_row(p) for p in items]}
-
-        async def machines_snapshot(_topic: str) -> list[dict[str, Any]]:
-            return await machines_routes.machine_rows(self)
-
-        async def projects_snapshot(_topic: str) -> list[dict[str, Any]]:
-            return await self.projects.list_projects()
-
         self.live.register_snapshot("tree", tree_snapshot)
         self.live.register_snapshot("overview", overview_snapshot)
         self.live.register_snapshot("asks", asks_snapshot)
         self.live.register_snapshot("session", session_snapshot)
         self.live.register_snapshot("sessions", sessions_snapshot)
         self.live.register_snapshot("thing", thing_snapshot)
-        self.live.register_snapshot("plugins", plugins_snapshot)
-        self.live.register_snapshot("machines", machines_snapshot)
-        self.live.register_snapshot("projects", projects_snapshot)
 
     def routes(self) -> list[BaseRoute]:
         """Every route: contract operations, the sockets, then the web shell."""

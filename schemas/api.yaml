@@ -8009,17 +8009,16 @@ components:
       - $ref: '#/components/schemas/LiveTerminalExit'
     LiveDataFrame:
       type: object
-      description: A `snapshot` comes after each subscribe to a topic that has one. A `snapshot` with `data` null means changes
-        may have been missed (the server's change feed reconnected); refetch the topic over HTTP. `data` is shaped per topic
-        by `LiveFrameData`.
+      description: Every subscribe is answered with a `snapshot`, and so is every reconnect of the server's change feed. A
+        `snapshot` with `data` null means what was read of the topic before may be out of date; refetch it over HTTP. `data`
+        is shaped per topic by `LiveFrameData`.
       required:
       - topic
       - op
       properties:
         topic:
           type: string
-          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `tasks`, `plugins`,
-            `machines`, `projects`.'
+          description: One of the topics `liveStream` lists.
         op:
           type: string
           enum:
