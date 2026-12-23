@@ -785,6 +785,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest who should take a new conversation. Starts nothing. */
+        post: operations["pickSessionTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{sessionId}": {
         parameters: {
             query?: never;
@@ -801,7 +818,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change session settings such as the model override (composer model picker). */
+        /** Change the model or effort of a coding conversation from its next message on. */
         patch: operations["updateSession"];
         trace?: never;
     };
@@ -1642,9 +1659,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Appearance preference (theme). The shell also keeps a localStorage copy. */
+        /** Appearance preferences (theme, mode). The shell also keeps a localStorage copy. */
         get: operations["getAppearanceSettings"];
-        /** Set theme (`auto` follows the OS). */
+        /** Set theme (`auto` follows the OS), mode, or both. */
         put: operations["updateAppearanceSettings"];
         post?: never;
         delete?: never;
@@ -1778,8 +1795,11 @@ export interface components {
          * @enum {string}
          */
         SessionStatus: "idle" | "running" | "waiting" | "done" | "failed" | "cancelled" | "interrupted";
-        /** @enum {string} */
-        Effort: "low" | "medium" | "high";
+        /**
+         * @description How much a model thinks, weakest first. Each `WorkerModel` names the ones it takes.
+         * @enum {string}
+         */
+        Effort: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
         WorkspaceSessionPage: {
             items: components["schemas"]["Session"][];
             total: number;
@@ -1871,8 +1891,21 @@ export interface components {
             /** @description `true` marks it read as of now; `false` marks it unread. */
             read: boolean;
         };
+        /** @description Takes effect from the conversation's next message. Coding conversations only, and only models of the same worker. A field left out keeps its value; a null effort lets the engine choose. */
         SessionUpdate: {
             model?: string | null;
+            effort?: components["schemas"]["Effort"] | null;
+        };
+        /** @description Who should take a new conversation, and in which project. */
+        SessionTarget: {
+            /** @enum {string} */
+            kind: "agent" | "worker";
+            id: string;
+            /** @description Only for a worker; null when the text names no known project. */
+            project_id: string | null;
+            reason: string;
+            /** @description False when no model could pick and the owner's assistant takes it. */
+            picked: boolean;
         };
         SessionContext: {
             /** @description Model of the conversation's newest agent model call. */
@@ -2259,12 +2292,37 @@ export interface components {
             icon?: string;
             default_model?: string;
             default_effort?: components["schemas"]["Effort"] | null;
-            model_choices: string[];
-            effort_choices?: components["schemas"]["Effort"][];
+            /** @description What the engine offers, as it last reported on a connected machine. */
+            models: components["schemas"]["WorkerModel"][];
             enabled?: boolean;
             plugin_id?: string;
             /** @description Demo only; not a real-server field. */
             canned_reply?: string | null;
+        };
+        WorkerModel: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Efforts this model takes, weakest first; empty when it has none. */
+            efforts: components["schemas"]["Effort"][];
+            default_effort: components["schemas"]["Effort"] | null;
+            tier: components["schemas"]["Tier"] | null;
+        };
+        /** @enum {string} */
+        Tier: "fast" | "balanced" | "deep";
+        /** @description One of the quick choices of the model picker. */
+        QuickTier: {
+            tier: components["schemas"]["Tier"];
+            worker: string;
+            model: string;
+            effort: components["schemas"]["Effort"] | null;
+            /** @description Set by the owner rather than taken from the default coder. */
+            custom: boolean;
+        };
+        QuickTierChoice: {
+            worker: string;
+            model: string;
+            effort?: components["schemas"]["Effort"] | null;
         };
         WorkerUpdate: {
             default_model?: string;
@@ -2280,10 +2338,6 @@ export interface components {
         ModelsConfig: {
             default_model: string;
             agent_model_choices: string[];
-            worker_model_choices: {
-                [key: string]: string[];
-            };
-            effort_choices: components["schemas"]["Effort"][];
             providers: components["schemas"]["ModelProvider"][];
         };
         /**
@@ -2335,6 +2389,7 @@ export interface components {
             os?: string | null;
             /** Format: date-time */
             heartbeat_at?: string | null;
+            /** @description In the list as last checked; an engine not checked since the server started is left out. */
             workers?: components["schemas"]["WorkerInstall"][];
         };
         MachineJoin: components["schemas"]["Machine"] & {
@@ -2791,6 +2846,13 @@ export interface components {
             channel?: string | null;
             overview_card_id?: string | null;
             has_settings?: boolean;
+            /** @description The outside service it connects; plugins of one service share a tile and a page. */
+            service?: string;
+            /** @description Things the owner can say once it is connected. */
+            examples?: string[];
+            abilities?: string[];
+            /** @description What its author says it does not do. Not an enforced rule. */
+            limits?: string[];
             /** @description A required setting or secret is still empty, so the plugin cannot work yet. */
             needs_configuration?: boolean;
             /** @description The plugin's state changed in a way that takes effect after a restart (its noeta extensions). */
@@ -2858,6 +2920,10 @@ export interface components {
             source_commit?: string;
             needs_after_install?: components["schemas"]["MarketNeed"][];
             gives?: components["schemas"]["MarketGive"][];
+            service?: string;
+            examples?: string[];
+            abilities?: string[];
+            limits?: string[];
             overview_card_on_install?: components["schemas"]["Card"] | null;
             installed?: boolean;
         };
@@ -2907,6 +2973,8 @@ export interface components {
             self_upgrade?: boolean;
             /** @description `self_upgrade` can be switched on only once rollback has been verified. */
             rollback_verified?: boolean;
+            /** @description In order fast, balanced, deep; empty when no worker is usable. */
+            quick_tiers?: components["schemas"]["QuickTier"][];
         };
         GeneralSettingsUpdate: {
             fallback_agent?: string;
@@ -2916,11 +2984,26 @@ export interface components {
             backup_dir?: string;
             timezone?: string;
             self_upgrade?: boolean;
+            /** @description Keyed by `Tier`; only the given ones change, and null returns one to its default. */
+            quick_tiers?: {
+                [key: string]: components["schemas"]["QuickTierChoice"] | null;
+            };
         };
         AppearanceSettings: {
             /** @enum {string} */
             theme: "auto" | "light" | "dark";
+            /**
+             * @description How much the shell shows; `pro` adds branches, commands, terminals and tabs.
+             * @enum {string}
+             */
+            mode: "simple" | "pro";
             storage_key?: string | null;
+        };
+        AppearanceUpdate: {
+            /** @enum {string} */
+            theme?: "auto" | "light" | "dark";
+            /** @enum {string} */
+            mode?: "simple" | "pro";
         };
         AboutInfo: {
             prakta: string;
@@ -3096,6 +3179,8 @@ export interface components {
             scheduled_sessions?: components["schemas"]["TreeAgentSession"][];
             open_asks: number;
             busy?: boolean;
+            /** @description The owner DM's own row, not listed in `sessions`; null before its first message. */
+            dm?: components["schemas"]["TreeAgentSession"] | null;
             /** @description The owner DM (`agent.dm_session_id`, not listed in `sessions`) is unread. */
             dm_unread?: boolean;
             /** @description How many of `sessions` (the last ones) the tree folds under "更多". */
@@ -4900,6 +4985,34 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
+    pickSessionTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Suggestion. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTarget"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     getSession: {
         parameters: {
             query?: never;
@@ -4951,6 +5064,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     getSessionContext: {
@@ -6338,7 +6452,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AppearanceSettings"];
+                "application/json": components["schemas"]["AppearanceUpdate"];
             };
         };
         responses: {

@@ -45,9 +45,19 @@ server_url_from_request = _server_url
 
 
 async def machine_rows(api: Api) -> list[dict[str, Any]]:
+    """Every machine with its engines as last checked: a list never asks them."""
     counts = Counter(p["machine_id"] for p in await api.projects.list_projects())
+    names = await views.worker_names(api)
     return [
-        {**m, "project_count": counts.get(m["id"], 0)} for m in await api.machines.list_machines()
+        {
+            **m,
+            "project_count": counts.get(m["id"], 0),
+            "workers": [
+                views.install_view(c["worker"], m["id"], names.get(c["worker"]) or c["worker"], c)
+                for c in api.workers.last_checks(m["id"])
+            ],
+        }
+        for m in await api.machines.list_machines()
     ]
 
 
@@ -92,11 +102,6 @@ async def worker_view(api: Api, worker_id: str) -> dict[str, Any]:
         if worker["id"] == worker_id:
             return worker
     raise KeyError(f"no worker {worker_id!r}")
-
-
-async def models_config(api: Api) -> dict[str, Any]:
-    choices = {w["id"]: w["model_choices"] for w in await views.workers(api)}
-    return await api.models.config(choices)
 
 
 def routes(api: Api) -> list[BaseRoute]:
@@ -164,7 +169,7 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok(await worker_view(api, worker_id))
 
     async def get_models(request: Request) -> Response:
-        return ok(await models_config(api))
+        return ok(await api.models.config())
 
     async def set_default_model(request: Request) -> Response:
         model = text(await body(request), "model", required=True) or ""
@@ -172,7 +177,7 @@ def routes(api: Api) -> list[BaseRoute]:
             await api.models.set_default_model(model)
         except KeyError:
             raise ApiError(422, "invalid", f"no enabled model {model!r}") from None
-        return ok(await models_config(api))
+        return ok(await api.models.config())
 
     async def list_providers(request: Request) -> Response:
         return ok({"items": await api.models.list_providers()})

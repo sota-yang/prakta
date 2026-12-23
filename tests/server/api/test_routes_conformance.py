@@ -137,7 +137,11 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
             ),
         )
     )
-    await until(lambda: len(c.workers._active.get(worker_run).row.get("open_asks") or {}) >= 1, 10)
+
+    async def waiting() -> bool:
+        return (await c.workers.get_session(worker_run))["state"] == "waiting"
+
+    await until(waiting, 10)
 
     # Give the asks block its chance to merge the worker ask.
     await c.asks.sync_worker(await c.workers.get_session(worker_run))
@@ -249,7 +253,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.status_code == 200, r.text
     r = await http.get("/api/agents/helper/files/agent/history")
     summaries = [c.get("summary") for c in r.json()["items"]]
-    assert summaries[:2] == ["改了颜色", "改了 SOUL.md"] and summaries[-1] == "建了 Bot helper"
+    assert summaries[:2] == ["改了颜色", "改了 SOUL.md"] and summaries[-1] == "建了助手 helper"
     r = await http.get(f"/api/agents/helper/files/{file_path}/history")
     assert r.json()["items"][0]["summary"] == f"退回了 {commit_id[:7]} 的改动"
 
@@ -332,6 +336,13 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     machine_id = world["daemon"].machine_id
     r = await http.get(f"/api/machines/{machine_id}")
     assert_matches("getMachine", 200, r.json())
+    # The list tells what the engines last reported, without asking them again.
+    checks = world["worker"].checks
+    listed = (await http.get("/api/machines")).json()
+    assert_matches("listMachines", 200, listed)
+    [machine] = [m for m in listed["items"] if m["id"] == machine_id]
+    assert ("scripted", "installed") in {(w["worker_id"], w["state"]) for w in machine["workers"]}
+    assert world["worker"].checks == checks
 
     r = await http.post("/api/machines", json={"name": "Second box", "projects_root": "~/p"})
     assert r.status_code == 201, r.text

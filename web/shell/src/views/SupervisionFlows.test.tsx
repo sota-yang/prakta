@@ -26,14 +26,9 @@ function treeWithSecondRun(base: Tree): Tree {
   return { ...base, projects };
 }
 
-const chips = () =>
-  waitFor(() => {
-    const el = document.querySelector<HTMLElement>(".ws-chips");
-    expect(el).not.toBeNull();
-    return el!;
-  });
+const switcher = () => within(mainPane()).findByRole("tablist", { name: "这个分支上的对话" });
 
-describe("workspace run selection (AC1)", () => {
+describe("which conversation of a workspace is on screen", () => {
   test("a run starting in the workspace does not replace the one on screen", async () => {
     const r = renderApp("#/w/relaydesk/fix-502", { width: 1440 });
     cleanup = r.cleanup;
@@ -43,15 +38,14 @@ describe("workspace run selection (AC1)", () => {
     r.server.use(http.get("*/api/tree", () => HttpResponse.json(tree)));
     await act(() => r.client.invalidateQueries({ queryKey: ["tree"] }));
 
-    const bar = await chips();
-    await waitFor(() => expect(within(bar).getByText("复查 502")).toBeInTheDocument());
-    expect(within(bar).getByText("修 502").closest(".ws-chip")).toHaveClass("on");
+    const bar = await switcher();
+    expect(await within(bar).findByRole("tab", { name: /修 502/ })).toHaveAttribute("aria-selected", "true");
     expect(within(mainPane()).getByText(W502_ASK)).toBeInTheDocument();
     expect(within(mainPane()).queryByText(R502_FIRST)).toBeNull();
     expect(window.location.hash).toBe("#/w/relaydesk/fix-502");
 
     // An explicit choice switches and is written to the URL.
-    fireEvent.click(within(bar).getByText("复查 502"));
+    fireEvent.click(within(bar).getByRole("tab", { name: /复查 502/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/relaydesk/fix-502?session=r502"));
     expect(await within(mainPane()).findByText(R502_FIRST)).toBeInTheDocument();
   });
@@ -62,12 +56,12 @@ describe("workspace run selection (AC1)", () => {
     const tree = treeWithSecondRun(r.world.db.tree);
     r.server.use(http.get("*/api/tree", () => HttpResponse.json(tree)));
     expect(await within(mainPane()).findByText(W502_ASK)).toBeInTheDocument();
-    expect(within(await chips()).getByText("修 502").closest(".ws-chip")).toHaveClass("on");
+    expect(await within(await switcher()).findByRole("tab", { name: /修 502/ })).toHaveAttribute("aria-selected", "true");
     expect(window.location.hash).toBe("#/w/relaydesk/fix-502?session=w502");
   });
 });
 
-describe("stopping a waiting worker (AC2)", () => {
+describe("stopping a worker that waits on a question", () => {
   async function openWaiting() {
     const r = renderApp("#/w/relaydesk/fix-502", { width: 1440 });
     cleanup = r.cleanup;
@@ -77,56 +71,37 @@ describe("stopping a waiting worker (AC2)", () => {
       if (request.method === "POST" && path.endsWith("/stop")) stops.push(path);
     });
     expect(await within(mainPane()).findByText(W502_ASK)).toBeInTheDocument();
-    return { r, stops, stop: () => within(mainPane()).getByRole("button", { name: /停止/ }) };
+    const stop = async () => {
+      fireEvent.click(within(mainPane()).getByRole("button", { name: "更多操作" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "停止" }));
+    };
+    return { stops, stop };
   }
 
   test("declining the open-question confirmation keeps the run", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { stops, stop } = await openWaiting();
-    fireEvent.click(stop());
+    await stop();
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0]![0]).toContain("未回答的问题");
+    expect(confirm.mock.calls[0]![0]).toContain("还有问题没回答");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(stops).toEqual([]);
-    expect(stop()).toBeInTheDocument();
   });
 
   test("accepting it stops the run through the stop endpoint", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { stops, stop } = await openWaiting();
-    fireEvent.click(stop());
+    await stop();
     expect(confirm).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(stops).toEqual(["/api/sessions/w502/stop"]));
     expect(await screen.findByText("已停止")).toBeInTheDocument();
-    await waitFor(() => expect(within(mainPane()).queryByRole("button", { name: /停止/ })).toBeNull());
+    fireEvent.click(within(mainPane()).getByRole("button", { name: "更多操作" }));
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: "停止" })).toBeNull();
   });
 });
 
-describe("overview abnormal group (AC3)", () => {
-  test("a failed run shows its error, opens the run and links its workspace diff", async () => {
-    const r = renderApp("#/", { width: 1440 });
-    cleanup = r.cleanup;
-    const s = r.world.db.sessions.get("wrewrite")!;
-    r.world.db.sessions.set("wrewrite", { ...s, status: "failed", state_text: "pytest 没过" });
-
-    const header = await screen.findByText("异常 / 已停");
-    const group = header.closest(".ovl")!;
-    const row = await within(group as HTMLElement).findByText("pytest 没过");
-    const pair = row.closest(".lrow-act") as HTMLElement;
-    expect(within(pair).getByText("prakta / skeleton")).toBeInTheDocument();
-
-    fireEvent.click(within(pair).getByRole("button", { name: "查看改动" }));
-    await waitFor(() => expect(window.location.hash).toBe("#/wd/prakta/skeleton"));
-
-    window.history.replaceState(null, "", "#/");
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-    const again = await screen.findByText("pytest 没过");
-    fireEvent.click(again.closest("button.lrow")!);
-    await waitFor(() => expect(window.location.hash).toBe("#/s/wrewrite"));
-  });
-});
-
-describe("long conversations (AC5)", () => {
+describe("long conversations", () => {
   const message = (n: number): SessionEntry => ({
     id: `cs-user1#${n}`,
     seq: n,

@@ -3,7 +3,11 @@
   "title": "noeta",
   "icon": "noeta",
   "version": "0.0.0",
-  "description": "在项目分支里起 noeta 写代码",
+  "description": "在你的项目里写代码，模型用你自己接的",
+  "service": "noeta",
+  "examples": ["给这个项目写一份上手说明"],
+  "abilities": ["读写你添加的项目", "在项目里运行命令"],
+  "limits": ["改动都在单独的分支上，由你决定要不要合并"],
   "api": 1,
   "brings": { "workers": ["prakta_plugin_noeta_worker:NoetaWorker"] },
   "settings": [
@@ -16,8 +20,8 @@
     },
     {
       "key": "home",
-      "title": "Agent 目录",
-      "description": "Agent 运行时用的 NOETA_HOME，任务存储也在里面。",
+      "title": "助手目录",
+      "description": "助手运行时用的 NOETA_HOME，任务存储也在里面。",
       "type": "string",
       "default": "~/.prakta/workers/noeta"
     },
@@ -42,7 +46,7 @@
         { "value": "low", "label": "低" },
         { "value": "medium", "label": "中" },
         { "value": "high", "label": "高" },
-        { "value": "xhigh", "label": "更高" },
+        { "value": "xhigh", "label": "极高" },
         { "value": "max", "label": "最高" }
       ],
       "default": "medium"

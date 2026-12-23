@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, authState, must } from "./client";
 import { patchAskEverywhere, patchUnread, putSession, qk, upsertEntry, type LiveTail } from "./liveCache";
 import type {
+  AppearanceUpdate,
   Ask,
   AskAnswer,
   BindingCreate,
+  Effort,
   PanelData,
   ProjectCreate,
   ProviderCreate,
@@ -696,6 +698,33 @@ export function useSendMessage() {
   });
 }
 
+/** Change the model or effort of a coding conversation from its next message on. */
+export function useUpdateSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ sessionId, body }: { sessionId: string; body: { model?: string | null; effort?: Effort | null } }) =>
+      must(await api.PATCH("/api/sessions/{sessionId}", { params: { path: { sessionId } }, body })),
+    onSuccess: (s) => putSession(qc, s),
+  });
+}
+
+const targetQuery = (text: string) => ({
+  queryKey: ["sessionTarget", text] as const,
+  queryFn: async () => must(await api.POST("/api/sessions/target", { body: { text } })),
+  staleTime: Infinity,
+  retry: false,
+});
+
+/** Who should take a new conversation about `text`; the last suggestion stays while the next one is on its way. */
+export function useSessionTarget(text: string) {
+  return useQuery({ ...targetQuery(text), enabled: text.length > 0, placeholderData: keepPreviousData });
+}
+
+export function useFetchSessionTarget() {
+  const qc = useQueryClient();
+  return (text: string) => qc.fetchQuery(targetQuery(text));
+}
+
 export function useStopSession() {
   const qc = useQueryClient();
   return useMutation({
@@ -900,8 +929,7 @@ export function useSaveGeneralSettings() {
 export function useSaveAppearance() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { theme: "auto" | "light" | "dark" }) =>
-      must(await api.PUT("/api/settings/appearance", { body })),
+    mutationFn: async (body: AppearanceUpdate) => must(await api.PUT("/api/settings/appearance", { body })),
     onSuccess: (d) => qc.setQueryData(qk.appearanceSettings, d),
   });
 }
@@ -960,8 +988,10 @@ export function useUpdatePlugin() {
 export function useUninstallPlugin() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (pluginId: string) =>
-      must(await api.DELETE("/api/plugins/{pluginId}", { params: { path: { pluginId } } })),
+    mutationFn: async (pluginId: string) => {
+      const r = await api.DELETE("/api/plugins/{pluginId}", { params: { path: { pluginId } } });
+      if (!r.response.ok) must(r as { data?: unknown; error?: unknown; response: Response });
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["plugins"] });
       void qc.invalidateQueries({ queryKey: qk.marketEntries });

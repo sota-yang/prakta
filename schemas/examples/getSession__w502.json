@@ -1,7 +1,7 @@
 {
   "id": "w502",
   "kind": "worker",
-  "title": "fix-502",
+  "title": "修上游超时引起的 502",
   "actor": {
     "kind": "worker",
     "id": "cc",

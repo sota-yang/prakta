@@ -80,6 +80,7 @@ class StreamSpec:
     session_id: str = ""
     resume: bool = False
     model: str = ""
+    effort: str = ""
     #: Required: noeta defaults to bypassPermissions when it is omitted.
     permission_mode: str = ""
     #: Include ``--include-partial-messages`` (live text deltas).
@@ -108,6 +109,8 @@ class StreamSpec:
         argv += ["--resume", session_id] if resume else ["--session-id", session_id]
         if self.model:
             argv += ["--model", self.model]
+        if self.effort:
+            argv += ["--effort", self.effort]
         argv += list(self.extra_args)
         return argv
 
@@ -218,6 +221,7 @@ class StreamJsonClient(BufferedRun):
             {
                 "cwd": spec.cwd,
                 "model": spec.model,
+                "effort": spec.effort,
                 "permission_mode": spec.permission_mode,
                 "extra_args": list(spec.extra_args),
             }
@@ -286,6 +290,17 @@ class StreamJsonClient(BufferedRun):
             await self._launch(resume=True, prompt=text)
 
     send_user = say
+
+    async def configure(self, *, model: str, effort: str) -> None:
+        if self._spec is None:
+            raise RuntimeError("this run was never started")
+        # The process ends with its turn; the next one is launched from the spec.
+        self._spec = replace(
+            self._spec,
+            model=model or self._spec.model,
+            effort=effort,
+            extra_args=_without_flag(self._spec.extra_args, "--effort"),
+        )
 
     async def answer(self, ask_id: str, answer: str) -> None:
         ask = self._asks.get(ask_id)
@@ -683,6 +698,16 @@ def _questions(arg: Mapping[str, Any]) -> tuple[AskQuestion, ...]:
             )
         )
     return tuple(out)
+
+
+def _without_flag(args: Sequence[str], flag: str) -> list[str]:
+    """``args`` without ``flag`` and its value (runs started before the
+    effort had its own field carry it here)."""
+    out = list(args)
+    while flag in out:
+        index = out.index(flag)
+        del out[index : index + 2]
+    return out
 
 
 def _permission_title(tool: str, request: Mapping[str, Any]) -> str:

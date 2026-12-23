@@ -3,7 +3,11 @@
   "title": "飞书机器人",
   "icon": "fs",
   "version": "0.0.0",
-  "description": "飞书的群和私聊接给 Bot",
+  "description": "在飞书的群和私聊里和助手说话，或让它替你答复",
+  "service": "feishu",
+  "examples": ["值班群有人问我就提醒我", "把这个群昨天的讨论总结一下"],
+  "abilities": ["收发机器人所在群和私聊的消息", "读取、搜索这些聊天里更早的消息"],
+  "limits": ["看不到机器人不在的群"],
   "api": 1,
   "brings": {
     "channels": ["feishu"],

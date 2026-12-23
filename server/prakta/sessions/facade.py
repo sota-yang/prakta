@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
+import prakta_sdk
 from prakta import Facade
 from prakta.agents import AgentInfo, Agents
 from prakta.asks import Asks
@@ -53,7 +54,6 @@ BRANCH_SESSIONS_CAP = 30
 #: Full ask syncs happen every this many bridge rounds (sub-agent asks).
 ASK_SYNC_ROUNDS = 10
 OWN_TERMINAL_REASON = "终端里还开着，这里只能看"
-EFFORTS = ("low", "medium", "high")
 WORKER_STATES = ("running", "waiting", "done", "failed", "cancelled", "interrupted")
 #: The host must end where the URL's authority does: ``localhost.evil.com``
 #: and ``localhost@evil.com`` are not local.
@@ -374,6 +374,7 @@ class Sessions(Facade):
             "channel": place.get("channel") or None if place_kind == "chat" else None,
             "is_group": group if place_kind == "chat" else None,
             "agent_chat": place_kind == "agent",
+            "empty": active_at is None,
             "outsider": bool(conv.get("outsider")),
             "trigger": None,
             "workspace_gone": False,
@@ -461,7 +462,7 @@ class Sessions(Facade):
             "base": ctx.branch_bases.get(str(branch_id)) if branch_id else None,
             "machine_id": ws.get("machine_id") or None,
             "model": ws.get("model") or None,
-            "effort": effort if effort in EFFORTS else None,
+            "effort": effort if effort in prakta_sdk.EFFORTS else None,
             "read_only": bool(ws.get("read_only")) or own_terminal,
             "own_terminal": own_terminal,
             "read_only_reason": OWN_TERMINAL_REASON
@@ -899,7 +900,7 @@ class Sessions(Facade):
                 scheduled = [s for s in scheduled if needle in _searchable(s)]
                 overflow = 0
             asks = sum(len(s["open_asks"]) for s in own if s["open_asks"])
-            dm_unread = any(s["unread"] for s in own if s["id"] == dm_id)
+            dm = next((s for s in own if s["id"] == dm_id and not s["empty"]), None)
             busy = any(s["status"] == "running" for s in own) or any(
                 s["status"] == "running" for s in started
             )
@@ -924,7 +925,8 @@ class Sessions(Facade):
                     "scheduled_sessions": [_tree_session(s, self.usage.tz) for s in scheduled],
                     "open_asks": asks,
                     "busy": busy,
-                    "dm_unread": dm_unread,
+                    "dm": _tree_session(dm, self.usage.tz) if dm else None,
+                    "dm_unread": bool(dm and dm["unread"]),
                     "overflow_count": overflow,
                 }
             )

@@ -1,5 +1,0 @@
-/* a job's header: the one doing it keeps its name; the branch gives way first, and on a phone how it got started is left to the first message */
-.chead .who{flex:0 1 auto}
-.chead .at.mono{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 8 auto}
-.chead .at.mono svg{display:inline-block;vertical-align:-2px;margin-right:5px}
-@media (max-width:820px){ .chead .started{display:none} }

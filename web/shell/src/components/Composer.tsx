@@ -13,22 +13,25 @@ export interface ComposerHandle {
   setValue: (v: string) => void;
 }
 
+const MAX_HEIGHT = 220;
+
 /**
- * The composer box (`.comp > .box`): auto-growing textarea capped at 180px,
- * send disabled until text, Enter sends (Shift+Enter newline, IME-safe).
- * Draft text is owned by the parent via `value/onChange` so updates never
- * remount or lose caret.
+ * The message box: an auto-growing textarea over one bar. Enter sends
+ * (Shift+Enter is a newline, IME-safe). Draft text is owned by the parent via
+ * `value/onChange` so updates never remount or lose the caret.
  */
 export function Composer({
   value,
   onChange,
   onSend,
+  onStop,
   placeholder,
   ariaLabel = "发送",
   textareaLabel,
-  rows = 1,
   left,
   bar,
+  busy,
+  big,
   readOnly,
   className,
   autoFocus,
@@ -42,22 +45,30 @@ export function Composer({
    * `false` restores the draft so a failed send never eats the user's text.
    */
   onSend?: (text: string) => void | boolean | Promise<void | boolean>;
+  /** Set while there is something to stop: an empty box then stops it. */
+  onStop?: () => void;
   placeholder?: string;
   ariaLabel?: string;
   textareaLabel?: string;
-  rows?: number;
   left?: ReactNode;
   /** Right-side bar content before the send button (model picker etc.). */
   bar?: ReactNode;
+  /** A send is on its way. */
+  busy?: boolean;
+  big?: boolean;
   readOnly?: boolean;
   className?: string;
   autoFocus?: boolean;
   onKeyDown?: TextareaHTMLAttributes<HTMLTextAreaElement>["onKeyDown"];
-  textareaRef?: React.Ref<HTMLTextAreaElement>;
+  textareaRef?: React.Ref<ComposerHandle>;
 }) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
-  useImperativeHandle(textareaRef as React.Ref<ComposerHandle>, () => ({
-    focus: () => innerRef.current?.focus(),
+  useImperativeHandle(textareaRef, () => ({
+    focus: () => {
+      const t = innerRef.current;
+      t?.focus();
+      t?.setSelectionRange(t.value.length, t.value.length);
+    },
     setValue: (v: string) => onChange?.(v),
   }));
 
@@ -65,7 +76,7 @@ export function Composer({
     const t = innerRef.current;
     if (!t) return;
     t.style.height = "auto";
-    t.style.height = `${Math.min(t.scrollHeight, 180)}px`;
+    t.style.height = `${Math.min(t.scrollHeight, MAX_HEIGHT)}px`;
   }, []);
 
   useEffect(() => {
@@ -73,12 +84,12 @@ export function Composer({
   }, [value, grow]);
 
   useEffect(() => {
-    if (autoFocus) innerRef.current?.focus();
+    if (autoFocus) innerRef.current?.focus({ preventScroll: true });
   }, [autoFocus]);
 
   const send = () => {
     const text = value.trim();
-    if (!text || readOnly) return;
+    if (!text || readOnly || busy) return;
     // Optimistic clear; roll the draft back if the send fails and the user
     // has not typed something new in the meantime.
     const result = onSend?.(text);
@@ -99,70 +110,62 @@ export function Composer({
     }
   };
 
+  const stops = !!onStop && !value.trim();
   return (
-    <div className={`comp${className ? ` ${className}` : ""}`}>
-      <div className="box">
-        <textarea
-          ref={innerRef}
-          rows={rows}
-          value={value}
-          readOnly={readOnly}
-          placeholder={placeholder}
-          aria-label={textareaLabel ?? placeholder ?? "消息输入"}
-          onChange={(e) => {
-            onChange?.(e.target.value);
-            grow();
-          }}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing &&
-              e.keyCode !== 229
-            ) {
-              e.preventDefault();
-              send();
-            }
-            onKeyDown?.(e);
-          }}
-        />
-        <div className="bar">
-          {left}
-          <span className="sp" />
+    <div className={`comp${big ? " big" : ""}${className ? ` ${className}` : ""}`}>
+      <textarea
+        ref={innerRef}
+        rows={1}
+        value={value}
+        readOnly={readOnly}
+        placeholder={placeholder}
+        aria-label={textareaLabel ?? placeholder ?? "消息输入"}
+        onChange={(e) => {
+          onChange?.(e.target.value);
+          grow();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            send();
+          }
+          onKeyDown?.(e);
+        }}
+      />
+      <div className="bar">
+        <div className="barleft">{left}</div>
+        <div className="barright">
           {bar}
-          <button
-            type="button"
-            className="send"
-            aria-label={ariaLabel}
-            disabled={!value.trim()}
-            onClick={send}
-          >
-            <Icon name="send" />
-          </button>
+          {stops ? (
+            <button type="button" className="send" aria-label="停止" title="停止" onClick={onStop}>
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="send"
+              aria-label={ariaLabel}
+              title={ariaLabel}
+              aria-busy={busy || undefined}
+              disabled={!value.trim() || busy}
+              onClick={send}
+            >
+              {busy ? <span className="st run" /> : <Icon name="send" />}
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-/** Read-only composer variant for an owner terminal session (`.box.ro`). */
-export function ReadOnlyComposer({
-  children,
-  action,
-  className,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
+/** Where the composer would be when nothing can be said here. */
+export function ReadOnlyComposer({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className={`comp${className ? ` ${className}` : ""}`}>
-      <div className="box ro">
-        <Icon name="term" />
-        <span>{children}</span>
-        <span className="sp" />
-        {action}
-      </div>
+    <div className="comp readonly">
+      <Icon name="eye" />
+      <span>{children}</span>
+      {action}
     </div>
   );
 }

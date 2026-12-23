@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { SessionEntry } from "../api/types";
-import { planTimeline, speakerKey, stepLabel, turnFolds, workedFor } from "./timelineModel";
+import { planTimeline, speakerKey, stepLabel, turnFolds, spanLabel } from "./timelineModel";
 
 const agent = { kind: "agent" as const, id: "cs", name: "relaydesk 客服", color: "teal" };
 const owner = { kind: "owner" as const, id: "owner", name: "你" };
@@ -176,11 +176,11 @@ describe("turn folds", () => {
     expect(turnFolds(live)[0]!.live).toBe(true);
   });
 
-  test("row text and step labels", () => {
-    expect(workedFor({ seconds: 39.2, steps: 6 })).toBe("用时 39 秒 · 6 步");
-    expect(workedFor({ seconds: 0.4, steps: 1 })).toBe("用时 不到 1 秒 · 1 步");
-    expect(workedFor({ seconds: 130, steps: 0 })).toBe("用时 2 分钟");
-    expect(workedFor({ seconds: 3900, steps: 2 })).toBe("用时 1 小时 5 分钟 · 2 步");
+  test("spans and step labels", () => {
+    expect(spanLabel(39.2)).toBe("39 秒");
+    expect(spanLabel(0.4)).toBe("");
+    expect(spanLabel(130)).toBe("2 分钟");
+    expect(spanLabel(3900)).toBe("1 小时 5 分钟");
     expect(stepLabel({ name: "Edit", arg: "src/a.ts +12 −3", status: "completed" })).toBe("Edit src/a.ts");
     expect(stepLabel({ name: "Bash", arg: "make check", status: "running" })).toBe("make check");
   });

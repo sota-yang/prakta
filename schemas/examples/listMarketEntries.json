@@ -3,9 +3,9 @@
     {
       "id": "m-slack",
       "kind": "channel",
-      "icon": "web",
+      "icon": "slack",
       "name": "Slack",
-      "desc": "频道和私聊接给 Agent",
+      "desc": "在频道里 @ 助手就能交代事情，做完在原处回复",
       "source": "prakta-plugins",
       "version": "0.2.0",
       "source_commit": "b080a84",
@@ -22,15 +22,27 @@
           "detail": "Slack 的频道和私聊"
         }
       ],
+      "service": "slack",
+      "examples": [
+        "把 #反馈 里今天的问题整理给我",
+        "有人在频道里 @ 我就提醒我"
+      ],
+      "abilities": [
+        "读取你选中的频道",
+        "在这些频道里回复"
+      ],
+      "limits": [
+        "看不到你没选的频道和私信"
+      ],
       "overview_card_on_install": null,
       "installed": false
     },
     {
       "id": "m-mail",
       "kind": "channel",
-      "icon": "doc",
+      "icon": "mail",
       "name": "邮件",
-      "desc": "收件箱里的信交给 Agent，回信先给你看",
+      "desc": "收件箱里要回的信先拟好，你看过再发",
       "source": "prakta-plugins",
       "version": "0.1.0",
       "source_commit": "2ef901d",
@@ -47,15 +59,27 @@
           "detail": "一个邮箱"
         }
       ],
+      "service": "mail",
+      "examples": [
+        "今天有哪些邮件必须回",
+        "给客户甲回信确认报价"
+      ],
+      "abilities": [
+        "读取收件箱",
+        "起草回信"
+      ],
+      "limits": [
+        "没有你同意不会发出"
+      ],
       "overview_card_on_install": null,
       "installed": false
     },
     {
       "id": "m-gemini",
       "kind": "worker",
-      "icon": "engine",
+      "icon": "gem",
       "name": "Gemini CLI",
-      "desc": "在项目里起 Gemini CLI 写代码",
+      "desc": "多一个写代码的助手，用 Gemini 系列模型",
       "source": "prakta-plugins",
       "version": "0.1.0",
       "source_commit": "4abd209",
@@ -66,15 +90,26 @@
           "detail": "Gemini CLI"
         }
       ],
+      "service": "gemini",
+      "examples": [
+        "用 Gemini 再检查一遍这个改动"
+      ],
+      "abilities": [
+        "读写你添加的项目",
+        "在项目里运行命令"
+      ],
+      "limits": [
+        "改动都在单独的分支上，由你决定要不要合并"
+      ],
       "overview_card_on_install": null,
       "installed": false
     },
     {
       "id": "m-linear",
       "kind": "connection",
-      "icon": "gh",
+      "icon": "linear",
       "name": "Linear",
-      "desc": "读写 issue",
+      "desc": "把 issue 直接交给助手，做完自动更新状态",
       "source": "prakta-plugins",
       "version": "0.1.2",
       "source_commit": "537e1d8",
@@ -91,9 +126,19 @@
           "detail": "查、建、改 issue"
         },
         {
-          "what": "右边栏",
+          "what": "右侧面板",
           "detail": "issue"
         }
+      ],
+      "service": "linear",
+      "examples": [
+        "把分给我的 issue 按难度排一下"
+      ],
+      "abilities": [
+        "读写你选中的团队的 issue"
+      ],
+      "limits": [
+        "不会删除 issue"
       ],
       "overview_card_on_install": null,
       "installed": false
@@ -101,9 +146,9 @@
     {
       "id": "m-cal",
       "kind": "connection",
-      "icon": "clock",
+      "icon": "cal",
       "name": "飞书日历",
-      "desc": "读日程、约会议",
+      "desc": "看日程、约会议、避开冲突",
       "source": "prakta-plugins",
       "version": "0.3.0",
       "source_commit": "1207e2c",
@@ -114,9 +159,20 @@
           "detail": "读日程、约会议"
         },
         {
-          "what": "总览",
+          "what": "首页",
           "detail": "「今天的会」"
         }
+      ],
+      "service": "feishu-calendar",
+      "examples": [
+        "明天下午帮我约客户甲半小时"
+      ],
+      "abilities": [
+        "读取你的日程",
+        "新建会议"
+      ],
+      "limits": [
+        "邀请别人之前会先问你"
       ],
       "overview_card_on_install": null,
       "installed": false
@@ -124,18 +180,28 @@
     {
       "id": "m-relay",
       "kind": "card",
-      "icon": "model",
+      "icon": "board",
       "name": "relaydesk 看板",
-      "desc": "今天的请求数、502 数、在线用户",
+      "desc": "在首页显示今天的请求数和报错数",
       "source": "prakta-plugins",
       "version": "0.1.0",
       "source_commit": "b06f8b4",
       "needs_after_install": [],
       "gives": [
         {
-          "what": "总览",
+          "what": "首页",
           "detail": "「relaydesk 今天」"
         }
+      ],
+      "service": "relaydesk",
+      "examples": [
+        "502 超过 50 条就告诉我"
+      ],
+      "abilities": [
+        "读取 relaydesk 的统计"
+      ],
+      "limits": [
+        "不能改动线上配置"
       ],
       "overview_card_on_install": null,
       "installed": false
@@ -143,18 +209,28 @@
     {
       "id": "m-rep",
       "kind": "capability",
-      "icon": "skill",
-      "name": "repetition_guard",
-      "desc": "同样参数的工具调用重复时，先停下来问",
+      "icon": "guard",
+      "name": "防重复操作",
+      "desc": "助手反复做同一件事时先停下来问你",
       "source": "initxy/noeta-plugins",
       "version": "1.0.0",
       "source_commit": "12081b9",
       "needs_after_install": [],
       "gives": [
         {
-          "what": "Agent",
+          "what": "写代码的助手",
           "detail": "重复调用前会停下来问"
         }
+      ],
+      "service": "repetition-guard",
+      "examples": [
+        "同一条命令失败 3 次就停下"
+      ],
+      "abilities": [
+        "查看助手的操作记录"
+      ],
+      "limits": [
+        "不会修改任何文件"
       ],
       "overview_card_on_install": null,
       "installed": false
@@ -162,9 +238,9 @@
     {
       "id": "m-appr",
       "kind": "capability",
-      "icon": "skill",
-      "name": "chat-approvals",
-      "desc": "在聊天里批准或拒绝工具调用",
+      "icon": "appr",
+      "name": "聊天里审批",
+      "desc": "需要你点头的事，直接在聊天里答复",
       "source": "initxy/noeta-plugins",
       "version": "1.0.0",
       "source_commit": "2ef3c69",
@@ -174,6 +250,16 @@
           "what": "渠道里",
           "detail": "能点批准、拒绝"
         }
+      ],
+      "service": "chat-approvals",
+      "examples": [
+        "以后部署都在 Telegram 里问我"
+      ],
+      "abilities": [
+        "把待确认的事发到你的私聊"
+      ],
+      "limits": [
+        "只有你本人的答复有效"
       ],
       "overview_card_on_install": null,
       "installed": false

@@ -9,6 +9,11 @@ export interface Location {
   params: URLSearchParams;
 }
 
+/** A new conversation starts on home; `new` alone is 添加项目 (`?mode=project`). */
+export function viewFor(key: ViewKey, params?: URLSearchParams): ViewKey {
+  return key === "new" && params?.get("mode") !== "project" ? "home" : key;
+}
+
 /** `#/s/w502?pane=files` -> { key: "s:w502", params: pane=files }. */
 export function parseHash(hash: string): Location {
   const raw = hash.replace(/^#\/?/, "");
@@ -16,7 +21,7 @@ export function parseHash(hash: string): Location {
   const path = qi >= 0 ? raw.slice(0, qi) : raw;
   const params = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : "");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
-  return { key: keyFromParts(parts, params), params };
+  return { key: viewFor(keyFromParts(parts, params), params), params };
 }
 
 function keyFromParts(parts: string[], params: URLSearchParams): ViewKey {

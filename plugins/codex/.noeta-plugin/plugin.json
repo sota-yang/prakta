@@ -3,7 +3,15 @@
   "title": "Codex",
   "icon": "codex",
   "version": "0.0.0",
-  "description": "在项目分支里起 Codex 写代码，只改分支目录里的文件",
+  "description": "在你的项目里写代码，用 GPT 系列模型",
+  "service": "codex",
+  "examples": ["检查一下这个分支的改动有没有问题", "把安装脚本改成可以重复运行"],
+  "abilities": [
+    "读写你添加的项目",
+    "在项目里运行命令",
+    "拿不准时把问题发给你"
+  ],
+  "limits": ["只改分支目录里的文件，由你决定要不要合并"],
   "api": 1,
   "brings": { "workers": ["prakta_plugin_codex:CodexWorker"] },
   "settings": [
@@ -17,7 +25,7 @@
     {
       "key": "home",
       "title": "CODEX_HOME",
-      "description": "Agent 运行时的配置、登录和对话记录，不能放在临时目录下。",
+      "description": "助手运行时的配置、登录和对话记录，不能放在临时目录下。",
       "type": "string",
       "default": "~/.prakta/workers/codex"
     },
@@ -31,7 +39,9 @@
         { "value": "low", "label": "低" },
         { "value": "medium", "label": "中" },
         { "value": "high", "label": "高" },
-        { "value": "xhigh", "label": "更高" }
+        { "value": "xhigh", "label": "极高" },
+        { "value": "max", "label": "最高" },
+        { "value": "ultra", "label": "超强" }
       ],
       "default": "medium"
     },

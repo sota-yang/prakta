@@ -2,7 +2,15 @@
   "name": "github_prs",
   "title": "GitHub",
   "version": "0.1.0",
-  "description": "PR、检查、合并",
+  "description": "看等你处理的 PR、检查结果和评审",
+  "service": "github",
+  "examples": ["把检查没过的 PR 列出来", "这个 PR 的检查过了就告诉我"],
+  "abilities": [
+    "在首页列出等你看的 PR",
+    "在对话旁边显示这个分支的 PR",
+    "PR 和检查有变化时提醒"
+  ],
+  "limits": ["用你机器上 gh 的登录，看不到它没权限的仓库"],
   "icon": "gh",
   "kind": "connection",
   "api": 1,
@@ -21,8 +29,8 @@
     },
     {
       "key": "agent_id",
-      "title": "Watch 通知哪个 Bot",
-      "description": "可选；留空用这个定时任务自己的目标 Bot。",
+      "title": "有变化时通知哪个助手",
+      "description": "可选；留空就通知这个定时任务自己的助手。",
       "type": "string",
       "default": ""
     },

@@ -66,7 +66,7 @@ async def test_a_turn_without_a_default_model_asks_the_owner_to_add_one(
 
     first = await container.routing.owner_message("在吗", agent_id="main")
     [ask] = await until(failure_asks)
-    assert ask["title"] == "还没设默认模型：到 设置 → 模型 加一个"
+    assert ask["title"] == "还没设默认模型：到 设置 → 模型来源 加一个"
     assert ask["session_id"] == first.conversation_id
     assert [f["label"] for f in ask["facts"]] == ["问题", "怎么改", "影响"]
     assert "internal_error" not in ask["question"]
@@ -76,7 +76,7 @@ async def test_a_turn_without_a_default_model_asks_the_owner_to_add_one(
         return [str(e["text"]) for e in page["items"] if e["kind"] == "note"]
 
     [note] = await until(noted)
-    assert note == "这一轮没做完：还没设默认模型：到 设置 → 模型 加一个"
+    assert note == "这一轮没做完：还没设默认模型：到 设置 → 模型来源 加一个"
 
     # Another conversation failing for the same reason adds no second ask.
     await container.routing.owner_message("在吗", agent_id="review")

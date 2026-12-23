@@ -172,7 +172,7 @@ MARKET_KINDS: dict[str, str] = {
     "渠道": "channel",
     "工人": "worker",
     "连接": "connection",
-    "总览卡片": "card",
+    "首页卡片": "card",
     "能力": "capability",
 }
 

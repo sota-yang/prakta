@@ -42,7 +42,13 @@ export type SessionContext = S["SessionContext"];
 export type AgentThings = S["AgentThings"];
 export type DoneEntry = S["DoneEntry"];
 export type Worker = S["Worker"];
+export type WorkerModel = S["WorkerModel"];
 export type WorkerUpdate = S["WorkerUpdate"];
+export type Effort = S["Effort"];
+export type Tier = S["Tier"];
+export type QuickTier = S["QuickTier"];
+export type SessionTarget = S["SessionTarget"];
+export type SessionUpdate = S["SessionUpdate"];
 export type ModelsConfig = S["ModelsConfig"];
 export type ProviderCreate = S["ProviderCreate"];
 export type Machine = S["Machine"];
@@ -59,6 +65,7 @@ export type FileCommit = S["FileCommit"];
 export type FileChange = S["FileChange"];
 export type GeneralSettings = S["GeneralSettings"];
 export type AppearanceSettings = S["AppearanceSettings"];
+export type AppearanceUpdate = S["AppearanceUpdate"];
 export type AboutInfo = S["AboutInfo"];
 export type Usage = S["Usage"];
 export type Plugin = S["Plugin"];
@@ -195,4 +202,11 @@ export function cjkSpace(text: string): string {
 
 export function isWorkerSession(s: Pick<Session, "kind" | "actor">): boolean {
   return s.kind === "worker" || s.actor.kind === "worker";
+}
+
+const CHANNEL_NAMES: Record<string, string> = { telegram: "Telegram", tg: "Telegram", feishu: "飞书", fs: "飞书", web: "网页" };
+
+/** The service a chat runs on, as people call it; the bot and the owner's own account are the same service. */
+export function channelName(id: string | null | undefined): string | undefined {
+  return id ? (CHANNEL_NAMES[id.replace(/[-_]own$/, "")] ?? id) : undefined;
 }

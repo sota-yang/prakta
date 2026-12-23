@@ -4,20 +4,26 @@ import type { DisclosureState } from "../components/Timeline";
 import type { DraftStore } from "./drafts";
 import type { ViewKey } from "./router";
 
-/** A right-pane tab: the shell's own (`term`, `browser`, `afiles`) or a plugin panel id;
- *  one the pane does not have falls back to its first tab. */
+/** A side-panel tab: the shell's own (`changes`, `browser`, `files`, `term`, `trace`, `afiles`) or a plugin
+ *  panel id; one the panel does not have falls back to its first tab. */
 export type PaneTabId = string;
 
 /** Navigation and shared UI services the views call into. */
 export interface Shell {
   width: number;
   mobile: boolean;
-  /** Navigate to a centre tab. `preview` replaces the single preview tab; `pin` pins it. */
+  /** 普通 shows what was done and asked; 专业 adds branches, commands, models and tabs. */
+  mode: "simple" | "pro";
+  pro: boolean;
+  setMode: (mode: "simple" | "pro") => void;
+  /** Navigate to a view. In pro mode `preview` replaces the single preview tab and `pin` keeps it. */
   go: (
     key: ViewKey,
     params?: URLSearchParams,
     opts?: { preview?: boolean; pin?: boolean; history?: "push" | "replace" },
   ) => void;
+  /** To the previous view, or home when this one was opened by a link. */
+  back: () => void;
   closeTab: (key: ViewKey) => void;
   /** Mark a file tab dirty/clean so the strip shows a dot and preview replacement is blocked. */
   setTabDirty: (key: ViewKey, dirty: boolean) => void;
@@ -30,11 +36,12 @@ export interface Shell {
   openSession: (id: string) => void;
   /** Opens a session beside the current one (split), or as a tab when too narrow. */
   split: (id: string) => void;
-  openWorkerPane: (sessionId: string, tab?: PaneTabId) => void;
-  openWorkspacePane: (projectId: string, branch: string, tab?: PaneTabId) => void;
+  /** The side panel of the view on screen; `available` when it has something to show. */
+  pane: { open: boolean; available: boolean; toggle: () => void };
+  /** `path` is the file the 改动 tab opens at. */
+  openWorkerPane: (sessionId: string, tab?: PaneTabId, path?: string) => void;
+  openWorkspacePane: (projectId: string, branch: string, tab?: PaneTabId, path?: string) => void;
   openAgentPane: (agentId: string, tab?: PaneTabId) => void;
-  /** Unfold the tree's 其余 group (projects with no branches yet, such as one just added). */
-  showQuietProjects: () => void;
   answer: (askId: string, index: number, text?: string) => Promise<void>;
   /** Persist an ask card's editable draft; failures stay silent (draft keeps typing). */
   saveAskDraft: (askId: string, draft: string) => void;

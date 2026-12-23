@@ -1,7 +1,7 @@
 {
   "id": "wrewrite",
   "kind": "worker",
-  "title": "skeleton",
+  "title": "搭新服务的骨架",
   "actor": {
     "kind": "worker",
     "id": "cc",

@@ -19,7 +19,7 @@ not rebound by name.
 
 ## Routes name the workspace, not the session
 
-Centre tabs are hash keys parsed in `web/shell/src/app/router.ts`. Workspace
+Views are hash keys parsed in `web/shell/src/app/router.ts`. Workspace
 files/diffs are branch-scoped: `w:<p>:<b>` (workspace), `wf:<p>:<b>:<path>`
 (file), `wd:<p>:<b>[:<path>]` (diff). Legacy `s:<id>` / `file:<sid>:…` links
 redirect to the canonical workspace key so one file in a shared worktree is one
@@ -38,6 +38,22 @@ checks apply; a refusal is `merge_refused` (409) and removes nothing. Every
 delete/merge path shares the busy-worker guard, with no force. Diff-review
 comments go to one chosen run as a single message; there is no review store.
 
+Changed-file and line counts sit on the branch row; the workers block refreshes
+them while a run works and when it ends.
+
+## Simple and pro mode
+
+`mode` in the appearance settings only decides what the shell shows: `simple`
+(default) has one view at a time and hides branches, tabs, terminals and ids;
+`pro` adds them. Never gate behaviour or an API on it.
+
+## Models and efforts come from the engine
+
+A worker's `check` reports the engine's own models, each with its efforts; the
+last report per machine wins over the plugin's built-in `models()`. Never
+hard-code a model or effort list in the shell or API. The effort order is one
+list in the SDK; a coding conversation's change applies from its next message.
+
 ## Conversations vs workers
 
 `owner_dm` is the permanent cross-channel thread with an agent; `web_task`
@@ -47,16 +63,16 @@ untopiced chats keep their old id and merged history is not split. A worker sess
 engine run in a worktree and reports back into its parent conversation; it does
 not own the files. File saves use sha256 optimistic concurrency
 (`base_sha`/`force`, 409 on mismatch).
-UI words for code terms: Bot = agent, Agent = worker, 对话 = conversation or worker session, 主对话 = `owner_dm`, 本地 = `@base`, 过程 = trace.
-Bots are created (`POST /api/agents`, `prakta agent create`) but never deleted.
+UI words for code terms: 助手 = agent or worker, 对话 = conversation or worker session, 主对话 = `owner_dm`, 本地 = `@base`, 过程 = trace.
+Agents ("Bots" in code and CLI) are created (`POST /api/agents`, `prakta agent create`) but never deleted.
 Read state lives in `prakta.session_reads` (NULL = marked unread; `*` row = upgrade cutoff).
 
 ## Agent control plane is the CLI
 
 Coding agents drive workers/projects/schedules via `prakta` verbs and the
 `prakta-cli` skill; `app.py` registers no worker/schedule noeta tools. The
-shell has no Bot form: 新建/编辑 Bot and 新建/编辑定时任务 open a 我的助理
-conversation whose first-message prefix the `prakta-bots` skill keys on. `worker answer` resolves
+shell has no Bot form: 新建/编辑助手 and 新建/编辑定时任务 open a 我的助理
+conversation whose first-message prefix (`新建 Bot：` …) the `prakta-bots` skill keys on. `worker answer` resolves
 blocking asks; `tell` steers/continues; `wait`/`collect` return terminal state
 and the full result while `read` pages events. Shell commands inherit
 `PRAKTA_CONVERSATION_ID` (or `--conversation`) for hand-back; it is metadata,

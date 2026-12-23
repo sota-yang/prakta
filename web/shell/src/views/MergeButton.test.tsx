@@ -1,12 +1,16 @@
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { qk } from "../api/liveCache";
 import type { Session } from "../api/types";
 import { renderApp } from "../test/renderApp";
 
 let cleanup: (() => void) | undefined;
-afterEach(() => cleanup?.());
+beforeEach(() => vi.spyOn(window, "confirm").mockReturnValue(true));
+afterEach(() => {
+  cleanup?.();
+  vi.restoreAllMocks();
+});
 
 const main = () => document.querySelector<HTMLElement>('[data-pane="main"]')!;
 const MERGE = "*/api/projects/:projectId/branches/:branchName/merge";
@@ -14,7 +18,7 @@ const MERGE = "*/api/projects/:projectId/branches/:branchName/merge";
 async function open(hash: string) {
   const r = renderApp(hash);
   cleanup = r.cleanup;
-  await waitFor(() => expect(main().querySelector(".chead")).not.toBeNull());
+  await waitFor(() => expect(main().querySelector(".convtop")).not.toBeNull());
   return r;
 }
 
@@ -27,19 +31,18 @@ function finishW502(r: ReturnType<typeof renderApp>) {
   });
 }
 
-/** r502 with the branch free, 合并 showing. */
+/** r502 with the branch free, 合并改动 showing. */
 async function openFree() {
   const r = await open("#/s/r502");
   await waitFor(() => expect(r.client.getQueryData(qk.sessions)).toBeDefined());
   finishW502(r);
-  await within(main()).findByRole("button", { name: /^合并$/ });
+  await within(main()).findByRole("button", { name: "合并改动" });
   return r;
 }
 
-/** Clicks 合并 and the confirming second click. */
 async function merge() {
-  fireEvent.click(await within(main()).findByRole("button", { name: /^合并$/ }));
-  fireEvent.click(await within(main()).findByRole("button", { name: "确认合并到 main" }));
+  fireEvent.click(await within(main()).findByRole("button", { name: "合并改动" }));
+  expect(vi.mocked(window.confirm).mock.lastCall![0]).toMatch(/合并到主分支？\n\n合并成功后会删除这个分支/);
   return within(main()).findByRole("status");
 }
 
@@ -47,18 +50,18 @@ describe("合并 in a worker session", () => {
   test("shows on a finished session whose branch has changes, not on running or terminal ones", async () => {
     const r = await open("#/s/r502");
     // w502 still waits on fix-502: no merge until it is done.
-    expect(within(main()).queryByRole("button", { name: /^合并$/ })).toBeNull();
+    expect(within(main()).queryByRole("button", { name: "合并改动" })).toBeNull();
     finishW502(r);
-    expect(await within(main()).findByRole("button", { name: /^合并$/ })).toBeInTheDocument();
+    expect(await within(main()).findByRole("button", { name: "合并改动" })).toBeInTheDocument();
     cleanup?.();
     await open("#/s/wnoeta");
-    expect(within(main()).queryByRole("button", { name: /^合并$/ })).toBeNull();
+    expect(within(main()).queryByRole("button", { name: "合并改动" })).toBeNull();
     cleanup?.();
     await open("#/s/tterm");
-    expect(within(main()).queryByRole("button", { name: /^合并$/ })).toBeNull();
+    expect(within(main()).queryByRole("button", { name: "合并改动" })).toBeNull();
     // The owner's own terminal session is view-only, with no control that cannot act.
-    expect(document.querySelector(".box.ro")?.textContent).toContain("此处只读");
-    expect(document.querySelector(".box.ro button")).toBeNull();
+    expect(within(main()).getByText(/这里只能看/)).toBeInTheDocument();
+    expect(within(main()).queryByRole("textbox")).toBeNull();
   });
 
   test("a merge that goes in takes the branch out of the tree", async () => {
@@ -78,13 +81,13 @@ describe("合并 in a worker session", () => {
         });
       }),
     );
-    const branchRows = () => [...document.querySelectorAll("#side .br")].filter((e) => e.textContent === "fix-502");
-    expect(branchRows()).toHaveLength(1);
+    const rows = () => [...document.querySelectorAll("#side .convtitle")].filter((e) => e.textContent === "修上游超时引起的 502");
+    expect(rows()).toHaveLength(1);
     const notice = await merge();
     expect(asked).toBe("relaydesk/fix-502");
-    expect(notice.textContent).toContain("已合并到 main");
-    await waitFor(() => expect(branchRows()).toHaveLength(0));
-    expect(within(main()).queryByRole("button", { name: /^合并$/ })).toBeNull();
+    expect(notice.textContent).toContain("已合并到主分支");
+    await waitFor(() => expect(rows()).toHaveLength(0));
+    expect(within(main()).queryByRole("button", { name: "合并改动" })).toBeNull();
   });
 
   test("conflicts list their files and leave the branch", async () => {
@@ -105,7 +108,7 @@ describe("合并 in a worker session", () => {
     expect(notice.textContent).toContain("有冲突，未合并");
     expect(notice.textContent).toContain("relay/retry.py");
     expect(notice.textContent).toContain("tests/test_retry.py");
-    expect(within(main()).getByRole("button", { name: /^合并$/ })).toBeInTheDocument();
+    expect(within(main()).getByRole("button", { name: "合并改动" })).toBeInTheDocument();
   });
 
   test("uncommitted changes are listed per side", async () => {
@@ -130,7 +133,6 @@ describe("合并 in a worker session", () => {
     const r = await openFree();
     // The server still sees w502 waiting there: it refuses.
     const busy = await merge();
-    expect(busy.textContent).toContain("还在 fix-502 上干活");
     expect(within(busy).getByRole("button", { name: "查看" })).toBeInTheDocument();
     r.server.use(
       http.post(MERGE, () =>

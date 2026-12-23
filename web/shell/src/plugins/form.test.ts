@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildSettingsBody, configuredSecrets, initialFormValues, sortMarket } from "./form";
+import { buildSettingsBody, configuredSecrets, initialFormValues } from "./form";
 
 const fields = [
   { key: "morning_brief", type: "boolean", title: "早报", default: true },
@@ -45,16 +45,5 @@ describe("buildSettingsBody", () => {
 describe("configuredSecrets", () => {
   test("intersects server-reported names with declared fields", () => {
     expect([...configuredSecrets(secrets, ["BOT_TOKEN", "UNKNOWN"])]).toEqual(["BOT_TOKEN"]);
-  });
-});
-
-describe("sortMarket", () => {
-  test("not-installed first preserving curated order", () => {
-    const out = sortMarket([
-      { name: "Zeta", installed: true },
-      { name: "Slack" },
-      { name: "Mail" },
-    ]);
-    expect(out.map((x) => x.name)).toEqual(["Slack", "Mail", "Zeta"]);
   });
 });

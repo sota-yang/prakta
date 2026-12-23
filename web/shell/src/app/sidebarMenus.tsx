@@ -22,7 +22,7 @@ const MORE = <Icon name="chev" />;
 
 /**
  * The sidebar's row menus (right-click and the hover ⋯): one-click actions
- * run here; edits that need words open a 我的助理 conversation.
+ * run here; edits that need words open a conversation with the owner's assistant.
  */
 export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, agents: Agent[]) {
   const models = useModels();
@@ -38,7 +38,7 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
   const failed = (e: unknown, what: string) => shell.toast(e instanceof ApiError ? `${what}：${e.message}` : what);
   /** A second-level list opened at the row (a hover ⋯ is hidden once the pointer is in the menu). */
   const sub = (anchor: HTMLElement, items: MenuItem[]) => {
-    const at = anchor.closest<HTMLElement>(".row") ?? anchor;
+    const at = anchor.closest<HTMLElement>(".conv, .convhead") ?? anchor;
     requestAnimationFrame(() => {
       if (at.isConnected) shell.menu(at, items);
     });
@@ -66,7 +66,7 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
             anchor,
             choices.length
               ? choices.map((m) => ({ label: m, mono: true, checked: m === agent.model, onPick: () => save({ model: m }) }))
-              : [{ label: "没有其他可选模型，请先在 设置 → 模型 中添加" }],
+              : [{ label: "还没有别的模型可选，在 设置 → 模型来源 里添加" }],
           ),
       },
       {
@@ -89,7 +89,7 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
 
   /** A conversation row under a Bot: read state, and for a channel chat its binding. */
   const chatMenu = (anchor: HTMLElement, s: TreeAgentSession, read: { unread: boolean; onToggle: () => void }) => {
-    const items: MenuItem[] = [{ label: read.unread ? "标为已读" : "标为未读", onPick: read.onToggle }];
+    const items: MenuItem[] = [{ icon: <Icon name="dot" />, label: read.unread ? "标为已读" : "标为未读", onPick: read.onToggle }];
     const binding = (bindings?.items ?? []).find((b) => (b.session_ids ?? []).includes(s.id));
     if (binding?.match_type === "group") {
       const route = (body: Record<string, string>, said: string) =>
@@ -99,7 +99,7 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
         );
       items.push(
         {
-          label: "分配给",
+          label: "换个助手回复",
           right: MORE,
           onPick: () =>
             sub(
@@ -113,19 +113,19 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
             ),
         },
         {
-          label: "触发方式",
+          label: "什么时候回复",
           right: MORE,
           onPick: () =>
             sub(anchor, [
               {
-                label: "所有消息",
+                label: "每条消息",
                 checked: binding.wake_mode === "every_message",
                 onPick: () => route({ wake_mode: "every_message" }, "已改为回复所有消息"),
               },
               {
-                label: "仅 @ 时",
+                label: "只在 @ 它时",
                 checked: binding.wake_mode !== "every_message",
-                onPick: () => route({ wake_mode: "mention" }, "已改为仅在 @ 时回复"),
+                onPick: () => route({ wake_mode: "mention" }, "已改为只在 @ 时回复"),
               },
             ]),
         },
@@ -134,7 +134,7 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
     const channel = binding?.channel ?? s.channel;
     const plugin = channel ? (channels?.items ?? []).find((c) => c.id === channel)?.plugin_id : undefined;
     if (plugin) {
-      items.push({ label: "渠道设置", onPick: () => shell.go("plug", new URLSearchParams({ view: "mine", id: plugin })) });
+      items.push({ icon: <Icon name="sliders" />, label: "渠道设置", onPick: () => shell.go("plug", new URLSearchParams({ view: "mine", id: plugin })) });
     }
     shell.menu(anchor, items);
   };
@@ -186,9 +186,9 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
     shell.menu(anchor, [
       {
         icon: <Icon name="branch" />,
-        label: "新建工作区",
+        label: "新建分支",
         onPick: () => {
-          const name = window.prompt("新工作区的分支名")?.trim();
+          const name = window.prompt("新分支的名字")?.trim();
           if (!name) return;
           createBranch.mutate(
             { projectId, name },

@@ -1384,6 +1384,35 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/sessions/target:
+    post:
+      tags:
+      - sessions
+      operationId: pickSessionTarget
+      summary: Suggest who should take a new conversation. Starts nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - text
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: Suggestion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTarget'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/sessions/{sessionId}:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -1407,7 +1436,7 @@ paths:
       tags:
       - sessions
       operationId: updateSession
-      summary: Change session settings such as the model override (composer model picker).
+      summary: Change the model or effort of a coding conversation from its next message on.
       requestBody:
         required: true
         content:
@@ -1427,6 +1456,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/sessions/{sessionId}/context:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -2673,7 +2704,7 @@ paths:
       tags:
       - settings
       operationId: getAppearanceSettings
-      summary: Appearance preference (theme). The shell also keeps a localStorage copy.
+      summary: Appearance preferences (theme, mode). The shell also keeps a localStorage copy.
       responses:
         '200':
           description: Appearance settings.
@@ -2687,13 +2718,13 @@ paths:
       tags:
       - settings
       operationId: updateAppearanceSettings
-      summary: Set theme (`auto` follows the OS).
+      summary: Set theme (`auto` follows the OS), mode, or both.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AppearanceSettings'
+              $ref: '#/components/schemas/AppearanceUpdate'
       responses:
         '200':
           description: Updated appearance.
@@ -3069,10 +3100,15 @@ components:
       - interrupted
     Effort:
       type: string
+      description: How much a model thinks, weakest first. Each `WorkerModel` names the ones it takes.
       enum:
+      - minimal
       - low
       - medium
       - high
+      - xhigh
+      - max
+      - ultra
     WorkspaceSessionPage:
       type: object
       required:
@@ -3331,11 +3367,45 @@ components:
           description: '`true` marks it read as of now; `false` marks it unread.'
     SessionUpdate:
       type: object
+      description: Takes effect from the conversation's next message. Coding conversations only, and only models of the
+        same worker. A field left out keeps its value; a null effort lets the engine choose.
       properties:
         model:
           type:
           - string
           - 'null'
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+    SessionTarget:
+      type: object
+      description: Who should take a new conversation, and in which project.
+      required:
+      - kind
+      - id
+      - project_id
+      - reason
+      - picked
+      properties:
+        kind:
+          type: string
+          enum:
+          - agent
+          - worker
+        id:
+          type: string
+        project_id:
+          type:
+          - string
+          - 'null'
+          description: Only for a worker; null when the text names no known project.
+        reason:
+          type: string
+        picked:
+          type: boolean
+          description: False when no model could pick and the owner's assistant takes it.
     SessionContext:
       type: object
       required:
@@ -4372,7 +4442,7 @@ components:
       required:
       - id
       - name
-      - model_choices
+      - models
       properties:
         id:
           type: string
@@ -4387,14 +4457,11 @@ components:
           - allOf:
             - $ref: '#/components/schemas/Effort'
           - type: 'null'
-        model_choices:
+        models:
           type: array
+          description: What the engine offers, as it last reported on a connected machine.
           items:
-            type: string
-        effort_choices:
-          type: array
-          items:
-            $ref: '#/components/schemas/Effort'
+            $ref: '#/components/schemas/WorkerModel'
         enabled:
           type: boolean
         plugin_id:
@@ -4404,6 +4471,82 @@ components:
           - string
           - 'null'
           description: Demo only; not a real-server field.
+    WorkerModel:
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - efforts
+      - default_effort
+      - tier
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        efforts:
+          type: array
+          description: Efforts this model takes, weakest first; empty when it has none.
+          items:
+            $ref: '#/components/schemas/Effort'
+        default_effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+        tier:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Tier'
+          - type: 'null'
+    Tier:
+      type: string
+      enum:
+      - fast
+      - balanced
+      - deep
+    QuickTier:
+      type: object
+      description: One of the quick choices of the model picker.
+      required:
+      - tier
+      - worker
+      - model
+      - effort
+      - custom
+      properties:
+        tier:
+          $ref: '#/components/schemas/Tier'
+        worker:
+          type: string
+        model:
+          type: string
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+        custom:
+          type: boolean
+          description: Set by the owner rather than taken from the default coder.
+    QuickTierChoice:
+      type: object
+      required:
+      - worker
+      - model
+      properties:
+        worker:
+          type: string
+        model:
+          type: string
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
     WorkerUpdate:
       type: object
       properties:
@@ -4435,8 +4578,6 @@ components:
       required:
       - default_model
       - agent_model_choices
-      - worker_model_choices
-      - effort_choices
       - providers
       properties:
         default_model:
@@ -4445,16 +4586,6 @@ components:
           type: array
           items:
             type: string
-        worker_model_choices:
-          type: object
-          additionalProperties:
-            type: array
-            items:
-              type: string
-        effort_choices:
-          type: array
-          items:
-            $ref: '#/components/schemas/Effort'
         providers:
           type: array
           items:
@@ -4587,6 +4718,7 @@ components:
           format: date-time
         workers:
           type: array
+          description: In the list as last checked; an engine not checked since the server started is left out.
           items:
             $ref: '#/components/schemas/WorkerInstall'
     MachineJoin:
@@ -5774,6 +5906,23 @@ components:
           - 'null'
         has_settings:
           type: boolean
+        service:
+          type: string
+          description: The outside service it connects; plugins of one service share a tile and a page.
+        examples:
+          type: array
+          description: Things the owner can say once it is connected.
+          items:
+            type: string
+        abilities:
+          type: array
+          items:
+            type: string
+        limits:
+          type: array
+          description: What its author says it does not do. Not an enforced rule.
+          items:
+            type: string
         needs_configuration:
           type: boolean
           description: A required setting or secret is still empty, so the plugin cannot work yet.
@@ -5936,6 +6085,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarketGive'
+        service:
+          type: string
+        examples:
+          type: array
+          items:
+            type: string
+        abilities:
+          type: array
+          items:
+            type: string
+        limits:
+          type: array
+          items:
+            type: string
         overview_card_on_install:
           anyOf:
           - allOf:
@@ -6068,6 +6231,11 @@ components:
         rollback_verified:
           type: boolean
           description: '`self_upgrade` can be switched on only once rollback has been verified.'
+        quick_tiers:
+          type: array
+          description: In order fast, balanced, deep; empty when no worker is usable.
+          items:
+            $ref: '#/components/schemas/QuickTier'
     GeneralSettingsUpdate:
       type: object
       properties:
@@ -6085,10 +6253,19 @@ components:
           type: string
         self_upgrade:
           type: boolean
+        quick_tiers:
+          type: object
+          description: Keyed by `Tier`; only the given ones change, and null returns one to its default.
+          additionalProperties:
+            anyOf:
+            - allOf:
+              - $ref: '#/components/schemas/QuickTierChoice'
+            - type: 'null'
     AppearanceSettings:
       type: object
       required:
       - theme
+      - mode
       properties:
         theme:
           type: string
@@ -6096,10 +6273,31 @@ components:
           - auto
           - light
           - dark
+        mode:
+          type: string
+          description: How much the shell shows; `pro` adds branches, commands, terminals and tabs.
+          enum:
+          - simple
+          - pro
         storage_key:
           type:
           - string
           - 'null'
+    AppearanceUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        theme:
+          type: string
+          enum:
+          - auto
+          - light
+          - dark
+        mode:
+          type: string
+          enum:
+          - simple
+          - pro
     AboutInfo:
       type: object
       required:
@@ -6555,6 +6753,11 @@ components:
           type: integer
         busy:
           type: boolean
+        dm:
+          description: The owner DM's own row, not listed in `sessions`; null before its first message.
+          oneOf:
+          - $ref: '#/components/schemas/TreeAgentSession'
+          - type: 'null'
         dm_unread:
           type: boolean
           description: The owner DM (`agent.dm_session_id`, not listed in `sessions`) is unread.

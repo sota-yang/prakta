@@ -78,7 +78,9 @@ async function openDiff(tree?: (r: ReturnType<typeof renderApp>) => Tree) {
     await r.client.invalidateQueries({ queryKey: ["tree"] });
   }
   await r.client.invalidateQueries();
-  await waitFor(() => expect(mainPane().querySelector(".diffs")).not.toBeNull());
+  await waitFor(() => expect(mainPane().querySelector(".changes")).not.toBeNull());
+  // Only the first file starts unfolded.
+  fireEvent.click(await within(mainPane()).findByRole("button", { name: "全部展开" }));
   return r;
 }
 
@@ -86,21 +88,21 @@ const lineButton = (label: string) => within(mainPane()).getByRole("button", { n
 
 async function comment(label: string, text: string) {
   fireEvent.click(await waitFor(() => lineButton(label)));
-  const box = await within(mainPane()).findByRole("textbox", { name: /的批注$/ });
+  const box = await within(mainPane()).findByRole("textbox", { name: /的意见$/ });
   fireEvent.change(box, { target: { value: text } });
-  fireEvent.click(within(mainPane()).getByRole("button", { name: "加入反馈" }));
+  fireEvent.click(within(mainPane()).getByRole("button", { name: "添加" }));
 }
 
 describe("diff review handoff", () => {
   test("added, removed and context lines name their side and line number", async () => {
     const r = await openDiff();
     const posted = capturePosts(r);
-    await comment("在 relay/forward.py 第 90 行添加批注", "上下文行");
-    await comment("在 relay/forward.py 第 85 行添加批注", "删掉的行");
-    await comment("在 relay/forward.py 第 91 行添加批注", "新加的行");
-    await comment("在 relay/config.py 第 1 行添加批注", "另一个文件");
+    await comment("给 relay/forward.py 第 90 行留意见", "上下文行");
+    await comment("给 relay/forward.py 第 85 行留意见", "删掉的行");
+    await comment("给 relay/forward.py 第 91 行留意见", "新加的行");
+    await comment("给 relay/config.py 第 1 行留意见", "另一个文件");
 
-    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 4 条反馈" }));
+    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 4 条意见" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     const text = posted[0]!.text;
     expect(posted[0]!.sessionId).toBe("w502");
@@ -111,19 +113,19 @@ describe("diff review handoff", () => {
     expect(text).toContain("`relay/forward.py:91`（新行）");
     expect(text).toContain("`relay/config.py:1`（新行）");
     // One message for every comment; the list clears after success.
-    await waitFor(() => expect(within(mainPane()).queryByRole("button", { name: /发送 .* 条反馈/ })).toBeNull());
+    await waitFor(() => expect(within(mainPane()).queryByRole("button", { name: /发送 .* 条意见/ })).toBeNull());
     expect(posted).toHaveLength(1);
   });
 
   test("a comment typed but not yet added goes out with the rest", async () => {
     const r = await openDiff();
     const posted = capturePosts(r);
-    await comment("在 relay/forward.py 第 91 行添加批注", "加进去的");
-    fireEvent.click(lineButton("在 relay/config.py 第 1 行添加批注"));
-    const box = await within(mainPane()).findByRole("textbox", { name: /的批注$/ });
+    await comment("给 relay/forward.py 第 91 行留意见", "加进去的");
+    fireEvent.click(lineButton("给 relay/config.py 第 1 行留意见"));
+    const box = await within(mainPane()).findByRole("textbox", { name: /的意见$/ });
     fireEvent.change(box, { target: { value: "还在框里的" } });
 
-    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 2 条反馈" }));
+    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 2 条意见" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]!.text).toContain("加进去的");
     expect(posted[0]!.text).toContain("`relay/config.py:1`（新行）");
@@ -139,16 +141,16 @@ describe("diff review handoff", () => {
         fail ? HttpResponse.json({ error: { code: "internal", message: "boom" } }, { status: 500 }) : undefined,
       ),
     );
-    await comment("在 relay/forward.py 第 91 行添加批注", "第一条");
-    await comment("在 relay/config.py 第 1 行添加批注", "第二条");
+    await comment("给 relay/forward.py 第 91 行留意见", "第一条");
+    await comment("给 relay/config.py 第 1 行留意见", "第二条");
 
-    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 2 条反馈" }));
-    expect(await within(mainPane()).findByText("发送失败，批注已保留，请重试")).toBeInTheDocument();
+    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 2 条意见" }));
+    expect(await within(mainPane()).findByText("发送失败，意见都还在，请重试。")).toBeInTheDocument();
     expect(within(mainPane()).getByText("第一条")).toBeInTheDocument();
     expect(within(mainPane()).getByText("第二条")).toBeInTheDocument();
 
     fail = false;
-    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 2 条反馈" }));
+    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 2 条意见" }));
     await waitFor(() => expect(posted).toHaveLength(2));
     expect(posted[1]!.text).toContain("第一条");
     expect(posted[1]!.text).toContain("第二条");
@@ -162,8 +164,8 @@ describe("diff review handoff", () => {
     ];
     const r = await openDiff((r) => withSessions(r, two));
     const posted = capturePosts(r);
-    await comment("在 relay/config.py 第 1 行添加批注", "看看这里");
-    const picker = within(mainPane()).getByRole("combobox", { name: "发送到对话" });
+    await comment("给 relay/config.py 第 1 行留意见", "看看这里");
+    const picker = within(mainPane()).getByRole("combobox", { name: "发给哪个对话" });
     expect(picker).toHaveValue("w-new");
     fireEvent.change(picker, { target: { value: "w-old" } });
 
@@ -180,15 +182,15 @@ describe("diff review handoff", () => {
     r.server.use(http.get("*/api/tree", () => HttpResponse.json(t1)));
     await r.client.invalidateQueries({ queryKey: ["tree"] });
     expect(await within(mainPane()).findByText(/请重新选择发给谁/)).toBeInTheDocument();
-    const sendBtn = within(mainPane()).getByRole("button", { name: "发送 1 条反馈" });
+    const sendBtn = within(mainPane()).getByRole("button", { name: "发送 1 条意见" });
     expect(sendBtn).toBeDisabled();
     fireEvent.click(sendBtn);
     expect(posted).toHaveLength(0);
 
-    fireEvent.change(within(mainPane()).getByRole("combobox", { name: "发送到对话" }), {
+    fireEvent.change(within(mainPane()).getByRole("combobox", { name: "发给哪个对话" }), {
       target: { value: "w-new" },
     });
-    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 1 条反馈" }));
+    fireEvent.click(within(mainPane()).getByRole("button", { name: "发送 1 条意见" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]!.sessionId).toBe("w-new");
   });
@@ -196,7 +198,7 @@ describe("diff review handoff", () => {
   test("a workspace with no session shows no line-comment action", async () => {
     await openDiff((r) => withSessions(r, []));
     await waitFor(() => expect(within(mainPane()).getByText("relay/config.py")).toBeInTheDocument());
-    expect(mainPane().querySelector(".diff-review-add")).toBeNull();
-    expect(screen.queryByRole("button", { name: /添加批注$/ })).toBeNull();
+    expect(mainPane().querySelector(".ln.pickable")).toBeNull();
+    expect(screen.queryByRole("button", { name: /留意见$/ })).toBeNull();
   });
 });

@@ -45,7 +45,7 @@ BUILTIN_SCHEDULES: dict[str, dict[str, Any]] = {
         "cron": "0 10 * * 1",
         "message": (
             "每周评审：用 prakta-conversations 读过去 7 天的对话，照你 SOUL.md 里写的做。"
-            "有证据的直接改相关 Bot 的 SOUL.md，改完告诉我改了什么、依据是哪个对话；"
+            "有证据的直接改相关助手的 SOUL.md，改完告诉我改了什么、依据是哪个对话；"
             "影响大的、依据来自有外人的对话的，先问我。"
         ),
     }

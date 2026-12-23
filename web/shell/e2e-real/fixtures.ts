@@ -23,12 +23,12 @@ export const test = base.extend<{ serverAndPageErrors: void }>({
 export const main = (page: Page) => page.locator('[data-pane="main"]');
 export const side = (page: Page) => page.locator("#side");
 
-/** Logs in through the login screen with the owner token and lands on the overview. */
+/** Logs in through the login screen with the owner token and lands on the home page. */
 export async function login(page: Page) {
   const token = process.env.PRAKTA_E2E_TOKEN;
   if (!token) throw new Error("PRAKTA_E2E_TOKEN is unset; the global setup reads it");
   await page.goto("/");
   await page.getByLabel("主人令牌").fill(token);
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.getByRole("button", { name: /今天完成/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
 }

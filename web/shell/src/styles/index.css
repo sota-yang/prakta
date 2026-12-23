@@ -1,34 +1,27 @@
-/* Prakta design system — ported verbatim from the prototype stylesheet.
-   Import order is the prototype cascade order; later rules win. */
+/* Import order is the cascade order; later rules win. */
 @import "./tokens.css";
 @import "./base.css";
-@import "./layout.css";
-@import "./state.css";
-@import "./tree.css";
+@import "./controls.css";
+@import "./frame.css";
+@import "./sidebar.css";
 @import "./tabs.css";
-@import "./panes.css";
+@import "./overlays.css";
+@import "./model-picker.css";
+@import "./markdown.css";
 @import "./conversation.css";
 @import "./ask.css";
-@import "./overview-list.css";
 @import "./composer.css";
-@import "./new.css";
+@import "./home.css";
+@import "./add-project.css";
 @import "./right-pane.css";
-@import "./agent-about.css";
+@import "./diff.css";
 @import "./documents.css";
 @import "./trace.css";
-@import "./overlays.css";
 @import "./responsive.css";
-@import "./identity.css";
-@import "./thing-chain.css";
-@import "./agent-things.css";
 @import "./settings.css";
-@import "./overview.css";
 @import "./usage.css";
 @import "./agent-files.css";
 @import "./plugins.css";
-@import "./conversation-sticky.css";
-@import "./a2a.css";
-@import "./job-header.css";
-@import "./identity-overrides.css";
-@import "./chat-final.css";
+@import "./assistants.css";
 @import "./workspace.css";
+@import "./login.css";

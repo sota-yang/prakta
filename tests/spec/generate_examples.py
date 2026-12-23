@@ -11,6 +11,7 @@ Run: ``uv run python tests/spec/generate_examples.py``
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -34,7 +35,7 @@ KIND_CODES = {
     "渠道": "channel",
     "工人": "worker",
     "连接": "connection",
-    "总览卡片": "card",
+    "首页卡片": "card",
     "能力": "capability",
 }
 
@@ -215,6 +216,8 @@ class Builder:
 
     def map_session(self, session: dict[str, Any]) -> dict[str, Any]:
         created = self.session_created(session)
+        updated = iso(parse_at(session.get("time_at"), created)) or ""
+        today = CLOCK.date().isoformat()
         is_worker = bool(session.get("worker"))
         out: dict[str, Any] = {
             "id": session["id"],
@@ -234,11 +237,11 @@ class Builder:
             "parent_session_id": session.get("parent_session_id"),
             "root_session_id": session.get("thing_id") and session["id"],
             "created_at": iso(created),
-            "updated_at": iso(parse_at(session.get("time_at"), created)),
+            "updated_at": updated,
             "started_at": iso(created),
             "ended_at": None,
             "open_asks": self.open_ask_ids(session["id"]),
-            "today": session.get("today", True),
+            "today": session.get("today", updated.startswith(today)),
             "old_search_only": session.get("old_search_only", False),
             "unread": session["id"] in DEMO_UNREAD,
         }
@@ -819,7 +822,7 @@ class Builder:
                 "name": "USER.md",
                 "path": "USER.md",
                 "type": "file",
-                "note": "所有 Bot 共用",
+                "note": "所有助手共用",
             },
             {
                 "name": agent_id,
@@ -982,17 +985,26 @@ class Builder:
 
     def map_file_content(self, excerpt: dict[str, Any]) -> dict[str, Any]:
         lines = excerpt.get("lines", [])
+        content = "\n".join(line["text"] for line in lines)
         return scrub(
             {
                 "path": excerpt["path"],
-                "content": "\n".join(line["text"] for line in lines),
+                "content": content,
                 "language": "python" if excerpt["path"].endswith(".py") else None,
                 "lines": lines,
                 "changed_lines": [line["n"] for line in lines if line.get("changed")],
+                "sha256": hashlib.sha256(content.encode()).hexdigest(),
             }
         )
 
     # ---- plugins / market ------------------------------------------------
+    @staticmethod
+    def page_copy(plugin: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "service": plugin["service"],
+            **{key: plugin[key] for key in ("examples", "abilities", "limits")},
+        }
+
     def map_plugin(self, plugin: dict[str, Any], detail: bool = False) -> dict[str, Any]:
         out: dict[str, Any] = {
             "id": plugin["id"],
@@ -1012,6 +1024,7 @@ class Builder:
             "channel": plugin.get("channel"),
             "overview_card_id": plugin.get("overview_card_id"),
             "has_settings": bool(plugin.get("sections")),
+            **self.page_copy(plugin),
         }
         if detail:
             out["sections"] = plugin.get("sections", [])
@@ -1066,10 +1079,7 @@ class Builder:
                 "icon": worker.get("icon"),
                 "default_model": worker["default_model"],
                 "default_effort": EFFORT_CODES.get(worker.get("default_effort") or ""),
-                "model_choices": worker["model_choices"],
-                "effort_choices": [
-                    EFFORT_CODES[e] for e in worker.get("effort_choices", []) if e in EFFORT_CODES
-                ],
+                "models": worker["models"],
                 "enabled": True,
                 "plugin_id": worker.get("plugin_id", worker["id"]),
                 "canned_reply": worker.get("canned_reply"),
@@ -1107,6 +1117,7 @@ class Builder:
                 "source_commit": entry["source_commit"],
                 "needs_after_install": entry.get("needs_after_install", []),
                 "gives": entry.get("gives", []),
+                **self.page_copy(entry),
                 "overview_card_on_install": None,
                 "installed": any(p["id"] == entry["id"] for p in self.d["plugins_installed"]),
             }
@@ -1281,6 +1292,7 @@ class Builder:
         agent_blocks = []
         for agent in self.d["agents"]:
             aid = agent["id"]
+            dm = None
             sessions = []
             scheduled = []
             for conv in self.d["conversations"]:
@@ -1288,6 +1300,9 @@ class Builder:
                     continue
                 if self.place(conv)["kind"] == "job":
                     scheduled.append(self.tree_session(conv))
+                    continue
+                if conv["id"] == agent.get("dm_session_id"):
+                    dm = self.tree_session(conv)
                     continue
                 sessions.append(self.tree_session(conv))
             worker_sessions = []
@@ -1303,6 +1318,7 @@ class Builder:
                     "scheduled_sessions": scheduled,
                     "open_asks": self.map_agent(agent)["open_asks"],
                     "busy": any(s["status"] == "running" for s in sessions + worker_sessions),
+                    "dm": dm,
                     "dm_unread": agent.get("dm_session_id") in DEMO_UNREAD,
                     "overflow_count": max(0, len(sessions) - 3),
                 }
@@ -1347,7 +1363,7 @@ class Builder:
             # Raw values first; the display-only label stays for older clients.
             "updated_at": updated,
             "time_label": session.get("time_display"),
-            "today": session.get("today", True),
+            "today": mapped["today"],
             "open_asks": len(mapped["open_asks"]),
             "worker": session.get("worker"),
             "branch": session.get("branch"),
@@ -1374,6 +1390,8 @@ class Builder:
         out: dict[str, Any] = {
             "id": branch["id"],
             "name": branch["name"],
+            # The workspace's first run names it until the owner does.
+            "title": self.sessions[session_ids[0]]["title"] if session_ids else None,
             "listed_as": branch["listed_as"],
             "session": self.tree_session(session) if session else None,
             "changes": self.map_change(branch["changes"]) if branch.get("changes") else None,
@@ -1513,8 +1531,12 @@ class Builder:
                 "project_count": project_count,
                 "os": "Linux" if machine["is_main"] else "macOS",
                 "heartbeat_at": iso(CLOCK),
-                "workers": self.plugin_installs("cc")
-                + self.plugin_installs("codex")
+                "workers": [
+                    i
+                    for plugin in ("cc", "codex")
+                    for i in self.plugin_installs(plugin)
+                    if i["machine_id"] == machine["id"]
+                ]
                 + [
                     {
                         "worker_id": "noeta",
@@ -1606,6 +1628,36 @@ def pr_rows(pr: dict[str, Any]) -> dict[str, Any]:
 
 
 #: What the demo's message schedules say to their agent.
+#: The 添加项目 dialog: what a scan of the machine finds and what adding one returns.
+NEW_PROJECT = {
+    "id": "quota-bot",
+    "machine_id": "dev",
+    "machine_name": "开发机",
+    "path": "/home/owner/code/quota-bot",
+    "remote_url": None,
+    "default_branch": "main",
+    "check_command": None,
+    "tier": "active",
+    "last_active_at": None,
+    "last_active_display": None,
+    "live_session_ids": [],
+    "idle_branch_names": [],
+    "branch_count": 0,
+}
+SCANNED_REPOS = [
+    {
+        "path": f"/home/owner/{parent}/{name}",
+        "name": name,
+        "parent": f"~/{parent}",
+        "last_commit_at": last_commit_at,
+        "machine_id": "dev",
+    }
+    for parent, name, last_commit_at in (
+        ("code", "quota-bot", "2026-12-15T21:10:00+08:00"),
+        ("scratch", "relay-bench", "2026-10-02T11:40:00+08:00"),
+        ("tmp", "empty-repo", None),
+    )
+]
 SCHEDULE_MESSAGES = {
     "sch-duty-tickets": "看一下值班群今天的工单，要我处理的列出来。",
     "sch-weekly-review": "看一遍这周的对话，该改的说明和记忆提出来。",
@@ -1682,7 +1734,7 @@ def build() -> None:
                 },
                 {
                     "kind": "agent",
-                    "label": "Agent",
+                    "label": "助手",
                     "items": [
                         {
                             "id": a["id"],
@@ -1800,6 +1852,8 @@ def build() -> None:
 
     # Projects / branches
     b.write("listProjects", {"items": [b.map_project(p) for p in demo["projects"]]})
+    b.write("createProject", NEW_PROJECT, 201)
+    b.write("scanProjectRepos", {"items": SCANNED_REPOS})
     b.write("getProject", b.map_project(demo["projects"][0], detail=True))
     for project in demo["projects"]:
         b.write_variant("getProject", project["id"], b.map_project(project, detail=True))
@@ -2033,7 +2087,19 @@ def build() -> None:
 
     # Settings / usage
     b.write("getGeneralSettings", b.general_settings())
-    b.write("getAppearanceSettings", {"theme": "auto", "storage_key": "sm3-theme"})
+    b.write(
+        "getAppearanceSettings", {"theme": "auto", "mode": "simple", "storage_key": "sm3-theme"}
+    )
+    b.write(
+        "pickSessionTarget",
+        {
+            "kind": "worker",
+            "id": "cc",
+            "project_id": "relaydesk",
+            "reason": "这是改代码的事",
+            "picked": True,
+        },
+    )
     b.write("getAbout", b.about())
     b.write("getUsage", b.map_usage())
 
@@ -2270,8 +2336,6 @@ def _models_config(self: Builder) -> dict[str, Any]:
         {
             "default_model": m["default_model"],
             "agent_model_choices": m["agent_model_choices"],
-            "worker_model_choices": m["worker_model_choices"],
-            "effort_choices": [EFFORT_CODES[e] for e in m["effort_choices"]],
             "providers": [self.map_provider(p) for p in m["providers"]],
         }
     )
@@ -2436,6 +2500,18 @@ def _general_settings(self: Builder) -> dict[str, Any]:
             "notify_unreachable": [c for c in g["notify_choices"] if c == "fs"],
             "default_model": g["default_model"],
             "backup_dir": g["backup_dir"],
+            "quick_tiers": [
+                {
+                    "tier": m["tier"],
+                    "worker": g["default_coder"],
+                    "model": m["id"],
+                    "effort": m["default_effort"],
+                    "custom": False,
+                }
+                for tier in ("fast", "balanced", "deep")
+                for m in self.workers[g["default_coder"]]["models"]
+                if m["tier"] == tier
+            ],
         }
     )
 

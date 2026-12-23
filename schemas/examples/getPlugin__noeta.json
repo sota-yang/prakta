@@ -4,7 +4,7 @@
   "icon": "noeta",
   "name": "noeta",
   "sub": "自带",
-  "desc": "在项目分支里起 noeta 写代码",
+  "desc": "在你的项目里写代码，模型用你自己接的",
   "enabled": true,
   "bundled": true,
   "builtin": false,
@@ -16,6 +16,17 @@
   "channel": null,
   "overview_card_id": null,
   "has_settings": true,
+  "service": "noeta",
+  "examples": [
+    "给这个项目写一份上手说明"
+  ],
+  "abilities": [
+    "读写你添加的项目",
+    "在项目里运行命令"
+  ],
+  "limits": [
+    "改动都在单独的分支上，由你决定要不要合并"
+  ],
   "sections": [
     {
       "title": "在跑",
@@ -33,12 +44,32 @@
     "icon": "noeta",
     "default_model": "deepseek-v4.1-flash",
     "default_effort": null,
-    "model_choices": [
-      "deepseek-v4.1-flash",
-      "claude-opus-5-5",
-      "claude-sonnet-5-5"
+    "models": [
+      {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "description": "",
+        "efforts": [],
+        "default_effort": null,
+        "tier": null
+      },
+      {
+        "id": "claude-opus-5-5",
+        "name": "claude-opus-5-5",
+        "description": "",
+        "efforts": [],
+        "default_effort": null,
+        "tier": null
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "name": "claude-sonnet-5-5",
+        "description": "",
+        "efforts": [],
+        "default_effort": null,
+        "tier": null
+      }
     ],
-    "effort_choices": [],
     "enabled": true,
     "plugin_id": "noeta",
     "canned_reply": "好，我接着改，改完说。"

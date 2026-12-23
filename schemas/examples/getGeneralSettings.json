@@ -12,6 +12,27 @@
   ],
   "default_model": "deepseek-v4.1-flash",
   "backup_dir": "~/prakta-backup",
-  "self_upgrade": false,
-  "rollback_verified": false
+  "quick_tiers": [
+    {
+      "tier": "fast",
+      "worker": "cc",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "custom": false
+    },
+    {
+      "tier": "balanced",
+      "worker": "cc",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "custom": false
+    },
+    {
+      "tier": "deep",
+      "worker": "cc",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "custom": false
+    }
+  ]
 }

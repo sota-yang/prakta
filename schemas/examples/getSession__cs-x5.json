@@ -30,7 +30,7 @@
   "started_at": "2026-12-13T00:00:00",
   "ended_at": "2026-12-13T00:00:00",
   "open_asks": [],
-  "today": true,
+  "today": false,
   "old_search_only": true,
   "unread": false,
   "agent_id": "cs",

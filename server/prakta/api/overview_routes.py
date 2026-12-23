@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 SETTINGS_PAGES = (
     ("general", "通用"),
-    ("models", "模型"),
+    ("models", "模型来源"),
     ("machines", "机器"),
     ("appearance", "外观"),
     ("skills", "技能"),
@@ -28,7 +28,7 @@ SETTINGS_PAGES = (
 )
 ACTIONS = (
     ("new-session", "新的", "plus"),
-    ("open-overview", "总览", "home"),
+    ("open-overview", "首页", "home"),
     ("open-settings", "设置", "settings"),
     ("open-plugins", "插件", "plugin"),
 )
@@ -182,7 +182,7 @@ async def search(api: Api, q: str, limit: int) -> dict[str, Any]:
     agents = await api.agents.list_agents()
     group(
         "agent",
-        "Bot",
+        "助手",
         [
             {"id": a.id, "title": a.name, "subtitle": a.description or None,
              "action": f"agent:{a.id}"}
@@ -193,7 +193,7 @@ async def search(api: Api, q: str, limit: int) -> dict[str, Any]:
     workers = await views.workers(api)
     group(
         "worker",
-        "Agent",
+        "写代码的助手",
         [
             {
                 "id": w["id"],

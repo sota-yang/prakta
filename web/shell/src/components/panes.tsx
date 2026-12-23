@@ -1,20 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../icons";
-import {
-  glyphOf,
-  type DiffFile,
-  type Preview,
-  type SessionStatus,
-  type Shape,
-  type ShapeDiffFile,
-  type ShapeFileNode,
-  type ShapeRows,
-} from "../api/types";
+import type { DiffFile, Preview, Shape, ShapeDiffFile, ShapeFileNode, ShapeRows } from "../api/types";
 import { GhostButton, IconButton } from "./controls";
+import { DiffLines } from "./DiffLines";
 import { Markdown } from "./Markdown";
-import { StateGlyph } from "./StateGlyph";
-
-const LINE_CLASS = { hunk: "h", add: "a", remove: "r", context: "" } as const;
 
 /** A branch's changed files in the right pane (`.plist`): each opens its diff in the middle. */
 export function DiffList({
@@ -51,7 +40,7 @@ export function DiffList({
   );
 }
 
-const MARK = { new: "A", modified: "M", deleted: "D" } as const;
+const MARK = { new: "新加", modified: "改过", deleted: "删了" } as const;
 
 /** Dirs holding a marked file, so what changed shows without unfolding. */
 function changedDirs(nodes: ShapeFileNode[], out = new Set<string>()): Set<string> {
@@ -223,73 +212,19 @@ export function ShapeView({
   }
 }
 
-export interface DiffReviewTarget {
-  path: string;
-  line: number;
-  side: "new" | "old";
-  text: string;
-}
-
-/** Full diff view (`.diffs.wide` / `.diff`). */
-export function DiffView({
-  files,
-  onReviewLine,
-}: {
-  files: DiffFile[];
-  onReviewLine?: (target: DiffReviewTarget) => void;
-}) {
+/** Files with all their changed lines (`.diffs.wide` / `.diff`). */
+export function DiffView({ files }: { files: DiffFile[] }) {
   if (!files.length) return <div className="empty">暂无改动</div>;
   return (
     <div className="diffs wide">
       {files.map((f) => (
         <div key={f.path} className="diff">
           <div className="fh2">
-            <span>{f.path}</span>
+            <span className="el">{f.path}</span>
             <span className="add">+{f.added ?? 0}</span>
             {f.removed ? <span className="del">−{f.removed}</span> : null}
           </div>
-          <pre>
-            {(() => {
-              let oldNo = 1;
-              let newNo = 1;
-              return f.hunks.map((l, i) => {
-                if (l.type === "hunk") {
-                  const match = /@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l.text);
-                  if (match) {
-                    oldNo = Number(match[1]);
-                    newNo = Number(match[2]);
-                  }
-                }
-                const oldLine = l.old_line ?? (l.type !== "add" ? oldNo : null);
-                const newLine = l.new_line ?? (l.type !== "remove" ? newNo : null);
-                if (oldLine != null) oldNo = oldLine + 1;
-                if (newLine != null) newNo = newLine + 1;
-                const line = newLine ?? oldLine;
-                const side = newLine != null ? "new" : "old";
-                return (
-                  <span key={i} className={LINE_CLASS[l.type] || undefined}>
-                    {onReviewLine && line != null && l.type !== "hunk" ? (
-                      <button
-                        type="button"
-                        className="diff-review-add"
-                        aria-label={`在 ${f.path} 第 ${line} 行添加批注`}
-                        title="批注这一行"
-                        onClick={() =>
-                          onReviewLine({ path: f.path, line, side, text: l.text })
-                        }
-                      >
-                        +
-                      </button>
-                    ) : (
-                      <span className="diff-review-slot" />
-                    )}
-                    <i className="diff-line-number" data-line={l.type === "hunk" ? "" : (line ?? "")} aria-hidden="true" />
-                    <span className="diff-line-text">{l.text || " "}</span>
-                  </span>
-                );
-              });
-            })()}
-          </pre>
+          <DiffLines file={f} />
         </div>
       ))}
     </div>
@@ -318,20 +253,21 @@ export function CodeView({
 }
 
 /**
- * Browser panel (`.bro`): the local dev-server page the worker printed,
- * framed. Its history is the page's own (another origin), so the bar offers
+ * The local dev-server page the worker printed, framed at the panel's width or
+ * a phone's. Its history is the page's own (another origin), so the bar offers
  * reload and open-in-a-new-tab only.
  */
 export function BrowserPanel({ preview }: { preview?: Preview | null }) {
   const [loads, setLoads] = useState(0);
+  const [phone, setPhone] = useState(false);
   const url = preview?.url;
   if (!url) {
     return (
       <div className="bro">
         <div className="empty">
-          暂无可预览的网页。
+          还没有能预览的网页。
           <br />
-          Agent 启动开发服务器并输出本机地址（localhost）后，会在这里打开。
+          开发服务器启动后，页面会在这里打开。
         </div>
       </div>
     );
@@ -339,66 +275,25 @@ export function BrowserPanel({ preview }: { preview?: Preview | null }) {
   return (
     <div className="bro">
       <div className="bro-bar">
+        <IconButton icon="refresh" label="重新加载" onClick={() => setLoads((n) => n + 1)} />
         <span className="bro-url" title={url}>
-          {url}
+          {url.replace(/^https?:\/\//, "")}
         </span>
-        <IconButton icon="refresh" label="重新加载" size="sec" onClick={() => setLoads((n) => n + 1)} />
-        <IconButton
-          icon="upright"
-          label="在新标签页打开"
-          size="sec"
-          onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+        <IconButton icon="desktop" label="电脑宽度" active={!phone} aria-pressed={!phone} onClick={() => setPhone(false)} />
+        <IconButton icon="phone" label="手机宽度" active={phone} aria-pressed={phone} onClick={() => setPhone(true)} />
+        <IconButton icon="upright" label="在新标签页打开" onClick={() => window.open(url, "_blank", "noopener,noreferrer")} />
+      </div>
+      {preview.status === "stopped" ? <div className="bro-note">开发服务器可能已经停了，页面不一定打得开。</div> : null}
+      <div className={`bro-view${phone ? " phone" : ""}`}>
+        <iframe
+          key={loads}
+          className="bro-page"
+          title={preview.title ?? url}
+          src={url}
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          referrerPolicy="no-referrer"
         />
       </div>
-      {preview.status === "stopped" ? <div className="bro-note">Agent 已停止，页面可能已不可用。</div> : null}
-      <iframe
-        key={loads}
-        className="bro-page"
-        title={preview.title ?? url}
-        src={url}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        referrerPolicy="no-referrer"
-      />
-    </div>
-  );
-}
-
-/** Context row at the top of the right pane for workers (`.rctx`). */
-export function WorkerContext({
-  project,
-  branch,
-  machine,
-  add,
-  del,
-  state,
-  stateText,
-}: {
-  project: string;
-  branch: string;
-  machine: string;
-  add?: string;
-  del?: string;
-  state: SessionStatus;
-  stateText?: string;
-}) {
-  return (
-    <div className="rctx">
-      <Icon name="branch" />
-      <span className="mono">
-        {project} / {branch}
-      </span>
-      <span className="dim">
-        <Icon name="server" />
-      </span>
-      <span>{machine}</span>
-      <span className="sp" />
-      {add ? (
-        <span className="mono">
-          <span className="add">{add}</span> <span className="del">{del}</span>
-        </span>
-      ) : null}
-      <StateGlyph state={state} />
-      <span>{glyphOf(state) === "run" ? "进行中" : (stateText ?? "")}</span>
     </div>
   );
 }

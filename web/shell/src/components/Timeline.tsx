@@ -1,19 +1,30 @@
-import { Fragment, memo, type CSSProperties } from "react";
+import { Fragment, memo, useMemo } from "react";
 import { Icon, type IconName } from "../icons";
-import { clock, hueOf, type ActorRef, type Ask, type Session, type SessionEntry } from "../api/types";
-import { Aic } from "./Avatar";
+import {
+  answerText,
+  clock,
+  type ActorRef,
+  type Ask,
+  type ChangeStat,
+  type Session,
+  type SessionEntry,
+  type ToolCall,
+} from "../api/types";
+import { Aic, Pav } from "./Avatar";
 import { AskCard, questionLine, type AnswerFn } from "./AskCard";
+import { splitChanges, type ChangeNote } from "./changeNotes";
 import { Markdown } from "./Markdown";
-import { NameLine } from "./NameLine";
+import { ResultCard } from "./ResultCard";
 import { StateGlyph } from "./StateGlyph";
+import { StepLine } from "./ToolStep";
 import { TurnFold } from "./TurnFold";
-import { WorkBlock } from "./WorkBlock";
+import { ThoughtNote, WorkBlock } from "./WorkBlock";
+import { stepText, workSteps, workSummary } from "./workSteps";
 import {
   planTimeline,
-  stepLabel,
+  spanLabel,
   stepsOf,
   turnFolds,
-  workedFor,
   type TimelineGroup,
   type TurnFold as TurnFoldRun,
 } from "./timelineModel";
@@ -34,6 +45,9 @@ export interface TimelineCallbacks {
   onOpenSession?: (sessionId: string) => void;
   onSplit?: (sessionId: string) => void;
   onDraft?: (askId: string, draft: string) => void;
+  /** Opens the changes of this conversation's branch, at one file when given. */
+  onOpenChanges?: (path?: string) => void;
+  onOpenPreview?: () => void;
   resolveSession?: (sessionId: string) => HandoffTarget | undefined;
 }
 
@@ -42,11 +56,17 @@ export interface DisclosureState {
   toggle: (key: string, open: boolean) => void;
 }
 
+/** The changed files of the latest result, when its reply did not list them. */
+export interface LatestResult {
+  changes?: ChangeStat | null;
+  notes: ChangeNote[];
+}
+
 /**
- * Conversation timeline. Emits the prototype DOM: runs of the same speaker
- * share one name line, side-talk entries wrap in one `.band`, an agent's or
- * worker's process before its final message folds under one `TurnFold` row,
- * asks render in place. Stable entry ids keep keys stable across updates.
+ * Conversation timeline. The conversation's own agent speaks as plain text;
+ * anyone else is named. Work before a reply folds under one `TurnFold` line,
+ * what the other side of a chat cannot see sits in one `.band`. Stable entry
+ * ids keep keys stable across updates.
  */
 export function Timeline({
   session,
@@ -55,6 +75,8 @@ export function Timeline({
   bandCaption,
   disclosure,
   cb,
+  commands = false,
+  latest,
 }: {
   session: Session;
   entries: SessionEntry[];
@@ -62,11 +84,20 @@ export function Timeline({
   bandCaption?: string;
   disclosure?: DisclosureState;
   cb?: TimelineCallbacks;
+  /** Open steps show their commands and results, not only what they were for. */
+  commands?: boolean;
+  latest?: LatestResult;
 }) {
   const plan = planTimeline(entries);
   const folds = new Map(
     turnFolds(entries, { plan, running: session.status === "running", chat: session.place.kind === "chat" }).map((f) => [f.start, f]),
   );
+  // An answer that arrived as the owner's message is that message; the ask above it keeps its question only.
+  const answered = useMemo(
+    () => new Set(entries.flatMap((e) => (e.kind === "message" && e.speaker.kind === "owner" && e.ask_id ? [e.ask_id] : []))),
+    [entries],
+  );
+  const lastResult = [...entries].reverse().find((e) => e.kind === "message" && splitChanges(e.text ?? "").notes.length)?.id;
 
   // Contiguous in-band groups render inside one `.band`; the entry that
   // closes the band renders outside it. A turn fold never starts in a band.
@@ -93,53 +124,143 @@ export function Timeline({
     }
   }
 
+  const item = (g: TimelineGroup) => (
+    <TimelineItem
+      key={g.entry.id}
+      session={session}
+      entry={g.entry}
+      sameSpeaker={g.sameSpeaker}
+      disclosure={disclosure}
+      ask={g.entry.ask_id ? asksById.get(g.entry.ask_id) : undefined}
+      answered={!!g.entry.ask_id && answered.has(g.entry.ask_id)}
+      changes={g.entry.id === lastResult ? session.changes : undefined}
+      cb={cb}
+    />
+  );
+
   return (
     <>
       {segments.map((seg) => {
         const head = seg.groups[0]!;
         const first = head.entry.id;
-        const inner = seg.groups.map((g) => (
-          <TimelineItem
-            key={g.entry.id}
-            session={session}
-            entry={g.entry}
-            sameSpeaker={seg.fold ? true : g.sameSpeaker}
-            disclosure={disclosure}
-            asksById={asksById}
-            cb={cb}
-          />
-        ));
         if (seg.fold) {
           const f = seg.fold;
           const e = head.entry;
+          const work = seg.groups.map((g) => g.entry);
           // Prefixed: a run that starts with a tool entry would share its work block's key.
           const foldKey = `turn:${session.id}:${e.seq}`;
-          const time = e.kind === "message" && e.speaker.kind !== "worker" ? clock(e.at) : undefined;
           return (
-            <div key={`turn-${first}`}>
-              {head.sameSpeaker ? null : <NameLine actor={e.speaker} time={time} />}
+            <Fragment key={`turn-${first}`}>
+              {head.sameSpeaker ? null : <Speaker entry={e} session={session} />}
               <TurnFold
                 foldKey={foldKey}
                 live={f.live}
-                summary={workedFor(f)}
-                now={f.now}
+                summary={workSummary(work.flatMap(stepsOf))}
+                span={spanLabel(f.seconds)}
+                now={liveStep(work, f, commands)}
                 open={disclosure?.isOpen(foldKey, f.live) ?? false}
                 onToggle={(next) => disclosure?.toggle(foldKey, next)}
               >
-                {inner}
+                <Steps entries={work} live={f.live} commands={commands} sessionId={session.id} />
               </TurnFold>
-            </div>
+            </Fragment>
           );
         }
-        if (!seg.band) return <Fragment key={first}>{inner}</Fragment>;
+        if (!seg.band) return <Fragment key={first}>{seg.groups.map(item)}</Fragment>;
         return (
           <div className="band" key={`band-${first}`}>
             {bandCaption ? <div className="cap">{bandCaption}</div> : null}
-            {inner}
+            {seg.groups.map(item)}
           </div>
         );
       })}
+      {latest?.notes.length ? (
+        <ResultCard notes={latest.notes} changes={latest.changes} onOpen={cb?.onOpenChanges} onPreview={cb?.onOpenPreview} />
+      ) : null}
     </>
+  );
+}
+
+/** The step a running stretch is at: the agent's last remark, or the call after it. */
+function liveStep(work: SessionEntry[], fold: TurnFoldRun, commands: boolean): string {
+  const last = [...work].reverse().find((e) => e.kind === "message" || (e.kind === "tool" && stepsOf(e).length));
+  if (!last) return "";
+  if (last.kind === "message") return workSteps([last])[0]?.text ?? "";
+  return commands ? fold.now : stepText(stepsOf(last).at(-1)!, true);
+}
+
+/** The steps of a stretch of work, with their commands when asked for. */
+function Steps({
+  entries,
+  live,
+  commands,
+  sessionId,
+}: {
+  entries: SessionEntry[];
+  live: boolean;
+  commands: boolean;
+  sessionId: string;
+}) {
+  if (!commands) {
+    const steps = workSteps(entries);
+    return (
+      <ol className="worksteps">
+        {steps.map((s, i) => (
+          <li key={s.id} className={live && i === steps.length - 1 ? "now" : undefined}>
+            {s.text}
+            {s.tools.some((t) => t.status === "error") ? <small>有一步没成功，换了做法</small> : null}
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  return (
+    <div className="worklog">
+      {entries.map((e) =>
+        e.kind === "message" ? (
+          <div key={e.id} className="workremark">
+            <Markdown text={e.text ?? ""} />
+          </div>
+        ) : e.kind === "thought" ? (
+          <ThoughtNote key={e.id} text={e.text ?? ""} />
+        ) : (
+          <ToolLines key={e.id} entry={e} sessionId={sessionId} />
+        ),
+      )}
+    </div>
+  );
+}
+
+/** A tool entry's calls with the reasoning between them; a call opens its input and result. */
+function ToolLines({ entry, sessionId }: { entry: SessionEntry; sessionId: string }) {
+  const steps: ToolCall[] = stepsOf(entry);
+  const thoughtsAt = (from: number, to: number) =>
+    (entry.thoughts ?? [])
+      .filter((t) => t.after >= from && t.after <= to)
+      .map((t, i) => <ThoughtNote key={`t${from}-${i}`} text={t.text} />);
+  return (
+    <>
+      {thoughtsAt(-Infinity, 0)}
+      {steps.map((s, i) => (
+        <Fragment key={i}>
+          <StepLine step={s} source={{ sessionId, seq: entry.seq, index: i }} />
+          {thoughtsAt(i + 1, i + 1 === steps.length ? Infinity : i + 1)}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** Who speaks, for everyone but the conversation's own agent. */
+function Speaker({ entry: e, session }: { entry: SessionEntry; session: Session }) {
+  const who = e.speaker;
+  if (who.kind === "owner" || who.id === session.actor.id) return null;
+  return (
+    <div className="speaker">
+      {who.kind === "person" ? <Pav name={who.name} /> : <Aic actor={who} />}
+      <b>{who.name}</b>
+      <span>{clock(e.at)}</span>
+    </div>
   );
 }
 
@@ -150,14 +271,19 @@ const TimelineItem = memo(function TimelineItem({
   entry: e,
   sameSpeaker,
   disclosure,
-  asksById,
+  ask,
+  answered,
+  changes,
   cb,
 }: {
   session: Session;
   entry: SessionEntry;
   sameSpeaker: boolean;
   disclosure?: DisclosureState;
-  asksById: Map<string, Ask>;
+  ask?: Ask;
+  /** The owner's answer follows as a message of its own. */
+  answered: boolean;
+  changes?: ChangeStat | null;
   cb?: TimelineCallbacks;
 }) {
   if (e.kind === "divider") {
@@ -165,68 +291,57 @@ const TimelineItem = memo(function TimelineItem({
   }
 
   if (e.kind === "handoff") {
-    return <A2aRow entry={e} session={session} cb={cb} />;
+    return <A2aRow entry={e} cb={cb} />;
   }
 
   if (e.kind === "note") {
     return (
-      <div className="lm">
-        <div className="note">
-          {e.icon ? <Icon name={e.icon as IconName} /> : null}
-          {e.text}
-        </div>
+      <div className="note">
+        {e.icon ? <Icon name={e.icon as IconName} /> : null}
+        {e.text}
       </div>
     );
   }
+
+  const speaker = sameSpeaker ? null : <Speaker entry={e} session={session} />;
 
   if (e.kind === "thought") {
     return (
       <div>
-        {sameSpeaker ? null : <NameLine actor={e.speaker} />}
-        <div className="lm">
-          <details className="thought-fold">
-            <summary>思考</summary>
-            <div className="thought">{e.text}</div>
-          </details>
-        </div>
+        {speaker}
+        <ThoughtNote text={e.text ?? ""} />
       </div>
     );
   }
 
-  if (e.kind === "ask" && e.ask_id) {
-    const ask = asksById.get(e.ask_id);
+  if (e.kind === "ask") {
     if (!ask) return null;
     const own = ask.session_id === session.id || (ask.also_shown_in ?? []).includes(session.id);
     if (!own) {
       const from = cb?.resolveSession?.(ask.session_id)?.actor ?? e.speaker;
       return (
         <div>
-          <NameLine actor={from} />
-          <div className="lm">
-            <AskCard
-              ask={ask}
-              mode="mini"
-              onAnswer={cb?.onAnswer}
-              onExtra={cb?.onAskExtra}
-              onOpenSession={cb?.onOpenSession}
-            />
-          </div>
-        </div>
-      );
-    }
-    return (
-      <div>
-        {sameSpeaker ? null : <NameLine actor={e.speaker} />}
-        <div className="lm">
+          <Speaker entry={{ ...e, speaker: from }} session={session} />
           <AskCard
             ask={ask}
-            mode="conv"
+            mode="mini"
             onAnswer={cb?.onAnswer}
             onExtra={cb?.onAskExtra}
             onOpenSession={cb?.onOpenSession}
-            onDraft={cb?.onDraft}
           />
         </div>
+      );
+    }
+    // Still open: it waits above the composer.
+    if (ask.state === "open") return null;
+    if (answered) return <div className="asked">{questionLine(ask.question)}</div>;
+    return (
+      <div className="answered">
+        <small>{questionLine(ask.question)}</small>
+        <span>
+          <Icon name="tick" />
+          {answerText(ask)}
+        </span>
       </div>
     );
   }
@@ -235,38 +350,35 @@ const TimelineItem = memo(function TimelineItem({
     const steps = stepsOf(e);
     const blockKey = `${session.id}:${e.seq}`;
     const live = e.live ?? false;
-    const open = disclosure?.isOpen(blockKey, live) ?? false;
+    const last = steps[steps.length - 1];
     return (
       <div>
-        {sameSpeaker ? null : <NameLine actor={e.speaker} />}
-        <div className="lm">
-          <WorkBlock
-            blockKey={blockKey}
-            live={live}
-            duration={e.duration ?? undefined}
-            steps={steps}
-            thoughts={e.thoughts ?? undefined}
-            now={stepLabel(steps[steps.length - 1])}
-            open={open}
-            onToggle={(next) => disclosure?.toggle(blockKey, next)}
-            source={{ sessionId: session.id, seq: e.seq }}
-          />
-        </div>
+        {speaker}
+        <WorkBlock
+          blockKey={blockKey}
+          live={live}
+          duration={e.duration ?? undefined}
+          steps={steps}
+          thoughts={e.thoughts ?? undefined}
+          now={last ? stepText(last, true) : ""}
+          open={disclosure?.isOpen(blockKey, live) ?? false}
+          onToggle={(next) => disclosure?.toggle(blockKey, next)}
+          source={{ sessionId: session.id, seq: e.seq }}
+        />
       </div>
     );
   }
 
   if (e.kind === "message") {
+    const { text, notes } = splitChanges(e.text ?? "");
     if (e.speaker.kind === "owner") {
       const via = e.via ?? e.signature?.via;
-      const answered = e.ask_id ? asksById.get(e.ask_id) : undefined;
       return (
-        <div className="me">
+        <div className={`me${ask ? " reply" : ""}`}>
           <div className="b">
             <Markdown text={e.text ?? ""} />
           </div>
           <div className="tm">
-            {answered ? <span className="ansof">回答「{questionLine(answered.question)}」</span> : null}
             {via ? <Icon name={via as IconName} /> : null}
             {clock(e.at)}
           </div>
@@ -276,31 +388,42 @@ const TimelineItem = memo(function TimelineItem({
     if (e.speaker.kind === "person") {
       return (
         <div className="in">
-          {sameSpeaker ? null : <NameLine personName={e.speaker.name} time={clock(e.at)} />}
-          <div className="lm">
-            <div className="b other">
-              <Markdown text={e.text ?? ""} />
-            </div>
+          {speaker}
+          <div className="b other">
+            <Markdown text={e.text ?? ""} />
           </div>
         </div>
       );
     }
-    const time = e.speaker.kind === "worker" ? undefined : clock(e.at);
-    return (
-      <div>
-        {sameSpeaker ? null : <NameLine actor={e.speaker} time={time} />}
-        <div className="lm">
-          {e.live ? (
-            <div className="b agent plain" data-stream={session.id}>
-              <Markdown text={e.text ?? ""} streaming />
-              <span className="cur" />
-            </div>
-          ) : (
-            <div className="b agent plain">
-              <Markdown text={e.text ?? ""} />
-            </div>
-          )}
+    if (e.speaker.id !== session.actor.id) {
+      return (
+        <div className="from">
+          <Aic actor={e.speaker} />
+          <div className="frombody">
+            <b>{e.speaker.name}</b> 转来：
+            <Markdown text={text} />
+          </div>
         </div>
+      );
+    }
+    return (
+      <div className="say" title={clock(e.at)}>
+        {e.live ? (
+          <div data-stream={session.id}>
+            <Markdown text={text} streaming />
+            <span className="cur" />
+          </div>
+        ) : (
+          <Markdown text={text} />
+        )}
+        {notes.length && !e.live ? (
+          <ResultCard
+            notes={notes}
+            changes={changes}
+            onOpen={cb?.onOpenChanges}
+            onPreview={changes ? cb?.onOpenPreview : undefined}
+          />
+        ) : null}
       </div>
     );
   }
@@ -309,19 +432,11 @@ const TimelineItem = memo(function TimelineItem({
 });
 
 /**
- * Agent-to-agent row (`.nl.a2a` + clamped bubble), mirroring `a2aRow`.
- * spawn/send name the other session's actor as the listener; inbox and
- * child_ended name it as the speaker. The chip opens the other session.
+ * One agent writing to another: who to whom, what it said, and a chip that
+ * opens the other conversation. spawn/send name the other session's actor as
+ * the listener; inbox and child_ended name it as the speaker.
  */
-export function A2aRow({
-  entry,
-  session,
-  cb,
-}: {
-  entry: SessionEntry;
-  session: Session;
-  cb?: TimelineCallbacks;
-}) {
+export function A2aRow({ entry, cb }: { entry: SessionEntry; cb?: TimelineCallbacks }) {
   const h = entry.handoff ?? {};
   const otherId =
     h.direction === "spawn" || h.direction === "child_ended"
@@ -336,41 +451,37 @@ export function A2aRow({
     name: h.child_worker ?? h.to_agent_id ?? h.from_agent_id ?? otherId,
   };
   const inbound = h.direction === "inbox" || h.direction === "child_ended";
-  const from = inbound ? otherActor : entry.speaker;
-  const to = inbound ? session.actor : otherActor;
-  const hue = (a: ActorRef) => (a.kind === "agent" ? hueOf(a.color) : undefined);
-  const nameStyle = (a: ActorRef) =>
-    hue(a) != null ? ({ "--h": String(hue(a)) } as CSSProperties) : undefined;
+  const { text } = splitChanges(entry.text ?? "");
   return (
-    <>
-      <div className="nl a2a">
-        <Aic actor={from} />
-        <b className={from.kind === "agent" ? "agn" : undefined} style={nameStyle(from)}>
-          {from.name}
-        </b>
-        <span className="wd">发给</span>
-        <b className={to.kind === "agent" ? "agn" : undefined} style={nameStyle(to)}>
-          {to.name}
-        </b>
-        {entry.at ? <span className="t">{clock(entry.at)}</span> : null}
-        {otherId ? (
-          <button type="button" className="chip" onClick={() => cb?.onSplit?.(otherId)} title="分屏打开">
-            {other?.worker && other.state ? <StateGlyph state={other.state} /> : null}
-            <span className={other && !other.worker ? undefined : "mono"}>{other?.where ?? h.cwd ?? otherId}</span>
-            {other?.add ? (
-              <span className="mono">
-                <span className="add">{other.add}</span> <span className="del">{other.del}</span>
-              </span>
-            ) : null}
-            <Icon name="upright" />
-          </button>
-        ) : null}
-      </div>
-      <div className="lm">
-        <div className="b agent">
-          <span className="clamp">{entry.text}</span>
+    <div className="from a2a">
+      <Aic actor={otherActor} />
+      <div className="frombody">
+        <div className="fromhead">
+          {inbound ? (
+            <>
+              <b>{otherActor.name}</b> {h.direction === "child_ended" ? "做完了" : "发来"}
+            </>
+          ) : (
+            <>
+              {h.direction === "spawn" ? "交给" : "发给"} <b>{otherActor.name}</b>
+            </>
+          )}
+          {entry.at ? <span className="t">{clock(entry.at)}</span> : null}
+          {otherId ? (
+            <button type="button" className="chip" onClick={() => cb?.onSplit?.(otherId)} title="打开那个对话">
+              {other?.worker && other.state ? <StateGlyph state={other.state} /> : null}
+              <span className="el">{other?.where || "打开"}</span>
+              {other?.add ? (
+                <span className="mono">
+                  <span className="add">{other.add}</span> <span className="del">{other.del}</span>
+                </span>
+              ) : null}
+              <Icon name="upright" />
+            </button>
+          ) : null}
         </div>
+        <span className="clamp">{text}</span>
       </div>
-    </>
+    </div>
   );
 }

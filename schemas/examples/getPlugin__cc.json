@@ -4,7 +4,7 @@
   "icon": "cc",
   "name": "Claude Code",
   "sub": "两台机器都装了",
-  "desc": "在项目分支里起 Claude Code 写代码",
+  "desc": "在你的项目里写代码，用 Claude 系列模型",
   "enabled": true,
   "bundled": true,
   "builtin": false,
@@ -16,7 +16,47 @@
   "channel": null,
   "overview_card_id": null,
   "has_settings": true,
+  "service": "claude",
+  "examples": [
+    "修一下登录页在手机上错位的问题",
+    "给最近改过的代码补上缺的测试"
+  ],
+  "abilities": [
+    "读写你添加的项目",
+    "在项目里运行命令",
+    "拿不准时把问题发给你"
+  ],
+  "limits": [
+    "改动都在单独的分支上，由你决定要不要合并"
+  ],
   "sections": [
+    {
+      "title": "装在哪",
+      "rows": [
+        {
+          "label": "开发机",
+          "value": "2.1.4",
+          "status": {
+            "ok": true,
+            "text": "能用"
+          }
+        },
+        {
+          "label": "Mac",
+          "value": "2.1.4",
+          "status": {
+            "ok": true,
+            "text": "能用"
+          }
+        },
+        {
+          "label": "新版本",
+          "value": "2.1.5",
+          "action": "upgrade_all",
+          "action_label": "都升级"
+        }
+      ]
+    },
     {
       "title": "登录",
       "rows": [
@@ -57,15 +97,61 @@
     "icon": "cc",
     "default_model": "claude-opus-5-5",
     "default_effort": "high",
-    "model_choices": [
-      "claude-opus-5-5",
-      "claude-sonnet-5-5",
-      "claude-fable-5-2"
-    ],
-    "effort_choices": [
-      "low",
-      "medium",
-      "high"
+    "models": [
+      {
+        "id": "claude-fable-5-2",
+        "name": "Fable 5.2",
+        "description": "留给最难的任务。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default_effort": "high",
+        "tier": null
+      },
+      {
+        "id": "claude-opus-5-5",
+        "name": "Opus 5.5",
+        "description": "适合复杂的改动和需要判断的事。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default_effort": "high",
+        "tier": "deep"
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "name": "Sonnet 5.5",
+        "description": "日常首选，速度和质量都合适。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default_effort": "medium",
+        "tier": "balanced"
+      },
+      {
+        "id": "claude-haiku-5-5",
+        "name": "Haiku 5.5",
+        "description": "最快。问答、查资料、小改动。",
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default_effort": "low",
+        "tier": "fast"
+      }
     ],
     "enabled": true,
     "plugin_id": "cc",

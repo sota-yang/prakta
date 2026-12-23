@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test } from "vitest";
 import { renderApp } from "./test/renderApp";
@@ -16,7 +16,7 @@ describe("auth", () => {
     const input = await screen.findByLabelText("主人令牌");
     fireEvent.change(input, { target: { value: "ptok_test" } });
     fireEvent.click(screen.getByRole("button", { name: "登录" }));
-    expect(await screen.findByText("今天完成")).toBeInTheDocument();
+    expect(await screen.findByText("今天要做什么？")).toBeInTheDocument();
     expect(screen.queryByLabelText("主人令牌")).not.toBeInTheDocument();
   });
 
@@ -43,26 +43,14 @@ describe("auth", () => {
   test("a later 401 from any call sends the shell back to login", async () => {
     const r = renderApp("#/");
     cleanup = r.cleanup;
-    expect(await screen.findByText("今天完成")).toBeInTheDocument();
+    expect(await screen.findByText("今天要做什么？")).toBeInTheDocument();
     r.server.use(
       http.get("*/api/sessions/:id/entries", () =>
         HttpResponse.json({ error: { code: "unauthorized", message: "expired" } }, { status: 401 }),
       ),
     );
-    const side = document.getElementById("side")!;
+    const side = await screen.findByRole("complementary", { name: "侧栏" });
     fireEvent.click(await within(side).findByText("我的助理"));
     expect(await screen.findByLabelText("主人令牌")).toBeInTheDocument();
-  });
-});
-
-describe("overview", () => {
-  test("renders the five figures, the waiting asks and cards from the API", async () => {
-    const r = renderApp("#/");
-    cleanup = r.cleanup;
-    await screen.findByText("今天完成");
-    expect(screen.getAllByText("合并 PR #41 并部署？").length).toBeGreaterThan(0);
-    expect(screen.getByText("这样回客户甲？")).toBeInTheDocument();
-    expect(await screen.findByText("值得你看")).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe("(2) Prakta"));
   });
 });

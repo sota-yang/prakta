@@ -47,7 +47,11 @@ describe("an agent's question in its conversation", () => {
       putSession(r.client, { ...r.client.getQueryData<Session>(qk.session("dm-cs"))!, status: "waiting", open_asks: [ask.id] });
       r.client.setQueryData<SessionEntry[]>(qk.entries("dm-cs"), (old) => upsertEntry(old ?? [], askEntry));
     });
-    await within(main()).findByRole("button", { name: "能来" });
+    // It waits over the composer, once: the timeline does not repeat it.
+    const card = await within(main()).findByRole("region", { name: "需要你决定：明天下午的评审会你能来吗？" });
+    expect(within(card).getByRole("button", { name: "能来" })).toBeInTheDocument();
+    expect(card.closest(".dock")).not.toBeNull();
+    expect(within(main()).getAllByText(ask.question)).toHaveLength(1);
 
     const sent: string[] = [];
     const answered: string[] = [];
@@ -77,7 +81,8 @@ describe("an agent's question in its conversation", () => {
         }),
       );
     });
-    expect(main().querySelector(".ask.done")).toHaveTextContent("能来");
-    expect(within(main()).getByText("回答「明天下午的评审会你能来吗？」")).toBeInTheDocument();
+    expect(within(main()).queryByRole("region", { name: /需要你决定/ })).toBeNull();
+    expect(main().querySelector(".asked")).toHaveTextContent("明天下午的评审会你能来吗？");
+    expect(main().querySelector(".me.reply")).toHaveTextContent("能来");
   });
 });

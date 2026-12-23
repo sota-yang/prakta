@@ -4,7 +4,7 @@
     {
       "id": "wrewrite",
       "kind": "worker",
-      "title": "skeleton",
+      "title": "搭新服务的骨架",
       "actor": {
         "kind": "worker",
         "id": "cc",
@@ -61,7 +61,7 @@
     {
       "id": "wnoeta",
       "kind": "worker",
-      "title": "overview-cards",
+      "title": "让插件往首页放卡片",
       "actor": {
         "kind": "worker",
         "id": "cc",

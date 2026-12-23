@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Icon } from "../icons";
 import type { ToolCall } from "../api/types";
 import { StateGlyph } from "./StateGlyph";
 import { StepLine } from "./ToolStep";
+import { workSummary } from "./workSteps";
 
 /**
  * Collapsible work block (`.wk details`). Open/closed state is remembered per
@@ -65,7 +65,7 @@ export function WorkBlock({
         {live ? (
           <>
             <StateGlyph state="run" />
-            <span className="livenow">{now ?? ""}</span>
+            <span className="livenow el">{now ?? ""}</span>
           </>
         ) : (
           <>
@@ -81,8 +81,11 @@ export function WorkBlock({
             >
               <path d="m9 6 6 6-6 6" />
             </svg>
-            用时 {duration ?? ""} · {steps.length} 步
-            {failed ? <span className="wkerr"> · {failed} 步失败</span> : null}
+            <span className="el">{workSummary(steps)}</span>
+            <span className="span">
+              {duration}
+              {failed ? <span className="wkerr"> · {failed} 步没成功</span> : null}
+            </span>
           </>
         )}
       </summary>
@@ -110,16 +113,11 @@ export function WorkBlock({
   );
 }
 
-function ThoughtNote({ text }: { text: string }) {
+export function ThoughtNote({ text }: { text: string }) {
   return (
     <details className="thought-fold">
       <summary>思考</summary>
       <div className="thought">{text}</div>
     </details>
   );
-}
-
-/** Static chevron used by a couple of call sites. */
-export function Chevron({ name = "chev" }: { name?: "chev" }) {
-  return <Icon name={name} />;
 }

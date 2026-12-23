@@ -376,16 +376,6 @@
    "icon": "cc",
    "default_model": "claude-opus-5-5",
    "default_effort": "高",
-   "model_choices": [
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
-    "claude-fable-5-2"
-   ],
-   "effort_choices": [
-    "低",
-    "中",
-    "高"
-   ],
    "canned_reply": "好，我接着改，改完说。",
    "plugin_id": "cc"
   },
@@ -395,14 +385,6 @@
    "icon": "codex",
    "default_model": "默认",
    "default_effort": "中",
-   "model_choices": [
-    "默认"
-   ],
-   "effort_choices": [
-    "低",
-    "中",
-    "高"
-   ],
    "canned_reply": "好，我再看一遍。",
    "plugin_id": "codex"
   },
@@ -412,12 +394,6 @@
    "icon": "noeta",
    "default_model": "deepseek-v4.1-flash",
    "default_effort": null,
-   "model_choices": [
-    "deepseek-v4.1-flash",
-    "claude-opus-5-5",
-    "claude-sonnet-5-5"
-   ],
-   "effort_choices": [],
    "canned_reply": "好，我接着改，改完说。",
    "plugin_id": "noeta"
   }
@@ -428,26 +404,6 @@
    "deepseek-v4.1-flash",
    "claude-opus-5-5",
    "claude-sonnet-5-5"
-  ],
-  "worker_model_choices": {
-   "cc": [
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
-    "claude-fable-5-2"
-   ],
-   "codex": [
-    "默认"
-   ],
-   "noeta": [
-    "deepseek-v4.1-flash",
-    "claude-opus-5-5",
-    "claude-sonnet-5-5"
-   ]
-  },
-  "effort_choices": [
-   "低",
-   "中",
-   "高"
   ],
   "providers": [
    {
@@ -1342,7 +1298,7 @@
      "id": "main#5",
      "seq": 5,
      "kind": "owner.say",
-     "text": "noeta 加个口子：插件能往总览页放卡片，不只是放在一段对话里",
+     "text": "noeta 加个口子：插件能往首页放卡片，不只是放在一段对话里",
      "via": "tg",
      "t": "12:50",
      "at": "2026-12-16T12:50:00+08:00"
@@ -1376,7 +1332,7 @@
      "child_session": "wnoeta",
      "child_worker": "cc",
      "cwd": "noeta/overview-cards",
-     "text_derived_from_child_brief": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+     "text_derived_from_child_brief": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给首页，外壳来画成卡片。",
      "t": "12:50",
      "at": "2026-12-16T12:50:00+08:00"
     },
@@ -2842,7 +2798,7 @@
      "from": "我的助理",
      "from_agent": "main",
      "role": "brief_from_parent_agent",
-     "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+     "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给首页，外壳来画成卡片。",
      "t": "12:50",
      "at": "2026-12-16T12:50:00+08:00"
     },
@@ -3209,7 +3165,7 @@
   },
   {
    "id": "tnoeta",
-   "title": "noeta 让插件往总览放卡片",
+   "title": "noeta 让插件往首页放卡片",
    "sessions": [
     "wnoeta"
    ],
@@ -4122,11 +4078,11 @@
      "title": "带来的",
      "rows": [
       {
-       "label": "总览",
+       "label": "首页",
        "value": "「等你看的 PR」"
       },
       {
-       "label": "右边栏",
+       "label": "右侧面板",
        "value": "PR"
       },
       {
@@ -4198,11 +4154,11 @@
   },
   {
    "id": "news",
-   "kind": "总览卡片",
+   "kind": "首页卡片",
    "icon": "doc",
    "name": "资讯",
    "sub": "值得你看",
-   "desc": "挑值得你看的资讯，放到总览",
+   "desc": "挑值得你看的资讯，放到首页",
    "enabled": true,
    "version": "0.2.1",
    "update": {
@@ -4229,7 +4185,7 @@
      "title": "带来的",
      "rows": [
       {
-       "label": "总览",
+       "label": "首页",
        "value": "「值得你看」"
       },
       {
@@ -4366,7 +4322,7 @@
      "detail": "查、建、改 issue"
     },
     {
-     "what": "右边栏",
+     "what": "右侧面板",
      "detail": "issue"
     }
    ],
@@ -4388,7 +4344,7 @@
      "detail": "读日程、约会议"
     },
     {
-     "what": "总览",
+     "what": "首页",
      "detail": "「今天的会」"
     }
    ],
@@ -4409,7 +4365,7 @@
   },
   {
    "id": "m-relay",
-   "kind": "总览卡片",
+   "kind": "首页卡片",
    "icon": "model",
    "name": "relaydesk 看板",
    "desc": "今天的请求数、502 数、在线用户",
@@ -4419,7 +4375,7 @@
    "needs_after_install": [],
    "gives": [
     {
-     "what": "总览",
+     "what": "首页",
      "detail": "「relaydesk 今天」"
     }
    ],
@@ -4454,7 +4410,7 @@
    "needs_after_install": [],
    "gives": [
     {
-     "what": "Agent",
+     "what": "写代码的助手",
      "detail": "重复调用前会停下来问"
     }
    ],
@@ -4487,7 +4443,7 @@
   "渠道",
   "工人",
   "连接",
-  "总览卡片",
+  "首页卡片",
   "能力"
  ],
  "prakta_owned_settings_pages": {
@@ -4929,7 +4885,7 @@
     "wan": 64
    },
    {
-    "label": "noeta 让插件往总览放卡片",
+    "label": "noeta 让插件往首页放卡片",
     "session_id": "wnoeta",
     "thing_id": "tnoeta",
     "wan": 41

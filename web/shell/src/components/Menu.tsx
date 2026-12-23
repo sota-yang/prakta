@@ -11,8 +11,12 @@ import { Icon } from "../icons";
 
 export interface MenuItem {
   group?: string;
+  /** A line between items; everything else is ignored. */
+  divider?: boolean;
   icon?: ReactNode;
   label?: ReactNode;
+  /** A second, quieter line. */
+  detail?: ReactNode;
   mono?: boolean;
   right?: ReactNode;
   checked?: boolean;
@@ -54,7 +58,9 @@ export function Menu({
     const w = el.offsetWidth;
     let top = anchor.bottom + 6;
     if (top + h > window.innerHeight - 8) top = Math.max(8, anchor.top - h - 6);
-    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - w - 8));
+    // A button near the right edge opens its menu to the left, over its own surface.
+    const wanted = anchor.left + anchor.width / 2 > window.innerWidth * 0.6 ? anchor.right - w : anchor.left;
+    const left = Math.max(8, Math.min(wanted, window.innerWidth - w - 8));
     setPos({ top, left });
   }, [anchor, items]);
 
@@ -101,7 +107,9 @@ export function Menu({
       }}
     >
       {items.map((it, i) =>
-        it.group ? (
+        it.divider ? (
+          <hr key={`d${i}`} />
+        ) : it.group ? (
           <div key={`g${i}`} className="g">
             {it.group}
           </div>
@@ -117,7 +125,10 @@ export function Menu({
             }}
           >
             {it.icon}
-            <span className={it.mono ? "mono" : undefined}>{it.label}</span>
+            <span className="x">
+              <span className={it.mono ? "mono" : undefined}>{it.label}</span>
+              {it.detail ? <small>{it.detail}</small> : null}
+            </span>
             {it.right ? <span className="r">{it.right}</span> : null}
             {it.checked ? <span className="ck"><Icon name="tick" /></span> : null}
           </button>

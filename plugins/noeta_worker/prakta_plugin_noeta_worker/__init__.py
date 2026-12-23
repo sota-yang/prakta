@@ -176,10 +176,8 @@ class NoetaWorker(Worker):
     def command(self) -> list[str]:
         return ["sh", "-c", SCRUB, "prakta-noeta", *shlex.split(self.setting("command"))]
 
-    def extra_args(self, effort: str | None) -> list[str]:
+    def extra_args(self) -> list[str]:
         args: list[str] = []
-        if effort:
-            args += ["--effort", effort]
         if self.setting("provider"):
             args += ["--provider", self.setting("provider")]
         if self.setting("base_url"):
@@ -227,9 +225,10 @@ class NoetaWorker(Worker):
             session_id=resume or "",
             resume=bool(resume),
             model=model or self.setting("model"),
+            effort=effort or self.setting("effort"),
             permission_mode="plan" if read_only else self.setting("permission_mode"),
             extra_args=with_deny_settings(
-                [*self.extra_args(effort), *(read_only_args() if read_only else [])]
+                [*self.extra_args(), *(read_only_args() if read_only else [])]
             ),
         )
 
@@ -285,6 +284,7 @@ class NoetaWorker(Worker):
             cwd=str(launch.get("cwd") or ""),
             env=await self.environment(machine),
             model=str(launch.get("model") or ""),
+            effort=str(launch.get("effort") or ""),
             permission_mode=str(launch.get("permission_mode") or self.setting("permission_mode")),
             extra_args=extra,
         )

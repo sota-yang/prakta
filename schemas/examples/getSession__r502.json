@@ -1,7 +1,7 @@
 {
   "id": "r502",
   "kind": "worker",
-  "title": "fix-502",
+  "title": "看一遍 502 的改动",
   "actor": {
     "kind": "worker",
     "id": "codex",

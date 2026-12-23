@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   paneCoexistsWithSplit,
-  shouldAutoOpenPane,
+  panelFloats,
   splitAllowed,
   WIDTH_CONST,
 } from "./panePolicy";
@@ -19,25 +19,9 @@ describe("width thresholds", () => {
     expect(splitAllowed(1100)).toBe(true);
   });
 
-  test("pane auto-open needs >= 1180", () => {
-    const base = { noAuto: false, sticky: false };
-    expect(shouldAutoOpenPane({ ...base, isWorker: true, width: 1179 })).toBe(false);
-    expect(shouldAutoOpenPane({ ...base, isWorker: true, width: 1180 })).toBe(true);
-  });
-
-  test("closed-once worker pane stays closed until explicit context", () => {
-    expect(
-      shouldAutoOpenPane({ isWorker: true, width: 1440, noAuto: true, sticky: false }),
-    ).toBe(false);
-  });
-
-  test("plain sessions only open when sticky", () => {
-    expect(
-      shouldAutoOpenPane({ isWorker: false, width: 1440, noAuto: false, sticky: false }),
-    ).toBe(false);
-    expect(
-      shouldAutoOpenPane({ isWorker: false, width: 1440, noAuto: false, sticky: true }),
-    ).toBe(true);
+  test("the panel floats over the conversation below 1240", () => {
+    expect(panelFloats(1239)).toBe(true);
+    expect(panelFloats(1240)).toBe(false);
   });
 
   test("split and right pane coexist only at >= 1560", () => {

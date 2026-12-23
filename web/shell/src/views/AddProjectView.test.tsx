@@ -7,19 +7,16 @@ let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
 
 const main = () => document.querySelector<HTMLElement>('[data-pane="main"]')!;
-const side = () => document.querySelector<HTMLElement>("#side")!;
 
 async function openAddProject() {
-  const r = renderApp("#/");
+  const r = renderApp("#/new?mode=project");
   cleanup = r.cleanup;
-  const plus = await screen.findByRole("button", { name: "添加项目" });
-  fireEvent.click(plus);
-  await within(main()).findByRole("heading", { name: "添加项目" });
+  await screen.findByRole("heading", { name: "要添加哪个项目？" });
   return r;
 }
 
 describe("add a project from the web", () => {
-  test("a path is added in place, shows in the tree and opens the New view on it", async () => {
+  test("a path is added in place and a new conversation opens on it", async () => {
     const r = await openAddProject();
     const posted: unknown[] = [];
     r.server.events.on("request:start", ({ request }) => {
@@ -31,11 +28,10 @@ describe("add a project from the web", () => {
     fireEvent.change(input, { target: { value: "~/code/new-one" } });
     expect(main().textContent).toContain("添加 ~/code/new-one（原地使用）");
     fireEvent.click(within(main()).getByRole("button", { name: "添加" }));
-    await waitFor(() => expect(within(side()).getByText("new-one")).toBeInTheDocument());
+    // Straight on to the first conversation in the new project.
+    await waitFor(() => expect(window.location.hash).toBe("#/?project=new-one"));
     expect(posted[0]).toEqual({ id: "new-one", path: "~/code/new-one", machine_id: "dev" });
-    // Straight on to a worker in the new project.
-    expect(await within(main()).findByRole("button", { name: "分支" })).toHaveTextContent("新分支");
-    expect(within(main()).getByText("new-one", { selector: ".newv .mono" })).toBeInTheDocument();
+    expect(await within(main()).findByText("new-one", { selector: ".pick *" })).toBeInTheDocument();
   });
 
   test("a refusal shows inline in Chinese and keeps the input", async () => {
@@ -51,16 +47,16 @@ describe("add a project from the web", () => {
   test("repositories found on the machine can be ticked and added", async () => {
     await openAddProject();
     await within(main()).findByText("quota-bot");
-    expect(main().textContent).toContain("开发机 上找到的仓库");
+    expect(main().textContent).toContain("开发机上的仓库");
     fireEvent.click(within(main()).getAllByRole("checkbox")[0]!);
-    fireEvent.click(within(main()).getByRole("button", { name: "加上勾的 1 个" }));
-    await waitFor(() => expect(within(side()).getByText("quota-bot")).toBeInTheDocument());
-    expect(main().textContent).toContain("已添加：quota-bot");
+    fireEvent.click(within(main()).getByRole("button", { name: "添加选中的 1 个" }));
+    expect(await within(main()).findByText("已添加：quota-bot")).toBeInTheDocument();
+    await waitFor(() => expect(within(main()).queryByRole("checkbox", { name: /quota-bot/ })).toBeNull());
   });
 
   test("the assistant is still one click away", async () => {
     await openAddProject();
-    fireEvent.click(within(main()).getByRole("button", { name: "或交给我的助理" }));
+    fireEvent.click(await within(main()).findByRole("button", { name: "让助手来加" }));
     await waitFor(() => expect(screen.getByDisplayValue("添加项目：")).toBeInTheDocument());
   });
 });

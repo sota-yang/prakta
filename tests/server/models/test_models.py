@@ -164,7 +164,7 @@ async def test_model_crud(models: Models) -> None:
     with pytest.raises(ValueError):
         await models.upsert_model("m", provider_id="missing")
     with pytest.raises(ValueError):
-        await models.upsert_model("m", provider_id="deepseek", efforts=["max"])
+        await models.upsert_model("m", provider_id="deepseek", efforts=["turbo"])
 
     await models.delete_model("deepseek-old")
     with pytest.raises(KeyError):
@@ -206,12 +206,10 @@ async def test_models_config(models: Models) -> None:
     await models.upsert_model(
         "deepseek-v4.1-flash", provider_id="deepseek", efforts=["low", "medium", "high"]
     )
-    config = await models.config({"cc": ["claude-opus-5-5"], "codex": ["默认"]})
+    config = await models.config()
 
     assert config["default_model"] == "deepseek-v4.1-flash"
     assert config["agent_model_choices"] == ["deepseek-v4.1-flash"]
-    assert config["worker_model_choices"] == {"cc": ["claude-opus-5-5"], "codex": ["默认"]}
-    assert config["effort_choices"] == ["low", "medium", "high"]
     assert [p["id"] for p in config["providers"]] == ["deepseek"]
     assert_matches("getModels", 200, config)
 

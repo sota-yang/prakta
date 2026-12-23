@@ -37,11 +37,11 @@ export function parseTarget(raw: string): Target | null {
 export function projectError(e: unknown): { title: string; detail?: string } {
   if (!(e instanceof ApiError)) return { title: "添加失败，请重试" };
   const msg = e.message;
-  if (e.code === "machine_offline" || e.status === 503) return { title: "该机器的 Daemon 未连接，连接后再添加" };
+  if (e.code === "machine_offline" || e.status === 503) return { title: "这台机器没连上，连上后再添加" };
   if (e.code === "conflict") return { title: "该目录已存在或已添加过", detail: msg };
   if (/does not exist/.test(msg)) return { title: "这个目录不存在", detail: msg };
   if (/not a git repository/.test(msg)) return { title: "这个目录不是 git 仓库", detail: msg };
-  if (/needs a name/.test(msg)) return { title: "请输入新项目名称" };
+  if (/needs a name/.test(msg)) return { title: "给新项目起个名字" };
   if (e.code === "not_found") return { title: "找不到该机器", detail: msg };
   if (e.code === "git_failed") return { title: "git 执行失败", detail: msg };
   return { title: "添加失败", detail: msg };
@@ -58,7 +58,7 @@ function ago(at: string | null | undefined): string {
 }
 
 /**
- * 加项目: one input that takes a path, a git URL or a new name, on a chosen
+ * 添加项目: one input that takes a path, a git URL or a new name, on a chosen
  * machine, plus the repositories found on that machine to tick.
  */
 export function AddProjectView() {
@@ -79,7 +79,7 @@ export function AddProjectView() {
   const root = machine?.projects_root || "~/prakta-projects";
   const hint =
     !target
-      ? "输入已有仓库的路径直接使用；输入 git 地址则克隆；只输入名称则新建空仓库"
+      ? "填已有仓库的路径就原地使用，填 git 地址会克隆下来，只填一个名字会新建空仓库"
       : target.kind === "bad"
         ? target.why
         : target.kind === "path"
@@ -106,10 +106,9 @@ export function AddProjectView() {
     setBusy(false);
     if (!p) return;
     setText("");
-    shell.showQuietProjects();
     shell.toast(`已添加「${p.id}」`);
-    // Straight on to the first worker in it.
-    shell.go("new", new URLSearchParams({ project: p.id }));
+    // Straight on to the first conversation in it.
+    shell.go("home", new URLSearchParams({ project: p.id }));
   };
 
   const addTicked = async () => {
@@ -125,17 +124,13 @@ export function AddProjectView() {
     }
     setBusy(false);
     setTicked(new Set());
-    if (done.length) {
-      shell.showQuietProjects();
-      setAdded((a) => [...a, ...done]);
-    }
+    if (done.length) setAdded((a) => [...a, ...done]);
   };
 
-  const askAssistant = () => {
-    const main = tree?.agents.find((a) => a.agent.is_owner_assistant)?.agent.dm_session_id;
-    if (!main) return;
-    shell.drafts.set(`s:${main}:main`, "添加项目：");
-    shell.openSession(main);
+  const assistantChat = tree?.agents.find((a) => a.agent.is_owner_assistant)?.agent.dm_session_id;
+  const askAssistant = (sessionId: string) => {
+    shell.drafts.set(`s:${sessionId}:main`, "添加项目：");
+    shell.openSession(sessionId);
   };
 
   const pickMachine = (el: HTMLElement) =>
@@ -165,74 +160,84 @@ export function AddProjectView() {
 
   return (
     <div className="body" data-sk="new:project">
-      <div className="newv addp">
-        <h1>添加项目</h1>
-        <form className="comp" onSubmit={(e) => void submit(e)}>
-          <div className="box">
-            <input
-              className="addp-in mono"
-              aria-label="项目的路径、git 地址或名字"
-              placeholder="~/code/relaydesk、git@github.com:me/x.git 或 new-thing"
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                setError(null);
-              }}
-            />
-            <div className="bar">
-              {machines.length > 1 ? (
-                <Picker selected onClick={(e) => pickMachine(e.currentTarget)} aria-label="机器">
-                  <Icon name="server" />
-                  {machine?.name}
-                </Picker>
-              ) : null}
-              <span className={`addp-hint${target?.kind === "bad" ? " errt" : ""}`}>{hint}</span>
-              <span className="sp" />
-              <Button type="submit" size="sm" variant="pri" disabled={!target || target.kind === "bad" || busy}>
-                {busy ? "添加中…" : "添加"}
-              </Button>
-            </div>
+      <div className="page narrow addproject">
+        <h1>要添加哪个项目？</h1>
+        <form className="targetbox" onSubmit={(e) => void submit(e)}>
+          <input
+            className="mono"
+            aria-label="项目的路径、git 地址或名字"
+            placeholder="~/code/my-app"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setError(null);
+            }}
+          />
+          <div className="targetbar">
+            {machines.length > 1 ? (
+              <Picker onClick={(e) => pickMachine(e.currentTarget)} aria-label={`机器：${machine?.name ?? ""}`}>
+                <Icon name="server" />
+                {machine?.name}
+              </Picker>
+            ) : null}
+            <span className="sp" />
+            <Button type="submit" size="sm" variant="pri" disabled={!target || target.kind === "bad" || busy}>
+              {busy ? "正在添加" : "添加"}
+            </Button>
           </div>
         </form>
         {error ? (
-          <div className="addp-err" role="alert">
+          <div className="targethint" role="alert">
             <span className="errt">{error.title}</span>
-            {error.detail ? <span className="mono d">{error.detail}</span> : null}
+            {error.detail ? <span className="mono">{error.detail}</span> : null}
           </div>
+        ) : (
+          <p className={`targethint${target?.kind === "bad" ? " errt" : ""}`}>{hint}</p>
+        )}
+
+        <div className="sect">
+          <h2>{machine ? `${machine.name}上的仓库` : "找到的仓库"}</h2>
+          <span className="sp" />
+          {ticked.size ? (
+            <Button size="sm" onClick={() => void addTicked()} disabled={busy}>
+              添加选中的 {ticked.size} 个
+            </Button>
+          ) : null}
+        </div>
+        {added.length ? (
+          <p className="rowsnote okt" role="status">
+            已添加：{added.join("、")}
+          </p>
         ) : null}
-        <div className="recent addp-found">
-          <div className="addp-sh">
-            <span>{machine ? `${machine.name} 上找到的仓库` : "找到的仓库"}</span>
-            <span className="sp" />
-            {ticked.size ? (
-              <Button size="sm" onClick={() => void addTicked()} disabled={busy}>
-                加上勾的 {ticked.size} 个
-              </Button>
-            ) : null}
+        {candidates.length ? (
+          <div className="rows">
+            {candidates.map((c) => (
+              <label key={c.path} className="rowline">
+                <input type="checkbox" checked={ticked.has(c.path)} onChange={() => toggle(c)} />
+                <span className="x">
+                  {c.name}
+                  <small className="mono el">{c.parent ?? c.path}</small>
+                </span>
+                <span className="v">{ago(c.last_commit_at)}</span>
+              </label>
+            ))}
           </div>
-          {added.length ? <div className="okt addp-ok">已添加：{added.join("、")}</div> : null}
-          {scan.isPending && machine ? <div className="d">查找中…</div> : null}
-          {scan.isError ? <div className="d">{projectError(scan.error).title}</div> : null}
-          {scan.data && !candidates.length ? <div className="d">主目录中没有未添加的 git 仓库</div> : null}
-          {candidates.map((c) => (
-            <label key={c.path} className="srow addp-row">
-              <input type="checkbox" checked={ticked.has(c.path)} onChange={() => toggle(c)} />
-              <b className="mono">{c.name}</b>
-              <span className="mono d">{c.parent ?? c.path}</span>
-              <span className="sp" />
-              <span className="d">{ago(c.last_commit_at)}</span>
-            </label>
-          ))}
-        </div>
-        <div className="recent addp-alt">
-          <button type="button" className="gbtn" onClick={askAssistant}>
-            <Icon name="edit" />
-            或交给我的助理
-          </button>
-        </div>
+        ) : (
+          <p className="rowsnote">
+            {scan.isError ? projectError(scan.error).title : scan.isPending && machine ? "正在查找" : "主目录里没有还没添加的 git 仓库"}
+          </p>
+        )}
+        {assistantChat ? (
+          <p className="rowsnote">
+            不确定放在哪？
+            <Button size="sm" variant="quiet" onClick={() => askAssistant(assistantChat)}>
+              让助手来加
+            </Button>
+          </p>
+        ) : null}
       </div>
     </div>
   );

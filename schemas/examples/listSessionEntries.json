@@ -193,7 +193,7 @@
         "icon": "cc"
       },
       "kind": "message",
-      "text": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒。make check 全过（42 个）；本地压测 5 分钟没再出 502。计费那边没动。合并 PR #41 后部署，部署会重启 relay。",
+      "text": "修好了：上游超时后会等 1、2、4 秒再试，最多 3 次，不会再把上游打满。\n\n- `make check` 全过（42 个），本地压测 5 分钟没再出 502\n- 计费那边没动\n\n合并 PR #41 后部署，部署会重启 relay。\n\n```changes\nrelay/forward.py: 失败后先等一会儿再试，最多 3 次；超时不再立刻重试\nrelay/config.py: 上游超时从 30 秒放宽到 60 秒\ntests/test_forward_retry.py: 新增测试，盖住连续超时两次的情况\n```",
       "report": [
         {
           "label": "做了",

@@ -56,12 +56,12 @@ const highlight = HighlightStyle.define([
   { tag: [t.string, t.special(t.string), t.docString, t.attributeValue], color: "var(--hl-str)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--hl-num)" },
   { tag: [t.comment, t.blockComment, t.lineComment], color: "var(--hl-com)", fontStyle: "italic" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName), t.definition(t.variableName)], color: "var(--hl-title)" },
-  { tag: [t.typeName, t.className, t.definition(t.typeName), t.tagName], color: "var(--hl-title)" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.definition(t.variableName)], color: "var(--acc)" },
+  { tag: [t.typeName, t.className, t.definition(t.typeName), t.tagName], color: "var(--acc)" },
   { tag: [t.propertyName, t.attributeName], color: "var(--fg2)" },
   { tag: [t.operator, t.punctuation, t.separator], color: "var(--fg2)" },
   { tag: [t.heading, t.strong], color: "var(--fg)", fontWeight: "600" },
-  { tag: [t.link, t.url], color: "var(--hl-title)" },
+  { tag: [t.link, t.url], color: "var(--acc)" },
 ]);
 
 const editorTheme = EditorView.theme({
@@ -80,7 +80,7 @@ const editorTheme = EditorView.theme({
   ".cm-activeLine": { backgroundColor: "var(--hover)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--fg2)" },
   ".cm-cursor": { borderLeftColor: "var(--fg)" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--active)" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--press)" },
   ".cm-focused": { outline: "none" },
   ".cm-foldGutter span": { color: "var(--fg3)" },
 });

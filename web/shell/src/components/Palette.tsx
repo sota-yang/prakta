@@ -30,7 +30,7 @@ export function Palette({
   initialQuery = "",
   onClose,
   onQuery,
-  placeholder = "找对话、分支、Bot",
+  placeholder = "找对话、项目、助手",
 }: {
   items: PaletteItem[];
   initialQuery?: string;

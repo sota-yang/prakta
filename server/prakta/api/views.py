@@ -3,6 +3,7 @@ worker descriptors. Mapping only; every fact comes from a facade."""
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
@@ -10,7 +11,6 @@ from typing import TYPE_CHECKING, Any
 import prakta_sdk
 from prakta.agents import OWNER, AgentInfo, FileCommit
 from prakta.machines import MachineHandle, MachineOffline
-from prakta.models import EFFORTS
 
 if TYPE_CHECKING:
     from .facade import Api
@@ -86,8 +86,19 @@ async def worker_plugins(api: Api) -> dict[str, str]:
     return {w.name: w.plugin for w in await api.plugins.workers()}
 
 
+def worker_model(model: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "id": model["id"],
+        "name": model.get("name") or model["id"],
+        "description": model.get("description") or "",
+        "efforts": list(model.get("effort") or ()),
+        "default_effort": model.get("default_effort") or None,
+        "tier": model.get("tier") or None,
+    }
+
+
 async def workers(api: Api) -> list[dict[str, Any]]:
-    """Every loaded worker as the contract's ``Worker``: choices from the
+    """Every loaded worker as the contract's ``Worker``: models from the
     engine, defaults from its plugin's ``model``/``effort`` settings."""
     plugins = {p["id"]: p for p in await api.plugins.list_installed()}
     owners = await worker_plugins(api)
@@ -100,20 +111,19 @@ async def workers(api: Api) -> list[dict[str, Any]]:
             with contextlib.suppress(KeyError):
                 values = (await api.plugins.settings(plugin))["values"]
         models = [m for m in listed.get("models") or [] if isinstance(m, dict)]
-        choices = [str(m["id"]) for m in models if m.get("id")]
-        efforts = {e for m in models for e in m.get("effort") or ()}
-        default = next((str(m["id"]) for m in models if m.get("default")), None)
-        effort = values.get("effort")
+        flagged = next((m for m in models if m.get("default")), models[0] if models else {})
+        default_model = str(values.get("model") or flagged.get("id") or "")
+        chosen = next((m for m in models if m["id"] == default_model), {})
+        effort = values.get("effort") or chosen.get("default_effort")
         descriptor = plugins.get(plugin or "", {})
         out.append(
             {
                 "id": name,
                 "name": descriptor.get("name") or name,
                 "icon": descriptor.get("icon") or name,
-                "default_model": str(values.get("model") or default or (choices or [""])[0]),
-                "default_effort": effort if effort in EFFORTS else None,
-                "model_choices": choices,
-                "effort_choices": [e for e in EFFORTS if e in efforts] or list(EFFORTS),
+                "default_model": default_model,
+                "default_effort": effort if effort in prakta_sdk.EFFORTS else None,
+                "models": [worker_model(m) for m in models],
                 "enabled": bool(descriptor.get("enabled", True)) and not listed.get("error"),
                 "plugin_id": plugin,
                 "error": listed.get("error"),
@@ -157,35 +167,24 @@ async def installs(
     if machine_ids is not None:
         keep = set(machine_ids)
         machines = [m for m in machines if m["id"] in keep]
-    out = []
-    for machine in machines:
-        for worker in wanted:
+
+    async def one(machine: Mapping[str, Any], worker: str) -> dict[str, Any]:
+        name = names.get(worker, worker)
+        try:
             if machine["status"] != "online":
-                out.append(
-                    {
-                        "worker_id": worker,
-                        "machine_id": machine["id"],
-                        "name": names.get(worker, worker),
-                        "state": "error",
-                        "status_text": "machine offline",
-                    }
-                )
-                continue
-            try:
-                check = await api.workers.check(worker, machine["id"])
-            except (MachineOffline, KeyError) as exc:
-                out.append(
-                    {
-                        "worker_id": worker,
-                        "machine_id": machine["id"],
-                        "name": names.get(worker, worker),
-                        "state": "error",
-                        "status_text": str(exc),
-                    }
-                )
-                continue
-            out.append(install_view(worker, machine["id"], names.get(worker, worker), check))
-    return out
+                raise MachineOffline("machine offline")
+            check = await api.workers.check(worker, machine["id"])
+        except (MachineOffline, KeyError) as exc:
+            return {
+                "worker_id": worker,
+                "machine_id": machine["id"],
+                "name": name,
+                "state": "error",
+                "status_text": str(exc),
+            }
+        return install_view(worker, machine["id"], name, check)
+
+    return list(await asyncio.gather(*(one(m, w) for m in machines for w in wanted)))
 
 
 async def schedule_view(

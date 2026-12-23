@@ -140,6 +140,17 @@ def plugin_kind(manifest: dict[str, Any], brings: dict[str, list[str]]) -> str:
     return "capability"
 
 
+def page_copy(manifest: dict[str, Any], name: str) -> dict[str, Any]:
+    """What the plugin's page says in the author's words. A market listing is
+    not validated, so anything malformed reads as absent."""
+    service = manifest.get("service")
+    out: dict[str, Any] = {"service": service if isinstance(service, str) and service else name}
+    for key in ("examples", "abilities", "limits"):
+        items = manifest.get(key)
+        out[key] = [t for t in items if isinstance(t, str)] if isinstance(items, list) else []
+    return out
+
+
 def setting_fields(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     fields = manifest.get("settings")
     return [f for f in fields if isinstance(f, dict)] if isinstance(fields, list) else []

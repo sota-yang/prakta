@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../icons";
 import { answerText, type Ask } from "../api/types";
 import { Button } from "./controls";
@@ -70,23 +70,37 @@ function useDraftSave(onDraft: ((askId: string, draft: string) => void) | undefi
   return { schedule, flush };
 }
 
+/** A question as its first line and the rest of what it says. */
+function splitQuestion(question: string): { title: string; rest: string } {
+  const lines = question.split("\n");
+  const at = lines.findIndex((l) => l.trim());
+  return { title: questionLine(question), rest: lines.slice(at + 1).join("\n").trim() };
+}
+
 /**
- * The ask block in its three shapes (prototype `askInner`/`askBlock`,
- * L1676-1691): full card with facts/quote/draft/options/else input,
- * `mini` one-line options, and `done` dashed answer.
+ * An open question to answer in place. `dock` sits above a conversation's
+ * composer, `card` stands on home, `mini` shows another conversation's
+ * question inside this one.
  */
 export function AskCard({
   ask,
-  mode = "conv",
-  keys = false,
+  mode = "dock",
+  from,
+  waiting = 0,
+  typeBelow = false,
   onAnswer,
   onExtra,
   onOpenSession,
   onDraft,
 }: {
   ask: Ask;
-  mode?: "conv" | "mini" | "overview";
-  keys?: boolean;
+  mode?: "dock" | "card" | "mini";
+  /** Who asks and when, above a card. */
+  from?: ReactNode;
+  /** More questions queued behind this one. */
+  waiting?: number;
+  /** What is typed in the composer under it answers it, so it needs no field of its own. */
+  typeBelow?: boolean;
   onAnswer?: AnswerFn;
   onExtra?: (ask: Ask, index: number) => void;
   onOpenSession?: (sessionId: string) => void;
@@ -115,90 +129,92 @@ export function AskCard({
 
   if (ask.state !== "open") {
     return (
-      <div className="ask done">
-        <Icon name="tick" />
-        <span>{questionLine(ask.question)}</span>
-        <b>{answerText(ask)}</b>
+      <div className="answered">
+        <small>{questionLine(ask.question)}</small>
+        <span>
+          <Icon name="tick" />
+          {answerText(ask)}
+        </span>
       </div>
     );
   }
 
-  const extras = ask.extra_actions ?? [];
-
-  if (mode === "mini") {
-    return (
-      <div className="ask mini">
-        <div className="q">
-          <Markdown text={ask.question} />
-        </div>
-        <div className="in2">
-          <div className="opts">
-            {ask.options.map((o, j) => (
-              <Button key={j} variant={j === 0 ? "pri" : "default"} {...option(j)}>
-                {o.label}
-              </Button>
-            ))}
-            {extras.map((m, j) =>
-              m.open_pane?.session_id ? (
-                <Button key={`x${j}`} variant="quiet" onClick={() => onExtra?.(ask, j)}>
-                  {m.label}
-                </Button>
-              ) : null,
-            )}
-            <Button variant="quiet" onClick={() => onOpenSession?.(ask.session_id)}>
-              去那个对话
-            </Button>
+  const { title, rest } = splitQuestion(ask.question);
+  const details =
+    mode === "mini" ? null : (
+      <>
+        {ask.quote ? (
+          <div className="quote">
+            <b>{ask.quote.from}</b>
+            <span>{ask.quote.text}</span>
           </div>
-        </div>
-      </div>
+        ) : null}
+        {ask.facts?.length ? (
+          <dl className="facts">
+            {ask.facts.map((f, i) => (
+              <Fact key={i} k={f.label} v={f.text} />
+            ))}
+          </dl>
+        ) : null}
+      </>
     );
-  }
 
-  const inner = (
-    <>
-      {ask.quote ? (
-        <div className="quote">
-          <b>{ask.quote.from}</b>
-          <span>{ask.quote.text}</span>
-        </div>
-      ) : null}
-      {ask.draft != null ? (
+  return (
+    <section className={`ask ${mode}`} aria-label={`需要你决定：${title}`}>
+      {from ? <div className="askfrom">{from}</div> : null}
+      <h2>
+        {mode === "card" ? null : <span className="st wait" aria-hidden="true" />}
+        <span>{title}</span>
+      </h2>
+      <div className="askbody">
+        {rest ? <Markdown text={rest} /> : null}
+        {details}
+      </div>
+      {ask.draft != null && mode !== "mini" ? (
         <div
           ref={draftRef}
           className="draft"
           contentEditable
           suppressContentEditableWarning
           spellCheck={false}
+          role="textbox"
+          aria-multiline="true"
+          aria-label="回复内容，可以直接改"
           data-draft={ask.id}
           onInput={(e) => saveDraft(ask.id, (e.target as HTMLDivElement).innerText.trim())}
           onBlur={flushDraft}
         />
       ) : null}
-      {ask.facts && ask.facts.length ? (
-        <dl className="facts">
-          {ask.facts.map((f, i) => (
-            <Fact key={i} k={f.label} v={f.text} />
-          ))}
-        </dl>
-      ) : null}
       <div className="opts">
         {ask.options.map((o, j) => (
-          <Button key={j} variant={j === 0 ? "pri" : "default"} hint={keys ? String(j + 1) : undefined} {...option(j)}>
+          <Button
+            key={j}
+            size={mode === "dock" ? undefined : "sm"}
+            variant={j === 0 ? "pri" : "default"}
+            title={o.description ?? undefined}
+            {...option(j)}
+          >
             {o.label}
           </Button>
         ))}
-        {extras.map((m, j) =>
+        {(ask.extra_actions ?? []).map((m, j) =>
           m.open_pane?.session_id || m.open_doc ? (
-            <Button key={`x${j}`} variant="quiet" onClick={() => onExtra?.(ask, j)}>
+            <Button key={`x${j}`} size={mode === "dock" ? undefined : "sm"} variant="quiet" onClick={() => onExtra?.(ask, j)}>
               {m.label}
             </Button>
           ) : null,
         )}
-        {ask.allow_text ? (
+        {mode !== "dock" && onOpenSession ? (
+          <Button size="sm" variant="quiet" onClick={() => onOpenSession(ask.session_id)}>
+            {mode === "mini" ? "去那个对话" : "看详情"}
+          </Button>
+        ) : null}
+        {ask.allow_text && (mode === "dock" ? !typeBelow : mode === "card" && !ask.options.length) ? (
           <input
             className="else"
             data-else={ask.id}
             placeholder="其他回答…"
+            aria-label="其他回答"
             autoComplete="off"
             readOnly={pending !== null}
             aria-busy={pending === -1 || undefined}
@@ -212,20 +228,13 @@ export function AskCard({
             }}
           />
         ) : null}
+        {mode === "dock" && (typeBelow || waiting) ? (
+          <span className="askhint">
+            {[typeBelow ? "也可以在下面直接说" : "", waiting ? `后面还有 ${waiting} 个问题` : ""].filter(Boolean).join("，")}
+          </span>
+        ) : null}
       </div>
-    </>
-  );
-
-  // On the overview the item carries the question; the ask's body sits in it directly.
-  if (mode === "overview") return inner;
-
-  return (
-    <div className="ask">
-      <div className="q">
-        <Markdown text={ask.question} />
-      </div>
-      <div className="in2">{inner}</div>
-    </div>
+    </section>
   );
 }
 

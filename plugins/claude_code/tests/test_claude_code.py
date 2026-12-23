@@ -272,7 +272,78 @@ def test_deny_settings_helper_replaces_an_old_pair() -> None:
 def test_a_relay_model_is_offered_first_and_default() -> None:
     models = worker("claude", model="relay-model", base_url="http://relay").models()
     assert models[0].id == "relay-model" and models[0].default
-    assert [m.id for m in models[1:]] == ["opus", "sonnet", "haiku"]
+    assert [m.id for m in models[1:]] == ["fable", "opus", "sonnet", "haiku"]
+
+
+#: Answers the CLI's three probes; ``initialize`` as Claude Code 2.1.354 does.
+LISTING_CLI = """
+import json, sys
+if "--version" in sys.argv:
+    print("2.1.354 (Claude Code)")
+elif "auth" in sys.argv:
+    print(json.dumps({"loggedIn": True, "authMethod": "oauth"}))
+else:
+    json.loads(sys.stdin.readline())
+    models = [
+        {"value": "default", "displayName": "Default", "description": "Opus 5.6 · Best"},
+        {"value": "opus", "displayName": "Opus", "supportsEffort": True,
+         "description": "Opus 5.6 · For complex work · $4/$20 per Mtok",
+         "supportedEffortLevels": ["max", "low", "high", "warp"]},
+        {"value": "haiku", "displayName": "Haiku", "description": "Fastest"},
+    ]
+    print("not json")
+    print(json.dumps({"type": "system"}))
+    reply = {"subtype": "success", "request_id": "models", "response": {"models": models}}
+    print(json.dumps({"type": "control_response", "response": reply}), flush=True)
+    sys.stdin.read()
+"""
+
+
+def script(path: Path, body: str) -> str:
+    path.write_text(body)
+    return shlex.join([sys.executable, str(path)])
+
+
+async def test_check_lists_the_models_the_cli_offers(machine: LocalMachine, tmp_path: Path) -> None:
+    engine = worker(script(tmp_path / "claude.py", LISTING_CLI), model="opus")
+    opus, haiku = (await engine.check(machine)).models
+    assert (opus.id, opus.name, opus.default, opus.tier) == ("opus", "Opus 5.6", True, "deep")
+    assert opus.description == "For complex work · $4/$20 per Mtok"
+    # Weakest first, and only efforts Prakta knows.
+    assert opus.effort == ("low", "high", "max")
+    assert (haiku.name, haiku.description, haiku.effort) == ("Haiku", "Fastest", ())
+
+
+async def test_a_cli_that_lists_nothing_reports_no_models(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    silent = LISTING_CLI.split("else:")[0]
+    engine = worker(script(tmp_path / "claude.py", silent))
+    checked = await engine.check(machine)
+    assert checked.installed and checked.logged_in
+    assert checked.models == ()
+    assert [m.id for m in engine.models()] == ["fable", "opus", "sonnet", "haiku"]
+
+
+async def test_a_changed_model_and_effort_reach_the_next_turn(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    engine = worker(replay("cc-error-401"))
+    run = await engine.start(
+        machine, str(tmp_path), "go", model="opus", effort="high", read_only=False
+    )
+    assert isinstance(run, StreamJsonClient)
+    async for item in run.stream():
+        if isinstance(item.event, Ended):
+            break
+    await run.configure(model="haiku", effort="")
+    assert run.state()["launch"]["model"] == "haiku"
+    await run.say("and now?")
+    argv = machine.spawned[-1][0]
+    assert argv[argv.index("--model") + 1] == "haiku"
+    assert "--effort" not in argv
+    assert machine.spawned[0][0].count("--effort") == 1
+    await run.stop()
 
 
 async def test_no_model_picked_runs_the_configured_default(

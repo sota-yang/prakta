@@ -1,33 +1,5 @@
-/* narrow: one column, the tree is a drawer, the right pane is a sheet */
-.only-m{display:none}
+/* 过程 on a narrow window: one column in time order */
 @media (max-width:820px){
-  .only-m{display:inline-grid}
-  .no-m{display:none !important}
-  .app{grid-template-columns:minmax(0,1fr)}
-  .side{position:fixed;inset:0 auto 0 0;width:min(86vw,320px);z-index:40;transform:translateX(-102%);transition:transform .2s;box-shadow:none}
-  .app.side-open .side{transform:none;box-shadow:var(--shadow)}
-  .rp{position:fixed;inset:0;width:auto;z-index:45;border:0}
-  .tabs{padding:0 6px;height:48px}
-  .body{padding:16px 16px 20px}
-  .comp{padding:0 12px 12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
-  .newv{padding:0 12px 6vh;justify-content:flex-end}
-  .item{padding-left:14px}
-  .lrow{grid-template-columns:16px minmax(0,1fr) auto;row-gap:0;padding:8px 10px;min-height:0}
-  /* thing-chain.css loads later and forces .w back to flex; win the cascade here */
-  .lrow > .w{display:none !important}
-  .lrow .nw{grid-column:2/4;grid-row:2;margin-top:-2px}
-  /* the top tab bar already names the session; the sticky header keeps only actions */
-  .chead{min-height:0;padding:2px 0;margin-top:-6px;margin-bottom:4px}
-  .chead .who{display:none}
-  .chead{justify-content:flex-end;gap:4px 4px;overflow:visible}
-  .chead .gbtn{margin-right:0;padding:0 6px}
-  .chead > .at:not(.mono):not(.started){display:none}
-  .chead .agl{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .b{max-width:88%}
-  .sheet{grid-template-columns:1fr;grid-template-rows:auto 1fr;width:100vw;height:100dvh;border-radius:0;border:0}
-  .sheet .snav{display:flex;gap:4px;border-right:0;border-bottom:1px solid var(--line);padding:10px 8px;overflow:auto}
-  .sheet .snav h3{display:none}
-  .sheet .snav .row{width:auto}
   .lane-heads,.lane-guides{display:none}
   .lanes{border:0;padding:0;background:transparent}
   .lane-row{grid-template-columns:44px 1fr;padding:4px 0}
@@ -40,29 +12,15 @@
   .hand .lb{position:static;text-align:left}
   .hand .lb-names{display:inline}
   .hand > div{display:none}
-  .files{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .files .ftree{border-right:0;border-bottom:1px solid var(--line);max-height:34vh}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:0s !important;transition-duration:0s !important}
   .st.run::before{border-top-color:var(--fg2)}
 }
-/* .br stays flex (name + 本地 tag on one line, name ellipsizes); only the
-   subtitle .now needs block so its ellipsis applies. */
-.row.wt .now{display:block}
-.row > svg{color:var(--fg2)}
-
+/* fingers need bigger targets */
 @media (max-width:820px),(pointer:coarse){
-  .ib{min-width:40px;min-height:40px}
-  .side .find,.side .newchat{height:40px}
-  .side .sec{height:auto;min-height:40px}
-  .side .row,.side .row.more{min-height:40px}
-  .side .row-main{min-height:40px}
-  .side .foot .lk{min-height:40px}
-  .row .hov{display:inline-grid}
-  .files .n{min-height:40px}
-  .tab,.rtab{min-height:40px}
-  .pal .it,.menu .mi{min-height:40px}
+  .ib{min-width:38px;min-height:38px}
+  .tab,.rtab,.pal .it,.menu .mi,.plist .n{min-height:40px}
   .tab .x,.rtab .x{opacity:1;position:relative}
   .tab .x::after,.rtab .x::after{content:"";position:absolute;left:50%;top:50%;width:40px;height:40px;transform:translate(-50%,-50%)}
 }

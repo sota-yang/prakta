@@ -1,7 +1,7 @@
 {
   "id": "wnoeta",
   "kind": "worker",
-  "title": "overview-cards",
+  "title": "让插件往首页放卡片",
   "actor": {
     "kind": "worker",
     "id": "cc",

@@ -17,11 +17,16 @@ import { Markdown, FrontMatter } from "../components/Markdown";
 import { CodeView, DiffView, BrowserPanel, RowsView } from "../components/panes";
 import { DiffList, FileTree } from "../components/panes";
 import { AgentFileTree, ChangeCard } from "../components/AgentFiles";
-import { Card, Crow, MRow, StatTiles, ListRow, Chain } from "../components/Overview";
+import { DiffLines } from "../components/DiffLines";
+import { ModelButton } from "../components/ModelPicker";
+import { ResultCard } from "../components/ResultCard";
+import { RunRow } from "../components/RunRow";
+import { ShellContext, type Shell } from "../app/shellContext";
+import { workerDefault, workerSources, type ModelValue } from "../app/modelChoice";
 import { Segmented as Seg } from "../components/controls";
 import { actor } from "./fixtures/mapDemo";
 import { example } from "../mock/examples";
-import type { Ask, Diff, Preview, SessionTrace } from "../api/types";
+import type { Ask, Diff, GeneralSettings, Preview, SessionTrace, Worker } from "../api/types";
 
 const GALLERY_MD = [
   "**结论**：重试改成 *指数退避*，见 https://example.com/pr/41",
@@ -63,13 +68,17 @@ export function ComponentsGallery() {
   const [seg, setSeg] = useState("lanes");
   const [draft, setDraft] = useState("");
   const [showPalette, setShowPalette] = useState(false);
+  const [model, setModel] = useState<ModelValue | null>(null);
   const toast = useToast();
   const menu = useMenu();
   const ask = example<Ask>("getAsk", "a502")!;
   const trace = example<SessionTrace>("getSessionTrace")!.trace;
   const diff = example<Diff>("getSessionDiff", "w502")!;
+  const workers = example<{ items: Worker[] }>("listWorkers")!.items;
   const preview = example<Preview>("getSessionPreview")!;
 
+  // The model button is the one component here that reads the shell.
+  const shell = { pro: false, menu: menu.open } as Partial<Shell> as Shell;
   return (
     <div className="body" style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 28px 80px" }}>
       <h1 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Component gallery</h1>
@@ -158,7 +167,7 @@ export function ComponentsGallery() {
 
       <Section title="Ask card">
         <div style={{ width: 560 }}>
-          <AskCard ask={ask} keys onAnswer={() => toast.toast("answer")} />
+          <AskCard ask={ask} mode="card" onAnswer={() => toast.toast("answer")} />
         </div>
         <div style={{ width: 420 }}>
           <AskCard ask={{ ...ask, state: "answered", answer: { kind: "option", option_index: 0 } }} />
@@ -204,21 +213,34 @@ export function ComponentsGallery() {
         </div>
       </Section>
 
-      <Section title="Overview primitives">
-        <div style={{ width: "100%" }}>
-          <StatTiles waiting={2} running={4} doneToday={8} conversations={17} tokensWan={184} />
+      <Section title="Work in progress / result">
+        <div className="runs" style={{ width: 520 }}>
+          <RunRow state="run" actor={A.cc} title="修 502" now="make check" onClick={() => {}} />
+          <RunRow state="wait" actor={A.codex} title="评审 fix-502" now="等你确认" onClick={() => {}} />
         </div>
-        <div style={{ width: 360 }}>
-          <ListRow state="run" title="修 502" who={<Aic actor={A.cc} size="xs" />} now="gh pr merge" time="16 分" />
-          <ListRow state="done" done title="回客户甲" who="工作" now="发出去了" time="13:48" />
+        <div style={{ width: 560 }}>
+          <ResultCard
+            notes={[
+              { path: "relay/forward.py", why: "失败后先等一会儿再试，最多 3 次" },
+              { path: "relay/config.py", why: "上游超时从 30 秒放宽到 60 秒" },
+              { path: "tests/test_forward_retry.py", why: "" },
+            ]}
+            changes={{ added: "+38", removed: "−9" }}
+            onOpen={() => {}}
+            onPreview={() => {}}
+          />
         </div>
-        <div style={{ width: 320 }}>
-          <Card title="用量" count="今天 184 万">
-            <MRow name={<span className="mono">claude-opus-5-5</span>} value={118} max={118} sub="Claude Code" />
-            <Crow actor={A.cs} title="relaydesk 客服" sub="用户群，6 个私聊" right={7} />
-          </Card>
-        </div>
-        <Chain actors={[{ label: "你" }, { actor: A.cs, label: "relaydesk 客服" }, { actor: A.cc, label: "Claude Code" }]} />
+      </Section>
+
+      <Section title="Model picker">
+        <ShellContext.Provider value={shell}>
+          <ModelButton
+            sources={workerSources(workers)}
+            value={model ?? workerDefault(workers[0])}
+            tiers={example<GeneralSettings>("getGeneralSettings")!.quick_tiers ?? []}
+            onChange={setModel}
+          />
+        </ShellContext.Provider>
       </Section>
 
       <Section title="Trace lanes">
@@ -230,6 +252,7 @@ export function ComponentsGallery() {
       <Section title="Diff / code / terminal / browser / PR">
         <div style={{ width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <DiffView files={diff.files.slice(0, 1)} />
+          <DiffLines file={diff.files[1]!} onLine={() => {}} />
           <CodeView
             lines={[
               [1, "async def forward(req, upstream):", false],
@@ -276,7 +299,7 @@ export function ComponentsGallery() {
           <AgentFileTree
             selectedId="agent"
             nodes={[
-              { id: "owner", kind: "file", path: "USER.md", note: "所有 Bot 共用", depth: 0 },
+              { id: "owner", kind: "file", path: "USER.md", note: "所有助手共用", depth: 0 },
               { id: "dir", path: "agents/cs/", kind: "dir", depth: 0 },
               { id: "agent", kind: "file", path: "SOUL.md", note: "昨天改过", depth: 1 },
               { id: "index", kind: "file", path: "MEMORY.md", note: "12 条", depth: 2 },

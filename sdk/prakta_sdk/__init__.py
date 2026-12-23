@@ -41,6 +41,7 @@ from .machine import (
     Machine,
     MachineInfo,
     Process,
+    ask_engine,
     capture,
     home_path,
 )
@@ -64,6 +65,8 @@ from .skills import SERVER_ONLY_SKILLS, install_skill_plugin, install_skills, sk
 from .stream_json import ControlAnswer, StreamJsonClient, StreamSpec
 from .vocab import ActorRef, Ask, Place, Session, SessionEntry, Thing, ThingTrace, TreeNode
 from .worker import (
+    EFFORTS,
+    TIERS,
     BufferedRun,
     CheckResult,
     ModelInfo,
@@ -94,12 +97,14 @@ ENTRY_CHANNELS = "noeta.channels"
 
 __all__ = [
     "API",
+    "EFFORTS",
     "ENTRY_CARDS",
     "ENTRY_CHANNELS",
     "ENTRY_JOBS",
     "ENTRY_PANELS",
     "ENTRY_WORKERS",
     "SERVER_ONLY_SKILLS",
+    "TIERS",
     "UI_API",
     "ActorRef",
     "Ask",
@@ -159,6 +164,7 @@ __all__ = [
     "Url",
     "Usage",
     "Worker",
+    "ask_engine",
     "callback",
     "capture",
     "event_from_json",

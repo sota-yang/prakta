@@ -77,8 +77,8 @@ HEADER_NAMES = {
 }
 #: The subjects the agents block commits with, newest pattern first.
 _SUBJECTS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"^Create USER\.md and agent (\S+)$"), "建了 USER.md 和 Bot {0}"),
-    (re.compile(r"^Create agent (\S+): .+$"), "建了 Bot {0}"),
+    (re.compile(r"^Create USER\.md and agent (\S+)$"), "建了 USER.md 和助手 {0}"),
+    (re.compile(r"^Create agent (\S+): .+$"), "建了助手 {0}"),
     (re.compile(r"^Set (\w+) in (.+)$"), "改了{key}"),
     (re.compile(r"^Revert ([0-9a-f]{7})[0-9a-f]* on (.+)$"), "退回了 {0} 的改动"),
     (re.compile(r"^Apply approved change (.+)$"), "按你批准的改了 {file}"),
@@ -251,7 +251,7 @@ async def things_view(api: Api, agent_id: str) -> dict[str, Any]:
 SHARED_SKILLS = "shared"
 PLUGIN_SKILLS = "plugin"
 #: Scope label shown in the settings → 技能 tree (prototype wording).
-SHARED_LABEL = "所有 Bot 和 Agent"
+SHARED_LABEL = "所有助手"
 
 
 def skill_id(agent_id: str, name: str) -> str:

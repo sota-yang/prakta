@@ -6,12 +6,16 @@ import type {
   AgentDetail,
   AgentUpdate,
   AgentThings,
+  AppearanceSettings,
+  AppearanceUpdate,
   AskAnswer,
   Binding,
   BindingCreate,
   Branch,
+  GeneralSettings,
   LiveClientMessage,
-  PluginDetail,
+  Machine,
+  ModelsConfig,
   Project,
   ProjectCreate,
   ProviderCreate,
@@ -22,12 +26,16 @@ import type {
   ScheduleUpdate,
   SessionCreate,
   SessionEntry,
+  SessionTarget,
+  SessionUpdate,
   TreeProjectBranch,
   UnboundChat,
   WorkerUpdate,
 } from "../api/types";
+import type { components } from "../api/schema.gen";
 import { MockDb } from "./db";
 import { clone, example, exampleKeys } from "./examples";
+import { MockPlugins } from "./plugins";
 import { Story } from "./story";
 
 // MSW handlers that serve schemas/examples as the whole API, plus the
@@ -40,9 +48,7 @@ const STATIC_GETS: Array<[string, string]> = [
   ["/api/agents/:agentId/files/:fileId", "getAgentFile"],
   ["/api/agents/:agentId/files/:fileId/history", "listAgentFileHistory"],
   ["/api/owner/profile", "getOwnerProfile"],
-  ["/api/models", "getModels"],
   ["/api/providers", "listProviders"],
-  ["/api/machines", "listMachines"],
   ["/api/machines/:machineId", "getMachine"],
   ["/api/projects", "listProjects"],
   ["/api/projects/:projectId", "getProject"],
@@ -61,14 +67,7 @@ const STATIC_GETS: Array<[string, string]> = [
   ["/api/skills", "listSkills"],
   ["/api/skills/:skillId", "getSkill"],
   ["/api/skills/:skillId/files/:path", "getSkillFile"],
-  ["/api/plugins", "listPlugins"],
-  ["/api/plugins/:pluginId", "getPlugin"],
-  ["/api/plugins/:pluginId/settings", "getPluginSettings"],
-  ["/api/market/sources", "listMarketSources"],
-  ["/api/market/entries", "listMarketEntries"],
   ["/api/market/entries/:entryId", "getMarketEntry"],
-  ["/api/settings/general", "getGeneralSettings"],
-  ["/api/settings/appearance", "getAppearanceSettings"],
   ["/api/settings/about", "getAbout"],
   ["/api/usage", "getUsage"],
 ];
@@ -106,6 +105,11 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
   let signedIn = !opts.signedOut;
   const bindings = clone(example<{ items: Binding[] }>("listBindings")?.items ?? []);
   let unbound = clone(example<{ items: UnboundChat[] }>("listUnboundChats")?.items ?? []);
+  const general = example<GeneralSettings>("getGeneralSettings")!;
+  const appearance = example<AppearanceSettings>("getAppearanceSettings")!;
+  const models = example<ModelsConfig>("getModels")!;
+  const machines = example<{ items: Machine[] }>("listMachines")!.items;
+  const plugins = new MockPlugins(db);
 
   /** SOUL.md bodies of the Bots created in this world (the demo ones come from examples). */
   const personas = new Map<string, string>();
@@ -121,6 +125,17 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       soul: { id: "agent", path: `${home}/SOUL.md`, kind: "soul", body_md: personas.get(id) ?? "" },
       memory: { total_count: 0 },
     } as AgentDetail;
+  };
+  /** Stands in for the server's model: a project named in the text, or words about code, mean coding. */
+  const pickTarget = (text: string): SessionTarget => {
+    const lower = text.toLowerCase();
+    const known = allProjects();
+    const named = known.find((p) => lower.includes(p.id.toLowerCase()));
+    const coding = !!named || /代码|修|bug|测试|分支|重构|报错|[a-z_]+\.(py|ts|tsx|js|css|go|rs)\b/i.test(text);
+    const agent = db.agents.find((a) => a.is_owner_assistant) ?? db.agents[0]!;
+    return coding
+      ? { kind: "worker", id: general.default_coder ?? db.workers[0]!.id, project_id: (named ?? known[0])?.id ?? null, reason: "要改代码", picked: true }
+      : { kind: "agent", id: agent.id, project_id: null, reason: "日常的事", picked: true };
   };
   const guard = <T>(fn: () => T) => (signedIn ? fn() : unauthorized());
   const allProjects = () => [...db.tree.projects.map((p) => p.project), ...(db.tree.quiet_projects ?? [])];
@@ -267,6 +282,21 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       return HttpResponse.json(story.create(body), { status: 201 });
     }),
     http.get("*/api/sessions/:sessionId", ({ params }) => guard(() => json(db.sessions.get(String(params.sessionId))))),
+    http.post("*/api/sessions/target", async ({ request }) => {
+      if (!signedIn) return unauthorized();
+      const { text } = (await request.json()) as { text?: string };
+      return text?.trim() ? json(pickTarget(text)) : invalid("text is required");
+    }),
+    http.patch("*/api/sessions/:sessionId", async ({ params, request }) => {
+      if (!signedIn) return unauthorized();
+      const s = db.sessions.get(String(params.sessionId));
+      if (!s) return notFound();
+      if (s.kind !== "worker") return invalid("only coding conversations pick their own model");
+      const { model, effort } = (await request.json()) as SessionUpdate;
+      const known = db.workers.find((w) => w.id === s.actor.id)?.models ?? [];
+      if (model && !known.some((m) => m.id === model)) return invalid(`${s.actor.name} has no model ${model}`);
+      return json(db.patchSession(s.id, { ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) }));
+    }),
     http.post("*/api/sessions/:sessionId/stop", ({ params }) =>
       guard(() => json(story.stopSession(String(params.sessionId)))),
     ),
@@ -429,18 +459,29 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       if (!db.updateAgent(id, body)) return notFound();
       return json(agentDetail(id));
     }),
+    http.get("*/api/settings/general", () => guard(() => json(general))),
     http.put("*/api/settings/general", async ({ request }) => {
       if (!signedIn) return unauthorized();
-      return json({ ...(example("getGeneralSettings") as object), ...((await request.json()) as object) });
+      const { quick_tiers: tiers, ...rest } = (await request.json()) as components["schemas"]["GeneralSettingsUpdate"];
+      Object.assign(general, rest);
+      const defaults = example<GeneralSettings>("getGeneralSettings")!.quick_tiers ?? [];
+      general.quick_tiers = (general.quick_tiers ?? []).map((t) => {
+        const choice = tiers?.[t.tier];
+        if (choice === undefined) return t;
+        return choice ? { ...t, ...choice, custom: true } : defaults.find((d) => d.tier === t.tier)!;
+      });
+      return json(general);
     }),
+    http.get("*/api/settings/appearance", () => guard(() => json(appearance))),
     http.put("*/api/settings/appearance", async ({ request }) => {
       if (!signedIn) return unauthorized();
-      return json({ ...(example("getAppearanceSettings") as object), ...((await request.json()) as object) });
+      return json(Object.assign(appearance, (await request.json()) as AppearanceUpdate));
     }),
+    http.get("*/api/models", () => guard(() => json(models))),
     http.put("*/api/models/default", async ({ request }) => {
       if (!signedIn) return unauthorized();
-      const body = (await request.json()) as { model?: string };
-      return json({ ok: true, default_model: body.model });
+      models.default_model = ((await request.json()) as { model: string }).model;
+      return json({ ok: true, default_model: models.default_model });
     }),
     http.put("*/api/skills/:skillId/files/:path", async ({ params, request }) => {
       if (!signedIn) return unauthorized();
@@ -450,49 +491,46 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       const skillFile = (example("getSkillFile", skillFileKey(String(params.skillId), String(params.path))) ?? {}) as Record<string, unknown>;
       return json({ ...skillFile, content: body.content ?? "" });
     }),
-    http.get("*/api/plugins/:pluginId/settings", ({ params }) =>
-      guard(() => {
-        const id = String(params.pluginId);
-        const base = (example("getPluginSettings") ?? {}) as Record<string, unknown>;
-        // Plugins with manifest declarations in the contract additions.
-        const fields = PLUGIN_SETTINGS_FIELDS[id] ?? (base.fields as unknown[]) ?? [];
-        const secretFields = PLUGIN_SECRET_FIELDS[id] ?? [];
-        return json({ ...base, fields, secret_fields: secretFields, secrets_configured: id === "tg" ? ["bot_token"] : [] });
-      }),
-    ),
-    http.put("*/api/plugins/:pluginId/settings", async ({ request }) => {
+    http.get("*/api/plugins", () => guard(() => json({ items: plugins.list() }))),
+    http.get("*/api/plugins/:pluginId", ({ params }) => guard(() => json(plugins.detail(String(params.pluginId))))),
+    http.get("*/api/plugins/:pluginId/settings", ({ params }) => guard(() => json(plugins.settings(String(params.pluginId))))),
+    http.put("*/api/plugins/:pluginId/settings", async ({ params, request }) => {
       if (!signedIn) return unauthorized();
-      const body = (await request.json()) as Record<string, unknown>;
-      return json({ values: body, secrets_configured: Object.keys(body).filter((k) => /token|secret|key/i.test(k)), fields: [] });
+      return json(plugins.saveSettings(String(params.pluginId), (await request.json()) as Record<string, unknown>));
     }),
-    http.post("*/api/plugins/:pluginId/enable", () => guard(() => json({ ok: true, enabled: true }))),
-    http.post("*/api/plugins/:pluginId/disable", () => guard(() => json({ ok: true, enabled: false }))),
-    http.post("*/api/plugins/:pluginId/update", () => guard(() => json({ ok: true, version: "0.2.2" }))),
-    http.delete("*/api/plugins/:pluginId", () => guard(() => new HttpResponse(null, { status: 204 }))),
+    http.post("*/api/plugins/:pluginId/enable", ({ params }) =>
+      guard(() => json(plugins.change(String(params.pluginId), { enabled: true }))),
+    ),
+    http.post("*/api/plugins/:pluginId/disable", ({ params }) =>
+      guard(() => json(plugins.change(String(params.pluginId), { enabled: false }))),
+    ),
+    http.post("*/api/plugins/:pluginId/update", ({ params }) => guard(() => json(plugins.update(String(params.pluginId))))),
+    http.delete("*/api/plugins/:pluginId", ({ params }) =>
+      guard(() => (plugins.uninstall(String(params.pluginId)) ? new HttpResponse(null, { status: 204 }) : notFound())),
+    ),
     http.post("*/api/plugins/:pluginId/check-update", ({ params }) =>
       guard(() => {
-        const p = example<PluginDetail>("getPlugin", String(params.pluginId));
+        const p = plugins.detail(String(params.pluginId));
         return p ? json({ current_version: p.version ?? "", update: p.update ?? null }) : notFound();
       }),
     ),
     http.post("*/api/providers", async ({ request }) => {
       if (!signedIn) return unauthorized();
       const body = (await request.json()) as ProviderCreate;
-      return HttpResponse.json(
-        {
-          id: body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-          name: body.name,
-          kind: body.kind ?? "openai_compat",
-          endpoint: body.endpoint ?? null,
-          key_masked: body.api_key ? `${body.api_key.slice(0, 3)}…${body.api_key.slice(-3)}` : null,
-          enabled: true,
-          status: "unknown",
-          status_text: "",
-          models: body.models ?? [],
-          model_count: body.models?.length ?? 0,
-        },
-        { status: 201 },
-      );
+      const provider: ModelsConfig["providers"][number] = {
+        id: body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        name: body.name,
+        kind: body.kind ?? "openai_compat",
+        endpoint: body.endpoint ?? null,
+        key_masked: body.api_key ? `${body.api_key.slice(0, 3)}…${body.api_key.slice(-3)}` : null,
+        enabled: true,
+        status: "unknown",
+        status_text: "",
+        models: body.models ?? [],
+        model_count: body.models?.length ?? 0,
+      };
+      models.providers.push(provider);
+      return HttpResponse.json(provider, { status: 201 });
     }),
     http.get("*/api/workers", () => guard(() => json({ items: db.workers }))),
     http.patch("*/api/workers/:workerId", async ({ params, request }) => {
@@ -502,31 +540,29 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       db.workers[i] = { ...db.workers[i]!, ...((await request.json()) as WorkerUpdate) };
       return json(db.workers[i]);
     }),
+    http.get("*/api/market/entries", () => guard(() => json({ items: plugins.market }))),
     http.post("*/api/market/entries/:entryId/install", ({ params }) =>
       guard(() => {
-        // The server's InstallResult: the installed plugin, named apart from the entry.
-        const entry = example<{ id: string; kind: string; name: string; needs_after_install?: unknown[] }>("getMarketEntry", String(params.entryId));
-        if (!entry) return notFound();
-        const needs = (entry.needs_after_install ?? []).length > 0;
-        const plugin = { id: entry.id.replace(/^m-/, ""), kind: entry.kind, name: entry.name, enabled: true, has_settings: needs };
-        return HttpResponse.json({ plugin, needs_configuration: needs, card_added: false, message: null }, { status: 201 });
+        const result = plugins.install(String(params.entryId));
+        return result ? HttpResponse.json(result, { status: 201 }) : notFound();
       }),
     ),
+    http.get("*/api/market/sources", () => guard(() => json({ items: plugins.sources }))),
     http.post("*/api/market/sources", async ({ request }) => {
       if (!signedIn) return unauthorized();
-      const body = (await request.json()) as { repo?: string };
-      return HttpResponse.json({ id: body.repo, repo: body.repo }, { status: 201 });
+      const { repo } = (await request.json()) as { repo: string };
+      plugins.sources.push({ id: repo, repo });
+      return HttpResponse.json({ id: repo, repo }, { status: 201 });
     }),
-    http.post("*/api/machines/:machineId/workers/:workerId/install", ({ params }) =>
-      guard(() =>
-        json({
-          worker_id: String(params.workerId),
-          machine_id: String(params.machineId),
-          state: "installing",
-          status_text: "装着…",
-        }),
-      ),
+    http.post("*/api/machines/:machineId/workers/:workerId/:action", ({ params }) =>
+      guard(() => json(plugins.installWorker(String(params.machineId), String(params.workerId)))),
     ),
+    http.get("*/api/machines", () => guard(() => json({ items: machines }))),
+    http.patch("*/api/machines/:machineId", async ({ params, request }) => {
+      if (!signedIn) return unauthorized();
+      const machine = machines.find((m) => m.id === String(params.machineId));
+      return json(machine && Object.assign(machine, (await request.json()) as Partial<Machine>));
+    }),
     http.post("*/api/machines", async ({ request }) => {
       if (!signedIn) return unauthorized();
       const body = (await request.json().catch(() => ({}))) as { name?: string };
@@ -781,25 +817,6 @@ function skillFileKey(skillId: string, path: string): string | undefined {
   if (skillId === "lark-im" && path === "SKILL.md") return "lark-im";
   return undefined;
 }
-
-/** Manifest-declared settings/secrets for the plugin-settings demo. */
-const PLUGIN_SETTINGS_FIELDS: Record<string, Array<Record<string, unknown>>> = {
-  news: [
-    { key: "morning_brief", type: "boolean", title: "早报", default: true },
-    { key: "brief_time", type: "choice", title: "推送时间", options: [{ value: "09:00", label: "09:00" }, { value: "12:00", label: "12:00" }] },
-    { key: "focus", type: "text", title: "挑的标准" },
-  ],
-  tg: [
-    { key: "allow_groups", type: "boolean", title: "接收群消息", default: true },
-  ],
-};
-
-const PLUGIN_SECRET_FIELDS: Record<string, Array<Record<string, unknown>>> = {
-  tg: [{ key: "BOT_TOKEN", title: "Bot token", required: true }],
-  fs: [{ key: "APP_SECRET", title: "应用密钥", required: true }],
-  search: [{ key: "SEARCH_API_KEY", title: "搜索 API key" }],
-  news: [{ key: "NEWS_API_KEY", title: "资讯源 key" }],
-};
 
 /** `/api/live`: topic subscriptions, snapshots on subscribe, fan-out of mock changes. */
 function liveHandler(db: MockDb): WebSocketHandler {

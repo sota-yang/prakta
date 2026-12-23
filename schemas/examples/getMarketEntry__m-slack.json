@@ -1,9 +1,9 @@
 {
   "id": "m-slack",
   "kind": "channel",
-  "icon": "web",
+  "icon": "slack",
   "name": "Slack",
-  "desc": "频道和私聊接给 Agent",
+  "desc": "在频道里 @ 助手就能交代事情，做完在原处回复",
   "source": "prakta-plugins",
   "version": "0.2.0",
   "source_commit": "b080a84",
@@ -19,6 +19,18 @@
       "what": "渠道",
       "detail": "Slack 的频道和私聊"
     }
+  ],
+  "service": "slack",
+  "examples": [
+    "把 #反馈 里今天的问题整理给我",
+    "有人在频道里 @ 我就提醒我"
+  ],
+  "abilities": [
+    "读取你选中的频道",
+    "在这些频道里回复"
+  ],
+  "limits": [
+    "看不到你没选的频道和私信"
   ],
   "overview_card_on_install": null,
   "installed": false

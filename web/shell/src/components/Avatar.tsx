@@ -1,58 +1,31 @@
 import type { CSSProperties } from "react";
 import { Icon, type IconName } from "../icons";
+import { BrandMark, type BrandSize } from "../icons/brand";
 import { hueOf, type ActorRef } from "../api/types";
 
-/** Agent colour hue inline style, matching `aic()` in the prototype. */
+/** An assistant's hue as the inline variable its tint is drawn from. */
 export function hueStyle(hue?: number): CSSProperties {
   return hue == null ? {} : ({ "--h": String(hue) } as CSSProperties);
 }
 
-export type AicSize = "base" | "sm" | "xs";
-
-const sizeClass: Record<AicSize, string> = {
-  base: "",
-  sm: "sm",
-  xs: "xs",
-};
+export type AicSize = BrandSize;
 
 /**
- * Identity mark: an Agent is a round tinted glyph in its own colour; a worker
- * is a dark square with its engine mark; the owner is a round accent mark.
- * Mirrors `aic(id, cls)` (prototype L1384).
+ * Identity mark: an assistant is a round glyph tinted with its own hue, a
+ * coding agent its engine's brand mark, the owner a round accent mark.
  */
-export function Aic({
-  actor,
-  size = "base",
-  className,
-}: {
-  actor: ActorRef;
-  size?: AicSize;
-  className?: string;
-}) {
-  const cls = ["aic", sizeClass[size], className].filter(Boolean).join(" ");
-  if (actor.kind === "owner") {
-    return (
-      <span className={`${cls} me`} aria-hidden="true">
-        <Icon name="person" />
-      </span>
-    );
-  }
-  if (actor.kind === "worker") {
-    const icon = (actor.icon ?? actor.id ?? "cc") as IconName;
-    return (
-      <span className={`${cls} eng`} aria-hidden="true">
-        <Icon name={icon} />
-      </span>
-    );
-  }
+export function Aic({ actor, size = "base", className }: { actor: ActorRef; size?: AicSize; className?: string }) {
+  if (actor.kind === "worker") return <BrandMark name={actor.icon ?? actor.id ?? "cc"} size={size} />;
+  const cls = ["aic", size, actor.kind === "owner" ? "me" : "", className].filter(Boolean).join(" ");
+  const tint = actor.kind === "owner" ? undefined : hueStyle(hueOf(actor.color));
   return (
-    <span className={`${cls} agt`} style={hueStyle(hueOf(actor.color))} aria-hidden="true">
-      <Icon name={(actor.icon as IconName) ?? "person"} />
+    <span className={cls} style={tint} aria-hidden="true">
+      <Icon name={actor.kind === "owner" ? "person" : ((actor.icon as IconName) ?? "person")} />
     </span>
   );
 }
 
-/** Outside person: grey circle with the first character of the name (prototype `pav`). */
+/** Outside person: grey circle with the first character of the name. */
 export function Pav({ name, className }: { name: string; className?: string }) {
   const ch = name.replace(/^@/, "").slice(0, 1).toUpperCase();
   return (
@@ -62,7 +35,7 @@ export function Pav({ name, className }: { name: string; className?: string }) {
   );
 }
 
-/** The brand squircle with a centred P (prototype MARK, L1366). */
+/** The brand squircle with a centred P . */
 export function LogoMark({ className = "mark" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
@@ -85,7 +58,7 @@ export function LogoMark({ className = "mark" }: { className?: string }) {
   );
 }
 
-/** Colour dot for the colour menu (prototype `.cdot`). */
+/** Colour dot for the colour menu . */
 export function ColorDot({ hue }: { hue: number }) {
   return <span className="cdot" style={hueStyle(hue)} aria-hidden="true" />;
 }

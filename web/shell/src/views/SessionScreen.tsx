@@ -1,32 +1,41 @@
 import { useQueries } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api, must } from "../api/client";
 import { qk } from "../api/liveCache";
 import { useLiveTopics } from "../api/LiveProvider";
 import {
   useAgentThings,
+  useBranchDiff,
   useLiveTail,
   useMergeBranch,
-  useModels,
   useSendMessage,
   useSession,
   useSessionContext,
   useSessionEntries,
+  useSessionPreview,
   useSessions,
-  useStopSession,
   useTree,
-  useUpdateAgent,
   useWorkers,
 } from "../api/queries";
-import { cjkSpace, clock, type Ask, type Session } from "../api/types";
-import { SessionView, type MergeControl } from "../components/SessionView";
-import { EarlierEntries } from "../components/EarlierEntries";
-import { MergeNotice, hasChanges, mergeOutcome, type MergeOutcome } from "../components/MergeNotice";
-import type { TimelineCallbacks } from "../components/Timeline";
-import { ListRow, SectionHeader } from "../components/Overview";
-import { handoffTarget, useAgentLookup, useMachinesInfo, useSessionLookup } from "../app/lookups";
+import { channelName, cjkSpace, type Ask, type Session, type SessionEntry } from "../api/types";
+import { baseLabel, handoffTarget, useAgentLookup, useMachinesInfo, useSessionLookup } from "../app/lookups";
+import { findWorkspaceRow, workspaceKey } from "../app/router";
 import { useShell } from "../app/shellContext";
-import { findWorkspaceRow } from "../app/router";
+import { canStop, useStopRun } from "../app/useStopRun";
+import { changeNotes, splitChanges } from "../components/changeNotes";
+import type { ComposerHandle } from "../components/Composer";
+import { ComposerAdds } from "../components/ComposerAdds";
+import { Button } from "../components/controls";
+import { ActorButton, ChangesButton, ConversationHeader } from "../components/ConversationHeader";
+import { EarlierEntries } from "../components/EarlierEntries";
+import type { MenuItem } from "../components/Menu";
+import { MergeNotice, hasChanges, mergeOutcome, type MergeOutcome } from "../components/MergeNotice";
+import { RunRow } from "../components/RunRow";
+import { SessionView } from "../components/SessionView";
+import type { LatestResult, TimelineCallbacks } from "../components/Timeline";
+import { editedFiles } from "../components/workSteps";
+import { Icon } from "../icons";
+import { useConversationModel } from "./conversationModel";
 
 /** Asks referenced by a session (its own and the ones its entries show). */
 export function useAskMap(ids: string[]): Map<string, Ask> {
@@ -45,9 +54,12 @@ function combineAsks(results: Array<{ data?: Ask }>): Map<string, Ask> {
   return m;
 }
 
+const isLive = (s: Pick<Session, "status">) => s.status === "running" || s.status === "waiting";
+
 /**
- * A conversation or worker session in a centre pane (main or split): timeline
- * with live updates, asks answered in place, composer.
+ * A conversation in a centre pane (main or split): timeline with live
+ * updates, the open question and the composer. A split has its own title bar;
+ * a workspace brings its own header.
  */
 export function SessionScreen({
   sessionId,
@@ -56,7 +68,7 @@ export function SessionScreen({
 }: {
   sessionId: string;
   pane?: "main" | "split";
-  /** Shown inside its workspace screen, whose header carries the branch and 合并. */
+  /** Shown under its workspace's header, which carries the branch and 合并. */
   inWorkspace?: boolean;
 }) {
   const shell = useShell();
@@ -67,17 +79,35 @@ export function SessionScreen({
   const lookup = useSessionLookup();
   const agent = useAgentLookup();
   const machines = useMachinesInfo();
-  const models = useModels();
   const send = useSendMessage();
-  const stop = useStopSession();
-  const updateAgent = useUpdateAgent();
+  const stop = useStopRun();
+  const composer = useRef<ComposerHandle>(null);
+
+  const isWorker = !!session && (session.kind === "worker" || session.actor.kind === "worker");
+  const ag = session && !isWorker ? agent(session.actor.id) : undefined;
   const { data: tree } = useTree();
-  const { data: sessionsData } = useSessions();
-  const { data: workersData } = useWorkers();
-  const workerPlugin = (id: string) => workersData?.items.find((w) => w.id === id)?.plugin_id ?? id;
-  const merge = useMergeBranch();
-  const [mergeConfirm, setMergeConfirm] = useState(false);
-  const [merged, setMerged] = useState<MergeOutcome | null>(null);
+  // The tree lists a branch until it is merged or deleted; its change count is the live one.
+  const project = tree?.projects.find((p) => p.project.id === session?.place.project_id);
+  const row =
+    session?.place.branch && !session.workspace_gone
+      ? findWorkspaceRow(project?.branches ?? [], session.place.branch)
+      : undefined;
+  const changes = row?.changes ?? session?.changes;
+  const { data: preview } = useSessionPreview(isWorker ? sessionId : null);
+  const latest = useLatestResult(session, entries, changes);
+  const model = useConversationModel({
+    session,
+    agent: ag,
+    workspace: row ? { branch: row.name, mainCheckout: !!row.main_checkout } : undefined,
+    onStarted: (s) =>
+      inWorkspace && row
+        ? shell.go(workspaceKey(s.place.project_id ?? "", row.name), new URLSearchParams({ session: s.id }))
+        : shell.openSession(s.id),
+  });
+  const merge = useMergeControl(session, {
+    base: baseLabel(session?.base ?? row?.base ?? project?.project.default_branch ?? "", project?.project, shell.pro),
+    offered: isWorker && !inWorkspace && !!row && hasChanges(changes),
+  });
 
   const askIds = useMemo(() => {
     const ids = new Set<string>(session?.open_asks ?? []);
@@ -85,6 +115,7 @@ export function SessionScreen({
     return [...ids];
   }, [session?.open_asks, entries]);
   const asksById = useAskMap(askIds);
+  const hasPreview = !!preview?.url;
   // Stable while the shell is: the timeline's items skip re-rendering on it.
   const cb = useMemo<TimelineCallbacks>(
     () => ({
@@ -93,123 +124,37 @@ export function SessionScreen({
       onSplit: shell.split,
       onAskExtra: (ask, i) => {
         const x = ask.extra_actions?.[i];
-        if (x?.open_pane?.session_id) shell.openWorkerPane(x.open_pane.session_id, (x.open_pane.tab as never) ?? "diff");
+        if (x?.open_pane?.session_id) shell.openWorkerPane(x.open_pane.session_id, x.open_pane.tab ?? undefined);
         else if (x?.open_doc) shell.go(`doc:${x.open_doc.agent_id}:${x.open_doc.file_id}`);
       },
       onDraft: shell.saveAskDraft,
+      onOpenChanges: isWorker ? (path) => shell.openWorkerPane(sessionId, "changes", path) : undefined,
+      onOpenPreview: hasPreview ? () => shell.openWorkerPane(sessionId, "browser") : undefined,
       resolveSession: (id) => handoffTarget(lookup(id)),
     }),
-    [shell, lookup],
+    [shell, lookup, isWorker, sessionId, hasPreview],
   );
 
-  if (isError) return <div className="empty">找不到这个对话。</div>;
+  if (isError) return <div className="body empty">找不到这个对话。</div>;
   if (!session) return <div className="body" />;
 
-  const isWorker = session.kind === "worker" || session.actor.kind === "worker";
-  const ag = isWorker ? undefined : agent(session.actor.id);
-  const isDm = !!ag && ag.dm_session_id === session.id && !ag.is_owner_assistant;
-  const chat = session.place.kind === "chat";
   const draftKey = `s:${session.id}:${pane}`;
-  const terminalWorker =
-    isWorker && ["done", "failed", "interrupted", "cancelled"].includes(session.status);
-  const placeholder = cjkSpace(
-    terminalWorker
-      ? `让${session.actor.name}在原目录中继续运行…`
-      : chat
-        ? `给${session.actor.name}发消息（${session.is_group ? "群成员" : session.title}不可见）…`
-        : `给${session.actor.name}发消息…`,
-  );
-  // Worker runs record the model they started with; a null means the engine
-  // default (the demo replay), so don't substitute the plugin's configured
-  // default here — it is not necessarily what this run used.
-  const model = isWorker ? (session.model ?? undefined) : (ag?.model ?? session.model ?? undefined);
+  const machine = isWorker ? machines.machine(session.machine_id) : undefined;
   // A worker stops on its question, so what the owner types answers it; an
   // agent's question never stops its conversation, so typing stays a message.
   const openAsk = isWorker
-    ? (session.open_asks ?? []).map((id) => asksById.get(id)).find((a) => a && a.state === "open")
+    ? (session.open_asks ?? []).map((id) => asksById.get(id)).find((a) => a?.state === "open")
     : undefined;
-
-  // Agent conversations: picking a model writes the agent's SOUL.md (the same
-  // path as the right-pane picker), so every later turn uses it. A worker's
-  // model is fixed when its run starts — mid-session changes cannot apply.
-  const choices = models.data?.agent_model_choices ?? [];
-  const canPickModel = !isWorker && !!ag && choices.length > 0;
-  const pickModel = (el: HTMLElement) => {
-    if (!ag) return;
-    shell.menu(
-      el,
-      choices.map((m) => ({
-        label: m,
-        mono: true,
-        checked: m === model,
-        onPick: () =>
-          updateAgent.mutate(
-            { agentId: ag.id, body: { model: m } },
-            {
-              onSuccess: () => shell.toast(`已改为 ${m}，下次回复起生效`),
-              onError: () => shell.toast("修改失败，SOUL.md 格式可能有误"),
-            },
-          ),
-      })),
-    );
-  };
-
-  // The tree lists a branch until it is merged or deleted; its change count is the live one.
-  const treeProject = tree?.projects.find((p) => p.project.id === session.place.project_id);
-  const treeBranch =
-    session.workspace_gone || !session.place.branch
-      ? undefined
-      : findWorkspaceRow(treeProject?.branches ?? [], session.place.branch);
-  const base = session.base ?? treeBranch?.base ?? treeProject?.project.default_branch ?? "主分支";
-  // The server refuses while any worker still runs or waits in the branch.
-  const live = (s: Pick<Session, "status">) => s.status === "running" || s.status === "waiting";
-  const branchBusy = (sessionsData?.items ?? []).some(
-    (s) => s.place.project_id === session.place.project_id && s.place.branch === session.place.branch && live(s),
-  );
-  const canMerge =
-    !inWorkspace &&
-    isWorker &&
-    !session.own_terminal &&
-    !live(session) &&
-    !branchBusy &&
-    !session.workspace_gone &&
-    session.can_merge !== false &&
-    !!treeBranch &&
-    hasChanges(treeBranch.changes ?? session.changes) &&
-    merged?.kind !== "merged";
-  const mergeControl: MergeControl | undefined = canMerge
-    ? {
-        base,
-        confirming: mergeConfirm,
-        busy: merge.isPending,
-        onClick: () => {
-          if (!mergeConfirm) {
-            setMergeConfirm(true);
-            return;
-          }
-          if (
-            !window.confirm(
-              `将 ${session.place.branch} 合并到 ${base}？\n\n` +
-                "合并成功后会删除此分支及其工作目录；未保存的文件、终端进程和正在运行的开发服务器可能丢失。",
-            )
-          ) {
-            setMergeConfirm(false);
-            return;
-          }
-          setMergeConfirm(false);
-          merge.mutate(
-            { projectId: session.place.project_id!, branch: session.place.branch!, sessionId: session.id },
-            {
-              onSuccess: (r) => setMerged(mergeOutcome(r)),
-              onError: (e) => setMerged(mergeOutcome(null, e)),
-            },
-          );
-        },
-      }
-    : undefined;
-  const mergeNotice = merged ? (
-    <MergeNotice outcome={merged} base={base} onOpenSession={shell.openSession} onDismiss={() => setMerged(null)} />
-  ) : undefined;
+  const name = session.actor.name;
+  const placeholder = openAsk
+    ? "直接说你的决定，也可以补充想法"
+    : session.status === "running"
+      ? "补充要求，会马上告诉它"
+      : session.place.kind === "chat"
+        ? `给「${name}」发消息，${session.is_group ? "群成员" : session.title}看不到`
+        : isWorker
+          ? cjkSpace(`给${name}发消息`)
+          : `给「${name}」发消息`;
 
   const last = entries?.[entries.length - 1];
   // A live tool card already shows the agent at work.
@@ -217,6 +162,8 @@ export function SessionScreen({
   const scrollKey = `${entries?.length ?? 0}:${last?.text?.length ?? 0}:${last?.tools?.length ?? 0}:${
     tail?.said.length ?? 0
   }:${working}`;
+
+  const stopRun = canStop(session) ? () => stop(session) : undefined;
 
   return (
     <SessionView
@@ -226,44 +173,41 @@ export function SessionScreen({
       disclosure={shell.disclosure}
       drafts={shell.drafts}
       draftKey={draftKey}
-      placeholder={placeholder}
-      machine={isWorker ? machines.machine(session.machine_id) : undefined}
-      scrollKey={scrollKey}
-      tail={tail}
-      working={working}
+      cb={cb}
+      commands={shell.pro}
+      header={
+        inWorkspace ? null : (
+          <SessionHeader
+            session={session}
+            split={pane === "split"}
+            onStop={stopRun}
+            machineName={machine && !machine.isMain ? machine.name : undefined}
+          >
+            {isWorker ? <ChangesButton changes={changes} onClick={() => shell.openWorkerPane(session.id, "changes")} /> : null}
+            {merge.button}
+          </SessionHeader>
+        )
+      }
       lead={
         <>
-          {isDm && ag ? <AgentLead agentId={ag.id} /> : mergeNotice}
+          {ag && ag.dm_session_id === session.id && !ag.is_owner_assistant ? <AgentThings agentId={ag.id} /> : null}
           <EarlierEntries sessionId={session.id} oldestId={entries?.[0]?.id} />
         </>
       }
-      merge={mergeControl}
-      inWorkspace={inWorkspace}
-      onAgent={() =>
-        isWorker
-          ? shell.go("plug", new URLSearchParams({ view: "mine", id: workerPlugin(session.actor.id) }))
-          : shell.openAgentPane(session.actor.id, "afiles")
+      notice={
+        <>
+          {merge.notice}
+          {model.notice}
+        </>
       }
-      onTrace={() => shell.go(`trace:${session.id}`)}
-      onNew={isWorker ? undefined : () => shell.go("new", new URLSearchParams({ who: session.actor.id }))}
-      onOpenParent={() => session.parent_session_id && shell.openSession(session.parent_session_id)}
-      onStop={
-        (session.status === "running" || session.status === "waiting") && !session.own_terminal
-          ? () => {
-              if (
-                session.status === "waiting" &&
-                openAsk &&
-                !window.confirm("还有未回答的问题。停止会关闭这些问题并结束本次运行，确定吗？")
-              ) {
-                return;
-              }
-              stop.mutate(session.id, {
-                onSuccess: () => shell.toast("已停止"),
-                onError: () => shell.toast("停止失败，请重试"),
-              });
-            }
-          : undefined
-      }
+      latest={latest}
+      placeholder={placeholder}
+      machineName={machine?.name}
+      typeAnswers={!!openAsk}
+      scrollKey={scrollKey}
+      tail={tail}
+      working={working}
+      onStop={session.status === "running" ? stopRun : undefined}
       onSend={async (text) => {
         // `shell.answer` already shows the failure toast and rethrows.
         if (openAsk) {
@@ -274,6 +218,7 @@ export function SessionScreen({
             return false;
           }
         }
+        if (model.start) return model.start(text);
         try {
           await send.mutateAsync({ sessionId: session.id, text });
           return true;
@@ -282,32 +227,177 @@ export function SessionScreen({
           return false;
         }
       }}
-      cb={cb}
+      composerRef={composer}
+      composerLeft={
+        <ComposerAdds
+          files={row && project ? { projectId: project.project.id, branch: row.name } : null}
+          agentId={ag?.id}
+          onInsert={(text) => {
+            const draft = shell.drafts.get(draftKey);
+            shell.drafts.set(draftKey, draft && !/\s$/.test(draft) ? `${draft} ${text}` : `${draft}${text}`);
+            requestAnimationFrame(() => composer.current?.focus());
+          }}
+        />
+      }
       composerBar={
-        isWorker ? (
-          <span className="no-m">
-            <span className="pick static" title="Agent 的模型在启动时确定，新建对话时可选择">
-              {session.actor.name} {model ? <span className="mono">{model}</span> : null}
-            </span>
-          </span>
-        ) : canPickModel ? (
-          <span className="no-m">
-            <button type="button" className="pick" onClick={(e) => pickModel(e.currentTarget)} title="更换模型">
-              <span className="mono">{model ?? "默认"}</span>
-            </button>
-            <ContextFill sessionId={session.id} status={session.status} />
-          </span>
-        ) : (
-          <span className="no-m">
-            <span className="pick static" title="没有其他可选模型，请先在 设置 → 模型 中添加">
-              <span className="mono">{model ?? "默认"}</span>
-            </span>
-            <ContextFill sessionId={session.id} status={session.status} />
-          </span>
-        )
+        <>
+          {shell.pro && !isWorker ? <ContextFill sessionId={session.id} status={session.status} /> : null}
+          {model.button}
+        </>
       }
     />
   );
+}
+
+/**
+ * The files the last turn changed, for a coding agent that finished without
+ * listing them itself.
+ */
+function useLatestResult(
+  session: Session | undefined,
+  entries: SessionEntry[] | undefined,
+  changes: Session["changes"],
+): LatestResult | undefined {
+  const since = (entries ?? []).findLastIndex((e) => e.kind === "message" && e.speaker.kind === "owner");
+  const turn = (entries ?? []).slice(since + 1);
+  const wanted =
+    session?.status === "done" &&
+    !session.workspace_gone &&
+    !!session.place.branch &&
+    editedFiles(turn) &&
+    !turn.some((e) => e.kind === "message" && splitChanges(e.text ?? "").notes.length);
+  const { data } = useBranchDiff(wanted ? session.place.project_id : null, session?.place.branch);
+  if (!wanted || !data?.files?.length) return undefined;
+  const why = changeNotes(entries ?? []);
+  const total = { added: `+${data.added ?? 0}`, removed: `−${data.removed ?? 0}` };
+  return { changes: changes ?? total, notes: data.files.map((f) => ({ path: f.path, why: why.get(f.path) ?? "" })) };
+}
+
+/** Title, who does it and where, and what can be done with the conversation. */
+function SessionHeader({
+  session: s,
+  split,
+  machineName,
+  onStop,
+  children,
+}: {
+  session: Session;
+  split: boolean;
+  /** Set when it runs on a machine other than the main one. */
+  machineName?: string;
+  onStop?: () => void;
+  children?: React.ReactNode;
+}) {
+  const shell = useShell();
+  const { data: workers } = useWorkers();
+  const isWorker = s.kind === "worker" || s.actor.kind === "worker";
+  const plugin = workers?.items.find((w) => w.id === s.actor.id)?.plugin_id ?? s.actor.id;
+  const openActor = () => {
+    if (isWorker) shell.go("plug", new URLSearchParams({ id: plugin }));
+    else if (shell.pro) shell.openAgentPane(s.actor.id, "afiles");
+    else shell.go("bots");
+  };
+  const { project_id: projectId, branch } = s.place;
+  const channel = s.place.kind === "chat" ? channelName(s.place.channel ?? s.channel) : undefined;
+  const more = (anchor: HTMLElement) => {
+    const items: MenuItem[] = [];
+    if (onStop) items.push({ icon: <Icon name="stop" />, label: "停止", onPick: onStop });
+    if (!isWorker) {
+      items.push(
+        {
+          icon: <Icon name="edit" />,
+          label: `和「${s.actor.name}」新建对话`,
+          onPick: () => shell.go("home", new URLSearchParams({ who: s.actor.id })),
+        },
+        { icon: <Icon name="sliders" />, label: "编辑这个助手", onPick: () => shell.go(`editbot:${s.actor.id}`) },
+      );
+    } else {
+      items.push({ icon: <Icon name="sliders" />, label: `${s.actor.name} 的设置`, onPick: openActor });
+    }
+    if (shell.pro) items.push({ icon: <Icon name="trace" />, label: "查看完整过程", onPick: () => shell.go(`trace:${s.id}`) });
+    shell.menu(anchor, items);
+  };
+  return (
+    <ConversationHeader
+      pane={!split}
+      onMore={more}
+      title={split ? undefined : <h1 className="el">{s.title}</h1>}
+      about={
+        <>
+          {/* An assistant's main conversation is already titled with its name. */}
+          {split || s.title !== s.actor.name ? <ActorButton actor={s.actor} onClick={openActor} /> : <span>主对话</span>}
+          {channel ? <span>{channel}</span> : null}
+          {projectId ? (
+            shell.pro && branch ? (
+              <span className="mono el">
+                {projectId} / {branch}
+              </span>
+            ) : (
+              <span className="el">{projectId}</span>
+            )
+          ) : null}
+          {machineName ? <span>{machineName}</span> : null}
+          {s.own_terminal ? <span>你在终端里启动的</span> : null}
+          {s.trigger ? <span>{s.trigger}</span> : null}
+          {s.parent_session_id && s.started_by && s.started_by.kind !== "owner" ? (
+            <button type="button" className="lk2" onClick={() => shell.openSession(s.parent_session_id!)}>
+              由「{s.started_by.name}」交办
+            </button>
+          ) : null}
+        </>
+      }
+    >
+      {children}
+    </ConversationHeader>
+  );
+}
+
+/** 合并 of a finished run's branch, and what came of it. */
+function useMergeControl(session: Session | undefined, { base, offered }: { base: string; offered: boolean }) {
+  const shell = useShell();
+  const { data: sessions } = useSessions();
+  const merge = useMergeBranch();
+  const [outcome, setOutcome] = useState<MergeOutcome | null>(null);
+  const notice = outcome ? (
+    <MergeNotice outcome={outcome} base={base} onOpenSession={shell.openSession} onDismiss={() => setOutcome(null)} />
+  ) : null;
+  const { project_id: projectId, branch } = session?.place ?? {};
+  // The server refuses while any worker still runs or waits in the branch.
+  const busy = (sessions?.items ?? []).some((s) => s.place.project_id === projectId && s.place.branch === branch && isLive(s));
+  if (
+    !session ||
+    !projectId ||
+    !branch ||
+    !offered ||
+    busy ||
+    isLive(session) ||
+    session.own_terminal ||
+    session.can_merge === false ||
+    outcome?.kind === "merged"
+  ) {
+    return { button: null, notice };
+  }
+  const run = () => {
+    const question =
+      `把这些改动合并到${base}？\n\n` +
+      `合并成功后会删除${shell.pro ? `分支 ${branch} ` : "这个分支"}和它的工作目录；没保存的文件、终端和正在运行的开发服务器可能丢失。`;
+    if (!window.confirm(question)) return;
+    merge.mutate(
+      { projectId, branch, sessionId: session.id },
+      {
+        onSuccess: (r) => setOutcome(mergeOutcome(r)),
+        onError: (e) => setOutcome(mergeOutcome(null, e)),
+      },
+    );
+  };
+  return {
+    notice,
+    button: (
+      <Button size="sm" title={`合并到${base}，完成后删除分支和工作目录`} disabled={merge.isPending} onClick={run}>
+        {merge.isPending ? "合并中…" : "合并改动"}
+      </Button>
+    ),
+  };
 }
 
 /** How full the last turn's context was; nothing until both the prompt size and the model's window are known. */
@@ -325,39 +415,31 @@ function ContextFill({ sessionId, status }: { sessionId: string; status: string 
   );
 }
 
-/** "当前事项": an agent's open asks and running work, above its direct chat. */
-function AgentLead({ agentId }: { agentId: string }) {
+/** An assistant's open questions and running work, above its main conversation. */
+function AgentThings({ agentId }: { agentId: string }) {
   const shell = useShell();
   const { data: things } = useAgentThings(agentId);
-  const lookup = useSessionLookup();
-  if (!things) return null;
-  const data = { asks: things.asks ?? [], running: things.running ?? [] };
-  const rows = data.asks.length + data.running.length;
+  const asks = things?.asks ?? [];
+  const running = things?.running ?? [];
+  if (!asks.length && !running.length) return null;
   return (
-    <>
-      <SectionHeader title="当前事项" count={rows || undefined} />
-      {data.asks.map((a) => (
-        <ListRow
-          key={a.id}
-          state="waiting"
-          title={a.title ?? a.question}
-          who={<span className="dim">{lookup(a.session_id)?.title ?? ""}</span>}
-          now="待处理"
-          time={clock(a.created_at)}
-          onClick={() => shell.openSession(a.session_id)}
-        />
-      ))}
-      {data.running.map((s: Session) => (
-        <ListRow
-          key={s.id}
-          state={s.status}
-          title={s.title}
-          who={<span className="dim">{s.place.chat_title ?? s.place.branch ?? ""}</span>}
-          now={<span className="mono">{s.now ?? s.state_text ?? ""}</span>}
-          time={clock(s.started_at ?? s.created_at)}
-          onClick={() => shell.openSession(s.id)}
-        />
-      ))}
-    </>
+    <section aria-label="它手上的事">
+      <h2 className="leadhead">它手上的事</h2>
+      <div className="runs">
+        {asks.map((a) => (
+          <RunRow key={a.id} state="waiting" title={a.title ?? a.question} now="等你决定" onClick={() => shell.openSession(a.session_id)} />
+        ))}
+        {running.map((s) => (
+          <RunRow
+            key={s.id}
+            state={s.status}
+            actor={s.actor}
+            title={s.title}
+            now={s.state_text ?? ""}
+            onClick={() => shell.openSession(s.id)}
+          />
+        ))}
+      </div>
+    </section>
   );
 }

@@ -193,7 +193,7 @@
         "session": {
           "id": "wrewrite",
           "kind": "worker",
-          "title": "skeleton",
+          "title": "搭新服务的骨架",
           "actor": {
             "kind": "worker",
             "id": "cc",
@@ -274,7 +274,7 @@
         "session": {
           "id": "wnoeta",
           "kind": "worker",
-          "title": "overview-cards",
+          "title": "让插件往首页放卡片",
           "actor": {
             "kind": "worker",
             "id": "cc",
@@ -328,7 +328,7 @@
           "pr_id": null,
           "report": null
         },
-        "title": "noeta 让插件往总览放卡片",
+        "title": "noeta 让插件往首页放卡片",
         "thing_id": "tnoeta",
         "chain": [
           {
@@ -355,7 +355,7 @@
         "session": {
           "id": "tterm",
           "kind": "worker",
-          "title": "main",
+          "title": "装完打印版本号",
           "actor": {
             "kind": "worker",
             "id": "cc",
@@ -407,7 +407,7 @@
           "pr_id": null,
           "report": null
         },
-        "title": "main",
+        "title": "装完打印版本号",
         "thing_id": null,
         "chain": []
       }

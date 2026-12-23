@@ -211,7 +211,7 @@ async def test_an_outsider_conversation_needs_the_owner_to_write_merge_or_add(
         assert await workers.list_sessions() == []
         [start] = requested
         assert start["action"] == "worker_start" and start["session_id"] == "conv-main"
-        assert start["title"] == "开 Agent" and "> Fix the relay\n> fast" in start["question"]
+        assert start["title"] == "开写代码的助手" and "> Fix the relay\n> fast" in start["question"]
         spec = start["spec"]
         assert spec["conversation_id"] == "conv-main" and spec["prompt"] == "Fix the relay\nfast"
         assert spec["started_by"]["kind"] == "agent" and spec["started_by"]["id"] == "main"

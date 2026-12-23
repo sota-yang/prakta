@@ -154,6 +154,7 @@ async def _seed_branch(
 
     live = world_branch.get("listed_as") == "live"
     await seed.container.projects.touch_branch(branch_id, live=live)
+    await seed.container.projects.sync_branch_facts(branch_id)
     seed.ids[str(world_branch["id"])] = branch_id
     return branch
 

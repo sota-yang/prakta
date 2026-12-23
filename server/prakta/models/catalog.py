@@ -10,7 +10,8 @@ from urllib.parse import urlparse
 
 import noeta
 
-EFFORTS = ("low", "medium", "high")
+from prakta_sdk import EFFORTS
+
 #: Kinds noeta builds through its public ``noeta.provider(family, …)``.
 NOETA_KINDS = ("anthropic", "openai_compat", "openai_responses")
 #: Kinds a registered factory may serve (``prakta.providers.family``).

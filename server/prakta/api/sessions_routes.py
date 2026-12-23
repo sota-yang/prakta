@@ -15,7 +15,7 @@ from starlette.routing import BaseRoute
 
 from prakta.projects import ProjectError
 
-from . import store, views
+from . import store, targets, views
 from .http import (
     ApiError,
     body,
@@ -34,7 +34,6 @@ if TYPE_CHECKING:
     from .facade import Api
 
 KINDS = ("conversation", "worker")
-EFFORTS = ("low", "medium", "high")
 
 
 async def with_models(api: Api, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -62,7 +61,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
     if session.get("workspace_gone"):
         raise ProjectError(
             "workspace_gone",
-            "这个 Agent 的工作区已经删除或分离，不能再读取文件、改动或合并",
+            "这段对话的工作区已经删除或分离，不能再读取文件、改动或合并",
             {"session_id": session_id, "workspace_gone": True},
         )
     branch_id = session.get("branch_id")
@@ -83,7 +82,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
             if not cwd:
                 raise ProjectError(
                     "workspace_gone",
-                    "这个 Agent 没有可核对的工作目录，不能重新绑定到同名分支",
+                    "这段对话没有可核对的工作目录，不能重新绑定到同名分支",
                     {"session_id": session_id, "workspace_gone": True},
                 )
             branch_id = f"{session['project_id']}/{session['branch']}"
@@ -94,7 +93,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
             ):
                 raise ProjectError(
                     "workspace_gone",
-                    "这个 Agent 原来的工作区已经删除；同名新分支不是它的工作区",
+                    "这段对话原来的工作区已经删除；同名新分支不是它的工作区",
                     {"session_id": session_id, "workspace_gone": True},
                 )
             return branch
@@ -238,9 +237,6 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
     if not project_id:
         raise ApiError(422, "invalid", "project_id is required for a worker session")
     await api.projects.get_project(project_id)
-    effort = text(data, "effort")
-    if effort is not None and effort not in EFFORTS:
-        raise ApiError(422, "invalid", f"effort must be one of {', '.join(EFFORTS)}")
     branch = data.get("branch") or {"mode": "new"}
     if not isinstance(branch, dict) or branch.get("mode") not in ("new", "existing"):
         raise ApiError(400, "bad_request", "branch.mode must be new or existing")
@@ -267,7 +263,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         branch=name,
         base=base,
         model=text(data, "model") or "",
-        effort=effort,
+        effort=text(data, "effort"),
         read_only=bool(data.get("read_only")),
         in_place=in_place,
         conversation_id=conversation_id or "",
@@ -342,6 +338,12 @@ def routes(api: Api) -> list[BaseRoute]:
         session_id = await start_session(api, await body(request))
         return created(await session_view(api, session_id))
 
+    async def pick_target(request: Request) -> Response:
+        wanted = text(await body(request), "text", required=True) or ""
+        if not wanted.strip():
+            raise ApiError(422, "invalid", "text must not be empty")
+        return ok(await targets.pick(api, wanted))
+
     async def get_session(request: Request) -> Response:
         return ok(await session_view(api, path(request, "sessionId")))
 
@@ -362,10 +364,20 @@ def routes(api: Api) -> list[BaseRoute]:
     async def update_session(request: Request) -> Response:
         session_id = path(request, "sessionId")
         session = await session_view(api, session_id)
-        model = text(await body(request), "model")
-        if model and model != session.get("model"):
-            raise ApiError(409, "unsupported", "a session's model cannot be changed here")
-        return ok(session)
+        data = await body(request)
+        model, effort = text(data, "model"), text(data, "effort")
+        if "effort" in data and effort is None:
+            effort = ""  # null picks no effort; leaving it out keeps the one it has
+        if session["kind"] == "worker":
+            if session.get("own_terminal"):
+                raise ApiError(409, "read_only", session.get("read_only_reason") or "view only")
+            try:
+                await api.workers.configure(session_id, model=model, effort=effort)
+            except NotImplementedError as exc:
+                raise ApiError(409, "unsupported", str(exc)) from None
+        elif model and model != session.get("model"):
+            raise ApiError(409, "unsupported", "a Bot's model is changed on the Bot")
+        return ok(await session_view(api, session_id))
 
     async def stop_session(request: Request) -> Response:
         session_id = path(request, "sessionId")
@@ -450,6 +462,7 @@ def routes(api: Api) -> list[BaseRoute]:
     return [
         route("/api/sessions", list_sessions, "GET"),
         route("/api/sessions", create_session, "POST"),
+        route("/api/sessions/target", pick_target, "POST"),
         route(session, get_session, "GET"),
         route(session, update_session, "PATCH"),
         route(session + "/context", session_context, "GET"),

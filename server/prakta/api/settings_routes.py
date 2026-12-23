@@ -12,17 +12,22 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute
 
+import prakta_sdk
 from prakta import __version__
 from prakta.config import Config
 from prakta.ops import OpsError
 
-from . import store
+from . import store, targets, views
 from .http import ApiError, body, ok, route, text
 
 if TYPE_CHECKING:
     from .facade import Api
 
 THEMES = ("auto", "light", "dark")
+MODES = ("simple", "pro")
+#: What a quick tier asks of the default coder's default model when its
+#: plugin marks no model for that tier.
+TIER_EFFORTS = {"fast": "low", "balanced": "medium", "deep": "high"}
 
 
 def _address(request: Request) -> str:
@@ -38,6 +43,80 @@ def _database_label(dsn: str) -> str:
             rest = rest.rsplit("@", 1)[1]
         return f"{scheme}://{rest}"
     return dsn
+
+
+def _nearest_effort(model: dict[str, Any], wanted: str) -> str | None:
+    """The strongest effort of the model not above ``wanted``."""
+    order = prakta_sdk.EFFORTS
+    offered = [e for e in order if e in model["efforts"]]
+    below = [e for e in offered if order.index(e) <= order.index(wanted)]
+    return (below or offered[:1] or [None])[-1]
+
+
+async def quick_tiers(api: Api) -> list[dict[str, Any]]:
+    """The three quick choices of the model picker: what the owner saved, else
+    from the default coder. A saved choice whose model is gone counts as unset."""
+    workers = [w for w in await views.workers(api) if w["enabled"] and w["models"]]
+    by_id = {w["id"]: w for w in workers}
+    raw = await store.get(api.db, store.TIERS)
+    saved: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    coder = by_id.get(await targets.default_coder(api, workers))
+    out = []
+    for tier in prakta_sdk.TIERS:
+        choice = saved.get(tier) or {}
+        worker = by_id.get(str(choice.get("worker")))
+        model = next(
+            (m for m in (worker or {}).get("models", []) if m["id"] == choice.get("model")), None
+        )
+        effort = choice.get("effort")
+        custom = model is not None
+        if model is None:
+            if coder is None:
+                continue
+            worker = coder
+            model = next((m for m in coder["models"] if m["tier"] == tier), None) or next(
+                (m for m in coder["models"] if m["id"] == coder["default_model"]),
+                coder["models"][0],
+            )
+            effort = model["default_effort"] if model["tier"] == tier else None
+        if effort not in model["efforts"]:
+            effort = _nearest_effort(model, TIER_EFFORTS[tier])
+        assert worker is not None
+        out.append(
+            {
+                "tier": tier,
+                "worker": worker["id"],
+                "model": model["id"],
+                "effort": effort,
+                "custom": custom,
+            }
+        )
+    return out
+
+
+async def _save_tiers(api: Api, raw: Any) -> None:
+    """Merge ``{tier: {worker, model, effort} | null}``; null returns a tier to
+    its default."""
+    if not isinstance(raw, dict):
+        raise ApiError(422, "invalid", "quick_tiers must be an object")
+    current = await store.get(api.db, store.TIERS)
+    saved = dict(current) if isinstance(current, dict) else {}
+    models = {(w["id"], m["id"]): m for w in await views.workers(api) for m in w["models"]}
+    for tier, choice in raw.items():
+        if tier not in prakta_sdk.TIERS:
+            raise ApiError(422, "invalid", f"unknown tier {tier!r}")
+        if choice is None:
+            saved.pop(tier, None)
+            continue
+        fields = choice if isinstance(choice, dict) else {}
+        model = models.get((str(fields.get("worker")), str(fields.get("model"))))
+        if model is None:
+            raise ApiError(422, "invalid", f"tier {tier!r}: no such worker and model")
+        effort = fields.get("effort")
+        if effort is not None and effort not in model["efforts"]:
+            raise ApiError(422, "invalid", f"tier {tier!r}: {model['id']} has no effort {effort!r}")
+        saved[tier] = {"worker": fields["worker"], "model": fields["model"], "effort": effort}
+    await store.put(api.db, store.TIERS, saved)
 
 
 async def general_settings(api: Api) -> dict[str, Any]:
@@ -75,6 +154,7 @@ async def general_settings(api: Api) -> dict[str, Any]:
         "backup_dir": backup_dir,
         "self_upgrade": self_upgrade,
         "rollback_verified": rollback_verified,
+        "quick_tiers": await quick_tiers(api),
     }
 
 
@@ -99,6 +179,8 @@ async def update_general(api: Api, request: Request) -> dict[str, Any]:
         if channel != "web" and not chat_id:
             chat_id = await api.routing.owner_dm_chat(channel) or ""
         await api.asks.set_notify_target(channel, chat_id)
+    if "quick_tiers" in data:
+        await _save_tiers(api, data["quick_tiers"])
     if "backup_dir" in data:
         path = text(data, "backup_dir") or ""
         try:
@@ -118,7 +200,10 @@ async def appearance(api: Api) -> dict[str, Any]:
     theme = await store.get(api.db, store.THEME)
     if theme not in THEMES:
         theme = "auto"
-    return {"theme": theme, "storage_key": "prakta-theme"}
+    mode = await store.get(api.db, store.MODE)
+    if mode not in MODES:
+        mode = "simple"
+    return {"theme": theme, "mode": mode, "storage_key": "prakta-theme"}
 
 
 async def ops_status(api: Api) -> dict[str, Any]:
@@ -158,10 +243,17 @@ def routes(api: Api) -> list[BaseRoute]:
 
     async def put_appearance(request: Request) -> Response:
         data = await body(request)
-        theme = data.get("theme")
-        if theme not in THEMES:
-            raise ApiError(422, "invalid", f"theme must be one of {', '.join(THEMES)}")
-        await store.put(api.db, store.THEME, theme)
+        fields = {"theme": (store.THEME, THEMES), "mode": (store.MODE, MODES)}
+        given = {name: data[name] for name in fields if data.get(name) is not None}
+        if not given:
+            raise ApiError(422, "invalid", "give theme or mode")
+        for name, value in given.items():
+            if value not in fields[name][1]:
+                raise ApiError(
+                    422, "invalid", f"{name} must be one of {', '.join(fields[name][1])}"
+                )
+        for name, value in given.items():
+            await store.put(api.db, fields[name][0], value)
         return ok(await appearance(api))
 
     async def get_about(request: Request) -> Response:

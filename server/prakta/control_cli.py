@@ -17,6 +17,8 @@ import sys
 import time
 from typing import Any
 
+from prakta_sdk import EFFORTS
+
 from . import workspace_cli
 from .conversation_cli import Client, CliError
 
@@ -29,7 +31,6 @@ TYPE_LABEL = {
     "ended": "结束",
 }
 
-EFFORTS = ("low", "medium", "high")
 MERGE_METHODS = ("squash", "merge", "rebase")
 CONVERSATION_ENV = "PRAKTA_CONVERSATION_ID"
 WAIT_STATES = frozenset({"done", "failed", "cancelled", "canceled", "interrupted", "waiting"})

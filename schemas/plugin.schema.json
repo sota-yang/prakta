@@ -32,6 +32,41 @@
       "type": "string",
       "description": "A web shell icon name for the plugin's rows and cards."
     },
+    "service": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "description": "The outside service this plugin connects; plugins naming the same one share a tile and a page. Defaults to `name`."
+    },
+    "examples": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "description": "Things the owner can say once the plugin is connected, in their own words."
+    },
+    "abilities": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "description": "What the plugin lets assistants do, one short sentence each."
+    },
+    "limits": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "description": "What the plugin does not do. A statement by its author, not an enforced rule."
+    },
     "enabled_by_default": {
       "type": "boolean",
       "default": true,

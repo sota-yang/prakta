@@ -13,13 +13,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const side = () => document.getElementById("side")!;
-const row = (name: RegExp) => within(side()).getByRole("button", { name }).closest(".row") as HTMLElement;
+const side = () => screen.getByRole("complementary", { name: "侧栏" });
+const row = (title: string) => within(side()).getByText(title, { selector: ".convtitle" }).closest<HTMLElement>(".conv")!;
 
 async function boot(hash: string) {
   const r = renderApp(hash);
   cleanup = r.cleanup;
-  await waitFor(() => expect(side().textContent).toContain("总览"));
+  await waitFor(() => expect(within(side()).getByText("我的助理")).toBeInTheDocument());
   return r;
 }
 
@@ -36,38 +36,37 @@ describe("read state", () => {
   test("a conversation shown on screen is marked read; 标为未读 keeps it bold until reopened", async () => {
     const r = await boot("#/");
     const calls = readCalls(r);
-    await waitFor(() => expect(row(/@user1/)).toHaveClass("unread"));
-    expect(row(/relaydesk 客服/)).toHaveClass("unread");
+    await waitFor(() => expect(row("@user1")).toHaveClass("unread"));
 
     fireEvent.click(within(side()).getByText("@user1"));
     await waitFor(() => expect(calls).toEqual([["cs-user1", { read: true }]]));
-    await waitFor(() => expect(row(/@user1/)).not.toHaveClass("unread"));
+    await waitFor(() => expect(row("@user1")).not.toHaveClass("unread"));
 
-    fireEvent.contextMenu(row(/@user1/));
+    fireEvent.contextMenu(row("@user1"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "标为未读" }));
-    await waitFor(() => expect(row(/@user1/)).toHaveClass("unread"));
+    await waitFor(() => expect(row("@user1")).toHaveClass("unread"));
     expect(calls).toEqual([
       ["cs-user1", { read: true }],
       ["cs-user1", { read: false }],
     ]);
 
     // Reopened after looking elsewhere, it is read again.
-    fireEvent.click(within(side()).getByText("总览"));
+    fireEvent.click(within(side()).getByRole("button", { name: "新对话" }));
     fireEvent.click(within(side()).getByText("@user1"));
     await waitFor(() => expect(calls).toHaveLength(3));
-    await waitFor(() => expect(row(/@user1/)).not.toHaveClass("unread"));
+    await waitFor(() => expect(row("@user1")).not.toHaveClass("unread"));
   });
 
   test("activity in a conversation that is not on screen turns its row bold", async () => {
     const r = await boot("#/");
-    await waitFor(() => expect(row(/@user2/)).not.toHaveClass("unread"));
+    await waitFor(() => expect(row("@user2")).not.toHaveClass("unread"));
     // The live socket is off in tests: hand the server's next tree to the cache.
     act(() => {
       r.world.db.updateSession("cs-user2", { status: "idle" });
       r.world.db.publishDerived();
       r.client.setQueryData(qk.tree, r.world.db.tree);
     });
-    await waitFor(() => expect(row(/@user2/)).toHaveClass("unread"));
+    await waitFor(() => expect(row("@user2")).toHaveClass("unread"));
   });
 });
 
@@ -107,7 +106,7 @@ describe("browser notifications", () => {
 
     const finish = setStatus(r, "wrewrite");
     await finish("done");
-    expect(FakeNotification.shown.map((n) => [n.title, n.options.body])).toEqual([["skeleton", "Claude Code 已完成"]]);
+    expect(FakeNotification.shown.map((n) => [n.title, n.options.body])).toEqual([["搭新服务的骨架", "Claude Code 已完成"]]);
     // The same state again is no news.
     await finish("done");
     expect(FakeNotification.shown).toHaveLength(1);

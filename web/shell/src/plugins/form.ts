@@ -89,15 +89,3 @@ export function configuredSecrets(
   const declared = new Set((secrets ?? []).map((s) => String(s.key ?? "")));
   return new Set((configured ?? []).filter((k) => declared.has(k)));
 }
-
-/**
- * Market order: not-installed first, preserving the source listing order
- * (marketplace.json order is curated); installed entries keep their order
- * after them. Stable across sorts.
- */
-export function sortMarket<T extends { installed?: boolean }>(items: T[]): T[] {
-  return items
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => Number(!!a.item.installed) - Number(!!b.item.installed) || a.index - b.index)
-    .map((x) => x.item);
-}

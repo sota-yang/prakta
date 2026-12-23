@@ -28,13 +28,13 @@ _FIELD = "\x1f"
 
 _GIVES_LABELS = {
     "channels": "渠道",
-    "workers": "Agent",
-    "cards": "总览卡片",
-    "panels": "右边栏面板",
+    "workers": "写代码的助手",
+    "cards": "首页卡片",
+    "panels": "右侧面板",
     "jobs": "定时的活",
     "skills": "技能",
-    "extensions": "Bot 的工具",
-    "agents": "Bot",
+    "extensions": "助手的工具",
+    "agents": "助手",
     "commands": "命令",
     "mcp": "MCP",
 }

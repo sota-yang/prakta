@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import { AppFrame, initialPane } from "./AppFrame";
+import { AppFrame, closedPane } from "./AppFrame";
 
-const tabs = [{ key: "home", title: "总览" }];
+const tabs = [{ key: "home", title: "新对话" }];
 const sidebar = (
   <aside id="side">
-    <button type="button" className="find">
-      搜索
+    <button type="button" className="navitem">
+      新对话
     </button>
-    <button type="button">项目</button>
+    <button type="button">搜索</button>
   </aside>
 );
 
@@ -26,10 +26,10 @@ function Frame({
 }) {
   return (
     <AppFrame
-      theme="light"
+      mode="simple"
       forceMobile
       sideOpen={open}
-      pane={paneOpen ? { ...initialPane, open: true } : initialPane}
+      pane={paneOpen ? { ...closedPane, open: true } : closedPane}
       splitId={null}
       tabs={tabs}
       activeKey="home"
@@ -39,7 +39,7 @@ function Frame({
       onNew={() => {}}
       onTogglePane={onTogglePane}
       onOpenSide={onOpenSide}
-      onPalette={() => {}}
+      onBack={() => {}}
       mainPane={<div>main</div>}
       rightPane={paneOpen ? <div>right pane</div> : undefined}
     />
@@ -83,9 +83,9 @@ describe("mobile sidebar frame", () => {
     }
     render(<Harness />);
     const menu = screen.getByRole("button", { name: "菜单" });
-    const search = document.querySelector<HTMLButtonElement>("#side .find")!;
+    const first = document.querySelector<HTMLButtonElement>("#side .navitem")!;
     fireEvent.click(menu);
-    await waitFor(() => expect(search).toHaveFocus());
+    await waitFor(() => expect(first).toHaveFocus());
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(menu).toHaveFocus());
   });

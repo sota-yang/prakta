@@ -25,16 +25,6 @@
           "latest_version": "2.1.5"
         },
         {
-          "worker_id": "cc",
-          "machine_id": "mac",
-          "name": "Claude Code",
-          "version": "2.1.4",
-          "state": "installed",
-          "status_text": "能用",
-          "logged_in": true,
-          "latest_version": "2.1.5"
-        },
-        {
           "worker_id": "codex",
           "machine_id": "dev",
           "name": "Codex",
@@ -42,16 +32,6 @@
           "state": "installed",
           "status_text": "能用",
           "logged_in": true,
-          "latest_version": null
-        },
-        {
-          "worker_id": "codex",
-          "machine_id": "mac",
-          "name": "Codex",
-          "version": null,
-          "state": "missing",
-          "status_text": "没装",
-          "logged_in": false,
           "latest_version": null
         },
         {
@@ -80,16 +60,6 @@
       "workers": [
         {
           "worker_id": "cc",
-          "machine_id": "dev",
-          "name": "Claude Code",
-          "version": "2.1.4",
-          "state": "installed",
-          "status_text": "能用",
-          "logged_in": true,
-          "latest_version": "2.1.5"
-        },
-        {
-          "worker_id": "cc",
           "machine_id": "mac",
           "name": "Claude Code",
           "version": "2.1.4",
@@ -97,16 +67,6 @@
           "status_text": "能用",
           "logged_in": true,
           "latest_version": "2.1.5"
-        },
-        {
-          "worker_id": "codex",
-          "machine_id": "dev",
-          "name": "Codex",
-          "version": "0.71.0",
-          "state": "installed",
-          "status_text": "能用",
-          "logged_in": true,
-          "latest_version": null
         },
         {
           "worker_id": "codex",

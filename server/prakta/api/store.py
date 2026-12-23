@@ -9,6 +9,8 @@ from psycopg.types.json import Jsonb
 from prakta.db import Database
 
 THEME = "theme"
+MODE = "mode"
+TIERS = "quick_tiers"
 DEFAULT_CODER = "default_coder"
 FALLBACK_AGENT = "fallback_agent"
 

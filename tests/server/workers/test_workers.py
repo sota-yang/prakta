@@ -6,14 +6,17 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from prakta.projects import ProjectError
 from prakta.workers import Workers
+from prakta_sdk import ModelInfo
 from prakta_sdk.testing import transcript
 
-from .conftest import World
+from .conftest import ReplayWorker, World
 
 
 async def wait_state(world: World, workers, session_id: str, *states: str) -> dict:
@@ -186,6 +189,8 @@ async def test_start_events_end_and_hand_back(world: World) -> None:
     )
     assert cause.kind == "worker_session"
     assert world.projects.touched[-1] == (session["branch_id"], False)
+    # Its changes were counted while it worked and once more at the end.
+    assert len(world.projects.synced) >= 2 and set(world.projects.synced) == {session["branch_id"]}
 
     later = await workers.events(session_id, after_seq=events[-2]["seq"])
     assert [e["event"]["type"] for e in later] == ["ended"]
@@ -240,6 +245,71 @@ async def test_send_continues_an_ended_session(world: World) -> None:
     assert kinds.count("ended") == 2
     resumed = world.machine.spawned[-1][0]
     assert resumed[resumed.index("--resume") + 1] == session["engine_session_id"]
+
+
+async def test_a_model_change_applies_from_the_next_turn(world: World) -> None:
+    workers = world.workers()
+    world.worker.listed = (
+        ModelInfo("big", effort=("low", "high"), default=True),
+        ModelInfo("small"),
+    )
+    await workers.check("replay", "local")
+    world.worker.queue.append(transcript("cc-error-401"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", model="big", effort="high"
+    )
+    await workers.wait_idle(session_id, timeout=20)
+    with pytest.raises(ValueError, match="'high'"):
+        await workers.configure(session_id, model="small")
+
+    await workers.configure(session_id, model="small", effort="")
+    session = await workers.get_session(session_id)
+    assert (session["model"], session["effort"]) == ("small", "")
+    world.worker.next_turn(transcript("cc-error-401"))
+    await workers.send(session_id, "go on")
+    await workers.wait_idle(session_id, timeout=20)
+    resumed = world.machine.spawned[-1][0]
+    assert resumed[resumed.index("--model") + 1] == "small" and "--effort" not in resumed
+
+
+async def test_an_effort_the_model_does_not_take_is_refused_at_start(world: World) -> None:
+    workers = world.workers()
+    world.worker.listed = (ModelInfo("big", effort=("low",), default=True),)
+    await workers.check("replay", "local")
+    with pytest.raises(ValueError, match="'max'"):
+        await workers.start("replay", project_id="shop", prompt="hi", model="big", effort="max")
+    assert world.worker.started == []
+
+
+async def test_a_connecting_machine_is_asked_for_its_models(world: World) -> None:
+    workers = world.workers()
+    assert [m["id"] for m in (await workers.list_workers())[0]["models"]] == ["fake-model"]
+    world.worker.listed = (ModelInfo("newest", name="Newest 2", default=True),)
+    await workers.on_machine_connected("local")
+    async with asyncio.timeout(10):
+        while (await workers.list_workers())[0]["models"][0]["id"] != "newest":
+            await asyncio.sleep(0.01)
+
+
+async def test_an_engine_that_does_not_answer_keeps_its_last_list(world: World) -> None:
+    workers = world.workers()
+    assert workers.last_checks("local") == []
+    world.worker.listed = (ModelInfo("newest", default=True),)
+    await workers.check("replay", "local")
+    world.worker.listed = ()
+    await workers.check("replay", "local")
+    assert [m["id"] for m in (await workers.list_workers())[0]["models"]] == ["newest"]
+    [seen] = workers.last_checks("local")
+    assert (seen["worker"], seen["installed"]) == ("replay", True)
+
+
+async def test_an_effort_without_a_model_is_checked_against_the_default(world: World) -> None:
+    workers = world.workers()
+    world.worker.listed = (ModelInfo("big", effort=("low",), default=True),)
+    await workers.check("replay", "local")
+    with pytest.raises(ValueError, match="'ultra'"):
+        await workers.start("replay", project_id="shop", prompt="hi", effort="ultra")
+    assert world.worker.started == []
 
 
 async def test_restart_attaches_after_the_last_stored_line(world: World) -> None:
@@ -334,6 +404,36 @@ async def test_discover_loads_the_built_in_workers(world: World) -> None:
     assert {"claude_code", "codex", "noeta", "replay"} <= set(names)
     assert all(names[n]["error"] is None for n in ("claude_code", "codex", "noeta"))
     assert any(m["id"] == "sonnet" for m in names["claude_code"]["models"])
+
+
+async def test_a_reloaded_worker_starts_from_its_own_models(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workers = world.workers()
+    loaded: list[ReplayWorker] = []
+
+    async def current() -> list[Any]:
+        return [SimpleNamespace(name="relay", worker=w) for w in loaded[-1:]]
+
+    def load(*listed: ModelInfo) -> None:
+        worker = ReplayWorker(tmp_path)
+        worker.name, worker.listed = "relay", listed
+        loaded.append(worker)
+
+    async def models() -> list[str]:
+        [relay] = [w for w in await workers.list_workers() if w["name"] == "relay"]
+        return [m["id"] for m in relay["models"]]
+
+    monkeypatch.setattr(workers.plugins, "workers", current)
+    load(ModelInfo("old", default=True))
+    await workers.discover()
+    await workers.check("relay", "local")
+    await workers.discover()
+    assert await models() == ["old"]  # the same worker keeps its list
+    load()  # its settings were changed, and the engine does not answer
+    await workers.discover()
+    await workers.check("relay", "local")
+    assert await models() == ["fake-model"]
 
 
 async def test_a_new_branch_name_is_created_on_start(world: World) -> None:

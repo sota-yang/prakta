@@ -4,7 +4,7 @@
   "icon": "gh",
   "name": "GitHub",
   "sub": "3 个仓库",
-  "desc": "PR、检查、合并",
+  "desc": "看等你处理的 PR、检查结果和评审",
   "enabled": true,
   "bundled": true,
   "builtin": false,
@@ -16,6 +16,19 @@
   "channel": null,
   "overview_card_id": "pr",
   "has_settings": true,
+  "service": "github",
+  "examples": [
+    "把检查没过的 PR 列出来",
+    "这个 PR 的检查过了就告诉我"
+  ],
+  "abilities": [
+    "在首页列出等你看的 PR",
+    "在对话旁边显示这个分支的 PR",
+    "PR 和检查有变化时提醒"
+  ],
+  "limits": [
+    "用你机器上 gh 的登录，看不到它没权限的仓库"
+  ],
   "sections": [
     {
       "title": "账号",
@@ -38,11 +51,11 @@
       "title": "带来的",
       "rows": [
         {
-          "label": "总览",
+          "label": "首页",
           "value": "「等你看的 PR」"
         },
         {
-          "label": "右边栏",
+          "label": "右侧面板",
           "value": "PR"
         },
         {

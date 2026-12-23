@@ -9,7 +9,10 @@ names.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+import asyncio
+import contextlib
+import json
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
@@ -162,6 +165,46 @@ async def capture(
         (out if line.stream == "stdout" else err).append(line.text)
     code = await process.wait()
     return GitResult(code, "\n".join(out), "\n".join(err))
+
+
+async def ask_engine(
+    machine: Machine,
+    argv: Sequence[str],
+    messages: Sequence[Mapping[str, Any]],
+    is_reply: Callable[[dict[str, Any]], bool],
+    *,
+    env: dict[str, str] | None = None,
+    timeout: float = 10.0,
+) -> dict[str, Any] | None:
+    """Start a JSON-lines engine, write ``messages`` and return the first
+    line ``is_reply`` accepts, then end the process. None when it exits,
+    fails to start or stays silent for ``timeout`` seconds."""
+    try:
+        process = await machine.spawn(argv, env=env)
+    except Exception:  # noqa: BLE001 - each Machine raises its own spawn error
+        return None
+
+    async def exchange() -> dict[str, Any] | None:
+        for message in messages:
+            await process.write(json.dumps(message) + "\n")
+        async for line in process.lines():
+            if line.stream != "stdout":
+                continue
+            try:
+                reply = json.loads(line.text)
+            except ValueError:
+                continue
+            if isinstance(reply, dict) and is_reply(reply):
+                return reply
+        return None
+
+    try:
+        return await asyncio.wait_for(exchange(), timeout)
+    except Exception:  # noqa: BLE001 - a silent or broken engine has no answer
+        return None
+    finally:
+        with contextlib.suppress(Exception):
+            await process.stop(1.0)
 
 
 def home_path(machine: Machine, path: str) -> str:

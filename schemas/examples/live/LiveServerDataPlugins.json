@@ -9,7 +9,7 @@
         "icon": "tg",
         "name": "Telegram 机器人",
         "sub": "@relaydesk_bot",
-        "desc": "Telegram 的群和私聊接给 Agent",
+        "desc": "在 Telegram 里和助手说话，或让它替你答复用户",
         "enabled": true,
         "bundled": true,
         "builtin": false,
@@ -20,7 +20,18 @@
         "source_commit": null,
         "channel": "tg",
         "overview_card_id": null,
-        "has_settings": true
+        "has_settings": true,
+        "service": "telegram",
+        "examples": [
+          "把今天用户群里没回的问题列出来",
+          "有人报错就马上告诉我"
+        ],
+        "abilities": [
+          "收发机器人所在群和私聊的消息"
+        ],
+        "limits": [
+          "看不到机器人进群之前的消息"
+        ]
       },
       {
         "id": "tg-own",
@@ -39,7 +50,16 @@
         "source_commit": null,
         "channel": "tg-own",
         "overview_card_id": null,
-        "has_settings": true
+        "has_settings": true,
+        "service": "telegram",
+        "examples": [
+          "搜一下上周谁提过退款"
+        ],
+        "abilities": [
+          "用你的账号收发消息",
+          "读历史、搜消息"
+        ],
+        "limits": []
       },
       {
         "id": "fs",
@@ -47,7 +67,7 @@
         "icon": "fs",
         "name": "飞书机器人",
         "sub": "Prakta",
-        "desc": "飞书的群和私聊接给 Agent",
+        "desc": "在飞书的群和私聊里和助手说话，或让它替你答复",
         "enabled": true,
         "bundled": true,
         "builtin": false,
@@ -58,7 +78,19 @@
         "source_commit": null,
         "channel": "fs",
         "overview_card_id": null,
-        "has_settings": true
+        "has_settings": true,
+        "service": "feishu",
+        "examples": [
+          "值班群有人问我就提醒我",
+          "把这个群昨天的讨论总结一下"
+        ],
+        "abilities": [
+          "收发机器人所在群和私聊的消息",
+          "读取、搜索这些聊天里更早的消息"
+        ],
+        "limits": [
+          "看不到机器人不在的群"
+        ]
       }
     ]
   }

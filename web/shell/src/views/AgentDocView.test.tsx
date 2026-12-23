@@ -154,7 +154,7 @@ describe("SOUL.md centre tab", () => {
   });
 
   test("closing a tab with an unsaved edit asks, and 保存并关闭 writes the file", async () => {
-    const r = await boot("#/doc/cs/agent", "评审 11:04 加了一行");
+    const r = await boot("#/doc/cs/agent?mode=pro", "评审 11:04 加了一行");
     let sent: string | null = null;
     r.server.events.on("request:start", async ({ request }) => {
       if (request.method === "PUT" && request.url.includes("/files/agent")) {
@@ -177,7 +177,7 @@ describe("SOUL.md centre tab", () => {
   });
 
   test("保存并关闭 refuses when the file changed under the edit", async () => {
-    const r = await boot("#/doc/cs/agent", "评审 11:04 加了一行");
+    const r = await boot("#/doc/cs/agent?mode=pro", "评审 11:04 加了一行");
     const put = vi.fn();
     r.server.events.on("request:start", ({ request }) => {
       if (request.method === "PUT" && request.url.includes("/files/agent")) put();
@@ -230,7 +230,7 @@ describe("SOUL.md centre tab", () => {
 
   test("USER.md opens via the owner id and is editable", async () => {
     await boot("#/doc/cs/owner");
-    await within(main()).findByText("所有 Bot 共用");
+    await within(main()).findByText("所有助手共用");
     expect((await editor()).state.doc.toString()).toContain("先说结论");
     expect(main().querySelector(".cm-content")?.getAttribute("contenteditable")).toBe("true");
   });

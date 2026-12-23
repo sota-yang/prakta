@@ -1,9 +1,9 @@
 {
   "id": "m-gemini",
   "kind": "worker",
-  "icon": "engine",
+  "icon": "gem",
   "name": "Gemini CLI",
-  "desc": "在项目里起 Gemini CLI 写代码",
+  "desc": "多一个写代码的助手，用 Gemini 系列模型",
   "source": "prakta-plugins",
   "version": "0.1.0",
   "source_commit": "4abd209",
@@ -13,6 +13,17 @@
       "what": "工人",
       "detail": "Gemini CLI"
     }
+  ],
+  "service": "gemini",
+  "examples": [
+    "用 Gemini 再检查一遍这个改动"
+  ],
+  "abilities": [
+    "读写你添加的项目",
+    "在项目里运行命令"
+  ],
+  "limits": [
+    "改动都在单独的分支上，由你决定要不要合并"
   ],
   "overview_card_on_install": null,
   "installed": false

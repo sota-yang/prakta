@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from .facade import Api
 
 
+PAGE_COPY = ("service", "examples", "abilities", "limits")
+
+
 def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
     """The ``Plugin`` schema: only contract fields, with ``error`` a bool."""
     out = {
@@ -40,6 +43,7 @@ def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
         "has_settings": bool(item.get("has_settings")),
         "needs_configuration": bool(item.get("needs_configuration")),
         "restart_required": bool(item.get("restart_required")),
+        **{key: item.get(key) for key in PAGE_COPY},
     }
     return {k: v for k, v in out.items() if v is not None or k in ("id", "kind", "name", "enabled")}
 
@@ -55,7 +59,8 @@ async def plugin_detail(api: Api, plugin_id: str) -> dict[str, Any]:
     )
     workers = await views.workers(api)
     out["worker"] = next((w for w in workers if w.get("plugin_id") == plugin_id), None)
-    out["installs"] = await views.installs(api) if out["worker"] else []
+    worker = out["worker"]
+    out["installs"] = await views.installs(api, worker_ids=[worker["id"]]) if worker else []
     infos = await views.agent_infos(api)
     schedules = await api.schedules.list_schedules(plugin_name=plugin_id)
     out["schedules"] = [await views.schedule_view(s, infos) for s in schedules]
@@ -67,13 +72,13 @@ async def plugin_detail(api: Api, plugin_id: str) -> dict[str, Any]:
 #: What a manifest's ``brings`` kinds are called on the market detail page.
 BRINGS_LABELS = {
     "channels": "渠道",
-    "workers": "Agent",
-    "cards": "总览卡片",
-    "panels": "右边栏面板",
+    "workers": "写代码的助手",
+    "cards": "首页卡片",
+    "panels": "右侧面板",
     "jobs": "定时的活",
     "skills": "技能",
-    "extensions": "Bot 的工具",
-    "agents": "Bot",
+    "extensions": "助手的工具",
+    "agents": "助手",
     "commands": "命令",
     "mcp": "MCP",
 }
@@ -112,6 +117,7 @@ async def market_entry_view(api: Api, entry: dict[str, Any]) -> dict[str, Any]:
         "needs_after_install": needs,
         "gives": entry.get("gives") or market_gives(entry.get("brings") or {}),
         "installed": bool(entry.get("installed")),
+        **{key: entry[key] for key in PAGE_COPY if key in entry},
     }
 
 

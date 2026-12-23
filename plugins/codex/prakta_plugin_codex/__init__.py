@@ -16,9 +16,11 @@ from __future__ import annotations
 import contextlib
 import shlex
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from prakta_sdk import (
+    EFFORTS,
     SERVER_ONLY_SKILLS,
     CheckResult,
     Machine,
@@ -26,12 +28,13 @@ from prakta_sdk import (
     Run,
     TerminalSession,
     Worker,
+    ask_engine,
     capture,
     home_path,
     install_skills,
 )
 
-from .client import CodexClient, CodexSpec
+from .client import CLIENT_INFO, CodexClient, CodexSpec
 
 DEFAULTS: dict[str, str] = {
     "command": "codex",
@@ -39,7 +42,8 @@ DEFAULTS: dict[str, str] = {
     "approval_policy": "on-request",
     "features": "default_mode_request_user_input",
 }
-EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
+#: Efforts assumed for a configured model codex has not described.
+CLI_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 #: API-key secrets, laid over the environment under both names codex reads.
 KEY_SECRET = "OPENAI_API_KEY"
 AUTH_JSON_SECRET = "CODEX_AUTH_JSON"
@@ -73,7 +77,33 @@ class CodexWorker(Worker):
 
     def models(self) -> Sequence[ModelInfo]:
         model = self.setting("model")
-        return (ModelInfo(model, model, EFFORTS, default=True, provider="openai"),) if model else ()
+        if not model:
+            return ()
+        return (ModelInfo(model, model, CLI_EFFORTS, default=True, provider="openai"),)
+
+    async def listed_models(self, machine: Machine, env: dict[str, str]) -> Sequence[ModelInfo]:
+        """The models codex on ``machine`` offers this login (its app-server's
+        ``model/list``, no model call), with the configured one as default;
+        none when it does not answer."""
+        reply = await ask_engine(
+            machine,
+            [*self.base_command(), "app-server"],
+            [
+                {"id": 1, "method": "initialize", "params": {"clientInfo": CLIENT_INFO}},
+                {"method": "initialized", "params": {}},
+                {"id": 2, "method": "model/list", "params": {}},
+            ],
+            lambda m: m.get("id") == 2 and "method" not in m,
+            env=env,
+        )
+        rows = ((reply or {}).get("result") or {}).get("data") or []
+        listed = [_model_info(m) for m in rows if isinstance(m, dict) and m.get("id")]
+        configured = self.setting("model")
+        if not listed or not configured:
+            return listed
+        if configured in {m.id for m in listed}:
+            return [replace(m, default=m.id == configured) for m in listed]
+        return [*self.models(), *(replace(m, default=False) for m in listed)]
 
     def codex_home(self, machine: Machine) -> str:
         return home_path(machine, self.setting("home"))
@@ -120,7 +150,7 @@ class CodexWorker(Worker):
             version=version.stdout.strip().split()[-1],
             logged_in=status.code == 0 or "OPENAI_API_KEY" in env,
             detail=text.splitlines()[0] if text else "",
-            models=tuple(self.models()),
+            models=tuple(await self.listed_models(machine, env)),
         )
 
     async def found(self, machine: Machine) -> Sequence[TerminalSession]:
@@ -140,7 +170,7 @@ class CodexWorker(Worker):
             cwd=where,
             env=await self.environment(machine),
             model=model or self.setting("model"),
-            effort=effort or "",
+            effort=effort or self.setting("effort"),
             sandbox="read-only" if read_only else "workspace-write",
             approval_policy=self.setting("approval_policy"),
         )
@@ -218,3 +248,20 @@ class CodexWorker(Worker):
         client = CodexClient(machine)
         await client.attach(spec, state, after_line)
         return client
+
+
+def _model_info(listed: Mapping[str, Any]) -> ModelInfo:
+    supported = {
+        str(e.get("reasoningEffort"))
+        for e in listed.get("supportedReasoningEfforts") or ()
+        if isinstance(e, dict)
+    }
+    return ModelInfo(
+        id=str(listed["id"]),
+        name=str(listed.get("displayName") or listed["id"]),
+        effort=tuple(e for e in EFFORTS if e in supported),
+        default=bool(listed.get("isDefault")),
+        provider="openai",
+        description=str(listed.get("description") or ""),
+        default_effort=str(listed.get("defaultReasoningEffort") or ""),
+    )

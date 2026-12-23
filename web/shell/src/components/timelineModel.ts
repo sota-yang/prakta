@@ -152,18 +152,12 @@ export function turnFolds(
   return out;
 }
 
-/** The server's tool-card duration wording, plus hours for long runs. */
-function spanLabel(seconds: number): string {
-  if (seconds < 1) return "不到 1 秒";
+/** The server's tool-card duration wording, plus hours for long runs; nothing to say under a second. */
+export function spanLabel(seconds: number): string {
+  if (seconds < 1) return "";
   const s = Math.round(seconds);
   if (s < 60) return `${s} 秒`;
   const m = Math.round(s / 60);
   if (m < 60) return `${m} 分钟`;
   return m % 60 ? `${Math.floor(m / 60)} 小时 ${m % 60} 分钟` : `${m / 60} 小时`;
-}
-
-/** A finished fold's row, e.g. `工作了 39 秒 · 6 步`. */
-export function workedFor(fold: Pick<TurnFold, "seconds" | "steps">): string {
-  const span = `用时 ${spanLabel(fold.seconds)}`;
-  return fold.steps ? `${span} · ${fold.steps} 步` : span;
 }

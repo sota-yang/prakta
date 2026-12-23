@@ -3,15 +3,14 @@ import { IconChev } from "../icons";
 import { StateGlyph } from "./StateGlyph";
 
 /**
- * One row standing for a reply's process ("工作了 39 秒 · 6 步"); open, it
- * shows the original entries. Live, the row is a spinner and the latest step.
- * The summary carries `.lm` so it lines up with the entries it folds, which
- * bring their own `.lm`.
+ * One line standing for a stretch of work ("改了 2 个文件、运行 3 条命令 · 39 秒");
+ * open, it shows the steps. Live, the line is a spinner and the current step.
  */
 export function TurnFold({
   foldKey,
   live,
   summary,
+  span,
   now,
   open,
   onToggle,
@@ -20,6 +19,8 @@ export function TurnFold({
   foldKey: string;
   live: boolean;
   summary: string;
+  /** How long it took. */
+  span: string;
   now: string;
   open: boolean;
   onToggle: (next: boolean) => void;
@@ -33,20 +34,21 @@ export function TurnFold({
       open={open}
       onToggle={(e) => onToggle(e.currentTarget.open)}
     >
-      <summary className="lm">
+      <summary>
         {live ? (
           <>
             <StateGlyph state="run" />
-            <span className="livenow">{now || "思考中…"}</span>
+            <span className="livenow el">{now || "思考中…"}</span>
           </>
         ) : (
           <>
             <IconChev className="cv" strokeWidth={2} />
-            {summary}
+            <span className="el">{summary || "思考"}</span>
+            <span className="span">{span}</span>
           </>
         )}
       </summary>
-      {children}
+      {open ? children : null}
     </details>
   );
 }

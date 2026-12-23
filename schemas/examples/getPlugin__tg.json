@@ -4,7 +4,7 @@
   "icon": "tg",
   "name": "Telegram 机器人",
   "sub": "@relaydesk_bot",
-  "desc": "Telegram 的群和私聊接给 Agent",
+  "desc": "在 Telegram 里和助手说话，或让它替你答复用户",
   "enabled": true,
   "bundled": true,
   "builtin": false,
@@ -16,6 +16,17 @@
   "channel": "tg",
   "overview_card_id": null,
   "has_settings": true,
+  "service": "telegram",
+  "examples": [
+    "把今天用户群里没回的问题列出来",
+    "有人报错就马上告诉我"
+  ],
+  "abilities": [
+    "收发机器人所在群和私聊的消息"
+  ],
+  "limits": [
+    "看不到机器人进群之前的消息"
+  ],
   "sections": [
     {
       "title": "账号",

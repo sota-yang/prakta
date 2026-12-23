@@ -14,27 +14,28 @@ import {
   useWorkers,
 } from "../api/queries";
 import { answerText, isWorkerSession, type AgentFile, type Ask, type Session } from "../api/types";
-import { AppFrame, SplitHeader, initialPane, type PaneState } from "../components/AppFrame";
+import { AppFrame, SplitHeader, closedPane, type PaneState } from "../components/AppFrame";
 import type { TabDrag } from "./tabDrag";
 import { Aic } from "../components/Avatar";
 import { useMenu } from "../components/Menu";
 import { Palette, type PaletteItem } from "../components/Palette";
 import { QuickOpen } from "../components/QuickOpen";
-import { Sidebar, agentActor } from "../components/Sidebar";
+import { Sidebar, agentActor, type UiMode } from "../components/Sidebar";
 import { StateGlyph } from "../components/StateGlyph";
 import type { DisclosureState } from "../components/Timeline";
 import { useWorkspaceActions } from "../components/WorkspaceHeader";
 import { useSidebarMenus } from "./sidebarMenus";
 import { LiveIndicator } from "../components/LiveIndicator";
 import { Toast } from "../components/Toast";
-import { paneCoexistsWithSplit, shouldAutoOpenPane, splitAllowed } from "../components/panePolicy";
+import { paneCoexistsWithSplit, panelFloats, splitAllowed } from "../components/panePolicy";
+import { Button } from "../components/controls";
 import { useMemorySet } from "../hooks/useMemorySet";
 import { useStoredFlag } from "../hooks/useStoredFlag";
 import { useBreakpoints } from "../hooks/useWidth";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { SessionScreen } from "../views/SessionScreen";
-import { RightPane, type PaneTarget } from "../views/RightPane";
-import type { GoneAnswer } from "../views/OverviewView";
+import { RightPane, usePaneTabs, type PaneTarget } from "../views/RightPane";
+import { conversationRows, workspaceLabel, type ConversationRow, type ListGrouping } from "./conversationList";
 import { DraftStore } from "./drafts";
 import { DirtyFileDialog } from "./DirtyFileDialog";
 import { clearFileDraft, readFileBase, readFileDraft } from "./fileDrafts";
@@ -44,16 +45,16 @@ import {
   hashFor,
   isGoneWorkspace,
   parseHash,
+  viewFor,
   workspaceKey,
   workspaceRef,
   workspaceRefOf,
   workspaceRouteBranch,
-  workspaceTitle,
   type ViewKey,
 } from "./router";
 import { routeFor } from "./routes";
-import { searchTarget, targetId, type SearchTarget } from "./searchHits";
-import { ShellContext, type PaneTabId, type Shell as ShellApi } from "./shellContext";
+import { HIT_GROUP, searchTarget, targetId, type SearchTarget } from "./searchHits";
+import { ShellContext, type Shell as ShellApi } from "./shellContext";
 import { useNotifications } from "./useNotifications";
 import { useReadState } from "./useReadState";
 import { useQueryClient } from "@tanstack/react-query";
@@ -65,6 +66,8 @@ export type ThemePref = Theme | "auto";
 
 const THEME_KEY = "prakta-theme";
 const TABS_KEY = "prakta-tabs";
+const MODE_KEY = "prakta-mode";
+const GROUPING_KEY = "prakta-grouping";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /** Open tabs and the active one from the last session, keeping only keys a route can render. */
@@ -98,11 +101,37 @@ export function initialTheme(params: URLSearchParams): Theme {
   return pref === "auto" ? systemTheme() : pref;
 }
 
+/** 普通 or 专业 before the server's answer arrives: `?mode=`, else the last one seen here. */
+export function initialMode(params: URLSearchParams): UiMode {
+  const mode = params.get("mode");
+  if (mode === "pro" || mode === "simple") return mode;
+  return typeof localStorage !== "undefined" && localStorage.getItem(MODE_KEY) === "pro" ? "pro" : "simple";
+}
+
+function savedGrouping(): ListGrouping {
+  const saved = typeof localStorage !== "undefined" ? localStorage.getItem(GROUPING_KEY) : null;
+  return saved === "project" || saved === "assistant" ? saved : "time";
+}
+
+/** Views that share one side panel: a branch with its files and diffs, else the view alone. */
+function paneScope(key: ViewKey): ViewKey {
+  const ref = workspaceRefOf(key);
+  return ref ? workspaceKey(ref.projectId, ref.branch) : key;
+}
+
+/** The panel a link asks for: `?pane=<tab>`, `?pane=0` closed. */
+function linkedPane(params: URLSearchParams): PaneState | null {
+  const tab = params.get("pane");
+  if (!tab) return null;
+  if (tab === "0") return closedPane;
+  return { open: true, tab: tab === "diff" ? "changes" : tab, ctx: null };
+}
 
 /**
- * The signed-in shell: tree, centre tabs with an optional split, and the right
- * pane following the focused session. The URL hash names the active tab and
- * carries one-shot deep-link state (`?pane=files&split=w502&menu=model`).
+ * The signed-in shell: the conversation list, the view on screen with an
+ * optional split, and the side panel of the conversation in focus. The URL
+ * hash names the view and carries one-shot deep-link state
+ * (`?pane=files&split=w502&menu=model`).
  */
 export function Shell() {
   const first = useMemo(() => parseHash(window.location.hash), []);
@@ -126,24 +155,25 @@ export function Shell() {
   const theme: Theme = themePref === "auto" ? system : themePref;
   const appearance = useAppearanceSettings();
   const saveAppearance = useSaveAppearance();
+  const [mode, setMode] = useState<UiMode>(() => initialMode(first.params));
+  const pro = mode === "pro";
   // The server's appearance setting is the owner's choice; it wins once it
-  // arrives unless the link pins a theme (adjusted during render, once).
-  const [serverThemeApplied, setServerThemeApplied] = useState(false);
-  const serverTheme = appearance.data?.theme;
-  if (!serverThemeApplied && serverTheme) {
-    setServerThemeApplied(true);
-    if (!first.params.get("theme")) setThemePref(serverTheme);
+  // arrives unless the link pins one (adjusted during render, once).
+  const [appearanceApplied, setAppearanceApplied] = useState(false);
+  if (!appearanceApplied && appearance.data) {
+    setAppearanceApplied(true);
+    if (!first.params.get("theme")) setThemePref(appearance.data.theme);
+    if (!/^(simple|pro)$/.test(first.params.get("mode") ?? "")) setMode(appearance.data.mode);
   }
   const restored = useMemo(() => savedTabs(), []);
   const explicitTabs = (first.params.get("tabs") ?? "").split(",").filter(Boolean);
-  const restorable = !explicitTabs.length;
+  const restorable = !explicitTabs.length && pro;
   const [tabs, setTabs] = useState<ViewKey[]>(() => {
     // An explicit `?tabs=` link wins; otherwise reopen what the last visit left.
     const extra = explicitTabs;
     return [...new Set(["home", ...(restorable ? restored.tabs : []), ...extra, first.key])];
   });
-  // A bare `#/` (or a hash naming a restored tab) reopens the last active tab;
-  // any other deep link stays authoritative.
+  // In pro mode a bare `#/` reopens the last active tab; any other link stays authoritative.
   const [active, setActive] = useState<ViewKey>(() =>
     restorable && first.key === "home" && restored.active ? restored.active : first.key,
   );
@@ -168,31 +198,34 @@ export function Shell() {
   const [splitId, setSplitId] = useState<string | null>(null);
   const [parked, setParked] = useState<ViewKey[]>([]);
   const [draggingTab, setDraggingTab] = useState<TabDrag | null>(null);
-  const [pane, setPane] = useState<PaneState>(initialPane);
+  // Each conversation keeps its own panel; none opens until the owner opens it.
+  const [panes, setPanes] = useState<Record<ViewKey, PaneState>>(() => {
+    const linked = linkedPane(first.params);
+    return linked ? { [paneScope(active)]: linked } : {};
+  });
+  const [paneFull, setPaneFull] = useState(false);
+  const pane = panes[paneScope(active)] ?? closedPane;
+  const setPane = useCallback(
+    (next: Partial<PaneState>, key: ViewKey = active) =>
+      setPanes((all) => {
+        const scope = paneScope(key);
+        return { ...all, [scope]: { ...(all[scope] ?? closedPane), ...next } };
+      }),
+    [active],
+  );
   const [sideOpen, setSideOpen] = useState(first.params.get("side") === "1");
   const [palette, setPalette] = useState<string | null>(first.params.get("palette"));
   const [drafts] = useState(() => new DraftStore());
-  const [gone, setGone] = useState<GoneAnswer[]>([]);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
-  const treeMode = first.params.get("tree");
-  // Tree rows start open (agents, projects) like the prototype; `?tree=none|all` overrides.
-  const [agentToggles, setAgentToggles] = useState<Record<string, boolean>>({});
-  const [projectToggles, setProjectToggles] = useState<Record<string, boolean>>({});
-  const [idleToggles, setIdleToggles] = useState<Record<string, boolean>>({});
-  const [quietOpen, setQuietOpen] = useState(treeMode === "all");
-  const withDefault = (toggles: Record<string, boolean>, ids: string[], dflt: boolean) =>
-    Object.fromEntries(ids.map((id) => [id, toggles[id] ?? dflt]));
-  const agentIds = tree?.agents.map((a) => a.agent.id) ?? [];
-  const projectIds = tree?.projects.map((p) => p.project.id) ?? [];
-  const openAgents = withDefault(agentToggles, agentIds, treeMode !== "none");
-  const openProjects = withDefault(projectToggles, projectIds, treeMode !== "none");
-  const openIdle = withDefault(idleToggles, projectIds, treeMode === "all");
+  const [grouping, setGrouping] = useState<ListGrouping>(savedGrouping);
+  const [sideClosed, setSideClosed] = useStoredFlag("prakta-side-closed", false);
+  const [newsOnly, setNewsOnly] = useStoredFlag("prakta-news-only", false);
 
   const opened = useMemorySet();
   const disclosure: DisclosureState = useMemo(
     () => ({
-      // Like Orca: every work block starts as a one-line status, live or
-      // finished; only an explicit open reveals its steps.
+      // Every work block starts as a one-line status, live or finished; only
+      // an explicit open reveals its steps.
       isOpen: (key) => opened.has(key),
       toggle: (key, open) => {
         if (open) opened.add(key);
@@ -230,134 +263,16 @@ export function Shell() {
     [sessionOf, workspaceSessionId],
   );
 
-  /** Pane policy on navigation (prototype `openTab`). */
-  const autoPane = useCallback(
-    (key: ViewKey, p: URLSearchParams) => {
-      const paneSession = (k: ViewKey): Session | undefined => {
-        const kind = k.split(":")[0];
-        if (kind === "s") return sessionOf(k.slice(2));
-        if (kind === "w") return branchSessionOf(k);
-        if (kind === "diff" || kind === "file") return sessionOf(k.split(":")[1]);
-        return undefined;
-      };
-      const explicit = p.get("pane");
-      if (explicit === "0") {
-        setPane((x) => ({ ...x, open: false, ctx: null }));
-        return;
-      }
-      const wsRef = workspaceRefOf(key);
-      if (explicit) {
-        if (explicit === "afiles") {
-          // `agent` names a Bot other than the one the tab is about (编辑 Bot
-          // talks to the assistant beside the edited Bot's files).
-          const agentId =
-            p.get("agent") ??
-            (key.startsWith("doc:") ? key.split(":")[1] : key.startsWith("s:") ? paneSession(key)?.actor.id : undefined);
-          setPane((x) => ({
-            ...x,
-            open: true,
-            sticky: true,
-            tab: explicit,
-            ctx: agentId ? { kind: "agent", agentId } : null,
-          }));
-          return;
-        }
-        if (wsRef) {
-          const sid = p.get("session") ?? branchSessionOf(workspaceKey(wsRef.projectId, wsRef.branch))?.id;
-          setPane((x) => ({
-            ...x,
-            open: true,
-            sticky: true,
-            tab: explicit === "diff" ? "changes" : explicit,
-            ctx: { kind: "ws", projectId: wsRef.projectId, branch: wsRef.branch, sessionId: sid },
-          }));
-          return;
-        }
-        // Session, workspace, diff and file tabs all name the session the pane is about.
-        const s = paneSession(key);
-        setPane((x) => ({
-          ...x,
-          open: true,
-          sticky: true,
-          tab: explicit,
-          ctx: !s ? null : isWorkerSession(s) ? { kind: "wt", sessionId: s.id } : { kind: "agent", agentId: s.actor.id },
-        }));
-        return;
-      }
-      if (key.startsWith("doc:")) {
-        const agentId = key.split(":")[1];
-        if (agentId) {
-          setPane((x) => ({ ...x, open: width >= 1180 ? true : x.open, sticky: true, tab: "afiles", ctx: { kind: "agent", agentId } }));
-        }
-        return;
-      }
-      if (wsRef) {
-        const wsKey = workspaceKey(wsRef.projectId, wsRef.branch);
-        const s = branchSessionOf(wsKey);
-        setPane((x) => {
-          const open = shouldAutoOpenPane({
-            isWorker: !!s && isWorkerSession(s),
-            width,
-            noAuto: x.noAuto,
-            sticky: x.sticky,
-          });
-          // A just-started worker may not be in the tree yet; inherit the id
-          // from the explicit wt ctx so browser/plugin panels bind immediately.
-          const inheritedSid = x.ctx && x.ctx.kind === "wt" ? x.ctx.sessionId : undefined;
-          const ctx = {
-            kind: "ws" as const,
-            projectId: wsRef.projectId,
-            branch: wsRef.branch,
-            sessionId: p.get("session") ?? s?.id ?? inheritedSid,
-          };
-          // A sticky pane the owner opened by hand stays and follows the workspace.
-          if (x.sticky && x.open) return { ...x, ctx };
-          if (!open) return { ...x, open: false, ctx: null, sticky: false };
-          return { ...x, open: true, ctx, tab: x.tab === "afiles" ? "changes" : x.tab || "changes" };
-        });
-        return;
-      }
-      if (!key.startsWith("s:")) {
-        // Home, new, settings, plugins, usage and trace show no session: the pane closes (prototype `openTab`).
-        if (!/^(diff|file|p):/.test(key)) {
-          setPane((x) => ({ ...x, open: false, ctx: null, sticky: false }));
-        }
-        return;
-      }
-      const s = paneSession(key);
-      setPane((x) => {
-        if (!s) {
-          // No session record yet (e.g. a just-started worker): keep an
-          // explicit ctx instead of closing the follow-mode pane.
-          return x;
-        }
-        const worker = isWorkerSession(s);
-        const open = shouldAutoOpenPane({
-          isWorker: worker,
-          width,
-          noAuto: x.noAuto,
-          sticky: x.sticky,
-        });
-        if (worker) {
-          if (open) return { ...x, open: true, ctx: null, tab: "diff" };
-          // A pane the owner opened by hand stays and follows the focused session.
-          return x.sticky && x.open ? { ...x, ctx: null } : { ...x, open: false, ctx: null };
-        }
-        return open ? x : { ...x, open: false, ctx: null };
-      });
-    },
-    [sessionOf, branchSessionOf, width],
-  );
-
   const go = useCallback(
     (
-      key: ViewKey,
+      target: ViewKey,
       p: URLSearchParams = new URLSearchParams(),
       opts: { preview?: boolean; pin?: boolean; history?: "push" | "replace" } = {},
     ) => {
+      const key = viewFor(target, p);
       historyMode.current = opts.history ?? "push";
-      const closesMobileOverlay =
-        sideOpen || (pane.open && width <= 820 && /^(wf|wd):/.test(key));
+      const opensFile = /^(wf|wd):/.test(key);
+      const closesMobileOverlay = sideOpen || (pane.open && mobile && opensFile);
       if (closesMobileOverlay && overlayGuard.current) {
         // Replace the transient Back entry with the destination instead of
         // later popping back to the underlying session.
@@ -365,9 +280,12 @@ export function Shell() {
         overlayGuard.current = false;
       }
       const keyOpen = tabs.includes(key);
+      // Simple mode shows one view: the others close, except those holding unsaved text.
+      if (!pro) setTabs((t) => [...new Set(["home", ...t.filter((k) => dirtyKeys[k]), key])]);
       // A single-click file open replaces the current preview tab unless that
       // preview is dirty (unsaved work pins it) or the target is already open.
       const replacePreview =
+        pro &&
         !!opts.preview &&
         !!previewKey &&
         previewKey !== key &&
@@ -378,7 +296,7 @@ export function Shell() {
         setTabs((t) => t.map((k) => (k === previewKey ? key : k)));
         setPreviewKey(key);
         clearFileDraft(drafts, previewKey);
-      } else if (!keyOpen) {
+      } else if (pro && !keyOpen) {
         setTabs((t) => [...t, key]);
         if (opts.preview) setPreviewKey(key);
       }
@@ -388,16 +306,22 @@ export function Shell() {
       setParams(p);
       setSideOpen(false);
       setSplitId(p.get("split"));
-      setGone([]);
-      autoPane(key, p);
-      // On a phone the right pane is a full-screen sheet; opening a file or
-      // diff must dismiss it so the new centre tab is actually visible.
-      if (width <= 820 && /^(wf|wd):/.test(key)) {
-        setPane((x) => ({ ...x, open: false }));
-      }
+      setPaneFull(false);
+      const linked = linkedPane(p);
+      if (linked) setPane(linked, key);
+      // A floating panel would hide what was just opened.
+      else if (panelFloats(width) && (opensFile || paneScope(key) !== paneScope(active))) setPane({ open: false }, key);
+      // The file list stays beside the file opened from it.
+      else if (opensFile && pane.open) setPane(pane, key);
     },
-    [autoPane, previewKey, dirtyKeys, tabs, drafts, width, sideOpen, pane.open],
+    [pro, previewKey, dirtyKeys, tabs, drafts, width, mobile, sideOpen, pane, setPane, active],
   );
+
+  /** The way back out of a view: the last one, or home for a link opened cold. */
+  const back = useCallback(() => {
+    if ((window.history.state as { depth?: number } | null)?.depth) window.history.back();
+    else go("home");
+  }, [go]);
 
   const setTabDirty = useCallback((key: ViewKey, dirty: boolean) => {
     setDirtyKeys((m) => (m[key] === dirty ? m : { ...m, [key]: dirty }));
@@ -409,21 +333,11 @@ export function Shell() {
     setPreviewKey((pk) => (pk === key ? null : pk));
   }, []);
 
-  // Deep link: apply pane/split policy once the linked session is known
-  // (state adjusted during render, guarded to run once).
-  const [firstApplied, setFirstApplied] = useState(false);
-  const firstW = workspaceRef(first.key);
-  const firstWSid = firstW ? workspaceSessionId(first.key) : undefined;
-  const firstSid = /^(s|diff|file):/.test(first.key) ? first.key.split(":")[1] : firstWSid;
-  const firstSession = firstSid ? sessionOf(firstSid) : undefined;
-  // A workspace with no live session is valid on its own (empty state); wait
-  // only for the tree, otherwise for the linked session like the `s:` route.
-  const firstReady = firstW ? !!tree && (!firstWSid || !!firstSession) : !firstSid || (!!firstSession && !!tree);
-  if (!firstApplied && firstReady) {
-    setFirstApplied(true);
-    autoPane(first.key, first.params);
-    const sp = first.params.get("split");
-    if (sp) setSplitId(sp);
+  // A linked split opens once its session is known (adjusted during render, once).
+  const [linkedSplit, setLinkedSplit] = useState(() => first.params.get("split"));
+  if (linkedSplit && sessionOf(linkedSplit)) {
+    setLinkedSplit(null);
+    setSplitId(linkedSplit);
   }
 
   // Hash <-> active tab. Compare the full canonical hash so adding a query
@@ -432,15 +346,17 @@ export function Shell() {
   useEffect(() => {
     const want = hashFor(active, params);
     if (window.location.hash !== want) {
-      if (historyMode.current === "push") window.history.pushState(null, "", want);
-      else window.history.replaceState(null, "", want);
+      // How many views deep this entry is, for `back`.
+      const depth = (window.history.state as { depth?: number } | null)?.depth ?? 0;
+      if (historyMode.current === "push") window.history.pushState({ depth: depth + 1 }, "", want);
+      else window.history.replaceState({ depth }, "", want);
     }
     historyMode.current = "replace";
   }, [active, params]);
   useEffect(() => {
     const onHash = () => {
       const loc = parseHash(window.location.hash);
-      go(loc.key, loc.params);
+      go(loc.key, loc.params, { history: "replace" });
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -474,15 +390,26 @@ export function Shell() {
     [saveTheme, toastFn],
   );
   const toggleTheme = useCallback(() => chooseTheme(theme === "light" ? "dark" : "light"), [chooseTheme, theme]);
+  useEffect(() => {
+    localStorage.setItem(MODE_KEY, mode);
+  }, [mode]);
+  const chooseMode = useCallback(
+    (m: UiMode) => {
+      setMode(m);
+      if (m === "simple") setSplitId(null);
+      saveTheme({ mode: m }, { onError: () => toastFn("界面模式保存失败") });
+    },
+    [saveTheme, toastFn],
+  );
 
-  // Global keys: ⌘⇧O / Ctrl+Shift+O opens 新建对话; ⌘K / Ctrl K toggles the palette;
+  // Global keys: ⌘⇧O / Ctrl+Shift+O opens 新对话; ⌘K / Ctrl K toggles the palette;
   // Ctrl/Cmd+P quick-opens files; Esc closes overlays/split.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.shiftKey && e.key.toLowerCase() === "o") {
         e.preventDefault();
-        go("new");
+        go("home");
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => (p === null ? "" : null));
@@ -585,7 +512,26 @@ export function Shell() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirtyKeys]);
 
-  const openSession = useCallback((id: string) => go(`s:${id}`), [go]);
+  /** A coding conversation opens in its workspace, where its row in the list leads too. */
+  const openSession = useCallback(
+    (id: string) => {
+      for (const { project, branches } of tree?.projects ?? []) {
+        const row = branches.find((b) => (b.sessions?.length ? b.sessions : b.session ? [b.session] : []).some((s) => s.id === id));
+        if (row) {
+          go(workspaceKey(project.id, workspaceRouteBranch(row)), new URLSearchParams({ session: id }));
+          return;
+        }
+      }
+      // One just started is not in the tree yet, but its record says where it works.
+      const s = sessionOf(id);
+      if (s && isWorkerSession(s) && s.place.project_id && s.place.branch && !s.workspace_gone && !s.own_terminal) {
+        go(workspaceKey(s.place.project_id, s.place.branch), new URLSearchParams({ session: id }));
+        return;
+      }
+      go(`s:${id}`);
+    },
+    [go, tree, sessionOf],
+  );
 
   const split = useCallback(
     (id: string) => {
@@ -594,14 +540,9 @@ export function Shell() {
         return;
       }
       setSplitId(id);
-      const s = sessionOf(id);
-      if (paneCoexistsWithSplit(width)) {
-        if (s && isWorkerSession(s)) setPane((x) => ({ ...x, open: true, ctx: null, tab: "diff" }));
-      } else {
-        setPane((x) => ({ ...x, open: false, ctx: null }));
-      }
+      if (!paneCoexistsWithSplit(width)) setPane({ open: false });
     },
-    [width, openSession, sessionOf],
+    [width, openSession, setPane],
   );
 
   const answer = useCallback(
@@ -611,19 +552,60 @@ export function Shell() {
         qc.getQueryData<{ open_asks: Ask[] }>(qk.overview)?.open_asks.find((a) => a.id === askId);
       if (ask && ask.state !== "open") return Promise.resolve();
       const body = index >= 0 ? { option_index: index } : { text: text ?? "" };
-      return answerMut
-        .mutateAsync({ askId, answer: body })
-        .then((r) => {
-          if (active === "home") {
-            setGone((g) => [...g, { id: askId, title: r.ask.title ?? r.ask.question, answer: answerText(r.ask) }]);
-          }
-        })
-        .catch((e) => {
+      return answerMut.mutateAsync({ askId, answer: body }).then(
+        (r) => {
+          // Home's card goes away with the answer; the conversation keeps a record of its own.
+          if (active === "home") toastFn(`已回答：${answerText(r.ask)}`);
+        },
+        (e) => {
           toastFn("回答失败，请重试");
           throw e;
-        });
+        },
+      );
     },
     [qc, answerMut, active, toastFn],
+  );
+
+  const activeSession = active.startsWith("s:")
+    ? sessionOf(active.slice(2))
+    : active.startsWith("w:")
+      ? branchSessionOf(active)
+      : undefined;
+  const splitSession = splitId ? sessionOf(splitId) : undefined;
+  const activeWorkspaceRef = workspaceRefOf(active);
+  const shownId = active.startsWith("s:")
+    ? active.slice(2)
+    : active.startsWith("w:")
+      ? (params.get("session") ?? workspaceSessionId(active))
+      : undefined;
+
+  const paneTarget: PaneTarget | null = (() => {
+    if (pane.ctx) return pane.ctx;
+    const s = splitSession ?? (activeWorkspaceRef ? undefined : activeSession);
+    if (s) return isWorkerSession(s) ? { kind: "wt", sessionId: s.id } : { kind: "agent", agentId: s.actor.id, sessionId: s.id };
+    if (activeWorkspaceRef) {
+      return {
+        kind: "ws",
+        projectId: activeWorkspaceRef.projectId,
+        branch: activeWorkspaceRef.branch,
+        sessionId:
+          params.get("session") ??
+          workspaceSessionId(workspaceKey(activeWorkspaceRef.projectId, activeWorkspaceRef.branch)),
+      };
+    }
+    if (active.startsWith("doc:")) return { kind: "agent", agentId: active.split(":")[1]! };
+    return null;
+  })();
+  const paneTabs = usePaneTabs(paneTarget, pro, pane.ctx || linkedPane(params) ? pane.tab : undefined);
+  // Not known yet counts as available, so a linked panel does not flash away.
+  const paneAvailable = !!paneTarget && (paneTabs === undefined ? pane.open : paneTabs.length > 0 || parked.length > 0);
+  const closePane = useCallback(() => {
+    setPane({ open: false });
+    setPaneFull(false);
+  }, [setPane]);
+  const togglePane = useCallback(
+    () => (pane.open ? closePane() : setPane({ open: true })),
+    [pane.open, closePane, setPane],
   );
 
   const saveDraft = draftMut.mutate;
@@ -632,7 +614,11 @@ export function Shell() {
     () => ({
       width,
       mobile,
-      go: (k, p, opts) => go(k, p, opts),
+      mode,
+      pro,
+      setMode: chooseMode,
+      go,
+      back,
       closeTab,
       setTabDirty,
       pinTab,
@@ -640,19 +626,17 @@ export function Shell() {
       setTheme: chooseTheme,
       openSession,
       split,
-      openWorkerPane: (sessionId, tab = "diff") =>
-        setPane((x) => ({ ...x, open: true, sticky: true, ctx: { kind: "wt", sessionId }, tab })),
-      openWorkspacePane: (projectId, branch, tab = "changes") =>
-        setPane((x) => ({
-          ...x,
+      pane: { open: pane.open, available: paneAvailable, toggle: togglePane },
+      openWorkerPane: (sessionId, tab = "changes", path) =>
+        setPane({
           open: true,
-          sticky: true,
-          ctx: { kind: "ws", projectId, branch },
+          ctx: sessionId === shownId ? null : { kind: "wt", sessionId },
           tab: tab === "diff" ? "changes" : tab,
-        })),
-      openAgentPane: (agentId, tab = "afiles") =>
-        setPane((x) => ({ ...x, open: true, sticky: true, ctx: { kind: "agent", agentId }, tab })),
-      showQuietProjects: () => setQuietOpen(true),
+          file: path ? { path } : undefined,
+        }),
+      openWorkspacePane: (projectId, branch, tab = "changes", path) =>
+        setPane({ open: true, ctx: { kind: "ws", projectId, branch }, tab, file: path ? { path } : undefined }),
+      openAgentPane: (agentId, tab = "afiles") => setPane({ open: true, ctx: { kind: "agent", agentId }, tab }),
       answer,
       saveAskDraft: (askId, draft) => void saveDraft({ askId, draft }),
       toast: toastFn,
@@ -661,7 +645,7 @@ export function Shell() {
       disclosure,
       params,
     }),
-    [width, mobile, go, closeTab, setTabDirty, pinTab, themePref, chooseTheme, openSession, split, answer, saveDraft, toastFn, menu.open, drafts, disclosure, params],
+    [width, mobile, mode, pro, chooseMode, go, back, closeTab, setTabDirty, pinTab, themePref, chooseTheme, openSession, split, pane.open, paneAvailable, togglePane, setPane, shownId, answer, saveDraft, toastFn, menu.open, drafts, disclosure, params],
   );
   const workspaceActions = useWorkspaceActions(shellApi);
   const treeAgents = useMemo(() => tree?.agents.map((a) => a.agent) ?? [], [tree]);
@@ -672,69 +656,22 @@ export function Shell() {
   useEffect(() => {
     if (!menuParam || !active.startsWith("s:")) return;
     const sel =
-      menuParam === "model" ? ".comp .no-m .pick" : menuParam === "color" ? ".rctx .avb" : menuParam === "amodel" ? ".rctx .pick" : null;
+      menuParam === "model" ? ".comp .modelchip" : menuParam === "color" ? ".rctx .avb" : menuParam === "amodel" ? ".rctx .pick" : null;
     if (!sel) return;
     const t = window.setTimeout(() => document.querySelector<HTMLElement>(sel)?.click(), 300);
     return () => window.clearTimeout(t);
   }, [menuParam, active]);
 
-  const activeSession = active.startsWith("s:")
-    ? sessionOf(active.slice(2))
-    : active.startsWith("w:")
-      ? branchSessionOf(active)
-      : undefined;
-  const splitSession = splitId ? sessionOf(splitId) : undefined;
-  const shownId = active.startsWith("s:") ? active.slice(2) : active.startsWith("w:") ? (params.get("session") ?? workspaceSessionId(active)) : undefined;
   const readState = useReadState([shownId, splitSession?.id], () => toastFn("标记失败，请重试"));
   useNotifications(go);
-  const [activeOnly, setActiveOnly] = useStoredFlag("prakta-tree-active", false);
-
-  const activeWorkspaceRef = workspaceRefOf(active);
-  const activeWorkspaceSessionId =
-    params.get("session") ??
-    (activeWorkspaceRef
-      ? findWorkspaceRow(
-          tree?.projects.find((p) => p.project.id === activeWorkspaceRef.projectId)?.branches ?? [],
-          activeWorkspaceRef.branch,
-        )?.session?.id
-      : undefined);
-  const paneTarget: PaneTarget | null = (() => {
-    if (pane.ctx) {
-      if (pane.ctx.kind === "ws")
-        return { kind: "ws", projectId: pane.ctx.projectId, branch: pane.ctx.branch, sessionId: pane.ctx.sessionId };
-      return pane.ctx.kind === "wt"
-        ? { kind: "wt", sessionId: pane.ctx.sessionId }
-        : { kind: "agent", agentId: pane.ctx.agentId };
-    }
-    const s = splitSession ?? activeSession;
-    if (s) return isWorkerSession(s) ? { kind: "wt", sessionId: s.id } : { kind: "agent", agentId: s.actor.id };
-    if (activeWorkspaceRef) {
-      return {
-        kind: "ws",
-        projectId: activeWorkspaceRef.projectId,
-        branch: activeWorkspaceRef.branch,
-        sessionId: activeWorkspaceSessionId,
-      };
-    }
-    return null;
-  })();
-
-  const closePane = () =>
-    setPane((x) => ({
-      ...x,
-      open: false,
-      ctx: null,
-      sticky: false,
-      noAuto: paneTarget?.kind === "wt" ? true : x.noAuto,
-    }));
 
   // A mobile overlay owns one transient history entry so Back closes it
   // instead of leaving the workspace. The ref distinguishes Back from a UI
   // close; only the latter needs to pop that entry itself.
-  const overlayKind = sideOpen ? "side" : pane.open && width <= 820 ? "pane" : null;
+  const overlayKind = sideOpen ? "side" : pane.open && paneAvailable && mobile ? "pane" : null;
   useEffect(() => {
     if (overlayKind && !overlayGuard.current) {
-      window.history.pushState(null, "", window.location.href);
+      window.history.pushState(window.history.state, "", window.location.href);
       overlayGuard.current = true;
     } else if (!overlayKind && overlayGuard.current) {
       overlayGuard.current = false;
@@ -769,12 +706,16 @@ export function Shell() {
   }, [quickProjectId, quickBranch]);
 
   const route = routeFor(active);
+  const rows = useMemo(() => (tree ? conversationRows(tree) : []), [tree]);
   const tabCtx = {
     session: (id: string) => sessionOf(id),
     branchSession: (projectId: string, branch: string) => branchSessionOf(workspaceKey(projectId, branch)),
-    workspaceTitle: (projectId: string, branch: string) =>
-      tree?.projects.find((p) => p.project.id === projectId)?.branches.find((b) => b.name === branch && !b.main_checkout)
-        ?.title ?? undefined,
+    workspaceTitle: (projectId: string, branch: string) => {
+      const row = findWorkspaceRow(tree?.projects.find((p) => p.project.id === projectId)?.branches ?? [], branch);
+      if (!row) return undefined;
+      if (row.main_checkout) return "本地代码";
+      return row.workspace_gone ? `${workspaceLabel(row)}（已删除）` : workspaceLabel(row);
+    },
     openAskCount,
   };
   // Disambiguate file tabs that share a basename by prefixing their parent dir.
@@ -807,6 +748,13 @@ export function Shell() {
     };
   });
 
+  const openRow = useCallback(
+    (r: ConversationRow) => {
+      if (r.workspace) go(r.key, r.sessionId ? new URLSearchParams({ session: r.sessionId }) : undefined);
+      else openSession(r.id);
+    },
+    [go, openSession],
+  );
   const [paletteQuery, setPaletteQuery] = useState(first.params.get("palette") ?? "");
   const search = useSearch(palette === null ? "" : paletteQuery);
   const { data: workers } = useWorkers();
@@ -827,98 +775,117 @@ export function Shell() {
     [go, openSession, qc, toastFn],
   );
   const paletteItems = [
-    ...usePaletteItems({ go, openSession, toggleTheme, tree, lookup }),
+    ...usePaletteItems({ go, openRow, openSession, toggleTheme, tree, rows, lookup }),
     // The rule treats this stable event callback as a ref during render.
     // eslint-disable-next-line react-hooks/refs
     ...searchItems(search.data, paletteQuery, (action) => searchTarget(action, searchLookups), openTarget),
   ];
 
+  const rowMenu = (anchor: HTMLElement, r: ConversationRow) => {
+    const read = { unread: r.unread, onToggle: () => readState.mark(r.session.id, r.unread) };
+    const w = r.workspace;
+    if (w) {
+      workspaceActions.menu(
+        anchor,
+        {
+          projectId: w.projectId,
+          branch: w.branch.name,
+          label: r.title,
+          mainCheckout: !!w.branch.main_checkout,
+          gone: !!w.branch.workspace_gone,
+          sessionId: r.session.id,
+        },
+        {
+          lead: [
+            { label: r.unread ? "标为已读" : "标为未读", icon: <Icon name="dot" />, onPick: read.onToggle },
+            ...(w.branch.workspace_gone
+              ? []
+              : [
+                  {
+                    label: "在这里再开一个对话",
+                    icon: <Icon name="plus" />,
+                    onPick: () => go("home", new URLSearchParams({ project: w.projectId, branch: w.branch.name })),
+                  },
+                ]),
+          ],
+        },
+      );
+    } else if (r.kind === "scheduled" && sidebarMenus.hasSchedule(r.session.id)) sidebarMenus.scheduleMenu(anchor, r.session);
+    else sidebarMenus.chatMenu(anchor, r.session, read);
+  };
   const sidebar = tree ? (
     <Sidebar
-      activeKey={active}
-      activeSessionId={activeWorkspaceRef ? params.get("session") ?? undefined : undefined}
       tree={tree}
-      workerActor={workerActor}
-      sessionOf={(id) => lookup(id)}
-      mainMachineId={machines.mainId}
-      openAgents={openAgents}
-      openProjects={openProjects}
-      openIdle={openIdle}
-      quietOpen={quietOpen}
+      activeKey={active}
+      activeSessionId={activeWorkspaceRef ? (params.get("session") ?? undefined) : undefined}
+      mode={mode}
+      grouping={grouping}
       dark={theme === "dark"}
-      onGo={(k) => go(k)}
-      onOpenSession={openSession}
-      onOpenWorkspaceSession={(projectId, branch, sessionId) =>
-        go(workspaceKey(projectId, branch), new URLSearchParams({ session: sessionId }))
-      }
-      onWorkspaceMenu={(anchor, projectId, b) =>
-        workspaceActions.menu(anchor, {
-          projectId,
-          branch: b.name,
-          label: (b.main_checkout ? b.live_branch : b.title) || b.name,
-          mainCheckout: !!b.main_checkout,
-          gone: !!b.workspace_gone,
-          sessionId: b.session?.id ?? b.sessions?.[0]?.id ?? null,
-        }, { full: true })
-      }
-      onOpenAgent={(id) => {
-        const a = tree.agents.find((x) => x.agent.id === id);
-        if (a?.agent.dm_session_id) openSession(a.agent.dm_session_id);
-      }}
-      onAgentMenu={sidebarMenus.agentMenu}
-      onNewWithAgent={(id) => go("new", new URLSearchParams({ who: id }))}
-      onChatMenu={sidebarMenus.chatMenu}
-      onScheduleMenu={sidebarMenus.scheduleMenu}
-      hasSchedule={sidebarMenus.hasSchedule}
-      onProjectMenu={sidebarMenus.projectMenu}
-      onToggleAgent={(id) => setAgentToggles((m) => ({ ...m, [id]: !openAgents[id] }))}
-      onToggleProject={(id) => setProjectToggles((m) => ({ ...m, [id]: !openProjects[id] }))}
-      onToggleIdle={(id) => setIdleToggles((m) => ({ ...m, [id]: !openIdle[id] }))}
-      onToggleQuiet={() => setQuietOpen((v) => !v)}
-      onNew={(project) => {
-        const p = new URLSearchParams();
-        if (project) p.set("project", project);
-        go("new", p);
-      }}
-      onNewAgent={() => go("newbot")}
-      onAddProject={() => go("new", new URLSearchParams({ mode: "project" }))}
-      onPalette={(q) => setPalette(q ?? "")}
-      onOpenPlugins={() => go("plug")}
-      onOpenSettings={() => go("set")}
-      onToggleTheme={toggleTheme}
-      onMenu={menu.open}
-      onMarkRead={readState.mark}
+      mainMachineId={machines.mainId}
+      workerActor={workerActor}
       onScreen={readState.onScreen}
-      activeOnly={activeOnly}
-      onToggleActiveOnly={() => setActiveOnly(!activeOnly)}
+      newsOnly={newsOnly}
+      onGo={go}
+      onOpen={openRow}
+      onNew={(project) => go("home", project ? new URLSearchParams({ project }) : undefined)}
+      onAddProject={() => go("new", new URLSearchParams({ mode: "project" }))}
+      onPalette={() => setPalette("")}
+      onMode={chooseMode}
+      onGrouping={(g) => {
+        localStorage.setItem(GROUPING_KEY, g);
+        setGrouping(g);
+      }}
+      onNewsOnly={setNewsOnly}
+      onToggleTheme={toggleTheme}
+      onCollapse={mobile ? undefined : () => setSideClosed(true)}
+      onRowMenu={rowMenu}
+      onAgentMenu={sidebarMenus.agentMenu}
+      onProjectMenu={sidebarMenus.projectMenu}
     />
   ) : (
     <aside className="side" id="side" />
   );
+  const activeTab = tabInfos.find((t) => t.key === active);
+  const unsaved = pro ? [] : tabInfos.filter((t) => t.dirty && t.key !== active);
 
   return (
     <ShellContext.Provider value={shellApi}>
       <AppFrame
-        theme={theme}
+        mode={mode}
         forceMobile={mobile}
         busy={!!tree?.agents.some((a) => a.busy)}
         sideOpen={sideOpen}
+        sideClosed={sideClosed}
         pane={pane}
+        paneFull={paneFull}
         splitId={splitSession ? splitId : null}
-        tabs={tabInfos}
+        tabs={pro ? tabInfos : activeTab ? [activeTab] : []}
         activeKey={active}
         sidebar={sidebar}
+        viewTitle={route?.header ? undefined : activeTab?.title}
+        notice={
+          unsaved.length ? (
+            <div className="unsaved" role="status">
+              <span className="el">「{unsaved[0]!.title}」有没保存的更改</span>
+              <Button size="sm" onClick={() => go(unsaved[0]!.key)}>
+                回去看
+              </Button>
+              <Button size="sm" variant="quiet" onClick={() => closeTab(unsaved[0]!.key)}>
+                处理
+              </Button>
+            </div>
+          ) : null
+        }
         onGoTab={(k) => go(k)}
         onCloseTab={closeTab}
         onPinTab={pinTab}
         onTabDragStart={(payload) => setDraggingTab(payload)}
         onTabDragEnd={() => setDraggingTab(null)}
-        onNew={() => go("new")}
-        onTogglePane={() =>
-          pane.open ? closePane() : setPane((x) => ({ ...x, open: true, sticky: true, noAuto: false }))
-        }
+        onNew={() => go("home")}
+        onBack={back}
+        onTogglePane={togglePane}
         onOpenSide={() => setSideOpen((v) => !v)}
-        onPalette={() => setPalette("")}
+        onCloseSide={setSideClosed}
         dragging={draggingTab}
         onDropCentre={(payload) => {
           setDraggingTab(null);
@@ -932,9 +899,9 @@ export function Shell() {
           setDraggingTab(null);
           if (payload.from !== "centre") return;
           setParked((p) => (p.includes(payload.key) ? p : [...p, payload.key]));
-          setPane((x) => ({ ...x, open: true, sticky: true, ctx: null, tab: `extra:${payload.key}` }));
+          setPane({ open: true, ctx: null, tab: `extra:${payload.key}` });
         }}
-        mainPane={route ? route.render(active, { gone, params }) : null}
+        mainPane={route ? route.render(active, { params }) : null}
         splitPane={
           splitSession ? (
             <>
@@ -954,12 +921,17 @@ export function Shell() {
           ) : undefined
         }
         rightPane={
-          paneTarget ? (
+          paneTarget && paneAvailable ? (
             <RightPane
               target={paneTarget}
-              tab={pane.tab as PaneTabId}
-              onTab={(t) => setPane((x) => ({ ...x, tab: t }))}
+              tabs={paneTabs}
+              tab={pane.tab}
+              file={pane.file}
+              other={!!pane.ctx}
+              onTab={(tab) => setPane({ tab })}
               onClose={closePane}
+              full={paneFull}
+              onFull={setPaneFull}
               onTabDragStart={(payload) => setDraggingTab(payload)}
               onTabDragEnd={() => setDraggingTab(null)}
               parked={parked.map((key) => {
@@ -970,7 +942,7 @@ export function Shell() {
               onUnpark={(key) => setParked((p) => p.filter((k) => k !== key))}
               renderParked={(key) => {
                 const r = routeFor(key);
-                return r ? r.render(key, { gone, params }) : null;
+                return r ? r.render(key, { params }) : null;
               }}
             />
           ) : null
@@ -1028,7 +1000,7 @@ function searchItems(
       return [
         {
           id: targetId(target),
-          group: g.kind === "action" ? "动作" : (g.label ?? g.kind),
+          group: HIT_GROUP[g.kind] ?? g.label ?? g.kind,
           icon: <StateGlyph state={(it.state as never) ?? "idle"} />,
           label: it.title,
           right: it.subtitle ?? undefined,
@@ -1040,18 +1012,22 @@ function searchItems(
   );
 }
 
-/** Palette entries: open asks, live sessions and branches, agents, actions; searched by name. */
+/** Palette entries: open asks, every conversation, assistants, actions; searched by name. */
 function usePaletteItems({
   go,
+  openRow,
   openSession,
   toggleTheme,
   tree,
+  rows,
   lookup,
 }: {
   go: (k: ViewKey) => void;
+  openRow: (r: ConversationRow) => void;
   openSession: (id: string) => void;
   toggleTheme: () => void;
   tree: ReturnType<typeof useTree>["data"];
+  rows: ConversationRow[];
   lookup: (id: string) => Session | undefined;
 }): PaletteItem[] {
   const qc = useQueryClient();
@@ -1060,7 +1036,7 @@ function usePaletteItems({
   for (const a of asks.filter((x) => x.state === "open")) {
     items.push({
       id: `ask:${a.id}`,
-      group: "待处理",
+      group: "需要你",
       icon: <StateGlyph state="wait" />,
       label: a.title ?? a.question,
       right: lookup(a.session_id)?.actor.name,
@@ -1069,40 +1045,24 @@ function usePaletteItems({
       onPick: () => openSession(a.session_id),
     });
   }
-  for (const a of tree?.agents ?? []) {
-    for (const s of a.sessions) {
-      if (s.id === a.agent.dm_session_id) continue;
-      items.push({
-        id: `session:${s.id}`,
-        group: "对话",
-        icon: <StateGlyph state={s.status} />,
-        label: s.title,
-        right: [a.agent.name, s.time_label].filter(Boolean).join(" · "),
-        hay: `${s.title} ${a.agent.name}`,
-        top: s.status !== "idle" || s.today,
-        onPick: () => openSession(s.id),
-      });
-    }
-  }
-  for (const p of tree?.projects ?? []) {
-    for (const b of p.branches) {
-      if (!b.session) continue;
-      items.push({
-        id: `session:${b.session.id}`,
-        group: "分支",
-        icon: <StateGlyph state={b.session.status} />,
-        label: `${p.project.id} / ${workspaceTitle(workspaceRouteBranch(b))}`,
-        mono: true,
-        hay: `${p.project.id} ${b.name}`,
-        top: b.session.status !== "idle",
-        onPick: () => openSession(b.session!.id),
-      });
-    }
+  for (const r of rows) {
+    if (r.kind === "main") continue;
+    const w = r.workspace;
+    items.push({
+      id: `session:${r.session.id}`,
+      group: "对话",
+      icon: <StateGlyph state={r.status} />,
+      label: r.title,
+      right: [r.agent?.name ?? w?.projectId, r.session.time_label].filter(Boolean).join(" · "),
+      hay: `${r.title} ${r.agent?.name ?? ""} ${w ? `${w.projectId} ${w.branch.name}` : ""}`,
+      top: r.status !== "idle" || r.today,
+      onPick: () => openRow(r),
+    });
   }
   for (const a of tree?.agents ?? []) {
     items.push({
       id: a.agent.dm_session_id ? `session:${a.agent.dm_session_id}` : `bot:${a.agent.id}`,
-      group: "Bot",
+      group: "助手",
       icon: <Aic actor={agentActor(a.agent)} size="sm" />,
       label: a.agent.name,
       hay: a.agent.name,
@@ -1110,20 +1070,22 @@ function usePaletteItems({
       onPick: () => a.agent.dm_session_id && openSession(a.agent.dm_session_id),
     });
   }
+  const action = (id: string, icon: IconName, label: string, hay: string, onPick: () => void): PaletteItem => ({
+    id,
+    group: "动作",
+    icon: <Icon name={icon} />,
+    label,
+    hay,
+    top: true,
+    onPick,
+  });
   items.push(
-    { id: "view:new", group: "动作", icon: <Icon name="edit" />, label: "新建对话", hay: "新建对话 新的", top: true, onPick: () => go("new") },
-    { id: "view:usage", group: "动作", icon: <Icon name="bars" />, label: "用量", hay: "用量", top: true, onPick: () => go("usage") },
-    { id: "view:plug", group: "动作", icon: <Icon name="plug" />, label: "插件", hay: "插件", top: true, onPick: () => go("plug") },
-    { id: "view:set", group: "动作", icon: <Icon name="sliders" />, label: "设置", hay: "设置", top: true, onPick: () => go("set") },
-    {
-      id: "theme",
-      group: "动作",
-      icon: <Icon name="moon" />,
-      label: "切换深色/浅色",
-      hay: "深色 浅色 换深浅",
-      top: true,
-      onPick: toggleTheme,
-    },
+    action("view:new", "edit", "新对话", "新对话 新建对话", () => go("home")),
+    action("view:usage", "bars", "用量", "用量", () => go("usage")),
+    action("view:bots", "assistants", "助手", "助手 bot agent", () => go("bots")),
+    action("view:plug", "plug", "插件", "插件", () => go("plug")),
+    action("view:set", "sliders", "设置", "设置", () => go("set")),
+    action("theme", "moon", "切换深浅色", "深色 浅色 换深浅", toggleTheme),
   );
   return items;
 }

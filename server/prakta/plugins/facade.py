@@ -542,6 +542,7 @@ class Plugins(Facade):
             "missing": lacking,
             "brings": brings,
             "sections": sections,
+            **mf.page_copy(manifest, name),
             "path": row["install_path"],
         }
 
@@ -933,6 +934,7 @@ class Plugins(Facade):
             "brings": dict(entry.get("brings") or {}),
             "installed": entry["name"] in self._rows,
             "error": entry.get("error") or None,
+            **mf.page_copy(entry.get("manifest") or {}, entry["name"]),
         }
 
     async def list_market_entries(

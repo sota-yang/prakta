@@ -9,6 +9,7 @@ afterEach(() => {
   cleanup?.();
   cleanup = undefined;
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 const pane = () => document.getElementById("rp")!;
@@ -21,9 +22,15 @@ async function openPane(hash: string) {
   return r;
 }
 
-describe("right-pane tabs come from the session's plugin panels", () => {
-  test("a branch shows its panels, then the terminal and the browser", async () => {
-    const r = await openPane("#/s/w502?pane=notes");
+describe("the panel's tabs are what the conversation has", () => {
+  test("simple mode shows changes, preview and files", async () => {
+    await openPane("#/s/w502?pane=changes");
+    await waitFor(() => expect(tabNames()).toEqual(["改动", "预览", "文件"]));
+    expect(await within(pane()).findByText("relay/forward.py")).toBeInTheDocument();
+  });
+
+  test("plugin panels come after the files, before the terminal", async () => {
+    const r = await openPane("#/s/w502?mode=pro&pane=notes");
     r.server.use(
       http.get("*/api/sessions/w502/panels", () =>
         HttpResponse.json({
@@ -41,37 +48,37 @@ describe("right-pane tabs come from the session's plugin panels", () => {
       ),
     );
     await r.client.invalidateQueries({ queryKey: ["panels"] });
-    await waitFor(() =>
-      expect(tabNames()).toEqual(["改动", "文件", "说明", "计数", "终端", "浏览器"]),
-    );
+    await waitFor(() => expect(tabNames()).toEqual(["改动", "预览", "文件", "说明", "计数", "终端", "过程"]));
     expect(await within(pane()).findByRole("heading", { name: "先看这里" })).toBeInTheDocument();
-    fireEvent.click(within(pane()).getByRole("button", { name: "计数" }));
+    fireEvent.click(within(pane()).getByRole("tab", { name: "计数" }));
     expect(await within(pane()).findByText("42")).toBeInTheDocument();
     expect(within(pane()).getByText("个测试")).toBeInTheDocument();
   });
 
-  test("the demo's branch panels: changes first, terminal and browser, then the PR", async () => {
-    await openPane("#/s/w502");
-    await waitFor(() => expect(tabNames()).toEqual(["改动", "文件", "终端", "浏览器", "PR"]));
-    expect(await within(pane()).findByText("relay/forward.py")).toBeInTheDocument();
+  test("pro mode adds the terminal, the PR and every step", async () => {
+    await openPane("#/s/w502?mode=pro&pane=changes");
+    await waitFor(() => expect(tabNames()).toEqual(["改动", "预览", "文件", "终端", "PR", "过程"]));
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    fireEvent.click(within(pane()).getByRole("button", { name: "PR" }));
+    fireEvent.click(within(pane()).getByRole("tab", { name: "PR" }));
     expect(await within(pane()).findByRole("heading", { name: "#41 转发层重试改成退避" })).toBeInTheDocument();
     fireEvent.click(within(pane()).getByText("状态").closest(".chk")!);
     expect(opened).toHaveBeenCalledWith("https://prakta.example/relaydesk/pull/41", "_blank", "noopener,noreferrer");
   });
 
-  test("a branch without a PR hides the PR tab", async () => {
-    await openPane("#/s/wrewrite?pane=diff");
-    await waitFor(() => expect(tabNames()).toEqual(["改动", "文件", "终端", "浏览器"]));
+  test("a branch without a PR has no PR tab", async () => {
+    await openPane("#/s/wrewrite?mode=pro&pane=changes");
+    await waitFor(() => expect(tabNames()).toEqual(["改动", "预览", "文件", "终端", "过程"]));
   });
 
-  test("with no plugin panels a branch opens on the native changes tab, never the terminal unasked", async () => {
-    const r = renderApp("#/s/w502?pane=diff", { width: 1440 });
-    cleanup = r.cleanup;
-    r.server.use(http.get("*/api/sessions/w502/panels", () => HttpResponse.json({ items: [] })));
-    await waitFor(() => expect(pane().querySelector(".rtab.on")).toHaveTextContent("改动"));
-    expect(tabNames()).toEqual(["改动", "文件", "终端", "浏览器"]);
+  test("an empty tab is left out, and the first one opens, never the terminal unasked", async () => {
+    const r = await openPane("#/s/wrewrite?mode=pro&pane=diff");
+    r.server.use(
+      http.get("*/api/sessions/wrewrite/preview", () => HttpResponse.json({ url: null, title: null, status: "unknown" })),
+      http.get("*/api/sessions/wrewrite/panels", () => HttpResponse.json({ items: [] })),
+    );
+    await r.client.invalidateQueries();
+    await waitFor(() => expect(tabNames()).toEqual(["改动", "文件", "终端", "过程"]));
+    expect(pane().querySelector(".rtab[aria-selected=true]")).toHaveTextContent("改动");
     expect(pane().querySelector(".bterm")).toBeNull();
   });
 
@@ -127,7 +134,7 @@ describe("right-pane tabs come from the session's plugin panels", () => {
         return HttpResponse.json({ path: "scripts/usage.py", content: body.content, size: body.content.length, editable: true });
       }),
     );
-    await r.client.invalidateQueries({ queryKey: ["agentFiles"] });
+    await r.client.invalidateQueries();
     fireEvent.click(await within(pane()).findByText("usage.py"));
     await waitFor(() => expect(window.location.hash).toBe("#/skill/cs:cso/scripts/usage.py"));
     const main = document.querySelector<HTMLElement>('[data-pane="main"]')!;
@@ -153,9 +160,9 @@ describe("the file tree", () => {
     const web = within(tree).getByText("web").closest(".n")!;
     expect(relay).toHaveAttribute("aria-expanded", "true");
     expect(within(tree).getByText("forward.py")).toBeInTheDocument();
-    expect(within(tree).getByText("forward.py").closest(".n")!.querySelector(".mk")).toHaveTextContent("M");
+    expect(within(tree).getByText("forward.py").closest(".n")!.querySelector(".mk")).toHaveTextContent("改过");
     expect(tests).toHaveAttribute("aria-expanded", "true");
-    expect(within(tree).getByText("test_forward_retry.py").closest(".n")!.querySelector(".mk")).toHaveTextContent("A");
+    expect(within(tree).getByText("test_forward_retry.py").closest(".n")!.querySelector(".mk")).toHaveTextContent("新加");
     expect(web).toHaveAttribute("aria-expanded", "false");
     expect(within(tree).queryByText("main.tsx")).toBeNull();
 
@@ -167,27 +174,49 @@ describe("the file tree", () => {
     expect(within(tree).getByText("forward.py")).toBeInTheDocument();
   });
 
-  test("a file opens in the middle", async () => {
+  test("simple mode reads a file in the panel; 编辑 opens it in the middle", async () => {
     await openPane("#/s/w502?pane=files");
     fireEvent.click(await within(pane()).findByText("forward.py"));
+    expect(await within(pane()).findByText("relay/forward.py")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/s/w502?pane=files");
+    fireEvent.click(within(pane()).getByRole("button", { name: "回到文件列表" }));
+    fireEvent.click(await within(pane()).findByText("forward.py"));
+    fireEvent.click(await within(pane()).findByRole("button", { name: "编辑" }));
     await waitFor(() => expect(window.location.hash).toBe("#/wf/relaydesk/fix-502/relay/forward.py"));
+  });
+
+  test("pro mode opens a file as a tab in the middle", async () => {
+    await openPane("#/s/w502?mode=pro&pane=files");
+    fireEvent.click(await within(pane()).findByText("forward.py"));
+    await waitFor(() => expect(window.location.hash).toBe("#/wf/relaydesk/fix-502/relay/forward.py"));
+    expect(await within(pane()).findByText("config.py")).toBeInTheDocument();
   });
 });
 
-describe("changes and files open in the middle", () => {
+describe("changes and files", () => {
   const main = () => document.querySelector<HTMLElement>('[data-pane="main"]')!;
 
-  test("a changed file opens that file's diff; the link below opens them all", async () => {
-    await openPane("#/s/w502");
-    fireEvent.click(await within(pane()).findByText("relay/config.py"));
-    await waitFor(() => expect(window.location.hash).toBe("#/wd/relaydesk/fix-502/relay/config.py"));
-    await waitFor(() => expect(main().querySelectorAll(".diff")).toHaveLength(1));
-    expect(main().querySelector(".diff .fh2")).toHaveTextContent("relay/config.py");
-    expect(document.getElementById("tabs")).toHaveTextContent("config.py 的改动");
+  test("a changed file says why and unfolds in place; its button opens the file", async () => {
+    await openPane("#/s/w502?pane=changes");
+    const file = (path: string) => pane().querySelector<HTMLElement>(`[data-path="${path}"]`)!;
+    await waitFor(() => expect(file("relay/config.py")).not.toBeNull());
+    await waitFor(() => expect(file("relay/forward.py").querySelector(".why")?.textContent).toBeTruthy());
+    const head = () => within(file("relay/config.py")).getByRole("button", { expanded: false });
+    expect(file("relay/config.py").querySelector(".difflines")).toBeNull();
+    fireEvent.click(head());
+    expect(file("relay/config.py").querySelector(".difflines")).not.toBeNull();
+    fireEvent.click(within(file("relay/config.py")).getByRole("button", { name: "打开这个文件" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/wf/relaydesk/fix-502/relay/config.py"));
+  });
 
-    fireEvent.click(within(main()).getByRole("button", { name: "全部改动" }));
+  test("a link to one file's changes shows it alone, with a way to all of them", async () => {
+    const r = renderApp("#/wd/relaydesk/fix-502/relay/config.py", { width: 1440 });
+    cleanup = r.cleanup;
+    const files = () => [...main().querySelectorAll<HTMLElement>("[data-path]")].map((f) => f.dataset.path);
+    await waitFor(() => expect(files()).toEqual(["relay/config.py"]));
+    fireEvent.click(within(main()).getByRole("button", { name: "看全部改动" }));
     await waitFor(() => expect(window.location.hash).toBe("#/wd/relaydesk/fix-502"));
-    await waitFor(() => expect(main().querySelectorAll(".diff").length).toBeGreaterThan(1));
+    await waitFor(() => expect(files().length).toBeGreaterThan(1));
   });
 
   test("editing a worktree file in CodeMirror and 存下 writes it back with the sha", async () => {
@@ -246,7 +275,7 @@ describe("changes and files open in the middle", () => {
     cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: "conflicted edit" } });
     fireEvent.click(await within(main()).findByRole("button", { name: "保存" }));
     const alert = await within(main()).findByRole("alert");
-    expect(alert.textContent).toContain("另一个 Agent");
+    expect(alert.textContent).toContain("被别的助手或程序改过");
     expect(within(alert).getByRole("button", { name: "仍要覆盖" })).toBeInTheDocument();
     expect(cm.state.doc.toString()).toBe("conflicted edit");
   });
@@ -272,7 +301,7 @@ describe("changes and files open in the middle", () => {
   });
 
   test("a file draft survives switching to another centre tab and back", async () => {
-    const r = renderApp("#/wf/relaydesk/fix-502/relay/forward.py", { width: 1440 });
+    const r = renderApp("#/wf/relaydesk/fix-502/relay/forward.py?mode=pro", { width: 1440 });
     cleanup = r.cleanup;
     const cm = await waitFor(() => {
       const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('[data-pane="main"] .cm-editor')!);
@@ -282,8 +311,8 @@ describe("changes and files open in the middle", () => {
     cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: "PERSISTED DRAFT" } });
     await within(main()).findByRole("button", { name: "保存" });
 
-    fireEvent.click(await screen.findByRole("tab", { name: /总览/ }));
-    await waitFor(() => expect(main().textContent).toContain("待处理"));
+    fireEvent.click(await screen.findByRole("tab", { name: /新对话/ }));
+    await waitFor(() => expect(main().textContent).toContain("今天要做什么？"));
 
     fireEvent.click(await screen.findByRole("tab", { name: /forward\.py/ }));
     const cm2 = await waitFor(() => {
@@ -332,7 +361,7 @@ describe("changes and files open in the middle", () => {
     sha = "sha-B";
     await r.client.invalidateQueries({ queryKey: ["branchFile", "relaydesk", "fix-502", "relay/forward.py"] });
     const alert = await within(main()).findByRole("alert");
-    expect(alert).toHaveTextContent("另一个 Agent");
+    expect(alert).toHaveTextContent("被别的助手或程序改过");
 
     // The non-force save must still carry the draft's original base (sha-A).
     fireEvent.click(within(main()).getByRole("button", { name: "保存" }));
@@ -341,7 +370,7 @@ describe("changes and files open in the middle", () => {
   });
 });
 
-describe("the browser tab", () => {
+describe("the preview tab", () => {
   test("frames the dev server's page; reload refetches it, the arrow opens it in a new tab", async () => {
     await openPane("#/s/w502?pane=browser");
     const frame = await waitFor(() => {
@@ -364,83 +393,77 @@ describe("the browser tab", () => {
       http.get("*/api/sessions/wnoeta/preview", () => HttpResponse.json({ url: null, title: null, status: "unknown" })),
     );
     await r.client.invalidateQueries({ queryKey: ["preview"] });
-    expect(await within(pane()).findByText(/暂无可预览的网页/)).toBeInTheDocument();
+    expect(await within(pane()).findByText(/还没有能预览的网页/)).toBeInTheDocument();
     expect(pane().querySelector("iframe")).toBeNull();
   });
 });
 
-describe("dragging tabs between the centre and the right pane", () => {
+describe("dragging tabs between the centre and the panel in pro mode", () => {
   const main = () => document.querySelector<HTMLElement>('[data-pane="main"]')!;
   const app = () => document.getElementById("app")!;
+  const tabs = () => document.getElementById("tabs")!;
 
-  test("a right-pane tab dropped on the centre opens as a centre tab", async () => {
-    await openPane("#/s/w502");
-    await waitFor(() => expect(pane().querySelector(".rtab.on")).toHaveTextContent("改动"));
+  test("a panel tab dropped on the centre opens as a centre tab", async () => {
+    await openPane("#/s/w502?mode=pro&pane=changes");
+    await waitFor(() => expect(pane().querySelector(".rtab[aria-selected=true]")).toHaveTextContent("改动"));
     const tab = [...pane().querySelectorAll<HTMLElement>(".rtab")].find((t) => t.textContent === "改动")!;
     fireEvent.dragStart(tab);
     const work = document.querySelector<HTMLElement>(".work")!;
     expect(app().className).toContain("tab-drag");
     fireEvent.dragOver(work);
     fireEvent.drop(work);
-    // `diff:<sid>` canonicalizes to the workspace `wd:` key via the redirect.
     await waitFor(() => expect(window.location.hash).toBe("#/wd/relaydesk/fix-502"));
-    await waitFor(() => expect(main().querySelector(".diff .fh2")).toHaveTextContent("relay/forward.py"));
+    await waitFor(() => expect(main().querySelector("[data-path]")).toHaveTextContent("relay/forward.py"));
     expect(app().className).not.toContain("tab-drag");
   });
 
-  test("a centre tab dropped on the right pane is parked there as a tab", async () => {
-    await openPane("#/s/w502");
-    const centreTab = [...tabs().querySelectorAll<HTMLElement>(".tab")].find((t) => t.textContent?.includes("work-07dd") || t.textContent?.includes("fix-502"))!;
+  test("a centre tab dropped on the panel is parked there until closed", async () => {
+    await openPane("#/w/relaydesk/fix-502?mode=pro&pane=changes");
+    const title = "修上游超时引起的 502";
+    const centreTab = await within(tabs()).findByRole("tab", { name: new RegExp(title) });
     fireEvent.dragStart(centreTab);
     fireEvent.dragOver(pane());
     fireEvent.drop(pane());
-    await waitFor(() => expect(tabNames().some((n) => n?.includes("fix-502") || n?.includes("work-07dd"))).toBe(true));
-    const parked = [...pane().querySelectorAll<HTMLElement>(".rtab")].find((t) => t.textContent?.includes("fix-502") || t.textContent?.includes("work-07dd"))!;
-    fireEvent.click(parked);
-    expect(main().querySelector(".chead")).not.toBeNull();
-    // Closing the parked tab removes it from the strip.
-    const close = parked.querySelector(".x")!;
-    fireEvent.click(close);
-    await waitFor(() => expect(tabNames().some((n) => n?.includes("fix-502") && n !== "fix-502")).toBe(false));
+    const parked = () => [...pane().querySelectorAll<HTMLElement>(".rtab")].find((t) => t.textContent?.includes(title));
+    await waitFor(() => expect(parked()).toBeDefined());
+    fireEvent.click(parked()!);
+    await waitFor(() => expect(pane().querySelector(".rbody .convtop")).not.toBeNull());
+    fireEvent.click(parked()!.querySelector(".x")!);
+    await waitFor(() => expect(parked()).toBeUndefined());
   });
 });
 
-const tabs = () => document.getElementById("tabs")!;
-
 describe("sidebar and right-pane widths", () => {
   test("the sidebar splitter drags a new width and remembers it", async () => {
-    localStorage.removeItem("prakta-sw");
-    window.localStorage.removeItem("prakta-sw");
     const r = renderApp("#/s/w502", { width: 1440 });
     cleanup = r.cleanup;
     await waitFor(() => expect(document.querySelector(".side-split")).not.toBeNull());
     const app = document.getElementById("app")!;
-    expect(app.style.getPropertyValue("--sw")).toBe("272px");
+    expect(app.style.getPropertyValue("--sw")).toBe("268px");
     const split = document.querySelector<HTMLElement>(".side-split")!;
-    fireEvent.pointerDown(split, { clientX: 272 });
-    fireEvent.pointerMove(window, { clientX: 332 });
+    fireEvent.pointerDown(split, { clientX: 268 });
+    fireEvent.pointerMove(window, { clientX: 328 });
     fireEvent.pointerUp(window);
-    expect(app.style.getPropertyValue("--sw")).toBe("332px");
-    expect(localStorage.getItem("prakta-sw")).toBe("332");
+    expect(app.style.getPropertyValue("--sw")).toBe("328px");
+    expect(localStorage.getItem("prakta-sw")).toBe("328");
   });
 
   test("the right-pane splitter drags its width within bounds", async () => {
-    localStorage.removeItem("prakta-rw");
-    const r = renderApp("#/s/w502", { width: 1440 });
+    const r = renderApp("#/s/w502?pane=changes", { width: 1440 });
     cleanup = r.cleanup;
     await waitFor(() => expect(document.querySelector(".rp-split")).not.toBeNull());
     const app = document.getElementById("app")!;
-    expect(app.style.getPropertyValue("--rw")).toBe("460px");
+    expect(app.style.getPropertyValue("--rw")).toBe("520px");
     const split = document.querySelector<HTMLElement>(".rp-split")!;
     // Dragging the pane's left edge left widens it; a huge drag stops at the max.
     fireEvent.pointerDown(split, { clientX: 980 });
     fireEvent.pointerMove(window, { clientX: 900 });
     fireEvent.pointerUp(window);
-    expect(app.style.getPropertyValue("--rw")).toBe("540px");
+    expect(app.style.getPropertyValue("--rw")).toBe("600px");
     fireEvent.pointerDown(split, { clientX: 900 });
     fireEvent.pointerMove(window, { clientX: -1000 });
     fireEvent.pointerUp(window);
-    expect(app.style.getPropertyValue("--rw")).toBe("820px");
+    expect(app.style.getPropertyValue("--rw")).toBe("1000px");
   });
 
   test("a stored width is picked up again on the next load", async () => {
@@ -463,12 +486,12 @@ describe("the composer's context fill", () => {
   };
 
   test("a Bot conversation shows how full its last turn was", async () => {
-    await open("#/s/dm-cs");
+    await open("#/s/dm-cs?mode=pro");
     expect(await within(main()).findByText("上下文 34%")).toBeInTheDocument();
   });
 
   test("nothing shows while the window or the prompt size is unknown", async () => {
-    const r = await open("#/s/dm-cs");
+    const r = await open("#/s/dm-cs?mode=pro");
     await within(main()).findByText("上下文 34%");
     r.server.use(
       http.get("*/api/sessions/:sessionId/context", () =>

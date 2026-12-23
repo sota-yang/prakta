@@ -1,10 +1,10 @@
 {
   "id": "news",
   "kind": "card",
-  "icon": "doc",
+  "icon": "news",
   "name": "资讯",
   "sub": "值得你看",
-  "desc": "挑值得你看的资讯，放到总览",
+  "desc": "按你订阅的源，挑最新的几条放到首页",
   "enabled": true,
   "bundled": false,
   "builtin": false,
@@ -19,6 +19,16 @@
   "channel": null,
   "overview_card_id": "news",
   "has_settings": true,
+  "service": "news",
+  "examples": [
+    "给资讯加上这个订阅源"
+  ],
+  "abilities": [
+    "在首页显示一张资讯卡片"
+  ],
+  "limits": [
+    "不读取你的对话"
+  ],
   "sections": [
     {
       "title": "设置",
@@ -37,7 +47,7 @@
       "title": "带来的",
       "rows": [
         {
-          "label": "总览",
+          "label": "首页",
           "value": "「值得你看」"
         },
         {

@@ -1,8 +1,10 @@
-// Icon components ported verbatim from the prototype's `I` map (index.html L1318-1365).
-// Every icon is the same 24x24 stroke SVG; only the path data is componentised.
+// Every icon is the same 24x24 stroke SVG; only the path data differs. Marks of
+// services and engines are in `brand.tsx`.
 import type { SVGProps } from "react";
 
 export type IconName =
+  | "assistants"
+  | "auto"
   | "back"
   | "bars"
   | "branch"
@@ -10,10 +12,12 @@ export type IconName =
   | "cc"
   | "check"
   | "chev"
+  | "clip"
   | "clock"
   | "close"
   | "code"
   | "codex"
+  | "desktop"
   | "diff"
   | "doc"
   | "dot"
@@ -25,6 +29,7 @@ export type IconName =
   | "folder"
   | "fs"
   | "fs-own"
+  | "full"
   | "gh"
   | "headset"
   | "inbox"
@@ -32,19 +37,22 @@ export type IconName =
   | "mem"
   | "menu"
   | "model"
-  | "more"
   | "moon"
+  | "more"
   | "noeta"
   | "panel"
   | "person"
+  | "phone"
   | "plug"
   | "plus"
   | "refresh"
   | "search"
   | "send"
   | "server"
+  | "side"
   | "skill"
   | "sliders"
+  | "stop"
   | "sun"
   | "term"
   | "tg"
@@ -506,7 +514,77 @@ export function IconWeb(props: IconProps) {
   );
 }
 
+export function IconAssistants(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="9" cy="8.5" r="3.2" />
+      <path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" />
+      <path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.9c1.9.7 3.1 2.3 3.5 4.6" />
+    </svg>
+  );
+}
+
+export function IconAuto(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M12 3.5 13.9 10 20.5 12l-6.6 2L12 20.5 10.1 14 3.5 12l6.6-2z" />
+    </svg>
+  );
+}
+
+export function IconClip(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="m19 11.5-7.3 7.3a4.6 4.6 0 0 1-6.5-6.5l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8" />
+    </svg>
+  );
+}
+
+export function IconDesktop(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="3.5" y="5" width="17" height="11" rx="1.8" />
+      <path d="M9 20h6" />
+    </svg>
+  );
+}
+
+export function IconFull(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M14 4.5h5.5V10M10 19.5H4.5V14M19 5l-6 6M5 19l6-6" />
+    </svg>
+  );
+}
+
+export function IconPhone(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="7" y="3.5" width="10" height="17" rx="2.2" />
+    </svg>
+  );
+}
+
+export function IconSide(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M9.5 4.5v15" />
+    </svg>
+  );
+}
+
+export function IconStop(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
 export const ICONS: Record<IconName, (props: IconProps) => React.JSX.Element> = {
+  "assistants": IconAssistants,
+  "auto": IconAuto,
   "back": IconBack,
   "bars": IconBars,
   "branch": IconBranch,
@@ -514,10 +592,12 @@ export const ICONS: Record<IconName, (props: IconProps) => React.JSX.Element> = 
   "cc": IconCc,
   "check": IconCheck,
   "chev": IconChev,
+  "clip": IconClip,
   "clock": IconClock,
   "close": IconClose,
   "code": IconCode,
   "codex": IconCodex,
+  "desktop": IconDesktop,
   "diff": IconDiff,
   "doc": IconDoc,
   "dot": IconDot,
@@ -529,6 +609,7 @@ export const ICONS: Record<IconName, (props: IconProps) => React.JSX.Element> = 
   "folder": IconFolder,
   "fs": IconFs,
   "fs-own": IconFsown,
+  "full": IconFull,
   "gh": IconGh,
   "headset": IconHeadset,
   "inbox": IconInbox,
@@ -536,19 +617,22 @@ export const ICONS: Record<IconName, (props: IconProps) => React.JSX.Element> = 
   "mem": IconMem,
   "menu": IconMenu,
   "model": IconModel,
-  "more": IconMore,
   "moon": IconMoon,
+  "more": IconMore,
   "noeta": IconNoeta,
   "panel": IconPanel,
   "person": IconPerson,
+  "phone": IconPhone,
   "plug": IconPlug,
   "plus": IconPlus,
   "refresh": IconRefresh,
   "search": IconSearch,
   "send": IconSend,
   "server": IconServer,
+  "side": IconSide,
   "skill": IconSkill,
   "sliders": IconSliders,
+  "stop": IconStop,
   "sun": IconSun,
   "term": IconTerm,
   "tg": IconTg,

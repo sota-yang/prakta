@@ -36,7 +36,7 @@ describe("work block disclosure memory", () => {
     render(<BlockHarness live={false} />);
     const details = document.querySelector("details.wk") as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    fireEvent.click(screen.getByText(/用时/));
+    fireEvent.click(screen.getByText("运行 1 条命令"));
     expect(details.open).toBe(true);
     // Re-render from an unrelated parent update must not collapse it.
     fireEvent.click(screen.getByRole("button", { name: /update/ }));

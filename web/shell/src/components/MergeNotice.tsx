@@ -79,7 +79,7 @@ export function MergeNotice({
       tone = "ok";
       body = (
         <b>
-          {outcome.via === "github" ? `已通过 PR 合并到 ${base}` : `已合并到 ${base}`}，分支和工作目录已删除
+          {outcome.via === "github" ? `已通过 PR 合并到${base}` : `已合并到${base}`}，分支和工作目录已删除
           {outcome.commit ? <span className="mono d"> {outcome.commit.slice(0, 7)}</span> : null}
         </b>
       );
@@ -89,7 +89,7 @@ export function MergeNotice({
         <>
           <b>有冲突，未合并；分支保持不变</b>
           <Files files={outcome.files} />
-          <span className="d">请让 Agent 在此分支上合入 {base} 并解决冲突，然后再合并。</span>
+          <span className="d">让助手在这个分支上解决冲突，然后再合并。</span>
         </>
       );
       break;
@@ -110,7 +110,7 @@ export function MergeNotice({
     case "busy":
       body = (
         <>
-          <b>{outcome.message || "有 Agent 正在此分支运行，请等它完成后再合并"}</b>
+          <b>{outcome.message || "有对话还在这个分支上进行，等它做完再合并"}</b>
           {outcome.sessionId ? (
             <span>
               <Button size="sm" variant="quiet" onClick={() => onOpenSession?.(outcome.sessionId!)}>
@@ -124,7 +124,7 @@ export function MergeNotice({
     case "refused":
       body = (
         <>
-          <b>GitHub 拒绝合并，工作区保持不变</b>
+          <b>GitHub 拒绝合并，这里的文件没有变</b>
           {outcome.message ? <span className="mono d">{outcome.message}</span> : null}
           <span className="d">未满足分支保护或必需检查，请在 PR 中处理后再合并。</span>
         </>

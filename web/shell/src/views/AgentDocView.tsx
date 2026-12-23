@@ -70,7 +70,7 @@ function DocBody({ agentId, routeFileId, file }: { agentId: string; routeFileId:
         readOnly={!canEdit}
         lead={
           isUser ? (
-            <span>所有 Bot 共用</span>
+            <span>所有助手共用</span>
           ) : agent ? (
             <>
               <Aic actor={agentRef(agent)} size="sm" />

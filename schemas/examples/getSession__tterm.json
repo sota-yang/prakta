@@ -1,7 +1,7 @@
 {
   "id": "tterm",
   "kind": "worker",
-  "title": "main",
+  "title": "装完打印版本号",
   "actor": {
     "kind": "worker",
     "id": "cc",

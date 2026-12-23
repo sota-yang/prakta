@@ -88,8 +88,8 @@ describe("StepLine", () => {
     };
     const { container } = wrap(<StepLine step={step} />);
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(container.querySelector(".diff .r")?.textContent).toBe("-max_retries = 5");
-    expect(container.querySelector(".diff .a")?.textContent).toBe("+max_retries = 3");
+    expect(container.querySelector(".diff .d .tx")?.textContent).toBe("max_retries = 5");
+    expect(container.querySelector(".diff .a .tx")?.textContent).toBe("max_retries = 3");
     expect(container.querySelector(".diff .fh2")?.textContent).toContain("relay/config.py");
   });
 });

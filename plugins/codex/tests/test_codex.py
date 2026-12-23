@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shlex
 import sys
 from pathlib import Path
@@ -214,3 +215,106 @@ async def test_inherited_codex_variables_are_scrubbed(tmp_path: Path) -> None:
     assert "CODEX_THREAD_ID" not in seen and "PRAKTA_KEEP" not in seen
     assert seen["CODEX_HOME"] == f"{tmp_path}/home/.prakta/workers/codex"
     assert seen["CODEX_API_KEY"] == "sk-test" and seen["KEEP"] == "1"
+
+
+LISTING_CODEX = """
+import json, sys
+if "--version" in sys.argv:
+    print("codex-cli 0.167.2")
+elif "login" in sys.argv:
+    print("Logged in")
+else:
+    for line in sys.stdin:
+        message = json.loads(line)
+        if message.get("method") == "initialize":
+            print(json.dumps({"id": message["id"], "result": {}}), flush=True)
+        if message.get("method") == "model/list":
+            print(json.dumps({"id": message["id"], "result": {"data": [
+                {"id": "gpt-6.1-sol", "displayName": "GPT-6.1-Sol", "isDefault": True,
+                 "description": "Strongest", "defaultReasoningEffort": "medium",
+                 "supportedReasoningEfforts": [
+                     {"reasoningEffort": "ultra"}, {"reasoningEffort": "low"}]},
+                {"id": "gpt-5.5", "displayName": "GPT-5.5", "supportedReasoningEfforts": []},
+            ]}}), flush=True)
+"""
+
+
+def listing(tmp_path: Path, **settings: Any) -> CodexWorker:
+    path = tmp_path / "codex.py"
+    path.write_text(LISTING_CODEX)
+    command = shlex.join([sys.executable, str(path)])
+    return CodexWorker(
+        PluginContext(name="codex", settings={"command": command, **settings}, secrets=Secrets())
+    )
+
+
+async def test_check_lists_the_models_codex_offers(machine: LocalMachine, tmp_path: Path) -> None:
+    sol, older = (await listing(tmp_path).check(machine)).models
+    assert (sol.id, sol.name, sol.description) == ("gpt-6.1-sol", "GPT-6.1-Sol", "Strongest")
+    assert (sol.default, sol.effort, sol.default_effort) == (True, ("low", "ultra"), "medium")
+    assert (older.default, older.effort) == (False, ())
+
+
+async def test_the_configured_model_is_the_default(machine: LocalMachine, tmp_path: Path) -> None:
+    listed = (await listing(tmp_path, model="gpt-5.5").check(machine)).models
+    assert [(m.id, m.default) for m in listed] == [("gpt-6.1-sol", False), ("gpt-5.5", True)]
+    listed = (await listing(tmp_path, model="own-model").check(machine)).models
+    assert [(m.id, m.default) for m in listed][:2] == [("own-model", True), ("gpt-6.1-sol", False)]
+
+
+async def test_a_codex_that_lists_nothing_reports_no_models(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    engine = listing(tmp_path, model="own-model")
+    (tmp_path / "codex.py").write_text(LISTING_CODEX.split("else:")[0])
+    checked = await engine.check(machine)
+    assert checked.installed and checked.models == ()
+    assert [m.id for m in engine.models()] == ["own-model"]
+
+
+TURN_CODEX = """
+import json, sys
+log = open(sys.argv[1], "a", buffering=1)
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if "id" not in message:
+        continue
+    reply = {}
+    if method in ("thread/start", "thread/resume"):
+        reply = {"thread": {"id": "t-1"}}
+    if method == "turn/start":
+        reply = {"turn": {"id": "turn-1"}}
+    print(json.dumps({"id": message["id"], "result": reply}), flush=True)
+    if method in ("thread/start", "thread/resume", "turn/start"):
+        params = message["params"]
+        log.write(json.dumps([method, params.get("model"), params.get("effort")]) + "\\n")
+    if method == "turn/start":
+        done = {"threadId": "t-1", "turn": {"id": "turn-1", "status": "completed"}}
+        print(json.dumps({"method": "turn/completed", "params": done}), flush=True)
+"""
+
+
+async def test_a_changed_model_and_effort_reach_the_next_turn(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    script, log = tmp_path / "codex.py", tmp_path / "log"
+    script.write_text(TURN_CODEX)
+    command = shlex.join([sys.executable, str(script), str(log)])
+    engine = CodexWorker(
+        PluginContext(name="codex", settings={"command": command}, secrets=Secrets())
+    )
+    run = await engine.start(
+        machine, str(tmp_path), "go", model="gpt-6.1-sol", effort="ultra", read_only=False
+    )
+    await collect(run, Ended)
+    await run.configure(model="gpt-5.5", effort="low")
+    assert run.state()["launch"]["model"] == "gpt-5.5"
+    await run.say("and now?")
+    await collect(run, Ended)
+    assert [json.loads(line) for line in log.read_text().splitlines()] == [
+        ["thread/start", "gpt-6.1-sol", None],
+        ["turn/start", "gpt-6.1-sol", "ultra"],
+        ["thread/resume", "gpt-5.5", None],
+        ["turn/start", "gpt-5.5", "low"],
+    ]

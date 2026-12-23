@@ -377,15 +377,61 @@
       "icon": "cc",
       "default_model": "claude-opus-5-5",
       "default_effort": "高",
-      "model_choices": [
-        "claude-opus-5-5",
-        "claude-sonnet-5-5",
-        "claude-fable-5-2"
-      ],
-      "effort_choices": [
-        "低",
-        "中",
-        "高"
+      "models": [
+        {
+          "id": "claude-fable-5-2",
+          "name": "Fable 5.2",
+          "description": "留给最难的任务。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default_effort": "high",
+          "tier": null
+        },
+        {
+          "id": "claude-opus-5-5",
+          "name": "Opus 5.5",
+          "description": "适合复杂的改动和需要判断的事。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default_effort": "high",
+          "tier": "deep"
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "name": "Sonnet 5.5",
+          "description": "日常首选，速度和质量都合适。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default_effort": "medium",
+          "tier": "balanced"
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "name": "Haiku 5.5",
+          "description": "最快。问答、查资料、小改动。",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "default_effort": "low",
+          "tier": "fast"
+        }
       ],
       "canned_reply": "好，我接着改，改完说。",
       "plugin_id": "cc"
@@ -394,15 +440,65 @@
       "id": "codex",
       "name": "Codex",
       "icon": "codex",
-      "default_model": "默认",
+      "default_model": "gpt-5.6-sol",
       "default_effort": "中",
-      "model_choices": [
-        "默认"
-      ],
-      "effort_choices": [
-        "低",
-        "中",
-        "高"
+      "models": [
+        {
+          "id": "gpt-5.6-sol",
+          "name": "GPT-5.6-Sol",
+          "description": "Codex 的默认模型，适合复杂的代码。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "default_effort": "medium",
+          "tier": null
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "name": "GPT-5.6-Terra",
+          "description": "均衡，适合日常写代码。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default_effort": "medium",
+          "tier": null
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "name": "GPT-5.6-Luna",
+          "description": "快，花费低。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default_effort": "low",
+          "tier": null
+        },
+        {
+          "id": "gpt-5.5",
+          "name": "GPT-5.5",
+          "description": "上一代，适合长时间运行的任务。",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "default_effort": "medium",
+          "tier": null
+        }
       ],
       "canned_reply": "好，我再看一遍。",
       "plugin_id": "codex"
@@ -413,12 +509,32 @@
       "icon": "noeta",
       "default_model": "deepseek-v4.1-flash",
       "default_effort": null,
-      "model_choices": [
-        "deepseek-v4.1-flash",
-        "claude-opus-5-5",
-        "claude-sonnet-5-5"
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "name": "deepseek-v4.1-flash",
+          "description": "",
+          "efforts": [],
+          "default_effort": null,
+          "tier": null
+        },
+        {
+          "id": "claude-opus-5-5",
+          "name": "claude-opus-5-5",
+          "description": "",
+          "efforts": [],
+          "default_effort": null,
+          "tier": null
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "name": "claude-sonnet-5-5",
+          "description": "",
+          "efforts": [],
+          "default_effort": null,
+          "tier": null
+        }
       ],
-      "effort_choices": [],
       "canned_reply": "好，我接着改，改完说。",
       "plugin_id": "noeta"
     }
@@ -429,26 +545,6 @@
       "deepseek-v4.1-flash",
       "claude-opus-5-5",
       "claude-sonnet-5-5"
-    ],
-    "worker_model_choices": {
-      "cc": [
-        "claude-opus-5-5",
-        "claude-sonnet-5-5",
-        "claude-fable-5-2"
-      ],
-      "codex": [
-        "默认"
-      ],
-      "noeta": [
-        "deepseek-v4.1-flash",
-        "claude-opus-5-5",
-        "claude-sonnet-5-5"
-      ]
-    },
-    "effort_choices": [
-      "低",
-      "中",
-      "高"
     ],
     "providers": [
       {
@@ -1343,7 +1439,7 @@
           "id": "main#5",
           "seq": 5,
           "kind": "owner.say",
-          "text": "noeta 加个口子：插件能往总览页放卡片，不只是放在一段对话里",
+          "text": "noeta 加个口子：插件能往首页放卡片，不只是放在一段对话里",
           "via": "tg",
           "t": "12:50",
           "at": "2026-12-16T12:50:00+08:00"
@@ -1377,7 +1473,7 @@
           "child_session": "wnoeta",
           "child_worker": "cc",
           "cwd": "noeta/overview-cards",
-          "text_derived_from_child_brief": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+          "text_derived_from_child_brief": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给首页，外壳来画成卡片。",
           "t": "12:50",
           "at": "2026-12-16T12:50:00+08:00"
         },
@@ -2440,7 +2536,7 @@
       "project_id": "relaydesk",
       "branch": "fix-502",
       "branch_id": "relaydesk/fix-502",
-      "title": "fix-502",
+      "title": "修上游超时引起的 502",
       "started_by": "agent",
       "model": "claude-opus-5-5",
       "model_source": "worker_default",
@@ -2591,7 +2687,7 @@
               "text": "合并 PR #41 后部署，部署会重启 relay"
             }
           ],
-          "text_rendered": "重试改成退避，最多 3 次（1、2、4 秒）；上游超时 30 秒改 60 秒。make check 全过（42 个）；本地压测 5 分钟没再出 502。计费那边没动。合并 PR #41 后部署，部署会重启 relay。",
+          "text_rendered": "修好了：上游超时后会等 1、2、4 秒再试，最多 3 次，不会再把上游打满。\n\n- `make check` 全过（42 个），本地压测 5 分钟没再出 502\n- 计费那边没动\n\n合并 PR #41 后部署，部署会重启 relay。\n\n```changes\nrelay/forward.py: 失败后先等一会儿再试，最多 3 次；超时不再立刻重试\nrelay/config.py: 上游超时从 30 秒放宽到 60 秒\ntests/test_forward_retry.py: 新增测试，盖住连续超时两次的情况\n```",
           "t": "14:21",
           "at": "2026-12-16T14:21:00+08:00"
         },
@@ -2609,7 +2705,7 @@
       "project_id": "relaydesk",
       "branch": "fix-502",
       "branch_id": "relaydesk/fix-502",
-      "title": "fix-502",
+      "title": "看一遍 502 的改动",
       "started_by": "agent",
       "model": "默认",
       "model_source": "worker_default",
@@ -2714,7 +2810,7 @@
       "project_id": "prakta",
       "branch": "skeleton",
       "branch_id": "prakta/skeleton",
-      "title": "skeleton",
+      "title": "搭新服务的骨架",
       "started_by": "agent",
       "model": "claude-opus-5-5",
       "model_source": "worker_default",
@@ -2818,7 +2914,7 @@
       "project_id": "noeta",
       "branch": "overview-cards",
       "branch_id": "noeta/overview-cards",
-      "title": "overview-cards",
+      "title": "让插件往首页放卡片",
       "started_by": "agent",
       "model": "claude-opus-5-5",
       "model_source": "worker_default",
@@ -2843,7 +2939,7 @@
           "from": "我的助理",
           "from_agent": "main",
           "role": "brief_from_parent_agent",
-          "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+          "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给首页，外壳来画成卡片。",
           "t": "12:50",
           "at": "2026-12-16T12:50:00+08:00"
         },
@@ -2897,7 +2993,7 @@
       "project_id": "prakta",
       "branch": "main",
       "branch_id": "prakta/main",
-      "title": "main",
+      "title": "装完打印版本号",
       "started_by": "owner_in_terminal",
       "model": "claude-opus-5-5",
       "model_source": "worker_default",
@@ -3210,7 +3306,7 @@
     },
     {
       "id": "tnoeta",
-      "title": "noeta 让插件往总览放卡片",
+      "title": "noeta 让插件往首页放卡片",
       "sessions": [
         "wnoeta"
       ],
@@ -3794,7 +3890,7 @@
       "icon": "tg",
       "name": "Telegram 机器人",
       "sub": "@relaydesk_bot",
-      "desc": "Telegram 的群和私聊接给 Agent",
+      "desc": "在 Telegram 里和助手说话，或让它替你答复用户",
       "enabled": true,
       "bundled": true,
       "source": "Prakta 自带",
@@ -3813,6 +3909,17 @@
             }
           ]
         }
+      ],
+      "service": "telegram",
+      "examples": [
+        "把今天用户群里没回的问题列出来",
+        "有人报错就马上告诉我"
+      ],
+      "abilities": [
+        "收发机器人所在群和私聊的消息"
+      ],
+      "limits": [
+        "看不到机器人进群之前的消息"
       ]
     },
     {
@@ -3844,7 +3951,16 @@
             }
           ]
         }
-      ]
+      ],
+      "service": "telegram",
+      "examples": [
+        "搜一下上周谁提过退款"
+      ],
+      "abilities": [
+        "用你的账号收发消息",
+        "读历史、搜消息"
+      ],
+      "limits": []
     },
     {
       "id": "fs",
@@ -3852,7 +3968,7 @@
       "icon": "fs",
       "name": "飞书机器人",
       "sub": "Prakta",
-      "desc": "飞书的群和私聊接给 Agent",
+      "desc": "在飞书的群和私聊里和助手说话，或让它替你答复",
       "enabled": true,
       "bundled": true,
       "source": "Prakta 自带",
@@ -3871,6 +3987,18 @@
             }
           ]
         }
+      ],
+      "service": "feishu",
+      "examples": [
+        "值班群有人问我就提醒我",
+        "把这个群昨天的讨论总结一下"
+      ],
+      "abilities": [
+        "收发机器人所在群和私聊的消息",
+        "读取、搜索这些聊天里更早的消息"
+      ],
+      "limits": [
+        "看不到机器人不在的群"
       ]
     },
     {
@@ -3907,7 +4035,16 @@
             }
           ]
         }
-      ]
+      ],
+      "service": "feishu",
+      "examples": [
+        "在聊天里写 /ai 替我拟一句回复"
+      ],
+      "abilities": [
+        "用你的账号收发消息",
+        "读取、搜索你所在的聊天"
+      ],
+      "limits": []
     },
     {
       "id": "noeta",
@@ -3915,7 +4052,7 @@
       "icon": "noeta",
       "name": "noeta",
       "sub": "自带",
-      "desc": "在项目分支里起 noeta 写代码",
+      "desc": "在你的项目里写代码，模型用你自己接的",
       "enabled": true,
       "bundled": true,
       "source": "Prakta 自带",
@@ -3929,6 +4066,17 @@
             }
           ]
         }
+      ],
+      "service": "noeta",
+      "examples": [
+        "给这个项目写一份上手说明"
+      ],
+      "abilities": [
+        "读写你添加的项目",
+        "在项目里运行命令"
+      ],
+      "limits": [
+        "改动都在单独的分支上，由你决定要不要合并"
       ]
     },
     {
@@ -3937,7 +4085,7 @@
       "icon": "cc",
       "name": "Claude Code",
       "sub": "两台机器都装了",
-      "desc": "在项目分支里起 Claude Code 写代码",
+      "desc": "在你的项目里写代码，用 Claude 系列模型",
       "enabled": true,
       "bundled": true,
       "source": "Prakta 自带",
@@ -4002,6 +4150,19 @@
             }
           ]
         }
+      ],
+      "service": "claude",
+      "examples": [
+        "修一下登录页在手机上错位的问题",
+        "给最近改过的代码补上缺的测试"
+      ],
+      "abilities": [
+        "读写你添加的项目",
+        "在项目里运行命令",
+        "拿不准时把问题发给你"
+      ],
+      "limits": [
+        "改动都在单独的分支上，由你决定要不要合并"
       ]
     },
     {
@@ -4010,7 +4171,7 @@
       "icon": "codex",
       "name": "Codex",
       "sub": "开发机上装了",
-      "desc": "在项目分支里起 Codex 写代码、看改动",
+      "desc": "在你的项目里写代码，用 GPT 系列模型",
       "enabled": true,
       "bundled": true,
       "source": "Prakta 自带",
@@ -4066,6 +4227,19 @@
             }
           ]
         }
+      ],
+      "service": "codex",
+      "examples": [
+        "检查一下这个分支的改动有没有问题",
+        "把安装脚本改成可以重复运行"
+      ],
+      "abilities": [
+        "读写你添加的项目",
+        "在项目里运行命令",
+        "拿不准时把问题发给你"
+      ],
+      "limits": [
+        "只改分支目录里的文件，由你决定要不要合并"
       ]
     },
     {
@@ -4074,7 +4248,7 @@
       "icon": "engine",
       "name": "ACP",
       "sub": "没开",
-      "desc": "接 Gemini CLI、opencode 这类命令行 Agent",
+      "desc": "接 Gemini CLI、opencode 这类命令行助手",
       "enabled": false,
       "version": "0.1.0",
       "source": "prakta-plugins",
@@ -4089,7 +4263,16 @@
             }
           ]
         }
-      ]
+      ],
+      "service": "acp",
+      "examples": [
+        "用 Gemini 再检查一遍这个改动"
+      ],
+      "abilities": [
+        "读写你添加的项目",
+        "在项目里运行命令"
+      ],
+      "limits": []
     },
     {
       "id": "gh",
@@ -4097,7 +4280,7 @@
       "icon": "gh",
       "name": "GitHub",
       "sub": "3 个仓库",
-      "desc": "PR、检查、合并",
+      "desc": "看等你处理的 PR、检查结果和评审",
       "enabled": true,
       "bundled": true,
       "source": "Prakta 自带",
@@ -4123,11 +4306,11 @@
           "title": "带来的",
           "rows": [
             {
-              "label": "总览",
+              "label": "首页",
               "value": "「等你看的 PR」"
             },
             {
-              "label": "右边栏",
+              "label": "右侧面板",
               "value": "PR"
             },
             {
@@ -4137,15 +4320,28 @@
           ]
         }
       ],
-      "overview_card_id": "pr"
+      "overview_card_id": "pr",
+      "service": "github",
+      "examples": [
+        "把检查没过的 PR 列出来",
+        "这个 PR 的检查过了就告诉我"
+      ],
+      "abilities": [
+        "在首页列出等你看的 PR",
+        "在对话旁边显示这个分支的 PR",
+        "PR 和检查有变化时提醒"
+      ],
+      "limits": [
+        "用你机器上 gh 的登录，看不到它没权限的仓库"
+      ]
     },
     {
       "id": "fsdoc",
       "kind": "连接",
-      "icon": "doc",
+      "icon": "fdoc",
       "name": "飞书文档",
       "sub": "登录过期了",
-      "desc": "读写飞书文档、表格",
+      "desc": "读写飞书文档和表格",
       "enabled": true,
       "error": true,
       "version": "0.3.2",
@@ -4172,15 +4368,27 @@
             }
           ]
         }
+      ],
+      "service": "feishu-docs",
+      "examples": [
+        "把这周的会议纪要写成一篇飞书文档",
+        "从报价表里找出客户甲的价格"
+      ],
+      "abilities": [
+        "读取你有权限的文档",
+        "新建和修改文档"
+      ],
+      "limits": [
+        "不会删除文档"
       ]
     },
     {
       "id": "search",
       "kind": "连接",
-      "icon": "search",
+      "icon": "web",
       "name": "网页搜索",
       "sub": "",
-      "desc": "搜索、读网页",
+      "desc": "让助手上网查资料",
       "enabled": true,
       "version": "0.1.0",
       "source": "prakta-plugins",
@@ -4195,15 +4403,25 @@
             }
           ]
         }
+      ],
+      "service": "web-search",
+      "examples": [
+        "查一下 Postgres 18 有哪些变化"
+      ],
+      "abilities": [
+        "搜索和打开公开网页"
+      ],
+      "limits": [
+        "不会登录任何网站"
       ]
     },
     {
       "id": "news",
-      "kind": "总览卡片",
-      "icon": "doc",
+      "kind": "首页卡片",
+      "icon": "news",
       "name": "资讯",
       "sub": "值得你看",
-      "desc": "挑值得你看的资讯，放到总览",
+      "desc": "按你订阅的源，挑最新的几条放到首页",
       "enabled": true,
       "version": "0.2.1",
       "update": {
@@ -4230,7 +4448,7 @@
           "title": "带来的",
           "rows": [
             {
-              "label": "总览",
+              "label": "首页",
               "value": "「值得你看」"
             },
             {
@@ -4240,7 +4458,17 @@
           ]
         }
       ],
-      "overview_card_id": "news"
+      "overview_card_id": "news",
+      "service": "news",
+      "examples": [
+        "给资讯加上这个订阅源"
+      ],
+      "abilities": [
+        "在首页显示一张资讯卡片"
+      ],
+      "limits": [
+        "不读取你的对话"
+      ]
     },
     {
       "id": "mcp",
@@ -4248,7 +4476,7 @@
       "icon": "mcp",
       "name": "MCP",
       "sub": "2 个服务",
-      "desc": "接 MCP 服务给 Agent 用",
+      "desc": "接入任意 MCP 服务，给助手加工具",
       "enabled": true,
       "version": "0.2.0",
       "source": "prakta-plugins",
@@ -4275,16 +4503,24 @@
             }
           ]
         }
-      ]
+      ],
+      "service": "mcp",
+      "examples": [
+        "列出现在能用的 MCP 工具"
+      ],
+      "abilities": [
+        "连接你添加的服务"
+      ],
+      "limits": []
     }
   ],
   "plugins_market": [
     {
       "id": "m-slack",
       "kind": "渠道",
-      "icon": "web",
+      "icon": "slack",
       "name": "Slack",
-      "desc": "频道和私聊接给 Agent",
+      "desc": "在频道里 @ 助手就能交代事情，做完在原处回复",
       "source": "prakta-plugins",
       "version": "0.2.0",
       "source_commit": "b080a84",
@@ -4301,14 +4537,26 @@
           "detail": "Slack 的频道和私聊"
         }
       ],
-      "overview_card_on_install": null
+      "overview_card_on_install": null,
+      "service": "slack",
+      "examples": [
+        "把 #反馈 里今天的问题整理给我",
+        "有人在频道里 @ 我就提醒我"
+      ],
+      "abilities": [
+        "读取你选中的频道",
+        "在这些频道里回复"
+      ],
+      "limits": [
+        "看不到你没选的频道和私信"
+      ]
     },
     {
       "id": "m-mail",
       "kind": "渠道",
-      "icon": "doc",
+      "icon": "mail",
       "name": "邮件",
-      "desc": "收件箱里的信交给 Agent，回信先给你看",
+      "desc": "收件箱里要回的信先拟好，你看过再发",
       "source": "prakta-plugins",
       "version": "0.1.0",
       "source_commit": "2ef901d",
@@ -4325,14 +4573,26 @@
           "detail": "一个邮箱"
         }
       ],
-      "overview_card_on_install": null
+      "overview_card_on_install": null,
+      "service": "mail",
+      "examples": [
+        "今天有哪些邮件必须回",
+        "给客户甲回信确认报价"
+      ],
+      "abilities": [
+        "读取收件箱",
+        "起草回信"
+      ],
+      "limits": [
+        "没有你同意不会发出"
+      ]
     },
     {
       "id": "m-gemini",
       "kind": "工人",
-      "icon": "engine",
+      "icon": "gem",
       "name": "Gemini CLI",
-      "desc": "在项目里起 Gemini CLI 写代码",
+      "desc": "多一个写代码的助手，用 Gemini 系列模型",
       "source": "prakta-plugins",
       "version": "0.1.0",
       "source_commit": "4abd209",
@@ -4343,14 +4603,25 @@
           "detail": "Gemini CLI"
         }
       ],
-      "overview_card_on_install": null
+      "overview_card_on_install": null,
+      "service": "gemini",
+      "examples": [
+        "用 Gemini 再检查一遍这个改动"
+      ],
+      "abilities": [
+        "读写你添加的项目",
+        "在项目里运行命令"
+      ],
+      "limits": [
+        "改动都在单独的分支上，由你决定要不要合并"
+      ]
     },
     {
       "id": "m-linear",
       "kind": "连接",
-      "icon": "gh",
+      "icon": "linear",
       "name": "Linear",
-      "desc": "读写 issue",
+      "desc": "把 issue 直接交给助手，做完自动更新状态",
       "source": "prakta-plugins",
       "version": "0.1.2",
       "source_commit": "537e1d8",
@@ -4367,18 +4638,28 @@
           "detail": "查、建、改 issue"
         },
         {
-          "what": "右边栏",
+          "what": "右侧面板",
           "detail": "issue"
         }
       ],
-      "overview_card_on_install": null
+      "overview_card_on_install": null,
+      "service": "linear",
+      "examples": [
+        "把分给我的 issue 按难度排一下"
+      ],
+      "abilities": [
+        "读写你选中的团队的 issue"
+      ],
+      "limits": [
+        "不会删除 issue"
+      ]
     },
     {
       "id": "m-cal",
       "kind": "连接",
-      "icon": "clock",
+      "icon": "cal",
       "name": "飞书日历",
-      "desc": "读日程、约会议",
+      "desc": "看日程、约会议、避开冲突",
       "source": "prakta-plugins",
       "version": "0.3.0",
       "source_commit": "1207e2c",
@@ -4389,7 +4670,7 @@
           "detail": "读日程、约会议"
         },
         {
-          "what": "总览",
+          "what": "首页",
           "detail": "「今天的会」"
         }
       ],
@@ -4406,21 +4687,32 @@
             "r": "17:00"
           }
         ]
-      }
+      },
+      "service": "feishu-calendar",
+      "examples": [
+        "明天下午帮我约客户甲半小时"
+      ],
+      "abilities": [
+        "读取你的日程",
+        "新建会议"
+      ],
+      "limits": [
+        "邀请别人之前会先问你"
+      ]
     },
     {
       "id": "m-relay",
-      "kind": "总览卡片",
-      "icon": "model",
+      "kind": "首页卡片",
+      "icon": "board",
       "name": "relaydesk 看板",
-      "desc": "今天的请求数、502 数、在线用户",
+      "desc": "在首页显示今天的请求数和报错数",
       "source": "prakta-plugins",
       "version": "0.1.0",
       "source_commit": "b06f8b4",
       "needs_after_install": [],
       "gives": [
         {
-          "what": "总览",
+          "what": "首页",
           "detail": "「relaydesk 今天」"
         }
       ],
@@ -4441,32 +4733,52 @@
             "r": "23"
           }
         ]
-      }
+      },
+      "service": "relaydesk",
+      "examples": [
+        "502 超过 50 条就告诉我"
+      ],
+      "abilities": [
+        "读取 relaydesk 的统计"
+      ],
+      "limits": [
+        "不能改动线上配置"
+      ]
     },
     {
       "id": "m-rep",
       "kind": "能力",
-      "icon": "skill",
-      "name": "repetition_guard",
-      "desc": "同样参数的工具调用重复时，先停下来问",
+      "icon": "guard",
+      "name": "防重复操作",
+      "desc": "助手反复做同一件事时先停下来问你",
       "source": "initxy/noeta-plugins",
       "version": "1.0.0",
       "source_commit": "12081b9",
       "needs_after_install": [],
       "gives": [
         {
-          "what": "Agent",
+          "what": "写代码的助手",
           "detail": "重复调用前会停下来问"
         }
       ],
-      "overview_card_on_install": null
+      "overview_card_on_install": null,
+      "service": "repetition-guard",
+      "examples": [
+        "同一条命令失败 3 次就停下"
+      ],
+      "abilities": [
+        "查看助手的操作记录"
+      ],
+      "limits": [
+        "不会修改任何文件"
+      ]
     },
     {
       "id": "m-appr",
       "kind": "能力",
-      "icon": "skill",
-      "name": "chat-approvals",
-      "desc": "在聊天里批准或拒绝工具调用",
+      "icon": "appr",
+      "name": "聊天里审批",
+      "desc": "需要你点头的事，直接在聊天里答复",
       "source": "initxy/noeta-plugins",
       "version": "1.0.0",
       "source_commit": "2ef3c69",
@@ -4477,7 +4789,17 @@
           "detail": "能点批准、拒绝"
         }
       ],
-      "overview_card_on_install": null
+      "overview_card_on_install": null,
+      "service": "chat-approvals",
+      "examples": [
+        "以后部署都在 Telegram 里问我"
+      ],
+      "abilities": [
+        "把待确认的事发到你的私聊"
+      ],
+      "limits": [
+        "只有你本人的答复有效"
+      ]
     }
   ],
   "plugin_markets": [
@@ -4488,7 +4810,7 @@
     "渠道",
     "工人",
     "连接",
-    "总览卡片",
+    "首页卡片",
     "能力"
   ],
   "prakta_owned_settings_pages": {
@@ -4930,7 +5252,7 @@
         "wan": 64
       },
       {
-        "label": "noeta 让插件往总览放卡片",
+        "label": "noeta 让插件往首页放卡片",
         "session_id": "wnoeta",
         "thing_id": "tnoeta",
         "wan": 41

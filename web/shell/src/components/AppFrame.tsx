@@ -1,55 +1,54 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { tabDrag, type TabDrag } from "../app/tabDrag";
 import { useBreakpoints } from "../hooks/useWidth";
-import { Tabs, type TabInfo } from "./Tabs";
+import { Tabs, TopBar, type TabInfo } from "./Tabs";
 import { IconButton } from "./controls";
 import { Icon } from "../icons";
 import { StateGlyph } from "./StateGlyph";
 
-export interface PaneState {
-  open: boolean;
-  /** Explicit context (file/diff/agent click) — survives resize-to-mobile. */
-  ctx: PaneContext | null;
-  tab: string;
-  sticky: boolean;
-  /** User closed a worker pane; don't auto-open it again for workers. */
-  noAuto: boolean;
-}
-
 export type PaneContext =
   | { kind: "wt"; sessionId: string }
-  | { kind: "agent"; agentId: string }
+  /** `sessionId`: the conversation with it that is on screen. */
+  | { kind: "agent"; agentId: string; sessionId?: string }
   | { kind: "ws"; projectId: string; branch: string; sessionId?: string };
 
-export const initialPane: PaneState = {
-  open: false,
-  ctx: null,
-  tab: "diff",
-  sticky: false,
-  noAuto: false,
-};
+/** The side panel of one conversation. It opens only when the owner opens it. */
+export interface PaneState {
+  open: boolean;
+  tab: string;
+  /** What it shows when that is not the conversation on screen. */
+  ctx: PaneContext | null;
+  /** The file 改动 was opened at; a new object each time, so asking for the same file again shows it again. */
+  file?: { path: string };
+}
+
+export const closedPane: PaneState = { open: false, tab: "changes", ctx: null };
 
 /**
- * The three-region app frame (`.app` grid): sidebar | work (tabs + panes) |
- * right pane. Owns the width-threshold presentation; pane open/close policy
- * lives in `shouldAutoOpenPane`.
+ * The three regions of the window: sidebar, work, side panel. In simple mode
+ * the work region holds one view; pro mode puts the open views in tabs.
  */
 export function AppFrame({
-  theme,
+  mode,
   busy,
   sideOpen,
+  sideClosed,
   pane,
+  paneFull,
   splitId,
   tabs,
   activeKey,
   sidebar,
+  viewTitle,
+  notice,
   onGoTab,
   onCloseTab,
   onPinTab,
   onNew,
+  onBack,
   onTogglePane,
   onOpenSide,
-  onPalette,
+  onCloseSide,
   mainPane,
   splitPane,
   rightPane,
@@ -60,23 +59,32 @@ export function AppFrame({
   onDropCentre,
   onDropPane,
 }: {
-  theme: "light" | "dark";
+  mode: "simple" | "pro";
   busy?: boolean;
+  /** The drawer of a narrow window. */
   sideOpen: boolean;
+  /** Folded away by the owner on a wide window. */
+  sideClosed?: boolean;
   pane: PaneState;
+  paneFull?: boolean;
   splitId: string | null;
   tabs: TabInfo[];
   activeKey: string;
   sidebar: ReactNode;
-  /** Gallery override for the mobile breakpoint (the toggle). */
+  /** Set for a view without a header of its own: simple mode draws one with a way back. */
+  viewTitle?: string;
+  /** A line above the view, such as unsaved work elsewhere. */
+  notice?: ReactNode;
+  /** Gallery override for the narrow breakpoint (the toggle). */
   forceMobile?: boolean;
   onGoTab: (key: string) => void;
   onCloseTab: (key: string) => void;
   onPinTab?: (key: string) => void;
   onNew: () => void;
+  onBack: () => void;
   onTogglePane: () => void;
   onOpenSide: () => void;
-  onPalette: () => void;
+  onCloseSide?: (closed: boolean) => void;
   mainPane: ReactNode;
   splitPane?: ReactNode;
   rightPane?: ReactNode;
@@ -109,61 +117,50 @@ export function AppFrame({
     },
   });
   const isMobile = forceMobile ?? bp.isMobile;
+  const folded = !isMobile && !!sideClosed;
+  const paneOpen = pane.open && !!rightPane;
   const sideWasOpen = useRef(isMobile && sideOpen);
   const { sw, rw, startResize, resetWidths } = usePaneWidths();
 
   useEffect(() => {
     const side = document.getElementById("side");
-    const hidden = isMobile && !sideOpen;
+    const hidden = isMobile ? !sideOpen : folded;
     if (side) {
       side.toggleAttribute("inert", hidden);
       if (hidden) side.setAttribute("aria-hidden", "true");
       else side.removeAttribute("aria-hidden");
     }
-
-    const tabs = document.getElementById("tabs");
-    const menuButton =
-      tabs?.querySelector<HTMLButtonElement>(
-        'button[aria-controls="side"], button[aria-label="菜单"], button[aria-label="打开侧边栏"], button[aria-label="关闭侧边栏"]',
-      ) ?? tabs?.querySelector<HTMLButtonElement>("button");
-    if (menuButton && isMobile) {
-      menuButton.setAttribute("aria-controls", "side");
-      menuButton.setAttribute("aria-expanded", String(sideOpen));
-    } else if (menuButton) {
-      menuButton.removeAttribute("aria-controls");
-      menuButton.removeAttribute("aria-expanded");
-    }
-
+    const menuButton = document.querySelector<HTMLButtonElement>('#tabs button[aria-label="菜单"]');
+    menuButton?.setAttribute("aria-controls", "side");
+    menuButton?.setAttribute("aria-expanded", String(sideOpen));
     const wasOpen = sideWasOpen.current;
-    if (isMobile && sideOpen && !wasOpen) {
-      side?.querySelector<HTMLElement>(".find")?.focus();
-    } else if (isMobile && !sideOpen && wasOpen) {
-      menuButton?.focus();
-    }
+    if (isMobile && sideOpen && !wasOpen) side?.querySelector<HTMLElement>(".navitem")?.focus();
+    else if (isMobile && !sideOpen && wasOpen) menuButton?.focus();
     sideWasOpen.current = isMobile && sideOpen;
-  }, [isMobile, sideOpen, sidebar]);
+  }, [isMobile, sideOpen, folded, sidebar]);
 
   useEffect(() => {
-    const paneOnTop = isMobile && pane.open && !!rightPane;
+    const paneOnTop = isMobile && paneOpen;
     if (!isMobile || (!sideOpen && !paneOnTop)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       // Menus, the search palette, and modal dialogs own the topmost Escape.
-      if (e.key !== "Escape" || document.querySelector(".menu, #ov.open, dialog[open]")) return;
+      if (e.key !== "Escape" || document.querySelector(".menu, .popover, #ov.open, dialog[open]")) return;
       e.preventDefault();
       if (paneOnTop) onTogglePane();
       else onOpenSide();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isMobile, sideOpen, pane.open, rightPane, onOpenSide, onTogglePane]);
-  const paneButton = rightPane ? (
-    <IconButton icon="panel" active={pane.open} label="右边栏" onClick={onTogglePane} />
-  ) : null;
+  }, [isMobile, sideOpen, paneOpen, onOpenSide, onTogglePane]);
+  const paneButton = rightPane ? <PaneButton open={pane.open} onToggle={onTogglePane} /> : null;
 
   const appClass = [
     "app",
-    pane.open && rightPane ? "rp-open" : "",
+    mode,
+    paneOpen ? "rp-open" : "",
+    paneOpen && paneFull ? "rp-full" : "",
     sideOpen ? "side-open" : "",
+    folded ? "side-closed" : "",
     busy ? "busy" : "",
     dragging ? "tab-drag" : "",
     over ? `over-${over}` : "",
@@ -173,34 +170,55 @@ export function AppFrame({
 
   const style = !isMobile ? ({ "--sw": `${sw}px`, "--rw": `${rw}px` } as React.CSSProperties) : undefined;
   return (
-    <div className={appClass} data-theme={theme} id="app" style={style}>
+    <div className={appClass} id="app" style={style}>
       {sidebar}
-      {!isMobile ? (
+      {!isMobile && !folded ? (
         <div
           className="splitter side-split"
           role="separator"
           aria-orientation="vertical"
-          aria-label="拖窄或拖宽侧边栏"
+          aria-label="拖动调整侧栏宽度"
           onPointerDown={(e) => startResize("side", e)}
           onDoubleClick={resetWidths}
         />
       ) : null}
       <main className={`work${over === "centre" ? " drop" : ""}`} {...dropProps("centre")}>
-        <Tabs
-          tabs={tabs}
-          activeKey={activeKey}
-          mobile={isMobile}
-          paneButton={paneButton}
-          onGo={onGoTab}
-          onClose={onCloseTab}
-          onPinTab={onPinTab}
-          onDragStart={onTabDragStart}
-          onDragEnd={onTabDragEnd}
-          onNew={onNew}
-          onSide={onOpenSide}
-          onPalette={onPalette}
-          onHome={() => onGoTab("home")}
-        />
+        {folded && onCloseSide ? (
+          <IconButton icon="side" className="openside" label="展开侧栏" onClick={() => onCloseSide(false)} />
+        ) : null}
+        {isMobile ? (
+          <TopBar
+            tabs={tabs}
+            activeKey={activeKey}
+            paneButton={paneButton}
+            onGo={onGoTab}
+            onSide={onOpenSide}
+            onBack={viewTitle ? onBack : undefined}
+          />
+        ) : mode === "pro" ? (
+          <Tabs
+            tabs={tabs}
+            activeKey={activeKey}
+            paneButton={paneButton}
+            onGo={onGoTab}
+            onClose={onCloseTab}
+            onPinTab={onPinTab}
+            onDragStart={onTabDragStart}
+            onDragEnd={onTabDragEnd}
+            onNew={onNew}
+          />
+        ) : viewTitle ? (
+          <div className="viewbar">
+            <button type="button" className="backlink" onClick={onBack}>
+              <Icon name="back" />
+              返回
+            </button>
+            <span className="el">{viewTitle}</span>
+            <span className="sp" />
+            {paneButton}
+          </div>
+        ) : null}
+        {notice}
         <div className="panes">
           <section className="pane" data-pane="main">
             {mainPane}
@@ -212,35 +230,33 @@ export function AppFrame({
           ) : null}
         </div>
       </main>
-      <aside className={`rp${over === "pane" ? " drop" : ""}`} id="rp" {...dropProps("pane")}>
-        {!isMobile && pane.open && rightPane ? (
+      <aside className={`rp${over === "pane" ? " drop" : ""}`} id="rp" aria-label="右侧面板" {...dropProps("pane")}>
+        {!isMobile && paneOpen && !paneFull ? (
           <div
             className="splitter rp-split"
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖窄或拖宽右边栏"
+            aria-label="拖动调整面板宽度"
             onPointerDown={(e) => startResize("pane", e)}
             onDoubleClick={resetWidths}
           />
         ) : null}
         {pane.open ? rightPane : null}
       </aside>
-      {isMobile && sideOpen ? (
-        <div
-          className="side-scrim"
-          aria-hidden
-          onClick={onOpenSide}
-          style={{ position: "fixed", inset: 0, zIndex: 39, background: "rgba(0,0,0,.35)" }}
-        />
-      ) : null}
+      {isMobile && sideOpen ? <div className="side-scrim" aria-hidden onClick={onOpenSide} /> : null}
     </div>
   );
 }
 
+/** Opens and closes the side panel; shown only where the panel has something to show. */
+export function PaneButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return <IconButton icon="panel" active={open} aria-pressed={open} label="右侧面板" onClick={onToggle} />;
+}
+
 const SIDE_KEY = "prakta-sw";
 const PANE_KEY = "prakta-rw";
-export const SIDE_WIDTH = { default: 272, min: 180, max: 460 };
-export const PANE_WIDTH = { default: 460, min: 300, max: 820 };
+export const SIDE_WIDTH = { default: 268, min: 200, max: 460 };
+export const PANE_WIDTH = { default: 520, min: 320, max: 1000 };
 
 function storedWidth(key: string, bounds: { default: number; min: number; max: number }): number {
   try {
@@ -308,13 +324,6 @@ export function usePaneWidths() {
   return { sw, rw, startResize, resetWidths };
 }
 
-// Width policy lives in panePolicy.ts (unit-tested there).
-export {
-  shouldAutoOpenPane,
-  paneCoexistsWithSplit,
-  splitAllowed,
-} from "./panePolicy";
-
 /** Split header (`.ph`). */
 export function SplitHeader({
   title,
@@ -343,9 +352,16 @@ export function SplitHeader({
   );
 }
 
+export interface PaneTab {
+  id: string;
+  label: string;
+  /** State of a view parked in the panel. */
+  glyph?: ReactNode;
+}
+
 export type PaneTargetRef = { kind: "wt"; sessionId: string } | { kind: "agent"; agentId: string };
 
-/** Right-pane tab strip (`.rtabs`). */
+/** The side panel's tabs, with 放大 and close at the end. */
 export function PaneTabs({
   tabs,
   active,
@@ -357,8 +373,10 @@ export function PaneTabs({
   onTabDragStart,
   onTabDragEnd,
   marker,
+  full,
+  onFull,
 }: {
-  tabs: Array<{ id: string; label: string; icon?: string; glyph?: ReactNode }>;
+  tabs: PaneTab[];
   active: string;
   onSelect: (id: string) => void;
   onClose: () => void;
@@ -371,14 +389,18 @@ export function PaneTabs({
   onTabDragEnd?: () => void;
   /** Small context marker at the right edge (e.g. the machine name). */
   marker?: ReactNode;
+  full?: boolean;
+  onFull?: (full: boolean) => void;
 }) {
   return (
-    <div className="rtabs">
+    <div className="rtabs" role="tablist" aria-label="面板内容">
       {tabs.map((t) => (
         <button
           key={t.id}
           type="button"
-          className={`rtab${active === t.id ? " on" : ""}`}
+          role="tab"
+          aria-selected={active === t.id}
+          className="rtab"
           draggable={draggable}
           onDragStart={(e) => {
             if (!draggable || !drag) return;
@@ -392,7 +414,7 @@ export function PaneTabs({
           }}
           onClick={() => onSelect(t.id)}
         >
-          {t.glyph ?? <Icon name={(t.icon ?? "panel") as Parameters<typeof Icon>[0]["name"]} />}
+          {t.glyph}
           {t.label}
           {t.id.startsWith("extra:") && onCloseTab ? (
             <span
@@ -412,13 +434,10 @@ export function PaneTabs({
       ))}
       <span className="sp" />
       {marker}
-      <IconButton icon="close" label="关闭" onClick={onClose} />
+      {onFull ? (
+        <IconButton icon="full" className="no-m" label={full ? "还原" : "放大"} aria-pressed={!!full} onClick={() => onFull(!full)} />
+      ) : null}
+      <IconButton icon="close" label="关闭面板" onClick={onClose} />
     </div>
   );
-}
-
-/** Local pane-tab state helper. */
-export function usePaneTab(initial = "diff") {
-  const [tab, setTab] = useState(initial);
-  return { tab, setTab };
 }

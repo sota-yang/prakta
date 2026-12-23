@@ -18,7 +18,7 @@ import os
 import re
 import stat
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,7 +33,18 @@ from prakta.projects import ProjectError, Projects
 from prakta.routing import Cause, Routing
 from prakta.things import Things
 from prakta.usage import Usage
-from prakta_sdk import Asked, Ended, Run, RunEvent, Said, Thought, Worker
+from prakta_sdk import (
+    EFFORTS,
+    Asked,
+    CheckResult,
+    Ended,
+    ModelInfo,
+    Run,
+    RunEvent,
+    Said,
+    Thought,
+    Worker,
+)
 from prakta_sdk.codec import to_json
 
 from . import store
@@ -47,7 +58,10 @@ OWNER: dict[str, Any] = {"kind": "owner", "id": "owner"}
 #: branch Prakta merges.
 BRANCH_NOTE = (
     "(You are working in Git branch `{branch}`, checked out in its own worktree {cwd} for "
-    "this task. Commit your changes on this branch; do not create or switch branches.)"
+    "this task. Commit your changes on this branch; do not create or switch branches. "
+    "If you changed files, end your final reply with a fenced code block whose language is "
+    "`changes`, one line per file: `path: what changed for someone who does not read code`, "
+    "in the language of the task.)"
 )
 #: Read-only review of a normal worktree branch: the engine blocks writes, so
 #: the writable BRANCH_NOTE's "commit" instruction would be wrong.
@@ -157,6 +171,10 @@ def _with_project_memory(note: str, project_id: str, data_dir: Path) -> str:
     return f"{note}\n\n{PROJECT_MEMORY_NOTE.format(project_id=project_id, memory=memory)}"
 
 
+#: Seconds between two counts of a branch's changes while a run works in it.
+COUNT_INTERVAL = 10.0
+
+
 @dataclass(slots=True)
 class _Active:
     """A run this process tracks: its event pump and persistence cursor."""
@@ -169,6 +187,9 @@ class _Active:
     state_json: str = ""
     pump: asyncio.Task[None] | None = None
     idle: asyncio.Event = field(default_factory=asyncio.Event)
+    #: The latest count of the branch's changes made while the run works.
+    counting: asyncio.Task[None] | None = None
+    counted_at: float = float("-inf")
 
     @property
     def id(self) -> str:
@@ -239,6 +260,11 @@ class Workers(Facade):
         self._request_approval: ApprovalRequester | None = None
         self._complete: Completion | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
+        #: What each engine last listed, worker -> machine -> models.
+        self._listed: dict[str, dict[str, tuple[ModelInfo, ...]]] = {}
+        #: The last check of each engine, (worker, machine) -> state.
+        self._checked: dict[tuple[str, str], dict[str, Any]] = {}
+        self._seen_machines: set[str] = set()
 
     # ------------------------------------------------------------ registry
 
@@ -264,9 +290,15 @@ class Workers(Facade):
         for name, worker in current.items():
             if name in self._workers and name not in self._from_plugins:
                 continue  # a worker registered directly wins
+            if self._workers.get(name) is not worker:
+                # Reloaded, perhaps with another login or model: its list may no longer hold.
+                self._listed.pop(name, None)
             self._workers[name] = worker
         self._from_plugins = {n for n in current if self._workers.get(n) is current[n]}
         self._discovered = True
+        # A new login or relay address changes what an engine offers.
+        for machine_id in self._seen_machines:
+            self._in_background(self._list_models(machine_id), "workers-models")
         return await self.list_workers()
 
     async def _worker(self, name: str) -> Worker:
@@ -287,17 +319,70 @@ class Workers(Facade):
         return [
             {
                 "name": name,
-                "models": [to_json(m) for m in worker.models()],
+                "models": [to_json(m) for m in self._models(name)],
                 "error": None,
             }
-            for name, worker in sorted(self._workers.items())
+            for name in sorted(self._workers)
         ]
 
+    def _models(self, worker: str) -> list[ModelInfo]:
+        """What the engine lists on any machine, each model once; before it
+        was asked, what its plugin knows."""
+        models: dict[str, ModelInfo] = {}
+        for listed in self._listed.get(worker, {}).values():
+            for model in listed:
+                models.setdefault(model.id, model)
+        return list(models.values()) or list(self._workers[worker].models())
+
+    def _check_effort(self, worker: str, model: str, effort: str) -> None:
+        """Refuse an effort the engine does not list for ``model`` (empty: its
+        default). A model it does not list, such as a relay's, takes any known one."""
+        listed = next(
+            (m for m in self._models(worker) if (m.id == model if model else m.default)), None
+        )
+        allowed = listed.effort if listed is not None else EFFORTS
+        if effort and effort not in allowed:
+            raise ValueError(
+                f"{model or worker} does not take effort {effort!r}; "
+                f"it takes {', '.join(allowed) or 'none'}"
+            )
+
+    async def _list_models(self, machine_id: str) -> None:
+        """Ask every engine on a machine for its models (see :meth:`check`)."""
+
+        async def ask(worker: str) -> None:
+            try:
+                await self.check(worker, machine_id)
+            except Exception as exc:  # noqa: BLE001 -- the plugin's own list still serves
+                log.info("workers: asking %s on %s failed: %r", worker, machine_id, exc)
+
+        await asyncio.gather(*(ask(name) for name in list(self._workers)))
+
     async def check(self, worker: str, machine_id: str) -> dict[str, Any]:
-        """Run the worker's ``check`` on a machine (install, version, login)."""
+        """Run the worker's ``check`` on a machine (install, version, login)
+        and remember what it reports."""
         engine = await self._worker(worker)
         result = await engine.check(await self.machines.get(machine_id))
-        return {"worker": worker, "machine_id": machine_id, **to_json(result)}
+        return self._remember(worker, machine_id, result)
+
+    def last_checks(self, machine_id: str) -> list[dict[str, Any]]:
+        """What :meth:`check` last reported there, without asking again; an
+        engine that was not checked since the server started is left out."""
+        return [
+            check
+            for (worker, machine), check in sorted(self._checked.items())
+            if machine == machine_id and worker in self._workers
+        ]
+
+    def _remember(self, worker: str, machine_id: str, result: CheckResult) -> dict[str, Any]:
+        if result.models:
+            self._listed.setdefault(worker, {})[machine_id] = result.models
+        elif not result.installed:
+            self._listed.get(worker, {}).pop(machine_id, None)
+        # Installed without models: it did not answer, so its last list stands.
+        view = {"worker": worker, "machine_id": machine_id, **to_json(result)}
+        self._checked[worker, machine_id] = view
+        return view
 
     async def install(
         self, worker: str, machine_id: str, *, upgrade: bool = False
@@ -318,7 +403,7 @@ class Workers(Facade):
             output, code = f"{type(exc).__name__}: {exc}", 127
         try:
             check = await engine.check(handle)
-            view = {"worker": worker, "machine_id": machine_id, **to_json(check)}
+            view = dict(self._remember(worker, machine_id, check))
         except Exception as exc:
             log.exception("workers: post-install check for %s failed", worker)
             view = {
@@ -375,6 +460,7 @@ class Workers(Facade):
         Returns once the engine is launched; events flow in the background.
         """
         engine = await self._worker(worker)
+        self._check_effort(worker, model, effort or "")
         project = await self.projects.get_project(project_id)
         if not title and prompt.strip():
             title = prompt.strip().splitlines()[0][:80]
@@ -382,7 +468,7 @@ class Workers(Facade):
         if in_place or branch == "@base":
             in_place = True
             if not read_only:
-                raise ProjectError("invalid", "本地目录只能跑只读 Agent；要改代码请新建分支工作区")
+                raise ProjectError("invalid", "本地目录只能跑只读的助手；要改代码请新建分支工作区")
             # The base checkout is project.path; its identity is the branch
             # actually checked out there, which can differ from the stored
             # canonical default after a manual checkout switch.
@@ -398,7 +484,7 @@ class Workers(Facade):
                 raise ProjectError(
                     "conflict",
                     f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请直接在那个工作区开 Agent，或新建分支工作区",
+                    "请直接在那个工作区开写代码的助手，或新建分支工作区",
                 )
             branch = live_branch
             branch_info: Mapping[str, Any] = {
@@ -417,7 +503,7 @@ class Workers(Facade):
                     if not read_only:
                         raise ProjectError(
                             "invalid",
-                            f"{default_branch} 正停在你的本地目录里，不能直接开写代码的 Agent；"
+                            f"{default_branch} 正停在你的本地目录里，不能直接开写代码的助手；"
                             "请新建分支工作区",
                         ) from exc
                     branch_info = {
@@ -584,9 +670,13 @@ class Workers(Facade):
         """At server start: load worker plugins and re-attach live sessions in
         the background (their machines may still be reconnecting)."""
         await self.discover()
-        task = asyncio.create_task(self._startup_recovery(), name="workers-recovery")
+        self._in_background(self._startup_recovery(), "workers-recovery")
+
+    def _in_background(self, work: Coroutine[Any, Any, None], name: str) -> asyncio.Task[None]:
+        task = asyncio.create_task(work, name=name)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
     async def _startup_recovery(self) -> None:
         # Hand-back reconciliation first: terminal sessions whose delivery was
@@ -599,7 +689,10 @@ class Workers(Facade):
         await self.resume_sessions()
 
     async def on_machine_connected(self, machine_id: str) -> None:
-        """Re-attach this machine's live sessions as soon as its daemon dials in."""
+        """Re-attach this machine's live sessions as soon as its daemon dials
+        in, and ask its engines for their models in the background."""
+        self._seen_machines.add(machine_id)
+        self._in_background(self._list_models(machine_id), "workers-models")
         try:
             async with self.db.connection() as conn:
                 rows = await store.list_live_for_machine(conn, machine_id)
@@ -746,7 +839,7 @@ class Workers(Facade):
         if stored.get("workspace_gone_at") is not None:
             raise ProjectError(
                 "workspace_gone",
-                "这个 Agent 的工作区已经删除或分离，不能在原目录继续；历史记录仍可查看",
+                "这段对话的工作区已经删除或分离，不能在原目录继续；历史记录仍可查看",
                 {"session_id": stored["id"], "workspace_gone": True},
             )
         active = await self._tracked(run_id)
@@ -768,6 +861,29 @@ class Workers(Facade):
         active.state_json = json.dumps(active.run.state(), sort_keys=True)
         self._ensure_pump(active)
         await self._touch_branch(active.row, live=True)
+
+    async def configure(
+        self, run_id: str, *, model: str | None = None, effort: str | None = None
+    ) -> None:
+        """Use another model or effort of the same engine from the session's
+        next turn; None keeps what it has. An effort the new model does not
+        take is refused."""
+        active = await self._tracked(run_id)
+        row = active.row
+        new_model = str(row["model"] if model is None else model)
+        new_effort = str(row["effort"] if effort is None else effort)
+        self._check_effort(row["worker"], new_model, new_effort)
+        await active.run.configure(model=new_model, effort=new_effort)
+        async with self.db.transaction() as conn:
+            active.row = await store.update_session(
+                conn,
+                active.id,
+                model=new_model,
+                effort=new_effort,
+                engine_state=active.run.state(),
+            )
+            await self.live.publish(conn, TOPIC.format(active.id), "upsert", self._view(active.row))
+        active.state_json = json.dumps(active.run.state(), sort_keys=True)
 
     async def answer(self, run_id: str, ask_id: str, answer: str) -> None:
         """Answer an open ask (dispatched to ``Run.answer``)."""
@@ -831,13 +947,13 @@ class Workers(Facade):
             if session.get("workspace_gone") or not session.get("branch_id"):
                 raise ProjectError(
                     "workspace_gone",
-                    "这个 Agent 的工作区已经删除或分离，不能再合并",
+                    "这段对话的工作区已经删除或分离，不能再合并",
                     {"session_id": session_id, "workspace_gone": True},
                 )
             if session["branch_id"] != branch_id:
                 raise ProjectError(
                     "workspace_gone",
-                    "这个 Agent 属于已删除的工作区，不能合并同名的新分支",
+                    "这段对话属于已删除的工作区，不能合并同名的新分支",
                     {"session_id": session_id, "workspace_gone": True},
                 )
         return await self.projects.merge_branch(branch_id, method=method, base=base)
@@ -902,7 +1018,7 @@ class Workers(Facade):
         if in_place and not read_only:
             # Mirror start(): never create an approval ask that can only fail at
             # apply, and don't show a contradictory read-only/writable question.
-            raise ProjectError("invalid", "本地目录只能跑只读 Agent；要改代码请新建分支工作区")
+            raise ProjectError("invalid", "本地目录只能跑只读的助手；要改代码请新建分支工作区")
         # Resolve where the run will actually land so the approval discloses the
         # real directory. A base-checkout ref with no branch row is the owner's
         # main checkout, not a worktree, and normalizes to the in-place target.
@@ -918,7 +1034,7 @@ class Workers(Facade):
                 raise ProjectError(
                     "conflict",
                     f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请直接在那个工作区开 Agent，或新建分支工作区",
+                    "请直接在那个工作区开写代码的助手，或新建分支工作区",
                 )
             base_checkout = True
             branch = live_branch
@@ -958,12 +1074,12 @@ class Workers(Facade):
             where = "新分支（新建 worktree）"
         target_warning = (
             f"\n\n目标是你的本地目录 `{target_path}`，不是隔离 worktree："
-            "只读 Agent 也能看到该目录里尚未提交的改动。"
+            "只读的助手也能看到该目录里尚未提交的改动。"
             if base_checkout
             else ""
         )
         facts = [
-            {"label": "Agent", "text": name},
+            {"label": "助手", "text": name},
             {"label": "项目", "text": project_id},
             {"label": "目标", "text": where},
             {"label": "方式", "text": "只看不改" if read_only else "可以改"},
@@ -974,20 +1090,19 @@ class Workers(Facade):
             START_ACTION,
             spec,
             conversation_id=conversation_id,
-            title="开 Agent",
+            title="开写代码的助手",
             question=(
-                f"**{started_by.get('id') or 'Bot'} 要在 {project_id} 上起 {name}（{where}）。**"
+                f"**{started_by.get('id') or '助手'} 要在 {project_id} 上起 {name}（{where}）。**"
                 + target_warning
                 + (
-                    "\n\n这个对话里有外人。只看不改的 Agent 也能读你机器上的文件，"
-                    "批准前看清任务：\n\n"
+                    "\n\n这个对话里有外人。只看不改的助手也能读你机器上的文件，批准前看清任务：\n\n"
                     if read_only
-                    else "\n\n这个对话里有外人，批准后 Agent 用你的权限改代码。任务：\n\n"
+                    else "\n\n这个对话里有外人，批准后助手用你的权限改代码。任务：\n\n"
                 )
                 + "\n".join(f"> {line}" for line in prompt.strip().splitlines())
             ),
             facts=facts,
-            refusal=f"主人没批准开 Agent（{name}，{project_id}，{where}）。",
+            refusal=f"主人没批准开写代码的助手（{name}，{project_id}，{where}）。",
             task_id=task_id,
             root_task_id=root_task_id,
         )
@@ -1012,10 +1127,10 @@ class Workers(Facade):
                 conversation_id=str(spec["conversation_id"]),
             )
         except (LookupError, ValueError, RuntimeError, OSError, ProjectError, MachineError) as exc:
-            return f"主人批准了开 Agent，但 {name} 没启动起来：{exc}"
+            return f"主人批准了开写代码的助手，但 {name} 没启动起来：{exc}"
         session = await self.get_session(session_id)
         return (
-            f"主人批准了开 Agent：{name} 已在 {session['branch']} 上开工，对话 {session_id}。"
+            f"主人批准了开写代码的助手：{name} 已在 {session['branch']} 上开工，对话 {session_id}。"
             "它做完会把结果发到这里。"
         )
 
@@ -1033,9 +1148,7 @@ class Workers(Facade):
         session = await self.get_session(session_id)
         conversation_id = str(session["conversation_id"] or "")
         if session.get("workspace_gone") or not session.get("branch_id"):
-            raise ProjectError(
-                "workspace_gone", "这个 Agent 的工作区已经删除或分离，不能再请求合并"
-            )
+            raise ProjectError("workspace_gone", "这段对话的工作区已经删除或分离，不能再请求合并")
         if not conversation_id:
             raise ValueError(f"{session_id} was not started from a conversation")
         branch = await self.projects.sync_branch_facts(str(session["branch_id"]))
@@ -1052,7 +1165,7 @@ class Workers(Facade):
             conversation_id=conversation_id,
             title="合分支",
             question=(
-                f"**{session['started_by'].get('id') or 'Bot'} 要把 {session['branch']} "
+                f"**{session['started_by'].get('id') or '助手'} 要把 {session['branch']} "
                 f"合进 {base or '它的基础分支'}（{session['project_id']}）。**\n\n"
                 "这个对话里有外人，合并要你点头。"
             ),
@@ -1061,7 +1174,7 @@ class Workers(Facade):
                 {"label": "合进", "text": base},
                 {"label": "方式", "text": method},
                 {"label": "提交", "text": head[:12]},
-                {"label": "Agent", "text": f"{self._title(session)}（{session_id}）"},
+                {"label": "助手", "text": f"{self._title(session)}（{session_id}）"},
             ],
             refusal=f"主人没批准合并 {session['branch']}。",
             extra_actions=[
@@ -1078,9 +1191,9 @@ class Workers(Facade):
             session = await self.get_session(str(spec["session_id"]))
             approved = str(spec.get("head_sha") or "")
             if session.get("workspace_gone") or not session.get("branch_id"):
-                return "这个 Agent 的工作区已经删除或分离，不能再合并；历史记录仍可查看。"
+                return "这段对话的工作区已经删除或分离，不能再合并；历史记录仍可查看。"
             if session["branch_id"] != str(spec["branch_id"]):
-                return "这个 Agent 属于已删除的工作区，不能合并同名的新分支。"
+                return "这段对话属于已删除的工作区，不能合并同名的新分支。"
             if approved:
                 current = await self.projects.sync_branch_facts(str(spec["branch_id"]))
                 if current.get("head_sha") != approved:
@@ -1227,6 +1340,8 @@ class Workers(Facade):
             # A cumulative total after per-call events is counted once by the
             # usage block; behind some relays the total is all that arrives.
             await self._record_usage(active, event)
+        elif isinstance(event, prakta_sdk.Tool) and event.phase == "end":
+            self._count_changes_soon(active)
         elif isinstance(event, Ended):
             await self._on_ended(active, event)
 
@@ -1253,6 +1368,10 @@ class Workers(Facade):
     async def _on_ended(self, active: _Active, event: Ended) -> None:
         await self._notify_ask("closed", {"session_id": active.id, "ask_id": "*"})
         await self._touch_branch(active.row, live=False)
+        if active.counting is not None:
+            # An earlier count must not land after the final one.
+            await asyncio.wait([active.counting])
+        await self._count_changes(active.row)
         conversation = self._conversation_of(active.row)
         if conversation:
             report = _end_report(active.row, event, self._title(active.row))
@@ -1308,6 +1427,26 @@ class Workers(Facade):
             await self.projects.touch_branch(str(row["branch_id"]), live=live)
         except Exception:
             log.exception("workers: marking branch %s failed", row.get("branch_id"))
+
+    def _count_changes_soon(self, active: _Active) -> None:
+        """Keep the count current while the run works, without holding up its events."""
+        now = asyncio.get_running_loop().time()
+        busy = active.counting is not None and not active.counting.done()
+        if active.row["read_only"] or busy or now - active.counted_at < COUNT_INTERVAL:
+            return
+        active.counted_at = now
+        active.counting = self._in_background(
+            self._count_changes(active.row), f"worker-changes-{active.id}"
+        )
+
+    async def _count_changes(self, row: Mapping[str, Any]) -> None:
+        """Store how much the branch has changed: lists show it without asking git."""
+        if not row.get("branch_id"):
+            return
+        try:
+            await self.projects.sync_branch_facts(str(row["branch_id"]))
+        except Exception:
+            log.exception("workers: counting changes on %s failed", row.get("branch_id"))
 
     # ------------------------------------------------------------ views
 

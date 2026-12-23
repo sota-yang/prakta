@@ -6,7 +6,7 @@ import { useShell } from "../app/shellContext";
 import { workspaceDiffKey, workspaceFileKey } from "../app/router";
 
 // A deleted incarnation's branch name may now belong to a new workspace.
-const GONE_TEXT = "此对话的工作区已删除，文件和改动不再可用";
+const GONE_TEXT = "这个对话的工作目录已经删除，看不到文件和改动了";
 
 /**
  * Legacy session-scoped `file:<sid>:<path>` links resolve to the canonical
@@ -50,15 +50,6 @@ export function LegacyDiffRedirect({ sessionId, path }: { sessionId: string; pat
   );
 }
 
-/** Placeholder for routes the next builder fills in (doc, skill, plugins, settings, usage). */
-export function PendingView({ title }: { title: string }) {
-  return (
-    <div className="body">
-      <div className="empty">{title}：这一页还在做。</div>
-    </div>
-  );
-}
-
 /** Owner-token login (Decision 11): trades the token for the session cookie. */
 export function LoginView({ theme }: { theme: "light" | "dark" }) {
   const login = useLogin();
@@ -71,7 +62,7 @@ export function LoginView({ theme }: { theme: "light" | "dark" }) {
     <div className="app login" data-theme={theme} id="app">
       <main className="work">
         <div className="body">
-          <form className="newv loginf" onSubmit={submit}>
+          <form className="loginf" onSubmit={submit}>
             <LogoMark className="mark login-mark" />
             <h1>登录 Prakta</h1>
             <label className="login-label" htmlFor="login-token">
@@ -79,7 +70,7 @@ export function LoginView({ theme }: { theme: "light" | "dark" }) {
             </label>
             <input
               id="login-token"
-              className="login-token pinput mono"
+              className="login-token mono"
               type="password"
               autoFocus
               autoComplete="current-password"

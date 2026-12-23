@@ -74,18 +74,20 @@ export function GhostButton({
 
 /** Segmented control (`.seg` / `.seg.wide`). */
 export function Segmented<T extends string>({
+  label,
   options,
   value,
   onChange,
   wide,
 }: {
+  label?: string;
   options: Array<{ value: T; label: ReactNode }>;
   value: T;
   onChange: (value: T) => void;
   wide?: boolean;
 }) {
   return (
-    <div className={`seg${wide ? " wide" : ""}`} role="group">
+    <div className={`seg${wide ? " wide" : ""}`} role="group" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}

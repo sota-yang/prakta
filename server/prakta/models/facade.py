@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, cast
 
 from noeta.core.types import ModelRequest, SystemPart, user
@@ -19,7 +19,6 @@ from prakta.db import Database
 
 from .catalog import (
     DEFAULT_KIND,
-    EFFORTS,
     FACTORY_KINDS,
     CatalogModel,
     ProviderConfig,
@@ -282,24 +281,16 @@ class Models(Facade):
             return agent_model.strip()
         return await self.default_model()
 
-    async def config(
-        self, worker_model_choices: Mapping[str, Iterable[str]] | None = None
-    ) -> dict[str, Any]:
-        """``ModelsConfig``. Worker choices come from the workers block (the
-        caller), which this block cannot depend on."""
+    async def config(self) -> dict[str, Any]:
+        """``ModelsConfig``: what Bots can run on."""
         models = await self.list_models()
         try:
             default = await self.default_model()
         except LookupError:
             default = ""
-        efforts = [e for e in EFFORTS if any(e in m.efforts for m in models)]
         return {
             "default_model": default,
             "agent_model_choices": [m.id for m in models],
-            "worker_model_choices": {
-                worker: list(choices) for worker, choices in (worker_model_choices or {}).items()
-            },
-            "effort_choices": efforts or list(EFFORTS),
             "providers": await self.list_providers(),
         }
 

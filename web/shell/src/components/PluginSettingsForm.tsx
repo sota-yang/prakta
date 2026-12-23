@@ -1,18 +1,19 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PluginSettings } from "../api/types";
-import { Button, Toggle } from "./controls";
-import { SettingsRow } from "./Settings";
 import { buildSettingsBody, configuredSecrets, initialFormValues, type FormValues } from "../plugins/form";
+import { Button, Toggle } from "./controls";
 
-function ManifestLabel({ title, description }: { title: string; description?: unknown }) {
-  return (
-    <span className="pfield">
-      <span>{title}</span>
-      {typeof description === "string" && description ? (
-        <span className="phelp">{description}</span>
-      ) : null}
-    </span>
-  );
+type Field = Record<string, unknown>;
+
+const keyOf = (f: Field) => String(f.key);
+const titleOf = (f: Field) => String(f.title ?? f.label ?? f.key);
+
+/** The settings a plugin cannot work without: every required one, or all when none is marked. */
+export function requiredFields(settings: PluginSettings): { fields: Field[]; secrets: Field[] } {
+  const fields = (settings.fields ?? []) as Field[];
+  const secrets = (settings.secret_fields ?? []) as Field[];
+  const required = { fields: fields.filter((f) => f.required), secrets: secrets.filter((f) => f.required) };
+  return required.fields.length + required.secrets.length ? required : { fields, secrets };
 }
 
 /**
@@ -21,137 +22,184 @@ function ManifestLabel({ title, description }: { title: string; description?: un
  * receive an echoed value (the API contract never returns them).
  */
 export function PluginSettingsForm({
+  id,
   settings,
+  only,
   saving,
   onSave,
 }: {
+  /** Set when the submit button is outside the form. */
+  id?: string;
   settings: PluginSettings;
+  /** Ask for just these; the rest keep their values. */
+  only?: { fields: Field[]; secrets: Field[] };
   saving?: boolean;
   onSave: (body: Record<string, unknown>) => void;
 }) {
-  const fields = useMemo(() => (settings.fields ?? []) as Array<Record<string, unknown>>, [settings.fields]);
-  const secrets = useMemo(() => (settings.secret_fields ?? []) as Array<Record<string, unknown>>, [settings.secret_fields]);
+  const fields = useMemo(() => (settings.fields ?? []) as Field[], [settings.fields]);
+  const secrets = useMemo(() => (settings.secret_fields ?? []) as Field[], [settings.secret_fields]);
   const configured = useMemo(() => configuredSecrets(secrets, settings.secrets_configured), [secrets, settings.secrets_configured]);
   const [values, setValues] = useState<FormValues>(() => initialFormValues(fields, settings.values));
-  const [secretInputs, setSecretInputs] = useState<Record<string, string>>({});
-  const [clearSecrets, setClearSecrets] = useState<Record<string, boolean>>({});
-
-  if (!fields.length && !secrets.length) return null;
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
+  const [asked, setAsked] = useState(false);
+  const shownFields = only?.fields ?? fields;
+  const shownSecrets = only?.secrets ?? secrets;
+  if (!shownFields.length && !shownSecrets.length) return null;
 
   const set = (key: string, v: string | number | boolean) => setValues((prev) => ({ ...prev, [key]: v }));
+  const setClear = (key: string, on: boolean) =>
+    setCleared((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  // Only the dialog insists: on the plugin's page an unfinished form may be saved.
+  const lacks = (f: Field, secret: boolean) => {
+    if (!only || !f.required) return false;
+    const key = keyOf(f);
+    return secret ? !typed[key]?.trim() && !configured.has(key) : values[key] === "";
+  };
+  const problem = (f: Field, secret: boolean) => (asked && lacks(f, secret) ? "这一项要填" : null);
 
   return (
-    <>
-      {fields.map((f) => {
-        const key = String(f.key);
-        const title = String(f.title ?? f.label ?? key);
-        const type = String(f.type ?? "string");
-        return (
-          <SettingsRow
-            key={key}
-            label={<ManifestLabel title={title} description={f.description} />}
-          >
-            {type === "boolean" ? (
-              <Toggle on={!!values[key]} onChange={(on) => set(key, on)} label={title} />
-            ) : type === "choice" ? (
-              <select
-                className="pselect"
-                aria-label={title}
-                value={String(values[key] ?? "")}
-                onChange={(e) => set(key, e.target.value)}
-              >
-                {((f.options ?? []) as Array<{ value: string | number | boolean; label: string }>).map((o) => (
-                  <option key={String(o.value)} value={String(o.value)}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            ) : type === "text" ? (
-              <textarea
-                className="ptext"
-                aria-label={title}
-                rows={3}
-                value={String(values[key] ?? "")}
-                onChange={(e) => set(key, e.target.value)}
-              />
-            ) : (
-              <input
-                className="pinput"
-                type={type === "number" ? "number" : "text"}
-                aria-label={title}
-                value={String(values[key] ?? "")}
-                onChange={(e) => set(key, type === "number" ? Number(e.target.value) : e.target.value)}
-              />
-            )}
-          </SettingsRow>
-        );
-      })}
-      {secrets.map((s) => {
-        const key = String(s.key);
-        const title = String(s.title ?? s.label ?? key);
+    <form
+      id={id}
+      className="fields"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        setAsked(true);
+        const missing = shownFields.find((f) => lacks(f, false)) ?? shownSecrets.find((f) => lacks(f, true));
+        if (missing) {
+          (e.currentTarget.elements.namedItem(keyOf(missing)) as HTMLElement | null)?.focus();
+          return;
+        }
+        onSave(buildSettingsBody(fields, secrets, values, typed, cleared));
+      }}
+    >
+      {shownFields.map((f) => (
+        <FieldRow key={keyOf(f)} field={f} problem={problem(f, false)}>
+          <SettingInput field={f} value={values[keyOf(f)] ?? ""} onChange={(v) => set(keyOf(f), v)} />
+        </FieldRow>
+      ))}
+      {shownSecrets.map((f) => {
+        const key = keyOf(f);
         const isSet = configured.has(key);
-        const clearing = !!clearSecrets[key];
+        const clearing = cleared.has(key);
         return (
-          <SettingsRow
+          <FieldRow
             key={key}
-            label={<ManifestLabel title={title} description={s.description} />}
-            status={
-              clearing
-                ? { text: "保存后清除", error: true }
-                : isSet
-                  ? { text: "已配置", ok: true }
-                  : undefined
-            }
+            field={f}
+            problem={problem(f, true)}
+            state={clearing ? <span className="errt">保存后清除</span> : isSet ? <span className="okt">已填</span> : null}
           >
-            <span className="psecret">
-              <input
-                className="pinput"
-                type="password"
-                autoComplete="new-password"
-                aria-label={title}
-                placeholder={clearing ? "保存后清除已存值" : isSet ? "留空表示不改" : "请输入"}
-                value={secretInputs[key] ?? ""}
-                onChange={(e) => {
-                  setSecretInputs((p) => ({ ...p, [key]: e.target.value }));
-                  if (e.target.value) setClearSecrets((p) => ({ ...p, [key]: false }));
+            <input
+              className="input"
+              type="password"
+              name={key}
+              autoComplete="new-password"
+              aria-label={titleOf(f)}
+              placeholder={clearing ? "保存后清除" : isSet ? "不改就留空" : ""}
+              value={typed[key] ?? ""}
+              onChange={(e) => {
+                setTyped((p) => ({ ...p, [key]: e.target.value }));
+                if (e.target.value) setClear(key, false);
+              }}
+            />
+            {isSet && !only ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="quiet"
+                onClick={() => {
+                  setTyped((p) => ({ ...p, [key]: "" }));
+                  setClear(key, !clearing);
                 }}
-              />
-              {isSet ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="quiet"
-                  onClick={() => {
-                    setSecretInputs((p) => ({ ...p, [key]: "" }));
-                    setClearSecrets((p) => ({ ...p, [key]: !clearing }));
-                  }}
-                >
-                  {clearing ? "取消清除" : "清除"}
-                </Button>
-              ) : null}
-            </span>
-          </SettingsRow>
+              >
+                {clearing ? "取消清除" : "清除"}
+              </Button>
+            ) : null}
+          </FieldRow>
         );
       })}
-      <div className="grp acts">
-        <Button
-          variant="pri"
-          disabled={saving}
-          onClick={() =>
-            onSave(
-              buildSettingsBody(
-                fields,
-                secrets,
-                values,
-                secretInputs,
-                new Set(Object.keys(clearSecrets).filter((key) => clearSecrets[key])),
-              ),
-            )
-          }
-        >
-          {saving ? "保存中…" : "保存设置"}
-        </Button>
-      </div>
-    </>
+      {id ? null : (
+        <div className="fieldacts">
+          <Button type="submit" disabled={saving}>
+            {saving ? "正在保存" : "保存设置"}
+          </Button>
+        </div>
+      )}
+    </form>
   );
+}
+
+function FieldRow({
+  field,
+  state,
+  problem,
+  children,
+}: {
+  field: Field;
+  state?: ReactNode;
+  problem: string | null;
+  children: ReactNode;
+}) {
+  const about = typeof field.description === "string" ? field.description : "";
+  return (
+    <div className={`field${field.type === "text" ? " tall" : ""}`}>
+      <span className="x">
+        {titleOf(field)}
+        {state}
+        {about ? <small>{about}</small> : null}
+        {problem ? (
+          <small className="errt" role="alert">
+            {problem}
+          </small>
+        ) : null}
+      </span>
+      <span className="ctl">{children}</span>
+    </div>
+  );
+}
+
+function SettingInput({
+  field,
+  value,
+  onChange,
+}: {
+  field: Field;
+  value: string | number | boolean;
+  onChange: (value: string | number | boolean) => void;
+}) {
+  const common = { name: keyOf(field), "aria-label": titleOf(field) };
+  const options = (field.options ?? []) as Array<{ value: string | number | boolean; label: string }>;
+  switch (field.type) {
+    case "boolean":
+      return <Toggle on={!!value} onChange={onChange} label={titleOf(field)} />;
+    case "choice":
+      return (
+        <select className="input" {...common} value={String(value)} onChange={(e) => onChange(e.target.value)}>
+          {options.some((o) => String(o.value) === String(value)) ? null : <option value={String(value)}>没选</option>}
+          {options.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      );
+    case "text":
+      return <textarea className="input" {...common} rows={3} value={String(value)} onChange={(e) => onChange(e.target.value)} />;
+    default:
+      return (
+        <input
+          className="input"
+          {...common}
+          type={field.type === "number" ? "number" : "text"}
+          value={String(value)}
+          onChange={(e) => onChange(field.type === "number" ? Number(e.target.value) : e.target.value)}
+        />
+      );
+  }
 }

@@ -97,22 +97,23 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
         model = missing_model(message)
         if model == UNSET_MODEL:
             return Wording(
-                title="还没设默认模型：到 设置 → 模型 加一个",
+                title="还没设默认模型：到 设置 → 模型来源 加一个",
                 question=(
-                    "**还没设默认模型，Bot 回不了话。**\n\n到 设置 → 模型 加一个，再把话发一遍。"
+                    "**还没设默认模型，助手回不了话。**\n\n"
+                    "到 设置 → 模型来源 加一个，再把话发一遍。"
                 ),
                 facts=(
                     ("问题", "还没有可用的模型，也就没有默认模型"),
                     (
                         "怎么改",
-                        "到 设置 → 模型 加一个模型服务和它的模型，设成默认；再把刚才的话发一遍",
+                        "到 设置 → 模型来源 加一个模型服务和它的模型，设成默认；再把刚才的话发一遍",
                     ),
-                    ("影响", "SOUL.md 里没写 model 的 Bot 都回不了话"),
+                    ("影响", "SOUL.md 里没写 model 的助手都回不了话"),
                 ),
                 options=("加好了", "先不管"),
             )
         return Wording(
-            title=f"模型 {model} 用不了：到 设置 → 模型 加上它",
+            title=f"模型 {model} 用不了：到 设置 → 模型来源 加上它",
             question=(
                 f"**模型 {model} 不在模型列表里，或它的服务关着。**\n\n"
                 "加上它，或在 SOUL.md 里换一个？"
@@ -121,9 +122,9 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
                 ("问题", message or f"模型 {model} 不在模型列表里"),
                 (
                     "怎么改",
-                    f"到 设置 → 模型 加上 {model} 并打开它的服务，或在 SOUL.md 开头换一个模型",
+                    f"到 设置 → 模型来源 加上 {model} 并打开它的服务，或在 SOUL.md 开头换一个模型",
                 ),
-                ("影响", "用它的 Bot 回不了话"),
+                ("影响", "用它的助手回不了话"),
             ),
             options=("加好了", "先不管"),
         )
@@ -140,7 +141,7 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
                     if resets_at
                     else "换一个模型，或等额度恢复",
                 ),
-                ("影响", "用它的对话和 Agent 停在这一步"),
+                ("影响", "用它的对话都停在这一步"),
             ),
             options=("等恢复了接着做", "先不管"),
         )
@@ -149,8 +150,8 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
         question=f"**{who} 的登录过期了。**\n\n重新登录后接着做？",
         facts=(
             ("问题", message or "模型调用被拒：登录过期了"),
-            ("怎么改", "在设置里重新登录（模型的密钥或 Agent 的账号）"),
-            ("影响", "用它的对话和 Agent 停在这一步"),
+            ("怎么改", "在设置里重新登录（模型的密钥，或写代码助手的账号）"),
+            ("影响", "用它的对话都停在这一步"),
         ),
         options=("重新登录好了，接着做", "先不管"),
     )

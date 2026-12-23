@@ -15,7 +15,7 @@ export function handoffTarget(s: Session | undefined): HandoffTarget | undefined
   const worker = s.kind === "worker" || s.actor.kind === "worker";
   return {
     // A web conversation (an agent's own chat) shows no place on the chip.
-    where: worker ? (s.place.branch ?? s.title) : s.place.kind === "web" ? "" : s.title,
+    where: !worker && s.place.kind === "web" ? "" : s.title,
     actor: s.actor,
     state: s.status,
     worker,
@@ -39,6 +39,15 @@ export function useWorkerActor() {
 export function useAgentLookup() {
   const { data } = useAgents();
   return useCallback((id: string | null | undefined): Agent | undefined => data?.items.find((a) => a.id === id), [data]);
+}
+
+/**
+ * The branch that changes merge into, as the shell names it. Simple mode knows
+ * the project's default branch only as 主分支; another base is always named.
+ * Follows Chinese text directly: a branch name brings its own space.
+ */
+export function baseLabel(base: string, project: { default_branch?: string | null } | undefined, pro: boolean): string {
+  return !base || (!pro && base === project?.default_branch) ? "主分支" : ` ${base}`;
 }
 
 export function agentRef(a: Agent): ActorRef {

@@ -29,7 +29,7 @@ async function openDm() {
   const r = renderApp("#/s/dm-cs");
   cleanup = r.cleanup;
   const main = () => document.querySelector<HTMLElement>('[data-pane="main"]') ?? document.body;
-  await waitFor(() => expect(main().querySelector(".chead")).not.toBeNull());
+  await waitFor(() => expect(main().querySelector(".convtop")).not.toBeNull());
   await waitFor(() => expect(r.client.getQueryData<Session>(qk.session("dm-cs"))).toBeTruthy());
   const running = () => write(() => putSession(r.client, { ...r.client.getQueryData<Session>(qk.session("dm-cs"))!, status: "running" }));
   return { r, main, running };

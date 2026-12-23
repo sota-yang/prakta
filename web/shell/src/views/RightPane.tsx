@@ -1,47 +1,128 @@
 import { lazy, Suspense, useState } from "react";
 import {
   useAgentFiles,
-  useBranchDiff,
+  useBranchFile,
   useBranchFilesTree,
-  useModels,
+  useBranchStatus,
   useSession,
+  useSessionEntries,
   useSessionPanel,
   useSessionPanels,
   useSessionPreview,
   useTree,
   useUpdateAgent,
 } from "../api/queries";
-import { AGENT_COLORS, type FileTreeResponse, type Session } from "../api/types";
-import { AgentFileTree, type AgentFileNode } from "../components/AgentFiles";
-import { PaneTabs } from "../components/AppFrame";
-import type { TabInfo } from "../components/Tabs";
-import type { TabDrag } from "../app/tabDrag";
-import { Aic, ColorDot } from "../components/Avatar";
-import { StateGlyph } from "../components/StateGlyph";
-import { BrowserPanel, FileTree, ShapeView, WorkerContext } from "../components/panes";
-import { Button, Picker } from "../components/controls";
-import { agentRef, useAgentLookup, useMachinesInfo } from "../app/lookups";
+import { AGENT_COLORS, plainSummary, type FileTreeResponse, type ShapeFileNode } from "../api/types";
+import { agentRef, useAgentLookup } from "../app/lookups";
+import { findWorkspaceRow, isGoneWorkspace, workspaceFileKey } from "../app/router";
 import { useShell, type PaneTabId } from "../app/shellContext";
-import { isGoneWorkspace, workspaceDiffKey, workspaceFileKey } from "../app/router";
-import type { ShapeFileNode } from "../api/types";
+import type { TabDrag } from "../app/tabDrag";
+import { AgentFileTree, type AgentFileNode } from "../components/AgentFiles";
+import { PaneTabs, type PaneContext, type PaneTab } from "../components/AppFrame";
+import { AssistantModel } from "../components/AssistantModel";
+import { Aic, ColorDot } from "../components/Avatar";
+import { ChangesPanel } from "../components/ChangesPanel";
+import { Button, GhostButton, IconButton } from "../components/controls";
+import { EditorBody, isMarkdownPath } from "../components/FileEditor";
+import { hasChanges } from "../components/MergeNotice";
+import { BrowserPanel, FileTree, ShapeView } from "../components/panes";
+import { StateGlyph } from "../components/StateGlyph";
+import type { TabInfo } from "../components/Tabs";
+import { StepLine } from "../components/ToolStep";
+import { stepsOf } from "../components/timelineModel";
 
 // xterm is a large bundle only the terminal tab needs.
 const BranchTerminal = lazy(() => import("../components/BranchTerminal").then((m) => ({ default: m.BranchTerminal })));
 
-/** Tabs the shell draws itself; a plugin panel with one of these ids is not shown. */
-const BUILT_IN_TABS = new Set(["term", "browser", "afiles"]);
-/** Branch 文件/改动 are native workspace tabs now; the branch_panels plugin's duplicates are suppressed. */
-const NATIVE_BRANCH_TABS = new Set(["changes", "files"]);
+export type PaneTarget = PaneContext;
 
-export type PaneTarget =
-  | { kind: "wt"; sessionId: string }
-  | { kind: "agent"; agentId: string }
-  | { kind: "ws"; projectId: string; branch: string; sessionId?: string };
+/** The tabs the shell draws itself; a plugin panel with one of these ids is not shown. */
+const OWN_TABS: Record<string, string> = {
+  changes: "改动",
+  browser: "预览",
+  files: "文件",
+  afiles: "文件",
+  term: "终端",
+  trace: "过程",
+};
 
-/** The right pane: a branch workspace (its files/diff/terminal/browser), an agent, or a worker session. */
+const PARKED = "extra:";
+
+/** The session, project and branch a target stands for. */
+function useTarget(target: PaneTarget | null) {
+  const agent = useAgentLookup()(target?.kind === "agent" ? target.agentId : null);
+  const sessionId = target?.sessionId ?? null;
+  const { data: session } = useSession(sessionId);
+  const { data: tree } = useTree();
+  // Panels are listed per session: an assistant's come with its main conversation.
+  const panelSession = target?.kind === "agent" ? (agent?.dm_session_id ?? null) : sessionId;
+  const { data: listed } = useSessionPanels(panelSession);
+  // A deleted workspace's branch name now belongs to whatever reuses it, so it resolves to nothing.
+  const gone = target?.kind === "ws" ? isGoneWorkspace(target.branch) : !!session?.workspace_gone;
+  const projectId = (target?.kind === "ws" ? target.projectId : session?.place.project_id) ?? null;
+  const branch = gone ? null : ((target?.kind === "ws" ? target.branch : session?.place.branch) ?? null);
+  const row =
+    projectId && branch
+      ? findWorkspaceRow(tree?.projects.find((p) => p.project.id === projectId)?.branches ?? [], branch)
+      : undefined;
+  return {
+    session,
+    panelSession,
+    /** Unknown until the panels are listed. */
+    panels: listed?.items.filter((p) => !(p.id in OWN_TABS) && (p.id !== "pr" || !!session?.pr_id)),
+    gone,
+    projectId,
+    branch,
+    changes: row?.changes ?? session?.changes,
+    known: !!tree && (!sessionId || !!session),
+  };
+}
+
+/**
+ * The tabs a target has something in, in the order they are shown; undefined
+ * while that is not known yet. A tab asked for by name (`asked`) stays even
+ * when it is empty.
+ */
+export function usePaneTabs(target: PaneTarget | null, pro: boolean, asked?: PaneTabId): PaneTab[] | undefined {
+  const t = useTarget(target);
+  const { data: preview } = useSessionPreview(target && target.kind !== "agent" ? target.sessionId : null);
+  // Work done outside a conversation is not in the count yet.
+  const { data: status } = useBranchStatus(t.branch ? t.projectId : null, t.branch);
+  const changed = hasChanges(t.changes) || !!status?.dirty_count || !!status?.ahead;
+  if (!target) return [];
+  if (!t.known) return undefined;
+  const has = (id: string, shown: boolean): PaneTab[] => (shown || asked === id ? [{ id, label: OWN_TABS[id]! }] : []);
+  const plugin = (pr: boolean): PaneTab[] =>
+    (t.panels ?? [])
+      .filter((p) => (p.id === "pr") === pr && (!pr || pro || asked === "pr"))
+      .map((p) => ({ id: p.id, label: p.title }));
+  const trace = has("trace", pro && !!target.sessionId);
+  if (target.kind === "agent") return [...has("afiles", pro), ...plugin(false), ...trace];
+  // Without its directory only the record is left.
+  if (!t.branch) return trace;
+  return [
+    ...has("changes", changed),
+    ...has("browser", !!preview?.url),
+    ...has("files", true),
+    ...plugin(false),
+    ...has("term", pro),
+    ...plugin(true),
+    ...trace,
+  ];
+}
+
+/**
+ * The side panel: the tabs of the conversation on screen, or of another one
+ * opened from it (`other`), which then says whose they are.
+ */
 export function RightPane({
   target,
+  tabs: own,
   tab,
+  file,
+  other = false,
+  full,
+  onFull,
   onTab,
   onClose,
   parked = [],
@@ -51,7 +132,13 @@ export function RightPane({
   onTabDragEnd,
 }: {
   target: PaneTarget;
+  /** From `usePaneTabs`; undefined while they are not known. */
+  tabs: PaneTab[] | undefined;
   tab: PaneTabId;
+  file?: { path: string };
+  other?: boolean;
+  full?: boolean;
+  onFull?: (full: boolean) => void;
   onTab: (t: PaneTabId) => void;
   onClose: () => void;
   /** Centre tabs dropped onto the pane, shown as tabs after its own. */
@@ -61,261 +148,106 @@ export function RightPane({
   onTabDragStart?: (payload: TabDrag) => void;
   onTabDragEnd?: () => void;
 }) {
-  if (target.kind === "agent") {
-    return (
-      <AgentPane
-        agentId={target.agentId}
-        tab={tab}
-        onTab={onTab}
+  const { panels } = useTarget(target);
+  const tabs: PaneTab[] = [
+    ...(own ?? []),
+    ...parked.map(({ key, tabs: info }) => ({
+      id: `${PARKED}${key}`,
+      label: info.title,
+      glyph: info.glyph ?? (info.state ? <StateGlyph state={info.state} /> : undefined),
+    })),
+  ];
+  // The first tab that opens without starting anything: a terminal opens only when asked for.
+  const fallback = (tabs.find((t) => t.id !== "term") ?? tabs[0])?.id;
+  const known = tabs.some((t) => t.id === tab);
+  // A plugin's tab may still be on its way; do not flash another one meanwhile.
+  const settling = !known && (own === undefined || (!panels && !(tab in OWN_TABS)));
+  const active = known || settling ? tab : fallback;
+  const parkedKey = active?.startsWith(PARKED) ? active.slice(PARKED.length) : undefined;
+  const drag =
+    target.kind === "agent"
+      ? { target: { kind: "agent" as const, agentId: target.agentId } }
+      : target.kind === "wt"
+        ? { target: { kind: "wt" as const, sessionId: target.sessionId } }
+        : undefined;
+  return (
+    <>
+      <PaneTabs
+        tabs={tabs}
+        active={active ?? ""}
+        onSelect={onTab}
         onClose={onClose}
-        parked={parked}
-        onUnpark={onUnpark}
-        renderParked={renderParked}
+        full={full}
+        onFull={onFull}
+        draggable={!!drag}
+        drag={drag}
         onTabDragStart={onTabDragStart}
         onTabDragEnd={onTabDragEnd}
+        onCloseTab={(id) => {
+          onUnpark?.(id.slice(PARKED.length));
+          if (active === id && fallback) onTab(fallback);
+        }}
+      />
+      {target.kind === "agent" ? <AgentBar agentId={target.agentId} /> : other ? <OtherBar target={target} /> : null}
+      <div className="rbody">
+        {settling || !active ? null : parkedKey ? renderParked?.(parkedKey) : <PaneBody target={target} tab={active} file={file} />}
+      </div>
+    </>
+  );
+}
+
+/** One tab's content, in the panel or as a centre view (the `p:` route). */
+export function PaneBody({ target, tab, file }: { target: PaneTarget; tab: PaneTabId; file?: { path: string } }) {
+  const t = useTarget(target);
+  if (t.panels?.some((p) => p.id === tab) && t.panelSession) {
+    return <PluginPanel key={`${t.panelSession}:${tab}`} sessionId={t.panelSession} panelId={tab} />;
+  }
+  if (tab === "trace") return target.sessionId ? <ActivityPanel key={target.sessionId} sessionId={target.sessionId} /> : null;
+  if (target.kind === "agent") return <AgentFilesBody agentId={target.agentId} />;
+  if (tab === "browser") return target.sessionId ? <PreviewBody sessionId={target.sessionId} /> : <BrowserPanel preview={null} />;
+  if (t.gone) return <div className="empty">工作目录已经删除，改动、文件和终端都看不到了</div>;
+  if (!t.projectId || !t.branch) return null;
+  if (tab === "changes") {
+    return (
+      <ChangesPanel
+        key={`${t.projectId}/${t.branch}`}
+        projectId={t.projectId}
+        branch={t.branch}
+        sessionId={target.sessionId}
+        focus={file}
       />
     );
   }
-  const coords =
-    target.kind === "wt"
-      ? { sessionId: target.sessionId, projectId: undefined as string | undefined, branch: undefined as string | undefined }
-      : { sessionId: target.sessionId, projectId: target.projectId, branch: target.branch };
+  if (tab === "files") return <BranchFilesBody key={`${t.projectId}/${t.branch}`} projectId={t.projectId} branch={t.branch} />;
+  if (tab === "term") {
+    const terminalId = target.kind === "ws" ? `branch:${t.projectId}/${t.branch}` : target.sessionId;
+    return (
+      <Suspense fallback={null}>
+        <BranchTerminal key={terminalId} terminalId={terminalId} />
+      </Suspense>
+    );
+  }
+  return null;
+}
+
+/** Whose tabs these are, when not those of the conversation on screen. */
+function OtherBar({ target }: { target: PaneTarget }) {
+  const shell = useShell();
+  const { session, projectId, branch } = useTarget(target);
+  if (!session) return null;
   return (
-    <BranchPane
-      key={target.kind === "ws" ? `ws:${target.projectId}/${target.branch}` : `wt:${target.sessionId}`}
-      targetKind={target.kind}
-      sessionId={coords.sessionId}
-      projectId={coords.projectId}
-      branch={coords.branch}
-      tab={tab}
-      onTab={onTab}
-      onClose={onClose}
-      parked={parked}
-      onUnpark={onUnpark}
-      renderParked={renderParked}
-      onTabDragStart={onTabDragStart}
-      onTabDragEnd={onTabDragEnd}
-    />
+    <div className="rctx">
+      <Aic actor={session.actor} size="sm" />
+      <span className="el">{session.title}</span>
+      {shell.pro && projectId && branch ? (
+        <span className="mono dim el">
+          {projectId} / {branch}
+        </span>
+      ) : null}
+      <span className="sp" />
+      <GhostButton onClick={() => shell.openSession(session.id)}>去这个对话</GhostButton>
+    </div>
   );
-}
-
-function AgentPane({
-  agentId,
-  tab,
-  onTab,
-  onClose,
-  parked = [],
-  onUnpark,
-  renderParked,
-  onTabDragStart,
-  onTabDragEnd,
-}: RightPaneProps & { agentId: string }) {
-  const agent = useAgentLookup()(agentId);
-  const panelSession = agent?.dm_session_id;
-  const { data: listed } = useSessionPanels(panelSession);
-  // Panels are listed per session: an agent's come with its own conversation.
-  const panels = (listed?.items ?? []).filter((p) => !BUILT_IN_TABS.has(p.id));
-  const panelTabs = panels.map((p) => ({ id: p.id, label: p.title, icon: p.icon ?? "panel" }));
-  const parkedTabs = parked.map(({ key, tabs: info }) => ({
-    id: `extra:${key}`,
-    label: info.title,
-    icon: info.icon,
-    glyph: info.glyph ?? (info.state ? <StateGlyph state={info.state} /> : undefined),
-  }));
-  const tabs: Array<{ id: string; label: string; icon?: string; glyph?: React.ReactNode }> = [
-    { id: "afiles", label: "文件", icon: "doc" },
-    ...panelTabs,
-    ...parkedTabs,
-  ];
-  const parkedKey = tab.startsWith("extra:") ? tab.slice(6) : undefined;
-  const settling = !listed && !!panelSession && !BUILT_IN_TABS.has(tab) && !parkedKey;
-  const effective = tabs.some((t) => t.id === tab) ? tab : (tabs.find((t) => t.id !== "term") ?? tabs[0]!).id;
-  const isPanel = panels.some((p) => p.id === effective);
-  const parkedActive = effective.startsWith("extra:") ? effective.slice(6) : undefined;
-  return (
-    <>
-      <PaneTabs
-        tabs={tabs}
-        active={settling ? tab : effective}
-        onSelect={(id) => onTab(id)}
-        onClose={onClose}
-        draggable
-        drag={{ target: { kind: "agent", agentId } }}
-        onTabDragStart={onTabDragStart}
-        onTabDragEnd={onTabDragEnd}
-        onCloseTab={(id) => {
-          if (id.startsWith("extra:")) {
-            onUnpark?.(id.slice(6));
-            if (effective === id) onTab((tabs.find((t) => t.id !== id && t.id !== "term") ?? tabs[0]!).id);
-          }
-        }}
-      />
-      <AgentBar agentId={agentId} />
-      <div className="rbody">
-        {settling ? null : parkedActive && renderParked ? (
-          renderParked(parkedActive)
-        ) : isPanel && panelSession ? (
-          <PanelBody key={`${panelSession}:${effective}`} sessionId={panelSession} panelId={effective} />
-        ) : (
-          <AgentFilesBody agentId={agentId} />
-        )}
-      </div>
-    </>
-  );
-}
-
-interface RightPaneProps {
-  tab: PaneTabId;
-  onTab: (t: PaneTabId) => void;
-  onClose: () => void;
-  parked?: Array<{ key: string; tabs: TabInfo }>;
-  onUnpark?: (key: string) => void;
-  renderParked?: (key: string) => React.ReactNode;
-  onTabDragStart?: (payload: TabDrag) => void;
-  onTabDragEnd?: () => void;
-}
-
-function BranchPane({
-  targetKind,
-  sessionId,
-  projectId: projectIdProp,
-  branch: branchProp,
-  tab,
-  onTab,
-  onClose,
-  parked = [],
-  onUnpark,
-  renderParked,
-  onTabDragStart,
-  onTabDragEnd,
-}: RightPaneProps & {
-  targetKind: "wt" | "ws";
-  sessionId?: string;
-  projectId?: string;
-  branch?: string;
-}) {
-  const { data: session } = useSession(sessionId ?? null);
-  // A worker target names only its session; resolve the branch from the record.
-  // A deleted incarnation's name now belongs to whatever reuses it, so it
-  // resolves to nothing.
-  const gone = branchProp ? isGoneWorkspace(branchProp) : !!session?.workspace_gone;
-  const projectId = projectIdProp ?? session?.place.project_id ?? null;
-  const branch = gone ? null : (branchProp ?? session?.place.branch ?? null);
-  const panelSession = sessionId ?? null;
-  const { data: listed } = useSessionPanels(panelSession);
-  // `pr` stays with the panel list but is rendered after terminal/browser (last).
-  const panels = (listed?.items ?? []).filter(
-    (p) =>
-      !BUILT_IN_TABS.has(p.id) &&
-      !NATIVE_BRANCH_TABS.has(p.id) &&
-      (p.id !== "pr" || !!session?.pr_id),
-  );
-  const panelTabs = panels
-    .filter((p) => p.id !== "pr")
-    .map((p) => ({ id: p.id, label: p.title, icon: p.icon ?? "panel" }));
-  const prTabs = panels
-    .filter((p) => p.id === "pr")
-    .map((p) => ({ id: p.id, label: p.title, icon: p.icon ?? "gh" }));
-  const parkedTabs = parked.map(({ key, tabs: info }) => ({
-    id: `extra:${key}`,
-    label: info.title,
-    icon: info.icon,
-    glyph: info.glyph ?? (info.state ? <StateGlyph state={info.state} /> : undefined),
-  }));
-  const tabs: Array<{ id: string; label: string; icon?: string; glyph?: React.ReactNode }> = [
-    { id: "changes", label: "改动", icon: "diff" },
-    { id: "files", label: "文件", icon: "doc" },
-    ...panelTabs,
-    { id: "term", label: "终端", icon: "term" },
-    { id: "browser", label: "浏览器", icon: "web" },
-    ...prTabs,
-    ...parkedTabs,
-  ];
-  const parkedKey = tab.startsWith("extra:") ? tab.slice(6) : undefined;
-  const settling = !listed && !!panelSession && !tabs.some((t) => t.id === tab) && !parkedKey;
-  const effective = tabs.some((t) => t.id === tab) ? tab : (tabs.find((t) => t.id !== "term") ?? tabs[0]!).id;
-  const isPanel = panels.some((p) => p.id === effective);
-  const parkedActive = effective.startsWith("extra:") ? effective.slice(6) : undefined;
-  const terminalId = gone
-    ? undefined
-    : targetKind === "ws" && projectId && branch
-      ? `branch:${projectId}/${branch}`
-      : sessionId;
-  return (
-    <>
-      <PaneTabs
-        tabs={tabs}
-        active={settling ? tab : effective}
-        onSelect={(id) => onTab(id)}
-        onClose={onClose}
-        draggable={targetKind === "wt"}
-        drag={targetKind === "wt" && sessionId ? { target: { kind: "wt", sessionId } } : undefined}
-        onTabDragStart={onTabDragStart}
-        onTabDragEnd={onTabDragEnd}
-        marker={
-          targetKind === "ws" && projectId ? (
-            <WorkspaceMarker projectId={projectId} />
-          ) : undefined
-        }
-        onCloseTab={(id) => {
-          if (id.startsWith("extra:")) {
-            onUnpark?.(id.slice(6));
-            if (effective === id) onTab((tabs.find((t) => t.id !== id && t.id !== "term") ?? tabs[0]!).id);
-          }
-        }}
-      />
-      {targetKind === "wt" && session ? <WorkerBar session={session} /> : null}
-      <div className="rbody">
-        {settling ? null : parkedActive && renderParked ? (
-          renderParked(parkedActive)
-        ) : isPanel && panelSession ? (
-          <PanelBody key={`${panelSession}:${effective}`} sessionId={panelSession} panelId={effective} />
-        ) : gone && (effective === "changes" || effective === "files" || effective === "term") ? (
-          <div className="empty">工作区已删除，改动、文件和终端不再可用</div>
-        ) : effective === "changes" && projectId && branch ? (
-          <BranchChangesBody projectId={projectId} branch={branch} />
-        ) : effective === "files" && projectId && branch ? (
-          <BranchFilesBody projectId={projectId} branch={branch} />
-        ) : effective === "term" && terminalId ? (
-          <Suspense fallback={null}>
-            <BranchTerminal key={terminalId} terminalId={terminalId} />
-          </Suspense>
-        ) : effective === "browser" ? (
-          session ? (
-            <BrowserBody session={session} />
-          ) : (
-            <BrowserPanel preview={null} />
-          )
-        ) : null}
-      </div>
-    </>
-  );
-}
-
-function WorkerBar({ session: s }: { session: Session }) {
-  const machines = useMachinesInfo();
-  return (
-    <WorkerContext
-      project={s.place.project_id ?? ""}
-      branch={s.place.branch ?? ""}
-      machine={machines.name(s.machine_id) ?? ""}
-      add={s.changes?.added ?? undefined}
-      del={s.changes?.removed ?? undefined}
-      state={s.status}
-      stateText={s.state_text ?? undefined}
-    />
-  );
-}
-
-/** Compact machine marker in the pane tab row; the identity itself lives in
- * the centre workspace header so it is never rendered twice. */
-function WorkspaceMarker({ projectId }: { projectId: string }) {
-  const machines = useMachinesInfo();
-  const { data: tree } = useTree();
-  const project = tree?.projects.find((p) => p.project.id === projectId)?.project;
-  const name = machines.name(project?.machine_id ?? "");
-  if (!name) return null;
-  return <span className="pane-machine" title="工作区所在机器">{name}</span>;
 }
 
 /** Convert the branch `/files` TreeNode tree to the FileTree shape the pane renders. */
@@ -329,57 +261,90 @@ function toShapeNodes(nodes: FileTreeResponse["tree"]): ShapeFileNode[] {
   }));
 }
 
-/** Native branch file tree (workspace-scoped, works with no worker session). */
+/**
+ * A branch's files. Pro mode opens one as a tab in the middle; simple mode has
+ * no tabs, so the file shows in place of the tree with a way back.
+ */
 export function BranchFilesBody({ projectId, branch }: { projectId: string; branch: string }) {
   const shell = useShell();
   const { data } = useBranchFilesTree(projectId, branch);
   const [selected, setSelected] = useState<string | undefined>();
+  const [reading, setReading] = useState(false);
   if (!data) return null;
+  if (reading && selected && !shell.pro) {
+    return <FileReader projectId={projectId} branch={branch} path={selected} onBack={() => setReading(false)} />;
+  }
   return (
     <FileTree
-      root={data.root ?? undefined}
+      root={shell.pro ? (data.root ?? undefined) : undefined}
       nodes={toShapeNodes(data.tree)}
       selectedPath={selected}
       onOpenFile={(path) => {
         setSelected(path);
-        shell.go(workspaceFileKey(projectId, branch, path), undefined, { preview: true });
+        if (shell.pro) shell.go(workspaceFileKey(projectId, branch, path), undefined, { preview: true });
+        else setReading(true);
       }}
       onOpenFilePinned={(path) => {
-        setSelected(path);
-        shell.go(workspaceFileKey(projectId, branch, path), undefined, { pin: true });
+        if (shell.pro) shell.go(workspaceFileKey(projectId, branch, path), undefined, { pin: true });
       }}
     />
   );
 }
 
-/** Native branch changes (diff against the branch base, untracked included). */
-export function BranchChangesBody({ projectId, branch }: { projectId: string; branch: string }) {
+function FileReader({
+  projectId,
+  branch,
+  path,
+  onBack,
+}: {
+  projectId: string;
+  branch: string;
+  path: string;
+  onBack: () => void;
+}) {
   const shell = useShell();
-  const { data } = useBranchDiff(projectId, branch);
-  if (!data) return null;
+  const { data, isError } = useBranchFile(projectId, branch, path);
   return (
-    <div className="pad">
-      <div className="plist">
-        {(data.files ?? []).map((f) => (
-          <div
-            key={f.path}
-            className="n"
-            role="button"
-            tabIndex={0}
-            onClick={() => shell.go(workspaceDiffKey(projectId, branch, f.path))}
-            onKeyDown={(e) => e.key === "Enter" && shell.go(workspaceDiffKey(projectId, branch, f.path))}
-          >
-            <StateGlyph state="idle" />
-            <span className="fn mono">{f.path}</span>
-            <span className="add">+{f.added ?? 0}</span>
-            {f.removed ? <span className="del">−{f.removed}</span> : null}
-          </div>
-        ))}
-        {!data.files?.length ? <div className="empty">相对 {data.base ?? "base"} 暂无改动</div> : null}
-        <button type="button" className="btn ghost" onClick={() => shell.go(workspaceDiffKey(projectId, branch))}>
-          在中间查看全部改动
-        </button>
+    <div className="filereader">
+      <div className="rctx">
+        <IconButton icon="back" label="回到文件列表" onClick={onBack} />
+        <span className="mono el" title={path}>
+          {path}
+        </span>
+        <span className="sp" />
+        <GhostButton icon="edit" onClick={() => shell.go(workspaceFileKey(projectId, branch, path))}>
+          编辑
+        </GhostButton>
       </div>
+      {isError ? (
+        <div className="empty">这个文件读不出来</div>
+      ) : data ? (
+        <EditorBody value={data.content ?? ""} path={path} language={data.language} readOnly preview={isMarkdownPath(path)} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Every command of a conversation under the remark it followed. */
+function ActivityPanel({ sessionId }: { sessionId: string }) {
+  const shell = useShell();
+  const { data: entries } = useSessionEntries(sessionId);
+  if (!entries) return null;
+  const rows = entries.flatMap((e) => {
+    if (e.kind === "message" && e.speaker.kind !== "person") {
+      const text = plainSummary(e.text, 120);
+      return text ? [<h3 key={e.id}>{e.speaker.kind === "owner" ? `你：${text}` : text}</h3>] : [];
+    }
+    return e.kind === "tool"
+      ? stepsOf(e).map((s, i) => <StepLine key={`${e.id}:${i}`} step={s} source={{ sessionId, seq: e.seq, index: i }} />)
+      : [];
+  });
+  return (
+    <div className="activity">
+      {rows.length ? rows : <div className="empty">还没有动作</div>}
+      <GhostButton icon="trace" onClick={() => shell.go(`trace:${sessionId}`)}>
+        查看完整过程
+      </GhostButton>
     </div>
   );
 }
@@ -387,117 +352,44 @@ export function BranchChangesBody({ projectId, branch }: { projectId: string; br
 function AgentBar({ agentId }: { agentId: string }) {
   const shell = useShell();
   const agent = useAgentLookup()(agentId);
-  const models = useModels();
   const updateAgent = useUpdateAgent();
   if (!agent) return null;
-  const pickColor = (key: string) =>
-    updateAgent.mutate(
-      { agentId, body: { color: key } },
-      {
-        onSuccess: () => shell.toast("已保存"),
-        onError: () => shell.toast("保存失败：SOUL.md 格式错误"),
-      },
-    );
-  const pickModel = (model: string) =>
-    updateAgent.mutate(
-      { agentId, body: { model } },
-      { onSuccess: () => shell.toast("已保存"), onError: () => shell.toast("保存失败") },
-    );
   return (
     <div className="rctx">
       <button
         type="button"
         className="avb"
-        title="更换颜色"
+        title="换颜色"
         onClick={(e) =>
           shell.menu(
             e.currentTarget,
             AGENT_COLORS.map(([key, label, hue]) => ({
               icon: <ColorDot hue={hue} />,
               label,
-              right: key,
               checked: agent.color === key,
-              onPick: () => pickColor(key),
+              onPick: () =>
+                updateAgent.mutate(
+                  { agentId, body: { color: key } },
+                  { onError: () => shell.toast("保存失败，这个助手的设定文件可能写错了") },
+                ),
             })),
           )
         }
       >
         <Aic actor={agentRef(agent)} size="sm" />
       </button>
-      <span>{agent.name}</span>
+      <span className="el">{agent.name}</span>
       <span className="sp" />
+      <AssistantModel agent={agent} />
       <Button size="sm" onClick={() => shell.go(`editbot:${agentId}`)}>
         编辑
       </Button>
-      <Picker
-        selected
-        disabled={!models.data?.agent_model_choices?.length}
-        title={models.data?.agent_model_choices?.length ? undefined : "没有其他可选模型，请先在 设置 → 模型 中添加"}
-        onClick={(e) =>
-          shell.menu(
-            e.currentTarget,
-            (models.data?.agent_model_choices ?? []).map((m) => ({
-              label: m,
-              mono: true,
-              checked: m === agent.model,
-              onPick: () => pickModel(m),
-            })),
-          )
-        }
-      >
-        <span className="mono">{agent.model}</span>
-      </Picker>
     </div>
   );
 }
 
-/** One right-pane tab's content for a target, for the centre `p:` route and the parked `extra:` tabs. */
-export function PaneContent({
-  target,
-  tab,
-}: {
-  target: PaneTarget;
-  tab: PaneTabId;
-}) {
-  const { data: session } = useSession(target.kind === "wt" ? target.sessionId : null);
-  const agent = useAgentLookup()(target.kind === "agent" ? target.agentId : null);
-  const panelSession = target.kind === "wt" ? target.sessionId : target.kind === "agent" ? agent?.dm_session_id : target.sessionId;
-  const { data: listed } = useSessionPanels(panelSession);
-  const panels = (listed?.items ?? []).filter(
-    (p) => !BUILT_IN_TABS.has(p.id) && !NATIVE_BRANCH_TABS.has(p.id) && (p.id !== "pr" || !!session?.pr_id),
-  );
-  if (panels.some((p) => p.id === tab) && panelSession) {
-    return <PanelBody key={`${panelSession}:${tab}`} sessionId={panelSession} panelId={tab} />;
-  }
-  if (target.kind === "agent") return <AgentFilesBody agentId={target.agentId} />;
-  if (target.kind === "ws") {
-    if (tab === "files") return <BranchFilesBody projectId={target.projectId} branch={target.branch} />;
-    if (tab === "changes") return <BranchChangesBody projectId={target.projectId} branch={target.branch} />;
-    if (tab === "term")
-      return (
-        <Suspense fallback={null}>
-          <BranchTerminal terminalId={`branch:${target.projectId}/${target.branch}`} />
-        </Suspense>
-      );
-    if (tab === "browser") return target.sessionId ? <BrowserBodyById sessionId={target.sessionId} /> : <BrowserPanel preview={null} />;
-    return null;
-  }
-  // wt
-  const projectId = session?.place.project_id;
-  const branch = session?.place.branch;
-  if (tab === "files" && projectId && branch) return <BranchFilesBody projectId={projectId} branch={branch} />;
-  if (tab === "changes" && projectId && branch) return <BranchChangesBody projectId={projectId} branch={branch} />;
-  if (tab === "term")
-    return (
-      <Suspense fallback={null}>
-        <BranchTerminal key={target.sessionId} sessionId={target.sessionId} />
-      </Suspense>
-    );
-  return session ? <BrowserBody session={session} /> : null;
-}
-
 /** One plugin panel: diffs and files open in the middle, links where they point. */
-function PanelBody({ sessionId, panelId }: { sessionId: string; panelId: string }) {
+function PluginPanel({ sessionId, panelId }: { sessionId: string; panelId: string }) {
   const shell = useShell();
   const { data, isError } = useSessionPanel(sessionId, panelId);
   const [selected, setSelected] = useState<string | undefined>();
@@ -523,16 +415,9 @@ function PanelBody({ sessionId, panelId }: { sessionId: string; panelId: string 
   );
 }
 
-function BrowserBody({ session }: { session: Session }) {
-  const { data, isFetched } = useSessionPreview(session.id);
-  if (!isFetched) return null;
-  return <BrowserPanel preview={data ?? null} />;
-}
-
-/** Browser body from a session id (PaneContent centre route). */
-function BrowserBodyById({ sessionId }: { sessionId: string }) {
-  const { data: session } = useSession(sessionId);
-  return session ? <BrowserBody session={session} /> : null;
+function PreviewBody({ sessionId }: { sessionId: string }) {
+  const { data, isFetched } = useSessionPreview(sessionId);
+  return isFetched ? <BrowserPanel preview={data ?? null} /> : null;
 }
 
 function AgentFilesBody({ agentId }: { agentId: string }) {

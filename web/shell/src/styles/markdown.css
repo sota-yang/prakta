@@ -1,0 +1,64 @@
+/* Markdown as written by a model; sizes come from the surface it sits on */
+.mdx{overflow-wrap:anywhere}
+.mdx .md{white-space:normal}
+.mdx .md > :first-child,.mdx .md > .mdcode:first-child > pre{margin-top:0}
+.mdx .md > :last-child,.mdx .md > .mdcode:last-child > pre{margin-bottom:0}
+.mdx .md :is(p,li,td,th){font-size:inherit;line-height:inherit}
+.mdx .md p{margin:.75em 0}
+.mdx .md :is(h1,h2,h3,h4,h5,h6){font-weight:650;line-height:1.35;margin:1.2em 0 .5em;letter-spacing:-.01em}
+.mdx .md h1{font-size:1.286em}
+.mdx .md h2{font-size:1.143em}
+.mdx .md h3{font-size:1.071em}
+.mdx .md :is(h4,h5,h6){font-size:1em}
+.mdx .md :is(ul,ol){margin:.75em 0;padding-left:1.5em}
+.mdx .md li{margin:.25em 0}
+.mdx .md li > :is(p,ul,ol){margin:.25em 0}
+.mdx .md li > p:first-child{margin-top:0}
+.mdx .md li > p:last-child{margin-bottom:0}
+.mdx .md > :first-child{margin-top:0}
+.mdx .md > :last-child{margin-bottom:0}
+.mdx .md li::marker{color:var(--fg3)}
+.mdx .md li:has(> input[type=checkbox]){list-style:none;margin-left:-1.2em}
+.mdx .md input[type=checkbox]{margin:0 6px 0 0;vertical-align:-1px}
+.mdx .md blockquote{margin:.75em 0;padding:1px 0 1px 11px;border-left:3px solid var(--line2);color:var(--fg2)}
+.mdx .md hr{border:0;border-top:1px solid var(--line2);margin:1em 0}
+.mdx .md a{color:var(--acc);text-decoration:underline;text-underline-offset:.25em}
+.mdx .md a.remote-image{font-size:.92em}
+.mdx .md img{max-width:100%;border-radius:10px}
+.mdx .md :not(pre) > code{
+  font-family:var(--mono);font-size:.857em;
+  background:color-mix(in srgb,var(--fg) 4%,transparent);
+  border:1px solid color-mix(in srgb,var(--fg) 9%,transparent);
+  border-radius:6px;padding:1px 5px;
+}
+.mdx .md pre{
+  margin:.75em 0;padding:10px 12px;border-radius:10px;
+  background:color-mix(in srgb,var(--fg) 2%,var(--sheet));
+  border:1px solid color-mix(in srgb,var(--fg) 7%,transparent);
+  font-family:var(--mono);font-size:12.5px;line-height:1.6;
+  white-space:pre;overflow-x:auto;
+}
+.mdx .md pre code{font-family:inherit;background:none;border:0;padding:0}
+.mdx .mdcode{position:relative}
+.mdx .mdcopy{
+  position:absolute;top:5px;right:5px;padding:1px 7px;border-radius:7px;
+  font-size:11.5px;color:var(--fg3);background:var(--sheet);border:1px solid var(--line);
+  opacity:0;transition:opacity .12s;
+}
+.mdx .mdcode:hover .mdcopy,.mdx .mdcopy:focus-visible{opacity:1}
+.mdx .mdcopy:hover{color:var(--fg)}
+.mdx .md table{border-collapse:collapse;margin:.75em 0;font-size:.94em;display:block;max-width:100%;overflow-x:auto}
+.mdx .md :is(td,th){border:1px solid var(--line2);padding:5px 10px;text-align:left;vertical-align:top}
+.mdx .md th{font-weight:600;background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.mdx .hljs-keyword,.mdx .hljs-built_in,.mdx .hljs-selector-tag,.mdx .hljs-type{color:var(--hl-kw)}
+.mdx .hljs-string,.mdx .hljs-attr,.mdx .hljs-regexp,.mdx .hljs-addition{color:var(--hl-str)}
+.mdx .hljs-number,.mdx .hljs-literal,.mdx .hljs-symbol{color:var(--hl-num)}
+.mdx .hljs-comment,.mdx .hljs-quote,.mdx .hljs-meta{color:var(--hl-com);font-style:italic}
+.mdx .hljs-title,.mdx .hljs-function,.mdx .hljs-section{color:var(--acc)}
+.mdx .hljs-deletion{color:var(--err)}
+.ev .mdx{font-size:13.5px}
+/* documents keep their reading size */
+.md .mdx .md :is(p,li){font-size:14.5px;line-height:1.75}
+/* the owner's own step in 过程 is a solid fill */
+.ev.mine .mdx .md :not(pre) > code,.ev.mine .mdx .md pre{background:color-mix(in srgb,var(--on-ink) 16%,transparent);border-color:transparent;color:inherit}
+.ev.mine .mdx .md :is(a,blockquote),.ev.mine .mdx [class*="hljs-"]{color:inherit}

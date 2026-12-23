@@ -895,19 +895,24 @@ async def test_unread_follows_activity_and_owner_marks(world: World) -> None:
         await world.sessions.mark_read("nope", read=True)
 
 
-async def test_an_agent_dm_reports_unread_on_its_tree_row(world: World) -> None:
+async def test_an_agent_dm_has_its_own_tree_row_once_it_is_used(world: World) -> None:
     world.script("cs", reply("收到。"))
     await start_host(world)
+
+    async def cs_row() -> dict[str, Any]:
+        tree = await world.sessions.tree()
+        return {a["agent"]["id"]: a for a in tree["agents"]}["cs"]
+
+    before = await cs_row()
+    assert (before["dm"], before["dm_unread"]) == (None, False)
     await world.routing.owner_message("在吗", agent_id="cs")
     await world.settle()
 
-    async def dm_unread() -> bool:
-        tree = await world.sessions.tree()
-        return {a["agent"]["id"]: a for a in tree["agents"]}["cs"]["dm_unread"]
-
-    assert await dm_unread() is True
+    row = await cs_row()
+    assert (row["dm"]["id"], row["dm"]["unread"], row["dm_unread"]) == ("dm-cs", True, True)
+    assert "dm-cs" not in [s["id"] for s in row["sessions"]]
     await world.sessions.mark_read("dm-cs", read=True)
-    assert await dm_unread() is False
+    assert (await cs_row())["dm_unread"] is False
 
 
 def test_unread_conversations_are_never_folded_away() -> None:

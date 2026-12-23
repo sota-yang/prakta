@@ -1,10 +1,10 @@
 {
   "id": "search",
   "kind": "connection",
-  "icon": "search",
+  "icon": "web",
   "name": "网页搜索",
   "sub": "",
-  "desc": "搜索、读网页",
+  "desc": "让助手上网查资料",
   "enabled": true,
   "bundled": false,
   "builtin": false,
@@ -16,6 +16,16 @@
   "channel": null,
   "overview_card_id": null,
   "has_settings": true,
+  "service": "web-search",
+  "examples": [
+    "查一下 Postgres 18 有哪些变化"
+  ],
+  "abilities": [
+    "搜索和打开公开网页"
+  ],
+  "limits": [
+    "不会登录任何网站"
+  ],
   "sections": [
     {
       "title": "带来的",

@@ -25,6 +25,9 @@ const ACTION_VIEW: Record<string, ViewKey> = {
   "open-plugins": "plug",
 };
 
+/** What the shell calls the groups the server names in its own words. */
+export const HIT_GROUP: Record<string, string> = { ask: "需要你", agent: "助手", worker: "助手", action: "动作" };
+
 /** One string per destination, shared by local palette rows and server hits. */
 export function targetId(t: SearchTarget): string {
   if (t.kind !== "view") return `${t.kind}:${t.id}`;

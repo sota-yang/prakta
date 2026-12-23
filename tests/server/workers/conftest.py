@@ -44,6 +44,8 @@ class ReplayWorker(Worker):
         self.queue: list[Path] = []
         self.started: list[dict[str, Any]] = []
         self.current = tmp / "current.wire.jsonl"
+        #: What ``check`` reports the engine lists; empty as on an older one.
+        self.listed: tuple[ModelInfo, ...] = ()
 
     def next_turn(self, path: Path) -> None:
         """What the engine replays when the session is resumed."""
@@ -53,13 +55,19 @@ class ReplayWorker(Worker):
         return (ModelInfo("fake-model", default=True),)
 
     async def check(self, machine: Machine) -> CheckResult:
-        return CheckResult(installed=True, version="1.0", logged_in=True)
+        return CheckResult(installed=True, version="1.0", logged_in=True, models=self.listed)
 
     async def found(self, machine: Machine) -> Sequence[TerminalSession]:
         return (TerminalSession("term-1", machine.id, "/work"),)
 
     def spec(
-        self, where: str, prompt: str = "", *, model: str = "", read_only: bool = False
+        self,
+        where: str,
+        prompt: str = "",
+        *,
+        model: str = "",
+        effort: str = "",
+        read_only: bool = False,
     ) -> StreamSpec:
         path = self.queue.pop(0) if self.queue else transcript("cc-error-401")
         self.current.write_text(path.read_text())
@@ -68,6 +76,7 @@ class ReplayWorker(Worker):
             cwd=where,
             prompt=prompt,
             model=model,
+            effort=effort,
             permission_mode="plan" if read_only else "auto",
         )
 
@@ -86,7 +95,9 @@ class ReplayWorker(Worker):
             {"where": where, "prompt": prompt, "model": model, "read_only": read_only}
         )
         client = StreamJsonClient(machine, stop_wait=1.0)
-        await client.start(self.spec(where, prompt, model=model, read_only=read_only))
+        await client.start(
+            self.spec(where, prompt, model=model, effort=effort or "", read_only=read_only)
+        )
         return client
 
     async def attach(
@@ -128,6 +139,7 @@ class FakeProjects:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.touched: list[tuple[str, bool]] = []
+        self.synced: list[str] = []
         self.created: list[str] = []
         #: Workspace title each created branch was given.
         self.titles: dict[str, str] = {}
@@ -203,6 +215,7 @@ class FakeProjects:
         return await self.get_branch(f"{project_id}/{name}")
 
     async def sync_branch_facts(self, branch_id: str) -> dict[str, Any]:
+        self.synced.append(branch_id)
         return {**await self.get_branch(branch_id), "head_sha": "c0ffee00" * 5, "dirty": False}
 
     async def touch_branch(self, branch_id: str, *, live: bool) -> dict[str, Any]:

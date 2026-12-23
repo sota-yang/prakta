@@ -16,14 +16,16 @@ function flatten(nodes: TreeNode[], out: Array<{ path: string; name: string }> =
   return out;
 }
 
-/** Ctrl/Cmd+P: fuzzy quick-open of files in one branch worktree. */
+/** Files of one branch worktree by name: Ctrl/Cmd+P opens one, `onPick` takes it instead. */
 export function QuickOpen({
   projectId,
   branch,
+  onPick,
   onClose,
 }: {
   projectId: string;
   branch: string;
+  onPick?: (path: string) => void;
   onClose: () => void;
 }) {
   const shell = useShell();
@@ -38,7 +40,8 @@ export function QuickOpen({
     right: f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : undefined,
     hay: f.path.toLowerCase(),
     top: true,
-    onPick: () => shell.go(workspaceFileKey(projectId, branch, f.path), undefined, { preview: true }),
+    onPick: () =>
+      onPick ? onPick(f.path) : shell.go(workspaceFileKey(projectId, branch, f.path), undefined, { preview: true }),
   }));
   return <Palette items={items} initialQuery="" onClose={onClose} />;
 }

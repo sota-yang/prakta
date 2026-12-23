@@ -4,11 +4,11 @@ import type { TabInfo } from "../components/Tabs";
 import { AddProjectView } from "../views/AddProjectView";
 import { AgentDocView } from "../views/AgentDocView";
 import { BranchWorkspaceView } from "../views/BranchWorkspaceView";
+import { AssistantsView } from "../views/AssistantsView";
 import { BotTaskView } from "../views/BotTaskView";
-import { NewSessionView } from "../views/NewSessionView";
-import { OverviewView, type GoneAnswer } from "../views/OverviewView";
+import { HomeView } from "../views/HomeView";
 import { PluginsView } from "../views/PluginsView";
-import { PaneContent, type PaneTarget } from "../views/RightPane";
+import { PaneBody, type PaneTarget } from "../views/RightPane";
 import { SessionScreen } from "../views/SessionScreen";
 import { SettingsView } from "../views/SettingsView";
 import { SkillsPageView } from "../views/SkillsPageView";
@@ -23,26 +23,22 @@ export interface TabContext {
   session: (id: string) => Session | undefined;
   /** Live worker session behind a `w:` branch key, for its tab state. */
   branchSession?: (projectId: string, branch: string) => Session | undefined;
-  /** A branch workspace's display title, when it has one. */
+  /** What a branch workspace is called, once the tree has it. */
   workspaceTitle?: (projectId: string, branch: string) => string | undefined;
   openAskCount: number;
 }
 
 export interface RenderContext {
-  gone: GoneAnswer[];
   params: URLSearchParams;
 }
 
-/**
- * Centre-tab registry: each route owns a view-key prefix, its tab label and
- * its view. Routes still to be built (agent files, settings, skills, plugins,
- * market, usage) are registered with a placeholder so links already resolve;
- * replacing one is a change to its entry only.
- */
+/** View registry: each route owns a view-key prefix, its title and tab, and its view. */
 export interface RouteDef {
   id: string;
   match: (key: ViewKey) => boolean;
   tab: (key: ViewKey, ctx: TabContext) => TabInfo;
+  /** The view names itself on screen, so the frame adds no title bar. */
+  header?: boolean;
   render: (key: ViewKey, ctx: RenderContext) => ReactNode;
 }
 
@@ -53,25 +49,34 @@ export const ROUTES: RouteDef[] = [
   {
     id: "home",
     match: (k) => k === "home",
-    tab: (k, c) => ({ key: k, title: "总览", icon: "inbox", pinned: true, count: c.openAskCount || undefined }),
-    render: (_k, c) => <OverviewView gone={c.gone} />,
+    header: true,
+    tab: (k, c) => ({ key: k, title: "新对话", icon: "edit", pinned: true, count: c.openAskCount || undefined }),
+    // Another assistant or project in the link starts a fresh form.
+    render: (_k, c) => <HomeView key={c.params.toString()} params={c.params} />,
   },
   {
     id: "new",
     match: (k) => k === "new",
-    tab: (k) => ({ key: k, title: "新建对话", icon: "edit" }),
-    render: (_k, c) => (c.params.get("mode") === "project" ? <AddProjectView /> : <NewSessionView />),
+    tab: (k) => ({ key: k, title: "添加项目", icon: "folder" }),
+    render: () => <AddProjectView />,
+  },
+  {
+    id: "bots",
+    match: (k) => k === "bots",
+    header: true,
+    tab: (k) => ({ key: k, title: "助手", icon: "assistants" }),
+    render: () => <AssistantsView />,
   },
   {
     id: "newbot",
     match: (k) => k === "newbot",
-    tab: (k) => ({ key: k, title: "新建 Bot", icon: "plus" }),
+    tab: (k) => ({ key: k, title: "新建助手", icon: "plus" }),
     render: () => <BotTaskView task={{ kind: "newbot" }} />,
   },
   {
     id: "editbot",
     match: prefix("editbot"),
-    tab: (k) => ({ key: k, title: "编辑 Bot", icon: "edit" }),
+    tab: (k) => ({ key: k, title: "编辑助手", icon: "edit" }),
     render: (k) => <BotTaskView key={k} task={{ kind: "editbot", agentId: rest(k) }} />,
   },
   {
@@ -88,21 +93,21 @@ export const ROUTES: RouteDef[] = [
   },
   {
     id: "session",
+    header: true,
     match: prefix("s"),
     tab: (k, c) => {
       const s = c.session(rest(k));
-      const worker = !!s && (s.kind === "worker" || s.actor.kind === "worker");
       return {
         key: k,
-        title: (worker ? s?.place.branch : undefined) ?? s?.title ?? rest(k),
+        title: s?.title ?? rest(k),
         state: s?.status,
-        mono: worker,
       } as TabInfo;
     },
     render: (k) => <SessionScreen key={k} sessionId={rest(k)} />,
   },
   {
     id: "workspace",
+    header: true,
     match: prefix("w"),
     tab: (k, c) => {
       const ref = workspaceRef(k);
@@ -133,8 +138,8 @@ export const ROUTES: RouteDef[] = [
     tab: (k, c) => {
       const [, sid, ...p] = k.split(":");
       const file = p.join(":");
-      const title = file ? `${file.split("/").pop()} 的改动` : `${c.session(sid ?? "")?.place.branch ?? ""} 的改动`;
-      return { key: k, title, icon: "diff", mono: true };
+      const title = file ? `${file.split("/").pop()} 的改动` : `${c.session(sid ?? "")?.title ?? ""} 的改动`;
+      return { key: k, title, icon: "diff", mono: !!file };
     },
     render: (k) => {
       const [, sid, ...p] = k.split(":");
@@ -159,13 +164,14 @@ export const ROUTES: RouteDef[] = [
   {
     id: "wdiff",
     match: prefix("wd"),
-    tab: (k) => {
+    tab: (k, c) => {
       const ref = workspaceRefOf(k);
+      const work = ref ? (c.workspaceTitle?.(ref.projectId, ref.branch) ?? workspaceTitle(ref.branch)) : "";
       return {
         key: k,
-        title: ref?.path ? `${ref.path.split("/").pop()} 的改动` : `${ref?.branch ?? ""} 的改动`,
+        title: `${ref?.path?.split("/").pop() ?? work} 的改动`,
         icon: "diff",
-        mono: true,
+        mono: !!ref?.path,
       };
     },
     render: (k) => {
@@ -225,14 +231,16 @@ export const ROUTES: RouteDef[] = [
         tab === "term"
           ? "终端"
           : tab === "browser"
-            ? "浏览器"
+            ? "预览"
             : tab === "afiles" || tab === "files"
               ? "文件"
               : tab === "changes"
                 ? "改动"
-                : tab === "pr"
-                  ? "PR"
-                  : (tab ?? "");
+                : tab === "trace"
+                  ? "过程"
+                  : tab === "pr"
+                    ? "PR"
+                    : (tab ?? "");
       return {
         key: k,
         title: `${label} · ${id}`,
@@ -245,7 +253,7 @@ export const ROUTES: RouteDef[] = [
       return (
         <div className="body" data-sk={k}>
           <div className="pane-centre">
-            <PaneContent target={target} tab={tab ?? ""} />
+            <PaneBody target={target} tab={tab ?? ""} />
           </div>
         </div>
       );
@@ -253,18 +261,21 @@ export const ROUTES: RouteDef[] = [
   },
   {
     id: "plug",
+    header: true,
     match: prefix("plug"),
     tab: () => ({ key: "plug", title: "插件", icon: "plug" }),
     render: (_k, c) => <PluginsView key="plug" params={c.params} />,
   },
   {
     id: "set",
+    header: true,
     match: prefix("set"),
     tab: () => ({ key: "set", title: "设置", icon: "sliders" }),
     render: (k, c) => <SettingsView key="set" page={c.params.get("page") ?? rest(k) ?? "gen"} />,
   },
   {
     id: "usage",
+    header: true,
     match: prefix("usage"),
     tab: () => ({ key: "usage", title: "用量", icon: "bars" }),
     render: () => <UsageView />,

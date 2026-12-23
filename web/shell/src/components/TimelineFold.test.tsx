@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useMemo } from "react";
 import { describe, expect, test } from "vitest";
 import { DraftStore } from "../app/drafts";
@@ -53,45 +53,48 @@ function reply(): SessionEntry[] {
   ];
 }
 
-function Harness({ entries, s = session }: { entries: SessionEntry[]; s?: Session }) {
+function Harness({ entries, s = session, commands }: { entries: SessionEntry[]; s?: Session; commands?: boolean }) {
   const opened = useMemorySet();
   const disclosure: DisclosureState = useMemo(
     () => ({ isOpen: (key) => opened.has(key), toggle: (key, open) => (open ? opened.add(key) : opened.remove(key)) }),
     [opened],
   );
-  return <Timeline session={s} entries={entries} asksById={asks} disclosure={disclosure} />;
+  return <Timeline session={s} entries={entries} asksById={asks} disclosure={disclosure} commands={commands} />;
 }
 
 const folds = () => [...document.querySelectorAll<HTMLDetailsElement>("details.turn-fold")];
 
 describe("turn fold", () => {
-  test("a finished reply shows one row above its final message and opens to every entry", () => {
+  test("a finished reply shows one line above its final message and opens to its steps in words", async () => {
     const entries = reply();
     const { rerender } = render(<Harness entries={entries} />);
     expect(folds()).toHaveLength(1);
     const fold = folds()[0]!;
     expect(fold.open).toBe(false);
-    expect(fold.querySelector("summary")).toHaveTextContent("用时 39 秒 · 3 步");
+    expect(fold.querySelector("summary")).toHaveTextContent("运行 3 条命令39 秒");
     expect(screen.getByText("查到了：重试没退避。")).toBeVisible();
     expect(fold).not.toContainElement(screen.getByText("查到了：重试没退避。"));
-    expect(screen.getByText("我先看看日志")).not.toBeVisible();
-    // One name line for the whole reply.
-    expect(screen.getAllByText("助理")).toHaveLength(1);
+    expect(screen.queryByText("我先看看日志")).toBeNull();
+    // The conversation is with this agent: its name is not repeated.
+    expect(screen.queryByText("助理")).toBeNull();
 
     fireEvent.click(fold.querySelector("summary")!);
     expect(fold.open).toBe(true);
-    expect(screen.getByText("我先看看日志")).toBeVisible();
-    expect(fold.querySelectorAll("details.wk")).toHaveLength(2);
-    expect(fold.querySelectorAll("details.thought-fold")).toHaveLength(1);
-    // A work block inside toggles on its own.
-    const block = fold.querySelector<HTMLDetailsElement>("details.wk")!;
-    fireEvent.click(block.querySelector("summary")!);
-    expect(block.open).toBe(true);
-    expect(fold.open).toBe(true);
+    expect(await screen.findByText("我先看看日志")).toBeVisible();
+    expect(fold).not.toHaveTextContent("make check");
 
     // Remembered per run across updates.
     rerender(<Harness entries={[...entries, entry({ kind: "message", speaker: owner, text: "好" })]} />);
     expect(folds()[0]!.open).toBe(true);
+  });
+
+  test("with commands on it opens to every command and thought", async () => {
+    render(<Harness entries={reply()} commands />);
+    const fold = folds()[0]!;
+    fireEvent.click(fold.querySelector("summary")!);
+    await waitFor(() => expect(fold.querySelectorAll(".stp")).toHaveLength(3));
+    expect(fold.querySelectorAll("details.thought-fold")).toHaveLength(1);
+    expect(fold).toHaveTextContent("make check");
   });
 
   test("asks, hand-offs and owner messages stay outside folds", () => {
@@ -109,19 +112,21 @@ describe("turn fold", () => {
     for (const fold of folds()) {
       expect(fold.querySelector(".ask, .me, .a2a")).toBeNull();
     }
-    expect(screen.getByText("现在部署吗？")).toBeVisible();
+    // The open question waits above the composer, not in the timeline.
+    expect(screen.queryByText("现在部署吗？")).toBeNull();
+    expect(document.querySelector(".me.reply")).toHaveTextContent("部署");
     expect(screen.getByText("去部署")).toBeVisible();
     expect(screen.getByText("交给运维了")).toBeVisible();
   });
 
-  test("a running turn shows one live row with its latest step, closed", () => {
+  test("a running turn shows one live line with what it is at, closed", () => {
     const entries = reply().slice(0, 4);
     entries.push(entry({ kind: "tool", speaker: agent, tool: step("make check", "running"), live: true, at: at(20) }));
     const { rerender } = render(<Harness entries={entries} s={running} />);
     const fold = folds()[0]!;
     expect(fold.open).toBe(false);
     expect(fold).toHaveAttribute("data-live", "1");
-    expect(within(fold.querySelector("summary")!).getByText("make check")).toBeVisible();
+    expect(within(fold.querySelector("summary")!).getByText("正在运行命令")).toBeVisible();
 
     const final = entry({ kind: "message", speaker: agent, text: "查到了。", at: at(40) });
     rerender(<Harness entries={[...entries.slice(0, 4), { ...entries[4]!, live: false }, final]} s={running} />);
@@ -130,7 +135,7 @@ describe("turn fold", () => {
 
     rerender(<Harness entries={[...entries.slice(0, 4), { ...entries[4]!, live: false }, final]} />);
     expect(folds()[0]).not.toHaveAttribute("data-live");
-    expect(folds()[0]!.querySelector("summary")).toHaveTextContent("用时 39 秒 · 3 步");
+    expect(folds()[0]!.querySelector("summary")).toHaveTextContent("运行 3 条命令39 秒");
   });
 });
 
@@ -148,7 +153,7 @@ describe("the live tail under a fold", () => {
       />,
     );
 
-  test("在想… shows before the reply starts and gives way to the fold's live row", () => {
+  test("思考中… shows before the reply starts and gives way to the fold's live row", () => {
     const asked = [entry({ kind: "message", speaker: owner, text: "查一下" })];
     const first = view(asked);
     expect(screen.getByText("思考中…")).toBeInTheDocument();
@@ -159,7 +164,7 @@ describe("the live tail under a fold", () => {
     expect(folds()[0]).toHaveAttribute("data-live", "1");
   });
 
-  test("the final message streams below the fold without a second name line", () => {
+  test("the final message streams below the fold", () => {
     view(
       [
         entry({ kind: "message", speaker: owner, text: "查一下" }),
@@ -171,6 +176,5 @@ describe("the live tail under a fold", () => {
     expect(bubble).toHaveTextContent("查到了");
     expect(folds()[0]!.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(folds()[0]).not.toContainElement(bubble as HTMLElement);
-    expect(document.querySelectorAll(".nl")).toHaveLength(1);
   });
 });

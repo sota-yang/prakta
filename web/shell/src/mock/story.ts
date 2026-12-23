@@ -317,7 +317,7 @@ export class Story {
     const db = this.db;
     const row = {
       id: s.id,
-      title: s.kind === "worker" ? (s.place.branch ?? s.title) : s.title,
+      title: s.title,
       kind: s.kind,
       status: s.status,
       state_text: null,
@@ -350,6 +350,7 @@ export class Story {
           const branch = {
             id: `${p.project.id}/${name}`,
             name,
+            title: existing?.title ?? s.title,
             listed_as: "live" as const,
             session: row,
             sessions,

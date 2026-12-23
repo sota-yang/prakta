@@ -1,21 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import { Tabs, type TabInfo } from "./Tabs";
+import { Tabs, TopBar, type TabInfo } from "./Tabs";
 
 const tabs: TabInfo[] = [
-  { key: "home", title: "总览", icon: "inbox", pinned: true, count: 2 },
+  { key: "home", title: "新对话", icon: "edit", pinned: true, count: 2 },
   { key: "s:w502", title: "fix-502", state: "wait", mono: true },
   { key: "usage", title: "用量", icon: "bars" },
 ];
 
 describe("Tabs", () => {
   test("renders all tabs with active state and pinning", () => {
-    render(<Tabs tabs={tabs} activeKey="s:w502" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
-    expect(screen.getByText("总览")).toBeInTheDocument();
+    render(<Tabs tabs={tabs} activeKey="s:w502" onGo={() => {}} onClose={() => {}} onNew={() => {}} />);
+    expect(screen.getByText("新对话")).toBeInTheDocument();
     expect(screen.getByText("fix-502")).toBeInTheDocument();
     expect(document.querySelector(".tab.on")).toHaveTextContent("fix-502");
     // Pinned home has no close affordance.
-    const homeTab = screen.getByText("总览").closest(".tab")!;
+    const homeTab = screen.getByText("新对话").closest(".tab")!;
     expect(homeTab.querySelector(".x")).toBeNull();
     expect(screen.getAllByRole("button", { name: /关闭/ }).length).toBe(2);
   });
@@ -23,7 +23,7 @@ describe("Tabs", () => {
   test("clicking a tab navigates; close reports key", () => {
     const onGo = vi.fn();
     const onClose = vi.fn();
-    render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={onGo} onClose={onClose} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+    render(<Tabs tabs={tabs} activeKey="home" onGo={onGo} onClose={onClose} onNew={() => {}} />);
     fireEvent.click(screen.getByText("用量"));
     expect(onGo).toHaveBeenCalledWith("usage");
     fireEvent.click(screen.getByRole("button", { name: "关闭 fix-502" }));
@@ -32,17 +32,31 @@ describe("Tabs", () => {
 
   test("middle click closes a non-pinned tab", () => {
     const onClose = vi.fn();
-    render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={onClose} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+    render(<Tabs tabs={tabs} activeKey="home" onGo={() => {}} onClose={onClose} onNew={() => {}} />);
     const tab = screen.getByText("用量").closest(".tab")!;
     tab.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
     expect(onClose).toHaveBeenCalledWith("usage");
   });
+});
 
-  test("mobile renders the single top bar with menu and home shortcut", () => {
-    render(<Tabs tabs={tabs} activeKey="s:w502" mobile onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
-    expect(screen.getByRole("button", { name: "菜单" })).toBeInTheDocument();
+describe("TopBar", () => {
+  test("a narrow window has one bar: the drawer, where you are, a new conversation", () => {
+    const onSide = vi.fn();
+    const onGo = vi.fn();
+    render(<TopBar tabs={[tabs[1]!]} activeKey="s:w502" onGo={onGo} onSide={onSide} />);
+    fireEvent.click(screen.getByRole("button", { name: "菜单" }));
+    expect(onSide).toHaveBeenCalled();
     expect(screen.getByText("fix-502")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "总览" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "新对话" }));
+    expect(onGo).toHaveBeenCalledWith("home");
+  });
+
+  test("several open views turn the title into a switcher; home needs no way to itself", () => {
+    const onGo = vi.fn();
+    render(<TopBar tabs={tabs} activeKey="home" onGo={onGo} onSide={() => {}} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "已打开的页面" }), { target: { value: "usage" } });
+    expect(onGo).toHaveBeenCalledWith("usage");
+    expect(screen.queryByRole("button", { name: "新对话" })).toBeNull();
   });
 });
 
@@ -72,7 +86,7 @@ describe("Tabs overflow", () => {
   test("the strip is a tablist and shows 全部标签 only when it overflows", () => {
     const restore = withOverflow(false);
     try {
-      render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+      render(<Tabs tabs={tabs} activeKey="home" onGo={() => {}} onClose={() => {}} onNew={() => {}} />);
       expect(screen.getByRole("tablist")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "全部标签" })).toBeNull();
     } finally {
@@ -80,7 +94,7 @@ describe("Tabs overflow", () => {
     }
     const restore2 = withOverflow(true);
     try {
-      render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+      render(<Tabs tabs={tabs} activeKey="home" onGo={() => {}} onClose={() => {}} onNew={() => {}} />);
       expect(screen.getByRole("button", { name: "全部标签" })).toBeInTheDocument();
     } finally {
       restore2();
@@ -92,7 +106,7 @@ describe("Tabs overflow", () => {
     const onGo = vi.fn();
     const onClose = vi.fn();
     try {
-      render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={onGo} onClose={onClose} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+      render(<Tabs tabs={tabs} activeKey="home" onGo={onGo} onClose={onClose} onNew={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: "全部标签" }));
       const dialog = screen.getByRole("dialog", { name: "全部标签" });
       expect(dialog.textContent).toContain("fix-502");
@@ -114,10 +128,10 @@ describe("Tabs overflow", () => {
 
 describe("Tabs scroll stability", () => {
   test("re-rendering the same tabs keeps the owner's scroll position", () => {
-    const { rerender } = render(<Tabs tabs={tabs} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+    const { rerender } = render(<Tabs tabs={tabs} activeKey="home" onGo={() => {}} onClose={() => {}} onNew={() => {}} />);
     const strip = document.querySelector<HTMLElement>(".tabstrip")!;
     strip.scrollLeft = 40;
-    rerender(<Tabs tabs={tabs.map((t) => ({ ...t, count: t.count }))} activeKey="home" mobile={false} onGo={() => {}} onClose={() => {}} onNew={() => {}} onSide={() => {}} onPalette={() => {}} onHome={() => {}} />);
+    rerender(<Tabs tabs={tabs.map((t) => ({ ...t, count: t.count }))} activeKey="home" onGo={() => {}} onClose={() => {}} onNew={() => {}} />);
     expect(strip.scrollLeft).toBe(40);
   });
 });

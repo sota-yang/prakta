@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import type { Ask } from "../api/types";
 import { AskCard, questionLine } from "./AskCard";
-import { AskItem } from "./Overview";
 
 const ask: Ask = {
   id: "a1",
@@ -53,18 +52,38 @@ describe("AskCard", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  test("key hints only render when keys enabled (focused overview item)", () => {
-    const { rerender } = render(<AskCard ask={ask} keys={false} />);
-    expect(screen.queryByText("1")).not.toBeInTheDocument();
-    rerender(<AskCard ask={ask} keys />);
-    expect(screen.getByText("1")).toBeInTheDocument();
+  test("with a composer under it that answers, it has no field of its own and says so", () => {
+    render(<AskCard ask={ask} typeBelow waiting={2} />);
+    expect(screen.queryByPlaceholderText("其他回答…")).toBeNull();
+    expect(screen.getByText("也可以在下面直接说，后面还有 2 个问题")).toBeInTheDocument();
   });
 
-  test("answered ask renders the dashed one-liner", () => {
+  test("a card names who asks and leads to the conversation", () => {
+    const onOpen = vi.fn();
+    render(<AskCard ask={ask} mode="card" from="relaydesk 客服" onOpenSession={onOpen} />);
+    expect(screen.getByText("relaydesk 客服")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("其他回答…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "看详情" }));
+    expect(onOpen).toHaveBeenCalledWith("cs-group");
+  });
+
+  test("a card takes words only when there is nothing to pick", () => {
+    const onAnswer = vi.fn();
+    const { rerender } = render(<AskCard ask={ask} mode="card" onAnswer={onAnswer} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    rerender(<AskCard ask={{ ...ask, options: [] }} mode="card" onAnswer={onAnswer} />);
+    const field = screen.getByRole("textbox", { name: "其他回答" });
+    fireEvent.change(field, { target: { value: "下周三" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onAnswer).toHaveBeenCalledWith("a1", -1, "下周三");
+  });
+
+  test("an answered ask is the question and the answer, with nothing to press", () => {
     const done: Ask = { ...ask, state: "answered", answer: { kind: "option", option_index: 0 } };
     render(<AskCard ask={done} />);
+    expect(screen.getByText("合并 PR #41 并部署？")).toBeInTheDocument();
     expect(screen.getByText("合并并部署")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "合并并部署" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   test("an extra action shows only when it leads somewhere", () => {
@@ -88,11 +107,11 @@ describe("AskCard", () => {
     expect(onOpen).toHaveBeenCalledWith("cs-group");
   });
 
-  test("the question renders as Markdown", () => {
+  test("the question's first line is the heading; the rest renders as Markdown", () => {
     const md: Ask = { ...ask, question: "合并 **PR #41** 并部署？\n\n- 改：重试退避\n- 影响：relay 断 20 秒" };
     const { container } = render(<AskCard ask={md} />);
-    expect(screen.getByText("PR #41").tagName).toBe("STRONG");
-    expect(container.querySelectorAll(".q li")).toHaveLength(2);
+    expect(screen.getByRole("heading")).toHaveTextContent("合并 PR #41 并部署？");
+    expect(container.querySelectorAll(".askbody li")).toHaveLength(2);
     expect(container.textContent).not.toContain("**");
   });
 
@@ -132,12 +151,5 @@ describe("AskCard", () => {
 
   test("an answered ask's line shows the question's first line without marks", () => {
     expect(questionLine("## 合并 **PR #41**？\n\n影响……")).toBe("合并 PR #41？");
-  });
-
-  test("the overview item without a title names the question once", () => {
-    const untitled: Ask = { ...ask, title: "", question: "用哪个端口？" };
-    const { container } = render(<AskItem ask={untitled} index={0} />);
-    expect(container.querySelector(".ttl")?.textContent).toBe("用哪个端口？");
-    expect(container.querySelector(".q2")).toBeNull();
   });
 });

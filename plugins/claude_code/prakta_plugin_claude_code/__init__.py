@@ -16,10 +16,12 @@ import re
 import shlex
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 from prakta_sdk import (
+    EFFORTS,
     SERVER_ONLY_SKILLS,
     CheckResult,
     Machine,
@@ -30,6 +32,7 @@ from prakta_sdk import (
     TerminalSession,
     Usage,
     Worker,
+    ask_engine,
     capture,
     home_path,
     install_skill_plugin,
@@ -45,7 +48,16 @@ DEFAULTS: dict[str, str] = {
 AUTH_SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 #: Prompts longer than this go through a file the first message points at.
 LONG_PROMPT = 100_000
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+#: What the CLI's ``--effort`` takes, for models it does not describe itself.
+CLI_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+#: The CLI's model aliases (each follows the newest model of its family),
+#: with the quick pick they serve; used until the CLI listed its own.
+ALIASES = (
+    ("fable", "Fable", ""),
+    ("opus", "Opus", "deep"),
+    ("sonnet", "Sonnet", "balanced"),
+    ("haiku", "Haiku", "fast"),
+)
 
 #: Prakta's private files on the worker machine: the server's secrets and
 #: data, the daemon's join credentials and backup copies. The worker's own
@@ -170,16 +182,50 @@ class ClaudeCodeWorker(Worker):
         return str(value) if value not in (None, "") else DEFAULTS.get(key, "")
 
     def models(self) -> Sequence[ModelInfo]:
-        configured = str(self.setting("model") or "sonnet")
-        builtin = (
-            ModelInfo("opus", "Opus", EFFORTS, configured == "opus", "anthropic"),
-            ModelInfo("sonnet", "Sonnet", EFFORTS, configured == "sonnet", "anthropic"),
-            ModelInfo("haiku", "Haiku", EFFORTS, configured == "haiku", "anthropic"),
+        return self._with_configured(
+            [
+                ModelInfo(alias, name, CLI_EFFORTS, provider="anthropic", tier=tier)
+                for alias, name, tier in ALIASES
+            ]
         )
-        if configured in ("opus", "sonnet", "haiku"):
-            return builtin
-        # A relay's own model (base_url set) comes first and is the default.
-        return (ModelInfo(configured, configured, EFFORTS, True, "relay"), *builtin)
+
+    def _with_configured(self, listed: Sequence[ModelInfo]) -> tuple[ModelInfo, ...]:
+        """``listed`` with the configured model as the default; one the CLI
+        does not list (a relay's own, with base_url set) comes first."""
+        configured = self.setting("model") or "sonnet"
+        if configured in {m.id for m in listed}:
+            return tuple(replace(m, default=m.id == configured) for m in listed)
+        return (ModelInfo(configured, configured, CLI_EFFORTS, True, "relay"), *listed)
+
+    async def listed_models(self, machine: Machine, env: dict[str, str]) -> Sequence[ModelInfo]:
+        """The models the CLI on ``machine`` offers this login, from its
+        ``initialize`` reply (no model call); none when it does not answer."""
+        reply = await ask_engine(
+            machine,
+            [
+                *self.command(),
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--no-session-persistence",
+            ],
+            [
+                {
+                    "type": "control_request",
+                    "request_id": "models",
+                    "request": {"subtype": "initialize"},
+                }
+            ],
+            lambda m: m.get("type") == "control_response",
+            env=env,
+        )
+        answer = ((reply or {}).get("response") or {}).get("response") or {}
+        models = [_model_info(m) for m in answer.get("models") or [] if isinstance(m, dict)]
+        listed = [m for m in models if m is not None]
+        return self._with_configured(listed) if listed else ()
 
     def config_dir(self, machine: Machine) -> str:
         return home_path(machine, self.setting("config_dir"))
@@ -200,10 +246,8 @@ class ClaudeCodeWorker(Worker):
     def command(self) -> list[str]:
         return ["sh", "-c", SCRUB, "prakta-claude", *shlex.split(self.setting("command"))]
 
-    def extra_args(self, effort: str | None) -> list[str]:
+    def extra_args(self) -> list[str]:
         args: list[str] = []
-        if effort:
-            args += ["--effort", effort]
         for path in self.setting("plugin_dirs").splitlines():
             if path.strip():
                 args += ["--plugin-dir", path.strip()]
@@ -229,7 +273,7 @@ class ClaudeCodeWorker(Worker):
             version=version.stdout.strip().split(" ")[0],
             logged_in=bool(auth.get("loggedIn")),
             detail=str(auth.get("authMethod") or status.stderr.strip()),
-            models=tuple(self.models()),
+            models=tuple(await self.listed_models(machine, env)),
         )
 
     async def found(self, machine: Machine) -> Sequence[TerminalSession]:
@@ -276,7 +320,7 @@ class ClaudeCodeWorker(Worker):
         read_only: bool,
         resume: str | None,
     ) -> StreamSpec:
-        extra = self.extra_args(effort)
+        extra = self.extra_args()
         shared = await install_skill_plugin(
             machine,
             self.context.skill_dirs(),
@@ -298,6 +342,7 @@ class ClaudeCodeWorker(Worker):
             # Without --model the CLI picks its own default, which a relay
             # may not serve.
             model=model or self.setting("model"),
+            effort=effort or self.setting("effort"),
             permission_mode="plan" if read_only else "auto",
             extra_args=extra,
         )
@@ -359,6 +404,7 @@ class ClaudeCodeWorker(Worker):
             cwd=str(launch.get("cwd") or ""),
             env=await self.environment(machine),
             model=str(launch.get("model") or ""),
+            effort=str(launch.get("effort") or ""),
             permission_mode=str(launch.get("permission_mode") or "auto"),
             extra_args=extra,
         )
@@ -404,6 +450,27 @@ class ClaudeCodeWorker(Worker):
             model=next(iter(usage)) if len(usage) == 1 else "",
             cumulative=True,
         )
+
+
+def _model_info(listed: Mapping[str, Any]) -> ModelInfo | None:
+    """One entry of the CLI's own list. Its description reads
+    ``Opus 5.6 · For complex work · $4/$20 per Mtok``: the versioned name,
+    what it is for, the price."""
+    alias = str(listed.get("value") or "")
+    # "default" repeats another entry under a name that says nothing.
+    if not alias or alias == "default":
+        return None
+    parts = [p.strip() for p in str(listed.get("description") or "").split(" · ")]
+    named = len(parts) > 1
+    efforts = tuple(e for e in EFFORTS if e in (listed.get("supportedEffortLevels") or ()))
+    return ModelInfo(
+        id=alias,
+        name=parts[0] if named else str(listed.get("displayName") or alias),
+        effort=efforts if listed.get("supportsEffort", bool(efforts)) else (),
+        provider="anthropic",
+        description=" · ".join(parts[1:]) if named else parts[0],
+        tier=next((tier for known, _name, tier in ALIASES if known == alias), ""),
+    )
 
 
 def _iso(value: Any) -> str:

@@ -4,7 +4,7 @@
   "icon": "codex",
   "name": "Codex",
   "sub": "开发机上装了",
-  "desc": "在项目分支里起 Codex 写代码、看改动",
+  "desc": "在你的项目里写代码，用 GPT 系列模型",
   "enabled": true,
   "bundled": true,
   "builtin": false,
@@ -16,7 +16,39 @@
   "channel": null,
   "overview_card_id": null,
   "has_settings": true,
+  "service": "codex",
+  "examples": [
+    "检查一下这个分支的改动有没有问题",
+    "把安装脚本改成可以重复运行"
+  ],
+  "abilities": [
+    "读写你添加的项目",
+    "在项目里运行命令",
+    "拿不准时把问题发给你"
+  ],
+  "limits": [
+    "只改分支目录里的文件，由你决定要不要合并"
+  ],
   "sections": [
+    {
+      "title": "装在哪",
+      "rows": [
+        {
+          "label": "开发机",
+          "value": "0.71.0",
+          "status": {
+            "ok": true,
+            "text": "能用"
+          }
+        },
+        {
+          "label": "Mac",
+          "value": "没装",
+          "action": "install_on_machine",
+          "action_label": "装"
+        }
+      ]
+    },
     {
       "title": "登录",
       "rows": [
@@ -54,15 +86,65 @@
     "id": "codex",
     "name": "Codex",
     "icon": "codex",
-    "default_model": "默认",
+    "default_model": "gpt-5.6-sol",
     "default_effort": "medium",
-    "model_choices": [
-      "默认"
-    ],
-    "effort_choices": [
-      "low",
-      "medium",
-      "high"
+    "models": [
+      {
+        "id": "gpt-5.6-sol",
+        "name": "GPT-5.6-Sol",
+        "description": "Codex 的默认模型，适合复杂的代码。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max",
+          "ultra"
+        ],
+        "default_effort": "medium",
+        "tier": null
+      },
+      {
+        "id": "gpt-5.6-terra",
+        "name": "GPT-5.6-Terra",
+        "description": "均衡，适合日常写代码。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default_effort": "medium",
+        "tier": null
+      },
+      {
+        "id": "gpt-5.6-luna",
+        "name": "GPT-5.6-Luna",
+        "description": "快，花费低。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default_effort": "low",
+        "tier": null
+      },
+      {
+        "id": "gpt-5.5",
+        "name": "GPT-5.5",
+        "description": "上一代，适合长时间运行的任务。",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "default_effort": "medium",
+        "tier": null
+      }
     ],
     "enabled": true,
     "plugin_id": "codex",

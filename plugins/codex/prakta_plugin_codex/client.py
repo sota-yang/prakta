@@ -135,6 +135,8 @@ class CodexClient(BufferedRun):
     async def _start_turn(self, text: str) -> None:
         assert self._spec is not None
         params: dict[str, Any] = {"threadId": self.session_id, "input": _input(text)}
+        if self._spec.model:
+            params["model"] = self._spec.model
         if self._spec.effort:
             params["effort"] = self._spec.effort
         self._turn_open = True
@@ -220,6 +222,11 @@ class CodexClient(BufferedRun):
             elif not (self._turn_open and self.turn_id and await self._steer(text)):
                 await self._start_turn(text)
         await self._maybe_idle()
+
+    async def configure(self, *, model: str, effort: str) -> None:
+        if self._spec is None:
+            raise RuntimeError("this run was never started")
+        self._spec = replace(self._spec, model=model or self._spec.model, effort=effort)
 
     async def _steer(self, text: str) -> bool:
         """Add ``text`` to the running turn; False when it ended meanwhile."""

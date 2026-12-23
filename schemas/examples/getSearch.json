@@ -106,35 +106,35 @@
         },
         {
           "id": "w502",
-          "title": "fix-502",
+          "title": "修上游超时引起的 502",
           "subtitle": "14:21",
           "state": "waiting",
           "action": "session:w502"
         },
         {
           "id": "r502",
-          "title": "fix-502",
+          "title": "看一遍 502 的改动",
           "subtitle": "14:22",
           "state": "idle",
           "action": "session:r502"
         },
         {
           "id": "wrewrite",
-          "title": "skeleton",
+          "title": "搭新服务的骨架",
           "subtitle": "13:30",
           "state": "running",
           "action": "session:wrewrite"
         },
         {
           "id": "wnoeta",
-          "title": "overview-cards",
+          "title": "让插件往首页放卡片",
           "subtitle": "12:50",
           "state": "running",
           "action": "session:wnoeta"
         },
         {
           "id": "tterm",
-          "title": "main",
+          "title": "装完打印版本号",
           "subtitle": "14:10",
           "state": "running",
           "action": "session:tterm"
@@ -143,7 +143,7 @@
     },
     {
       "kind": "agent",
-      "label": "Agent",
+      "label": "助手",
       "items": [
         {
           "id": "main",

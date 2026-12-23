@@ -533,8 +533,8 @@ class Agents(Facade):
             if machine not in main:
                 raise InvalidAgentFile(
                     f"agents/{agent_id}/SOUL.md 里的 machine: {machine} 不是主机器。"
-                    "Bot 自己跑命令、读写文件只在主机器上；要用别的机器，"  # noqa: RUF001
-                    "就在那台机器上开 Agent，或者让它用 ssh。删掉这一行或写主机器就行。"  # noqa: RUF001
+                    "助手自己跑命令、读写文件只在主机器上；要用别的机器，"  # noqa: RUF001
+                    "就在那台机器上开写代码的助手，或者让它用 ssh。删掉这一行或写主机器就行。"  # noqa: RUF001
                 )
 
     async def _check_build(self, updated: Mapping[str, soul.Parsed]) -> None:

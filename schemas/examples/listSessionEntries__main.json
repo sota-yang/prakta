@@ -76,7 +76,7 @@
         "name": "你"
       },
       "kind": "message",
-      "text": "noeta 加个口子：插件能往总览页放卡片，不只是放在一段对话里",
+      "text": "noeta 加个口子：插件能往首页放卡片，不只是放在一段对话里",
       "signature": {
         "via": "tg"
       },
@@ -144,7 +144,7 @@
         "icon": "person"
       },
       "kind": "handoff",
-      "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给总览页，外壳来画成卡片。",
+      "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给首页，外壳来画成卡片。",
       "handoff": {
         "direction": "spawn",
         "child_session_id": "wnoeta",

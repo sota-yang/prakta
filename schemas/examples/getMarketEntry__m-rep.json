@@ -1,18 +1,28 @@
 {
   "id": "m-rep",
   "kind": "capability",
-  "icon": "skill",
-  "name": "repetition_guard",
-  "desc": "同样参数的工具调用重复时，先停下来问",
+  "icon": "guard",
+  "name": "防重复操作",
+  "desc": "助手反复做同一件事时先停下来问你",
   "source": "initxy/noeta-plugins",
   "version": "1.0.0",
   "source_commit": "12081b9",
   "needs_after_install": [],
   "gives": [
     {
-      "what": "Agent",
+      "what": "写代码的助手",
       "detail": "重复调用前会停下来问"
     }
+  ],
+  "service": "repetition-guard",
+  "examples": [
+    "同一条命令失败 3 次就停下"
+  ],
+  "abilities": [
+    "查看助手的操作记录"
+  ],
+  "limits": [
+    "不会修改任何文件"
   ],
   "overview_card_on_install": null,
   "installed": false

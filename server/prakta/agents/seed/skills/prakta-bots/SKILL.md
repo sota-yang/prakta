@@ -4,7 +4,7 @@ description: 新建或修改 Bot 和它的定时任务。主人的消息以「�
 ---
 # 新建和修改 Bot
 
-界面上的 Bot 就是 CLI 里的 agent。命令写法见 `prakta-cli` 技能的「Bot、提问和渠道绑定」
+界面上叫「助手」，消息前缀里写作 Bot，CLI 里是 agent，三个是一回事；跟主人说话时用「助手」。命令写法见 `prakta-cli` 技能的「Bot、提问和渠道绑定」
 和「日程」两节；下面的 `$P` 是 `"${PRAKTA_CLI:-prakta}"`。Bot 的文件不在你的工作目录里，
 一律用命令改，不要直接写文件。
 

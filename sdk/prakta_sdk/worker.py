@@ -19,6 +19,11 @@ from .context import PluginContext
 from .events import WorkerEvent
 from .machine import Machine
 
+#: Every reasoning effort a model may name, weakest first.
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+#: The quick picks a worker may mark a model for (:attr:`ModelInfo.tier`).
+TIERS = ("fast", "balanced", "deep")
+
 
 @dataclass(frozen=True, slots=True)
 class ModelInfo:
@@ -26,9 +31,15 @@ class ModelInfo:
 
     id: str
     name: str = ""
+    #: The :data:`EFFORTS` it supports; empty when it takes none.
     effort: tuple[str, ...] = ()
     default: bool = False
     provider: str = ""
+    description: str = ""
+    #: What the engine uses when no effort is picked; "" when unknown.
+    default_effort: str = ""
+    #: The quick pick this model serves, one of :data:`TIERS`, or "".
+    tier: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +149,16 @@ class Run(ABC):
         protocol differences (absorbed vs queued) are the worker's concern.
         """
 
+    async def configure(self, *, model: str, effort: str) -> None:
+        """Use ``model`` and ``effort`` from the next turn on; an empty model
+        keeps the one it has, an empty effort leaves the choice to the engine.
+
+        A turn already running keeps what it started with. The new pair must
+        survive :meth:`state` / :meth:`Worker.attach`. Engines that cannot
+        change a session's model leave this unimplemented.
+        """
+        raise NotImplementedError(f"{type(self).__name__} cannot change its model")
+
     @abstractmethod
     async def answer(self, ask_id: str, answer: str) -> None:
         """Answer an :class:`Asked` event's question/permission.
@@ -169,14 +190,14 @@ class Worker(ABC):
 
     @abstractmethod
     def models(self) -> Sequence[ModelInfo]:
-        """The models this engine offers, from its built-in catalog and any
-        local configuration. May be empty when the engine reports none."""
+        """The models known without asking the engine: a built-in catalog and
+        any local configuration. Used until :meth:`check` reported some."""
 
     @abstractmethod
     async def check(self, machine: Machine) -> CheckResult:
         """Inspect the engine on ``machine``: install, version, login and
-        available models. Must be safe to call repeatedly and must not
-        start a run."""
+        available models (what the engine itself lists, where it can). Must
+        be safe to call repeatedly and must not start a run."""
 
     def install_argv(self, machine: Machine, *, upgrade: bool = False) -> Sequence[str] | None:
         """The official install/upgrade command the machine daemon should run.

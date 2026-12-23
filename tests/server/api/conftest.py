@@ -74,7 +74,7 @@ class ScriptedWorker(Worker):
         self.checks = 0
 
     def models(self) -> tuple[ModelInfo, ...]:
-        return (ModelInfo(id="scripted-model", default=True),)
+        return (ModelInfo(id="scripted-model", effort=("low", "medium", "high"), default=True),)
 
     async def check(self, machine: Any) -> CheckResult:
         self.checks += 1

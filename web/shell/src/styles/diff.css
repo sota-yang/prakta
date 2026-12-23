@@ -1,0 +1,54 @@
+/* changed lines, with room under each for a comment */
+.difflines{font:12.5px/21px var(--mono);padding:4px 0 12px;overflow-x:auto}
+.difflines > div{min-width:max-content}
+.ln{display:flex;white-space:pre;padding-right:16px}
+.ln .no{width:46px;flex:none;text-align:right;padding-right:12px;font:inherit;color:var(--fg3);user-select:none}
+.ln .g{width:16px;flex:none;color:var(--fg3);user-select:none}
+.ln.a{background:var(--okbg)} .ln.a .g{color:var(--ok)}
+.ln.d{background:var(--errbg)} .ln.d .g{color:var(--err)}
+.ln.h{padding:5px 0 5px 46px;color:var(--fg3)}
+.ln.pickable{cursor:pointer}
+.ln.pickable:hover{box-shadow:inset 3px 0 0 var(--acc)}
+.ln.pickable .no:is(:hover,:focus-visible){color:var(--acc)}
+.linecomment{position:sticky;left:46px;display:flex;align-items:flex-start;gap:6px;width:min(420px,calc(100cqw - 70px));margin:6px 0 8px 46px;padding:9px 6px 9px 12px;border-radius:10px;background:var(--raise);box-shadow:0 0 0 1px var(--line2),var(--sh1);font:14px/22px var(--sans);white-space:normal}
+.linecomment p{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.linecomment.writing{display:block;padding:10px 12px}
+.linecomment textarea{display:block;width:100%;border:0;outline:0;background:none;padding:0;resize:vertical;min-height:44px}
+.linecomment.writing > div{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+/* a branch's changes, one foldable row per file */
+.changes{display:flex;flex-direction:column;min-height:100%}
+.changelist{flex:1;min-height:0;container-type:inline-size}
+.changesum{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px 6px 16px;font-size:13.5px;border-bottom:1px solid var(--line)}
+.changesum .sp{flex:1}
+.changefile{border-bottom:1px solid var(--line);scroll-margin-top:4px}
+.changehead{display:flex;align-items:flex-start;gap:2px;padding-right:8px}
+.changehead:hover{background:var(--hover)}
+.changehead > button:first-child{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;padding:12px 8px 12px 16px;font-size:14px;line-height:21px}
+.changehead .cv{width:14px;height:14px;margin-top:4px;color:var(--fg3);transition:transform .16s}
+.changefile.open .cv{transform:rotate(90deg)}
+.changehead .x{flex:1;min-width:0}
+.changehead .why{display:block}
+.changehead .path{display:block;font-size:12.5px;overflow-wrap:anywhere}
+.changehead .path.sub{font-size:12px;line-height:18px;color:var(--fg3)}
+.changehead .ib{margin-top:7px;opacity:0}
+.changehead:is(:hover,:focus-within) .ib{opacity:1}
+.changefoot{position:sticky;bottom:0;padding:10px 12px 10px 16px;border-top:1px solid var(--line);background:var(--sheet);font-size:13.5px}
+.changefoot > * + *{margin-top:8px}
+.changesend{display:flex;align-items:center;gap:8px}
+.changesend .sp{flex:1}
+.changesend > .btn{flex:none}
+.changesend strong{font-weight:500}
+.changesend select{min-width:0;max-width:260px;height:28px;padding:0 6px;border:0;border-radius:8px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line2)}
+.lostcomments{color:var(--fg2)}
+.lostcomments .linecomment{position:static;width:auto;margin:6px 0 0}
+.changesview{padding:0 !important}
+.changesview .changes{max-width:1000px;margin:0 auto}
+/* files with their diffs inside something else */
+.diffs.wide{display:grid;gap:10px;min-width:0}
+.diff{border-radius:9px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;min-width:0}
+.diff .fh2{display:flex;gap:10px;padding:7px 14px;font:12.5px/20px var(--mono);border-bottom:1px solid var(--line)}
+.diff .fh2 .el{flex:1}
+.diff .difflines{max-height:460px;overflow:auto}
+@media (pointer:coarse){
+  .changehead .ib{opacity:1}
+}

@@ -68,7 +68,7 @@ describe("overlay keyboard focus", () => {
     render(<PaletteHarness />);
     const opener = screen.getByRole("button", { name: "搜索" });
     fireEvent.click(opener);
-    const input = await screen.findByPlaceholderText("找对话、分支、Bot");
+    const input = await screen.findByPlaceholderText("找对话、项目、助手");
     await waitFor(() => expect(input).toHaveFocus());
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() => expect(opener).toHaveFocus());

@@ -248,6 +248,16 @@ export class MockDb {
     return next;
   }
 
+  /** A setting of the session changed: no activity, so neither its time nor its unread mark move. */
+  patchSession(id: string, patch: Partial<Session>): Session | undefined {
+    const s = this.sessions.get(id);
+    if (!s) return undefined;
+    const next = { ...s, ...patch };
+    this.sessions.set(id, next);
+    this.publishSession(next);
+    return next;
+  }
+
   publishSession(session: Session) {
     this.emit(`session:${session.id}`, "upsert", { session });
     this.emit("sessions", "upsert", { session });
@@ -301,7 +311,6 @@ export class MockDb {
     if (changed) this.publishThing(changed);
   }
 
-  /** A project the owner added: with no branches yet the server lists it with the quiet ones. */
   /** A Bot created from the form or the CLI: listed, in the tree, with its 主对话. */
   addAgent(a: Agent) {
     this.agents = [...this.agents, a];
@@ -327,6 +336,7 @@ export class MockDb {
     return next;
   }
 
+  /** A project the owner added: with no branches yet the server lists it with the quiet ones. */
   addProject(project: Project) {
     this.tree = { ...this.tree, quiet_projects: [...(this.tree.quiet_projects ?? []), project] };
     this.publishDerived();
@@ -393,6 +403,7 @@ export class MockDb {
           worker_sessions,
           open_asks: asks,
           busy: all.some((s) => s.status === "running"),
+          dm: a.dm ? row(a.dm) : a.dm,
           dm_unread: (a.agent.dm_session_id ? this.sessions.get(a.agent.dm_session_id)?.unread : undefined) ?? a.dm_unread,
         };
       }),

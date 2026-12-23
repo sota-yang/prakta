@@ -1096,6 +1096,11 @@
       "status": "200"
     },
     {
+      "file": "pickSessionTarget.json",
+      "operationId": "pickSessionTarget",
+      "status": "200"
+    },
+    {
       "file": "getAbout.json",
       "operationId": "getAbout",
       "status": "200"
