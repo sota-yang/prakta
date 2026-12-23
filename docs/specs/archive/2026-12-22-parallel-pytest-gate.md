@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-22
 owner: prakta-36
 branch: perf/parallel-pytest
