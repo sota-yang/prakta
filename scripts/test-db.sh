@@ -13,7 +13,7 @@ if ! docker container inspect "$name" >/dev/null 2>&1; then
   docker run --detach --name "$name" \
     --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=prakta_test \
     --publish "127.0.0.1:$port:5432" postgres:16 \
-    -c max_connections=300 >/dev/null
+    -c max_connections=300 -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
 elif [ "$(docker container inspect --format '{{.State.Running}}' "$name")" != true ]; then
   docker start "$name" >/dev/null
 fi
