@@ -14,7 +14,9 @@ with a ``referencing`` registry so validation works fully offline.
 
 from __future__ import annotations
 
+import copy
 import json
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +34,9 @@ API_URI = "https://prakta.local/schemas/api.yaml"
 EVENTS_URI = "https://prakta.local/schemas/events.schema.json"
 
 
+@cache
 def load_api_spec() -> dict[str, Any]:
+    """The parsed document, shared by every caller: do not change it."""
     return yaml.safe_load(API_PATH.read_text())
 
 
@@ -49,8 +53,9 @@ def _rewrite_external_refs(node: Any) -> None:
             _rewrite_external_refs(item)
 
 
+@cache
 def build_registry() -> Registry:
-    api = load_api_spec()
+    api = copy.deepcopy(load_api_spec())
     _rewrite_external_refs(api)
     events = json.loads(EVENTS_PATH.read_text())
     return Registry().with_resources(
