@@ -28,7 +28,14 @@ if [ -z "${PRAKTA_TEST_DATABASE_URL:-}" ]; then
   PRAKTA_TEST_DATABASE_URL=$(scripts/test-db.sh)
   export PRAKTA_TEST_DATABASE_URL
 fi
-uv run --no-sync pytest
+# xdist workers get private databases via conftest.py. Eight is the measured
+# throughput sweet spot (more workers hit Postgres's connection limit without
+# shaving the long-tail tests); override with PYTEST_WORKERS (e.g. 1 = one worker).
+if [ -z "${PYTEST_WORKERS:-}" ]; then
+  ncpu=$(command -v nproc >/dev/null && nproc || echo 4)
+  if [ "$ncpu" -gt 8 ]; then PYTEST_WORKERS=8; else PYTEST_WORKERS="$ncpu"; fi
+fi
+uv run --no-sync pytest -n "$PYTEST_WORKERS"
 
 section "api types fresh"
 # Generate to a temp file and compare with the committed output; works before the

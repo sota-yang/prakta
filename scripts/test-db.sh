@@ -12,7 +12,8 @@ url="postgresql://postgres@127.0.0.1:$port/$db"
 if ! docker container inspect "$name" >/dev/null 2>&1; then
   docker run --detach --name "$name" \
     --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=prakta_test \
-    --publish "127.0.0.1:$port:5432" postgres:16 >/dev/null
+    --publish "127.0.0.1:$port:5432" postgres:16 \
+    -c max_connections=300 >/dev/null
 elif [ "$(docker container inspect --format '{{.State.Running}}' "$name")" != true ]; then
   docker start "$name" >/dev/null
 fi

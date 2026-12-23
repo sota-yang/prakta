@@ -37,7 +37,7 @@
 Run verbs from the repo root. A new gate goes into `scripts/check.sh`.
 
 - dev: `scripts/dev.sh` — `prakta serve` plus the Vite dev server, which proxies `/api` to it
-- test: `uv run pytest && pnpm -r test` — pytest needs `PRAKTA_TEST_DATABASE_URL`; `scripts/test-db.sh` starts a Postgres and prints one
+- test: `uv run pytest -n auto && pnpm -r test` — pytest needs `PRAKTA_TEST_DATABASE_URL`; `scripts/test-db.sh` starts a Postgres and prints one. xdist workers get private `_gwN` databases automatically; pass `-n 8` explicitly on a >8-core machine against an older test container (default `max_connections=100`). Plain `uv run pytest` stays serial for focused debugging. `scripts/check.sh` caps workers at `min(nproc, 8)` and honors `PYTEST_WORKERS` (e.g. `PYTEST_WORKERS=1`)
 - lint: `uv run ruff check && uv run ruff format --check && uv run pyright && pnpm -r typecheck && pnpm -r lint`
 - build: `pnpm -r build`
 - e2e: `scripts/e2e.sh`
