@@ -22,6 +22,7 @@ from typing import Any
 
 from prakta_sdk import (
     EFFORTS,
+    NEUTRAL_CWD,
     SERVER_ONLY_SKILLS,
     CheckResult,
     Machine,
@@ -263,7 +264,9 @@ class ClaudeCodeWorker(Worker):
         if version.code != 0:
             detail = (version.stderr or version.stdout).strip()
             return CheckResult(installed=False, detail=detail or "claude not found")
-        status = await capture(machine, [*self.command(), "auth", "status", "--json"], env=env)
+        status = await capture(
+            machine, [*self.command(), "auth", "status", "--json"], cwd=NEUTRAL_CWD, env=env
+        )
         try:
             auth = json.loads(status.stdout)
         except ValueError:

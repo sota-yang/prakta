@@ -21,6 +21,7 @@ from typing import Any
 
 from prakta_sdk import (
     EFFORTS,
+    NEUTRAL_CWD,
     SERVER_ONLY_SKILLS,
     CheckResult,
     Machine,
@@ -143,7 +144,7 @@ class CodexWorker(Worker):
         if version.code != 0:
             detail = (version.stderr or version.stdout).strip()
             return CheckResult(installed=False, detail=detail or "codex not found")
-        status = await capture(machine, [*base, "login", "status"], env=env)
+        status = await capture(machine, [*base, "login", "status"], cwd=NEUTRAL_CWD, env=env)
         text = (status.stdout + "\n" + status.stderr).strip()
         return CheckResult(
             installed=True,

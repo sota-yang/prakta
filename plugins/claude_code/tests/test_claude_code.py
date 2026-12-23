@@ -314,6 +314,15 @@ async def test_check_lists_the_models_the_cli_offers(machine: LocalMachine, tmp_
     assert (haiku.name, haiku.description, haiku.effort) == ("Haiku", "Fastest", ())
 
 
+async def test_the_cli_is_asked_away_from_the_owners_settings(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    await worker(script(tmp_path / "claude.py", LISTING_CLI)).check(machine)
+    asked = [(argv, cwd) for argv, cwd, _env in machine.spawned if "--version" not in argv]
+    assert len(asked) == 2  # login and models
+    assert {cwd for _argv, cwd in asked} == {"/"}
+
+
 async def test_a_cli_that_lists_nothing_reports_no_models(
     machine: LocalMachine, tmp_path: Path
 ) -> None:

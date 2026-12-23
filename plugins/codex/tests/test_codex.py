@@ -253,6 +253,9 @@ async def test_check_lists_the_models_codex_offers(machine: LocalMachine, tmp_pa
     assert (sol.id, sol.name, sol.description) == ("gpt-6.1-sol", "GPT-6.1-Sol", "Strongest")
     assert (sol.default, sol.effort, sol.default_effort) == (True, ("low", "ultra"), "medium")
     assert (older.default, older.effort) == (False, ())
+    # Not in the home directory, whose settings are the owner's.
+    asked = [cwd for argv, cwd, _env in machine.spawned if "--version" not in argv]
+    assert asked == ["/", "/"]
 
 
 async def test_the_configured_model_is_the_default(machine: LocalMachine, tmp_path: Path) -> None:

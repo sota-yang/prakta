@@ -35,6 +35,7 @@ from .events import (
     Usage,
 )
 from .machine import (
+    NEUTRAL_CWD,
     FileEntry,
     GitResult,
     Line,
@@ -103,6 +104,7 @@ __all__ = [
     "ENTRY_JOBS",
     "ENTRY_PANELS",
     "ENTRY_WORKERS",
+    "NEUTRAL_CWD",
     "SERVER_ONLY_SKILLS",
     "TIERS",
     "UI_API",

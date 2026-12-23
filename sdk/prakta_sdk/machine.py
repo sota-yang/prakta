@@ -167,6 +167,11 @@ async def capture(
     return GitResult(code, "\n".join(out), "\n".join(err))
 
 
+#: Where to ask an engine about itself. Engines apply the settings of the folder
+#: they start in, and the daemon's own, the home directory, has the owner's.
+NEUTRAL_CWD = "/"
+
+
 async def ask_engine(
     machine: Machine,
     argv: Sequence[str],
@@ -176,11 +181,11 @@ async def ask_engine(
     env: dict[str, str] | None = None,
     timeout: float = 10.0,
 ) -> dict[str, Any] | None:
-    """Start a JSON-lines engine, write ``messages`` and return the first
-    line ``is_reply`` accepts, then end the process. None when it exits,
-    fails to start or stays silent for ``timeout`` seconds."""
+    """Start a JSON-lines engine in :data:`NEUTRAL_CWD`, write ``messages`` and
+    return the first line ``is_reply`` accepts, then end the process. None when
+    it exits, fails to start or stays silent for ``timeout`` seconds."""
     try:
-        process = await machine.spawn(argv, env=env)
+        process = await machine.spawn(argv, cwd=NEUTRAL_CWD, env=env)
     except Exception:  # noqa: BLE001 - each Machine raises its own spawn error
         return None
 
