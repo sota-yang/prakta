@@ -1,0 +1,184 @@
+---
+status: active
+created: 2026-12-23
+owner: initxy
+branch: tasks-and-plugins
+---
+
+# Tasks as the unit of work, editable Bots, one plugin contract
+
+## Goal
+
+Prakta should be the one place the owner's work happens. Today the shell lists conversations, hides how a Bot is changed, and knows its plugins one by one. Rebuild it around three things:
+
+- **A task** is what the owner follows: one conversation, the Workers it started, and what came out of it.
+- **A Bot** is a set of files and switches the owner can see and change in one place.
+- **A plugin** only declares what it has. Every page is drawn from those declarations, so a new plugin needs no change to the shell or the server.
+
+The owner approved a clickable demo of this design (kept outside the repo, fake data). Its look and flow are the reference; what it decided is written down here.
+
+## Non-goals
+
+- New service plugins (mail, calendar, monitoring). The demo uses them to show the contract; each is its own later change.
+- Models of a relay inside Claude Code or Codex: those engines keep their own model settings.
+- Plugins shipping code to the browser. They hand the shell data shapes, as today.
+- Moving old data. Existing conversations stay readable; nothing is converted.
+- Wiping the owner's installation. That is a separate step with its own sign-off and a backup first.
+
+## Context
+
+- `things` attributes work to one root *message*, so a follow-up that starts a Worker becomes a second thing. A separate conversation can only be opened from the web (`Routing.start_web_task`); a Bot cannot open one.
+- The agent runtime already takes a strength per agent file and per task (`effort`: low, medium, high, xhigh, max) and can change model and strength from the next call on (`change_config`). Prakta never sets it.
+- On both OpenAI formats the runtime sends xhigh and max as `high`. On the Anthropic format it sends the level as asked.
+- `Workers._check_effort` refuses a level that an engine's own model list does not name.
+- Memory files are read from one flat folder; files in subfolders would never be recalled.
+- Skills are given to the runtime as folders, and every enabled plugin's skills, MCP servers and extensions load into every Bot.
+- `Asks.create_action_ask` already does "ask the owner, then run it once" for actions of the server's own blocks.
+- Nothing stores what a task produced.
+
+## Decisions
+
+### Tasks
+
+- **A task is a conversation of its own** (place kind `web_task`). All work rooted in it belongs to it: `things` attributes a cause inside a task to the task, not to the single message.
+- **Each Bot has one permanent main chat** (`owner_dm`), the same one in every channel. A question is answered there. Work asked for there opens a task at once, without asking first, and leaves a card that follows the task's state.
+- **Bots open tasks with the CLI**: `prakta task start --title … --prompt … [--project …]`. A Worker start from a main chat is refused with the hint to open a task. An approved start from a chat with outsiders opens a task too.
+- **The result goes back where it was asked.** Asked in the web, the card changes. Asked in another channel, the Bot also answers there.
+- **States**: waiting for the owner (an open ask in it or in one of its Workers), running, done and not seen, done. The left column shows only the first three, at most five; everything is under 任务 with search and filters. Scheduled runs are listed there and not in the left column.
+- **今天** starts with open decisions, first one unfolded; 一件一件处理 shows one at a time. Below come running work, today's results and the views plugins put on that page.
+- A task can be renamed, pinned, archived, marked unseen and handed to another Bot, which continues with its history.
+
+### Right pane
+
+- **The middle is for talking, the right for looking at one thing.** No output, Worker or plugin view → no pane. Nothing opened → 概况: goal, state, outputs, Workers, plugin views, memories used. Something opened → only that, with a way back.
+- A finished output opens by itself only while the pane shows 概况.
+- A Worker opens there with its own conversation and input box.
+
+### Outputs
+
+- **`outputs` is a new block**: an output belongs to a task and has versions; files live under `<data_dir>/outputs/`. Bots and Workers add one with `prakta output add <path> [--title …] [--replaces <id>]`, 50 MB at most.
+- Code changes are an output computed from the branch, not stored. They are there to be opened, folded per file, and never the focus.
+- **Every kind takes comments the same way**: point at a place, write a sentence, send them together. They reach the task's Bot as one message naming the output, its version and each place; the answer is a new version, and the owner can go back to an older one. There is no comment store beyond the message.
+- Built-in viewers: text and Markdown (select words, or correct them in place), HTML, images, diff. Any other kind shows name, size and download until a plugin opens it.
+- **HTML runs in a sandboxed frame with an opaque origin**: no cookies, no access to the shell or the API. Its files are served through a short-lived signed path.
+
+### Plugin contract (SDK `API = 2`)
+
+A manifest declares five things, and no page or block may name a plugin:
+
+- **Fields**: what to fill in. New types pick a thing of Prakta instead of asking for its name: `bot`, `project`, `machine`, `model`, `chat`, `time`, and `list`. `scope: bot` makes a field one value per Bot. Secrets stay as they are.
+- **Actions**: what can be done, with typed input, who may start it (owner, Bot) and whether the owner is asked first. Bots get them as tools; the owner gets the same action as a button wherever the plugin's rows or views show it. "Ask first" goes through `create_action_ask`.
+- **Events**: what the plugin reports (`ctx.emit`). A Bot's rule is "when this happens, do that" and opens a task. The same event key fires a rule once, and a rule fires at most 20 times an hour.
+- **Views**: what it shows and where: `home`, `page` (left column), `side` (beside a conversation), `message`. One `View` replaces `Card` and `Panel`. Shapes added: facts, metrics, agenda, form; a row can carry actions and a body.
+- **Brings**: engines, channels, jobs, skills, MCP servers, model sources and **openers**. An opener names file extensions and turns a file into a shape the shell draws; `pages` is a new shape for paged documents, with named spots that comments point at.
+
+`API = 1` plugins are refused with a message that says what to change. Bundled plugins move over in this work.
+
+### What a Bot may use
+
+- **Grants are kept by the server** (`prakta.agent_grants`: Bot, plugin, action, off / ask / allow), not in the Bot's files, so a Bot cannot widen its own reach. No row means the action's own default.
+- The plugin's page and the Bot's page edit the same rows.
+- A plugin switched off for a Bot takes its actions, MCP servers and skills away from that Bot. Skills can also be switched one by one.
+- The existing audience rule covers actions: owner-only unless the action says otherwise, whatever is granted.
+- Claude Code and Codex are plugins a Bot uses, not Bots.
+
+### Bots
+
+- The page has 聊天, 说明, 记忆, 能用什么, 群和私聊, 自动. The history of changes is in the ⋯ menu.
+- **说明** is `SOUL.md` shown by its sections and saved back to the same file. Beside it the owner can try a sentence; asking there for a change proposes an edit to accept or refuse. Trying never opens a task.
+- **The owner's identity is optional**: one `USER.md` for all Bots. A Bot can have its own words for who the owner is, as a section of its `SOUL.md`, and that section wins.
+- **记忆** shows folders, newest, and not used for 90 days, with search over title and text. The folder is the `metadata.folder` field of a memory, not a directory, so recall keeps working. Two memories that contradict each other are shown side by side to keep one.
+- Each recall or read of a memory is recorded with its task. That gives 用到的记忆 in 概况 (open one, correct it there) and "last used".
+- The daily tidy also sorts into folders, merges duplicates and drops what is outdated; each change is a commit that can be undone.
+- **群和私聊** replaces listing other people's conversations. It shows what needs a look (an open decision, an answer that probably missed), the chats this Bot answers in and when it wakes, and what people ask about. All conversations are one click away. "这句答得不对" writes a memory and can send a correction.
+- An answer probably missed when the same person writes again and a one-shot call on the default model reads it as a repeat or a complaint. Nothing is called for people who write once. What people ask about is grouped by one call an hour.
+- A Bot can be paused, copied and deleted. Deleting keeps its conversations and hands its chats to the main Bot. The main Bot can only be copied.
+
+### Models and strength
+
+- **Models come from source plugins** into one list for all pickers. The bundled source takes an address, a key and a format, reads the relay's own model list and reads it again every hour. Models the owner marks as usual come first; the rest are found by typing. A name two sources share is qualified with its source.
+- **One box picks model and strength**: five strengths on top (低 中 高 极高 最高), models below, no explanations. It is the same in the main chat, a new task, a running task, a Worker, a Bot's page and settings.
+- **Each level inherits until changed**: setting → Bot → task; for a Worker, its engine's setting. Changing the main chat's model changes the Bot's. A change applies from the next message.
+- **Every strength is offered on every model.** It is sent as asked; when the upstream refuses it, the call is repeated with the nearest lower one and that is remembered for the model. The owner never sees the refusal. The same goes for engines: the nearest level replaces the error in `_check_effort`.
+- Sending xhigh and max unchanged on the OpenAI formats needs an option in the runtime. Until it is released they go out as `high`.
+
+### Skills
+
+- One page beside 插件 lists every skill with who wrote it (owner, a Bot, a plugin, Prakta) and which Bots use it. It is not a plugin, because plugins bring skills too.
+
+### Shell
+
+- **No simple and pro mode.** One view at a time, no tab strip. What pro mode offered stays reachable where it belongs: branch, merge and files from a task's code changes and from the project's page, terminal from the project's menu, trace from the task's menu, usage in settings.
+- Left column: 今天, 新任务, tasks under way, Bots, plugin pages, projects, settings.
+- Green is the Bot's side (doing, done), orange is the owner's turn. Red is only for something broken.
+- Movement shows what changed: rows slide to their new place, answered decisions leave, replies appear as they are written. It can be switched off and follows the system's reduced-motion setting.
+- Words: Bot, 任务, Worker, 插件, 技能. 助手 is no longer used.
+- Notifications can be held at night; an ask marked urgent by its Bot still goes out.
+
+### First run
+
+- Without a model source the shell opens on connecting one. After that the main Bot asks what to call the owner, what they work on, which services to connect and which habits to keep. Every question can be skipped, and all of them at once.
+- The questions are fixed text, not model calls. Answers are written to `USER.md`, shown beside the chat as they come. It can be run again from settings.
+
+### Making a plugin
+
+- 做一个插件 has the owner say what to connect; a Bot writes a local plugin through a bundled skill. The page shows its manifest and, beside it, the settings, views and actions it will have. It is switched on by the owner, with the existing trust warning.
+
+## Plan
+
+Work on one branch in a separate worktree, merged once at the end. Every step leaves the gates green.
+
+- [ ] Fix the two tests that fail under load (see Progress log)
+- [ ] SDK and schema: `API = 2`, field types, `Action`, `ctx.emit`, `View`, model source, opener, new shapes
+- [ ] Plugins block: load the new kinds, per-Bot fields, grants table and API
+- [ ] Runtime host: actions as tools, per-Bot skills, MCP servers and extensions, ask-first through asks
+- [ ] Rules on events, beside schedules
+- [ ] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
+- [ ] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
+- [ ] Runtime option to send every strength unchanged; raise the pinned version
+- [ ] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
+- [ ] Outputs block, `prakta output`, signed serving, comments as one message
+- [ ] Memory: folders, use records, contradictions, tidy
+- [ ] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
+- [ ] Seed instructions and skills: when to open a task, how to add outputs, how to write a plugin
+- [ ] Shell: tokens, frame, left column, movement
+- [ ] Shell: today, tasks, task view, right pane, viewers and comments
+- [ ] Shell: Bot pages, skills, plugins, plugin workshop
+- [ ] Shell: model box, settings, first run
+- [ ] Opener plugin for slides, as proof that a new kind needs no shell change
+- [ ] Remove mode, tab strip and the replaced views and API
+- [ ] Mock data, unit tests, both e2e suites, screenshots at 1440 / 1100 / 390 px in both themes
+- [ ] Docs: `CONTEXT.md`, operations, plugin author guide
+
+## Acceptance criteria
+
+- Asking for work in the main chat, in the web and in a connected channel, opens one task without a question; every Worker and follow-up in it stays in that task; the result is reported where it was asked.
+- A question in the main chat opens no task.
+- A decision can be answered from 今天, from the task and one by one, and leaves all three at once.
+- A document, a web page, an image and a slide deck each open on the right and take comments; sending them yields a new version, and an older one can be restored.
+- A page produced by a Bot cannot read the shell's cookies or call its API (tested).
+- Installing a plugin that brings a view, an action, an event and an opener shows all four with no change to shell or server code. A test plugin proves it in the real-backend e2e.
+- Switching a plugin, an action or a skill off for one Bot takes it from that Bot's next message and from no other Bot; an ask-first action runs once, only after the owner agrees.
+- A Bot cannot change its own grants, and an outsider cannot reach an owner-only action.
+- With one model source connected, its models appear without typing a name. The main chat, a new task, a running task and a Worker each use the model and strength shown in their box, verified in the request sent.
+- All five strengths can be picked on every model; against an upstream that refuses one, the reply still arrives.
+- A Bot with 200 memories opens its page in under a second and finds one by a word in its text; the memories a task used are listed in its overview.
+- 群和私聊 lists an answer the person complained about, and no conversation that went fine.
+- On an empty data directory the first run ends in a working chat, also when every question is skipped.
+- No text in the shell says 助手, and no shell or server code outside `plugins/` names a plugin.
+- All gates green.
+
+## Risks
+
+- **Size.** Every block of the shell and most of the server change in one branch. The steps are ordered so the server side can be checked through API and CLI before the shell is rebuilt.
+- **Whether a Bot opens a task is the model's judgement.** Refusing Worker starts from the main chat catches the costly miss; the rest depends on the seed instructions and needs trying with the owner's default model.
+- **Which strengths a relay accepts is unknown** until it is tried with a real key. Some models take only some of them, and an upstream may ignore a level without saying so, which Prakta cannot see.
+- **Actions run in the server with the owner's reach.** Grants limit what a Bot can start, not what a plugin's code can do; the trust warning stays.
+- **Reading a deck needs a converter on the server.** Without one the slides plugin says so and the file stays a download.
+- `web/shell/dist` of the main checkout is what the running service serves: never build this work there.
+- Other installations with `API = 1` plugins lose them until those are updated.
+
+## Progress log
+
+- 2026-12-23: Design approved by the owner on the demo. Not started.
+- 2026-12-23: Baseline on aecd3c7: two tests failed once while other work ran beside them and passed alone: `plugins/codex/tests/test_codex.py::test_a_changed_model_and_effort_reach_the_next_turn` (10 of 10 alone) and `AgentDocView.test.tsx` "Ctrl+S saves" (5 of 5 alone).

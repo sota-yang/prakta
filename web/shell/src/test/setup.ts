@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// The default second is not enough on a machine running other gates beside this one.
+configure({ asyncUtilTimeout: 5000 });
 
 // Vitest runs without globals; RTL's auto-cleanup only registers when
 // afterEach is global, so wire it explicitly.

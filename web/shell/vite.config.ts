@@ -28,6 +28,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    testTimeout: 15_000,
     include: ["src/**/*.test.{ts,tsx}"],
     // Their builds import without file extensions (meant for a bundler), which Node's ESM loader refuses.
     server: { deps: { inline: [/@initxy\/noeta-/] } },

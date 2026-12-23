@@ -288,10 +288,10 @@ for line in sys.stdin:
         reply = {"thread": {"id": "t-1"}}
     if method == "turn/start":
         reply = {"turn": {"id": "turn-1"}}
-    print(json.dumps({"id": message["id"], "result": reply}), flush=True)
     if method in ("thread/start", "thread/resume", "turn/start"):
         params = message["params"]
         log.write(json.dumps([method, params.get("model"), params.get("effort")]) + "\\n")
+    print(json.dumps({"id": message["id"], "result": reply}), flush=True)
     if method == "turn/start":
         done = {"threadId": "t-1", "turn": {"id": "turn-1", "status": "completed"}}
         print(json.dumps({"method": "turn/completed", "params": done}), flush=True)
