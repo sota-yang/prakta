@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any, cast
 
 from psycopg import AsyncConnection
@@ -18,7 +19,13 @@ _API_WAKE = {"at": "mention", "all": "every_message"}
 _DB_WAKE = {"at": "at", "all": "all", "mention": "at", "every_message": "all"}
 
 
-async def _rows(conn: AsyncConnection[Any], sql: str, params: Sequence[Any] = ()) -> list[Row]:
+#: What ``LIKE`` would read as a pattern.
+_LIKE = re.compile(r"[%_\\]")
+
+
+async def _rows(
+    conn: AsyncConnection[Any], sql: str, params: Sequence[Any] | Mapping[str, Any] = ()
+) -> list[Row]:
     async with conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(cast(Any, sql), params)
         return await cur.fetchall() if cur.description else []
@@ -422,11 +429,66 @@ async def insert_message(conn: AsyncConnection[Any], row: Row) -> Row | None:
         conn,
         "INSERT INTO prakta.routing_messages (channel, chat_id, message_id, conversation_id,"
         " sender_id, sender_name, is_owner, text, reply_to_id, quoted_text, topic_id, sent_at,"
-        " status) VALUES (%(channel)s, %(chat_id)s, %(message_id)s, %(conversation_id)s,"
+        " status, asked) VALUES (%(channel)s, %(chat_id)s, %(message_id)s, %(conversation_id)s,"
         " %(sender_id)s, %(sender_name)s, %(is_owner)s, %(text)s, %(reply_to_id)s,"
-        " %(quoted_text)s, %(topic_id)s, %(sent_at)s, %(status)s)"
+        " %(quoted_text)s, %(topic_id)s, %(sent_at)s, %(status)s, %(asked)s)"
         " ON CONFLICT DO NOTHING RETURNING *",
-        cast(Any, row),
+        cast(Any, {"asked": False, **row}),
+    )
+
+
+async def chat_log(conn: AsyncConnection[Any], conv_id: str, limit: int) -> list[Row]:
+    """The last messages of an outside chat and what was sent into it, the
+    oldest first."""
+    rows = await _rows(
+        conn,
+        "SELECT * FROM ("
+        " SELECT received_at AS at, sender_id, sender_name AS who, text, asked, FALSE AS bot"
+        " FROM prakta.routing_messages WHERE conversation_id = %(conv)s"
+        " UNION ALL"
+        " SELECT created_at, '', '', text, FALSE, TRUE"
+        " FROM prakta.routing_sends WHERE conversation_id = %(conv)s"
+        ") said ORDER BY at DESC LIMIT %(limit)s",
+        {"conv": conv_id, "limit": limit},
+    )
+    return rows[::-1]
+
+
+async def askers(
+    conn: AsyncConnection[Any],
+    agent_id: str,
+    *,
+    since: datetime | None,
+    query: str,
+    before: datetime | None,
+    limit: int,
+) -> list[Row]:
+    """Who asked an agent something in its chats: one row per person and chat
+    with their first question since then, the latest to write first."""
+    return await _rows(
+        conn,
+        "SELECT * FROM ("
+        " SELECT m.conversation_id, m.sender_id, c.channel, c.chat_title, c.chat_kind,"
+        "  (array_agg(m.sender_name ORDER BY m.seq DESC))[1] AS who,"
+        "  (array_agg(m.text ORDER BY m.seq))[1] AS question,"
+        "  max(m.received_at) AS at, count(*) AS messages"
+        " FROM prakta.routing_messages m"
+        " JOIN prakta.routing_conversations c ON c.id = m.conversation_id"
+        " WHERE c.agent_id = %(agent)s AND c.place_kind = 'chat' AND m.asked AND NOT m.is_owner"
+        "  AND (%(since)s::timestamptz IS NULL OR m.received_at >= %(since)s)"
+        "  AND (%(query)s = '' OR m.text ILIKE %(like)s OR m.sender_name ILIKE %(like)s"
+        "       OR c.chat_title ILIKE %(like)s)"
+        " GROUP BY m.conversation_id, m.sender_id, c.channel, c.chat_title, c.chat_kind"
+        ") people WHERE (%(before)s::timestamptz IS NULL OR at < %(before)s)"
+        " ORDER BY at DESC, conversation_id, sender_id LIMIT %(limit)s",
+        {
+            "agent": agent_id,
+            "since": since,
+            "query": query,
+            "like": f"%{_LIKE.sub(lambda m: chr(92) + m.group(), query)}%",
+            "before": before,
+            "limit": limit,
+        },
     )
 
 

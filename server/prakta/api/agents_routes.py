@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import posixpath
 import re
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -14,11 +16,13 @@ from starlette.routing import BaseRoute
 
 from prakta.agents import AgentInfo, TreeNode
 
-from . import views
+from . import trials, views
 from .http import ApiError, body, created, no_content, not_found, ok, path, route, text
 
 if TYPE_CHECKING:
     from .facade import Api
+
+log = logging.getLogger("prakta.api")
 
 USER_MD = "USER.md"
 #: Short file ids the shell may use besides data-dir paths.
@@ -461,6 +465,18 @@ async def all_skills(api: Api) -> list[dict[str, Any]]:
     return items
 
 
+async def _asked(answer: Awaitable[str]) -> str:
+    """A model's answer, or the reason there is none as a refusal."""
+    try:
+        return await answer
+    except LookupError as exc:
+        reason = str(exc.args[0]) if exc.args else str(exc)
+        raise ApiError(422, "no_model", reason) from None
+    except Exception as exc:  # noqa: BLE001 -- whatever the provider raised is told to the owner
+        log.warning("asking a model for the owner failed: %s: %s", type(exc).__name__, exc)
+        raise ApiError(422, "model_failed", str(exc) or type(exc).__name__) from None
+
+
 def routes(api: Api) -> list[BaseRoute]:
     async def list_agents(request: Request) -> Response:
         return ok({"items": await agent_rows(api)})
@@ -507,6 +523,32 @@ def routes(api: Api) -> list[BaseRoute]:
     async def delete_agent(request: Request) -> Response:
         await api.agents.delete_agent(path(request, "agentId"))
         return no_content()
+
+    async def try_agent(request: Request) -> Response:
+        agent_id = path(request, "agentId")
+        await api.agents.get_agent(agent_id)
+        data = await body(request)
+        given = data.get("said")
+        said: list[trials.Said] = []
+        for one in given if isinstance(given, list) else ():
+            words = text(one, "text") if isinstance(one, dict) else None
+            if not words or not words.strip():
+                raise ApiError(422, "invalid", "said lists who said what")
+            said.append(("assistant" if one.get("by") == "bot" else "user", words))
+        if not said or said[-1][0] != "user":
+            raise ApiError(422, "invalid", "said ends with what the owner says")
+        answer = await _asked(trials.answer(api, agent_id, said, body=text(data, "persona")))
+        return ok({"text": answer})
+
+    async def reword_agent(request: Request) -> Response:
+        agent_id = path(request, "agentId")
+        await api.agents.get_agent(agent_id)
+        data = await body(request)
+        wish = text(data, "wish", required=True) or ""
+        if not wish.strip():
+            raise ApiError(422, "invalid", "wish says what should change")
+        persona = await _asked(trials.reword(api, agent_id, wish, body=text(data, "persona")))
+        return ok({"persona": persona})
 
     async def agent_things(request: Request) -> Response:
         return ok(await things_view(api, path(request, "agentId")))
@@ -661,6 +703,8 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/agents/{agentId}", update_agent, "PATCH"),
         route("/api/agents/{agentId}", delete_agent, "DELETE"),
         route("/api/agents/{agentId}/copy", copy_agent, "POST"),
+        route("/api/agents/{agentId}/trial", try_agent, "POST"),
+        route("/api/agents/{agentId}/reworded", reword_agent, "POST"),
         route("/api/agents/{agentId}/things", agent_things, "GET"),
         route(files, list_files, "GET"),
         route(files + "/{fileId:lazy}/history/{commitId}/revert", revert_file, "POST"),

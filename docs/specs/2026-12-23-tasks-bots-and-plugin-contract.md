@@ -139,7 +139,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
 - [x] Outputs block, `prakta output`, signed serving, comments as one message
 - [x] Memory: folders, use records, contradictions, tidy
-- [ ] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
+- [x] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
 - [ ] Seed instructions and skills: when to open a task, how to add outputs, how to write a plugin
 - [ ] Shell: tokens, frame, left column, movement
 - [ ] Shell: today, tasks, task view, right pane, viewers and comments
@@ -201,3 +201,5 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: The daily tidy now asks every Bot, but only one whose memories changed since it was last asked.
 - 2026-12-23: Found on the way: deleting a file a Bot wrote in the same turn failed, because Git refuses a path it never knew. Fixed with a test.
 - 2026-12-23: Pause, copy and delete done. A paused Bot takes no new work (messages of others wait as background, schedules and events are skipped); the owner still reaches it and tasks under way go on, because stopping them has a button of its own. A deleted Bot's id is never given again: its conversations are named by it. Its own rules go with it; unfinished tasks and chats go to the main Bot.
+- 2026-12-23: Chats with others done on the server. A person's words are judged 20 seconds after they stop writing, and only when they had asked the Bot and it had answered; someone who does not call the Bot by name is judged only within ten minutes of its answer. Thanking for a later answer clears the mark by itself.
+- 2026-12-23: Trying a Bot and having its instructions reworded are one call to its model each, outside any conversation and without tools. The proposal is the whole new text, compared and saved by the page, so nothing pending is stored.

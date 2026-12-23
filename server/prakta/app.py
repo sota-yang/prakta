@@ -39,6 +39,7 @@ from prakta.agents import AgentFileChangeGate, Agents
 from prakta.api import Api
 from prakta.asks import FILE_CHANGE, Asks
 from prakta.auth import Auth
+from prakta.chats import Chats
 from prakta.config import Config
 from prakta.db import Database
 from prakta.live import Live
@@ -77,6 +78,7 @@ class Container:
     tasks: Tasks
     outputs: Outputs
     memories: Memories
+    chats: Chats
     asks: Asks
     routing: Routing
     schedules: Schedules
@@ -141,6 +143,7 @@ class Container:
         await self.asks.start()
         await self.sessions.start()
         await self.tasks.start()
+        await self.chats.start()
         await self.api.start()
 
     async def stop(self) -> None:
@@ -148,6 +151,7 @@ class Container:
         so the pool and the SDK seam are always released."""
         try:
             for step in (
+                self.chats.stop,
                 self.tasks.stop,
                 self.sessions.stop,
                 self.workers.shutdown,
@@ -210,6 +214,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         db, machines, projects, plugins, things, live, routing, usage, data_dir=config.data_dir
     )
     asks = Asks(db, noeta_host, workers, routing, live, things)
+    chats = Chats(db, live, routing, models, asks, memories, usage)
     outputs = Outputs(db, live, routing, workers, projects, plugins)
     sessions = Sessions(
         db,
@@ -242,6 +247,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         routing.give_up_agent,
         schedules.give_up_agent,
         memories.give_up_agent,
+        chats.give_up_agent,
         plugins.grants.forget,
     ):
         agents.register_delete(give_up)
@@ -430,6 +436,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         tasks=tasks,
         outputs=outputs,
         memories=memories,
+        chats=chats,
         workers=workers,
         projects=projects,
         machines=machines,
@@ -460,6 +467,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         tasks=tasks,
         outputs=outputs,
         memories=memories,
+        chats=chats,
         asks=asks,
         routing=routing,
         schedules=schedules,

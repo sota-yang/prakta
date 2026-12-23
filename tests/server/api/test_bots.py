@@ -7,12 +7,22 @@ import asyncio
 from typing import Any
 
 import pytest
+from noeta.testing import reply
 
 from prakta_sdk import InboundMessage
 from tests.server.api.test_control_cli_http import _Sender
 from tests.spec.contract import assert_matches
 
 pytestmark = pytest.mark.asyncio
+
+
+class Kept(_Sender):
+    def __init__(self) -> None:
+        self.sent: list[Any] = []
+
+    async def send(self, msg: Any) -> str:
+        self.sent.append(msg)
+        return f"out-{len(self.sent)}"
 
 
 def said(text: str, message_id: str) -> InboundMessage:
@@ -97,3 +107,96 @@ async def test_what_is_left_of_a_deleted_bot(world: dict[str, Any]) -> None:
             if c["agent_id"] == "main" and c["place_kind"] == "chat"
         ]:
             await asyncio.sleep(0.02)
+
+
+async def test_chats_over_the_api(world: dict[str, Any]) -> None:
+    http, routing = world["http"], world["container"].routing
+    sender = Kept()
+    await routing.register_channel("bot", sender)
+    await routing.create_binding(
+        {"channel": "bot", "chat_id": "g1", "agent_id": "main", "wake_mode": "all"}
+    )
+    await routing.inbound(said("怎么换密钥", "m1"))
+    overview = await http.get("/api/agents/main/chats")
+    assert_matches("getChats", 200, overview.json())
+    assert overview.json()["people"] == 1
+    people = await http.get("/api/agents/main/chats/people", params={"q": "密钥", "limit": 5})
+    assert_matches("listChatPeople", 200, people.json())
+    [person] = people.json()["items"]
+    chat = f"/api/sessions/{person['session_id']}"
+    assert (await http.post(f"{chat}/posts", json={"text": "在后台换"})).status_code == 204
+    fixed = await http.post(f"{chat}/corrections", json={"right": "在「密钥」里换", "send": True})
+    assert fixed.status_code == 201, fixed.text
+    assert_matches("correctAnswer", 201, fixed.json())
+    assert [m.text for m in sender.sent if m.text != "ok"] == ["在后台换", "在「密钥」里换"]
+
+    for response, status in (
+        (await http.get("/api/agents/nobody/chats"), 404),
+        (await http.get("/api/agents/nobody/chats/people"), 404),
+        (await http.get("/api/agents/main/chats/people", params={"limit": 0}), 400),
+        (await http.get("/api/agents/main/chats/people", params={"cursor": "x"}), 422),
+        (await http.delete("/api/missed-answers/7"), 404),
+        (await http.delete("/api/missed-answers/x"), 404),
+        (await http.post(f"{chat}/posts", json={"text": " "}), 422),
+        (await http.post(f"{chat}/corrections", json={"right": "x", "send": "y"}), 422),
+        (await http.post(f"{chat}/corrections", json={"right": " "}), 422),
+        (await http.post("/api/sessions/none/posts", json={"text": "x"}), 404),
+    ):
+        assert response.status_code == status, response.text
+
+
+async def test_trying_and_rewording_instructions(world: dict[str, Any]) -> None:
+    http, model = world["http"], world["model"]
+    agents = world["container"].agents
+    model.steps.clear()
+    lost = await http.post("/api/agents/main/reworded", json={"wish": "x"})
+    assert (lost.status_code, lost.json()["error"]["code"]) == (422, "no_model")
+    await agents.set_header("main", "model", None)
+    await agents.write_user_md("Likes short answers.\n")
+    await agents.write_file("agents/main/memory/MEMORY.md", "- [Tea](tea.md)\n")
+    model.add(reply("在的。"))
+    tried = await http.post(
+        "/api/agents/main/trial",
+        json={
+            "persona": "Answer in Chinese.",
+            "said": [
+                {"by": "owner", "text": "hi"},
+                {"by": "bot", "text": "hello"},
+                {"by": "owner", "text": "在吗"},
+            ],
+        },
+    )
+    assert_matches("tryAgent", 200, tried.json())
+    assert tried.json()["text"] == "在的。"
+    request = model.requests[-1]
+    system = request.system[0].text
+    for part in ("Answer in Chinese.", "Likes short answers.", "[Tea](tea.md)", "is a trial"):
+        assert part in system
+    assert [(m.role, m.text) for m in request.messages] == [
+        ("user", "hi"),
+        ("assistant", "hello"),
+        ("user", "在吗"),
+    ]
+    assert (await http.get("/api/tasks")).json()["items"] == []
+
+    before = (await agents.read_soul("main")).body
+    model.add(reply("```markdown\n## 你是谁\n新的\n```"))
+    new = await http.post("/api/agents/main/reworded", json={"wish": "短一点"})
+    assert_matches("rewordAgent", 200, new.json())
+    assert new.json() == {"persona": "## 你是谁\n新的\n"}
+    asked = model.requests[-1].messages[0].text
+    assert before.strip() in asked and "短一点" in asked
+    assert (await agents.read_soul("main")).body == before
+
+    model.add(RuntimeError("busy"))
+    for where, body, status in (
+        ("main/reworded", {"wish": "x"}, 422),
+        ("main/reworded", {"wish": " "}, 422),
+        ("main/trial", {}, 422),
+        ("main/trial", {"said": [{"by": "bot", "text": "x"}]}, 422),
+        ("main/trial", {"said": [{"by": "owner"}]}, 422),
+        ("nobody/trial", {"said": [{"by": "owner", "text": "x"}]}, 404),
+        ("nobody/reworded", {"wish": "x"}, 404),
+    ):
+        refused = await http.post(f"/api/agents/{where}", json=body)
+        assert refused.status_code == status, refused.text

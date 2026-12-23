@@ -228,21 +228,22 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
     http.post("*/api/agents", async ({ request }) => {
       if (!signedIn) return unauthorized();
       const body = (await request.json()) as AgentCreate;
-      if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(body.id ?? "")) return invalid(`an agent id is lowercase letters, digits, - and _: '${body.id}'`);
+      const id = body.id ?? `bot-${db.agents.length + 1}`;
+      if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) return invalid(`an agent id is lowercase letters, digits, - and _: '${id}'`);
       if (!body.name?.trim()) return invalid("an agent needs a name");
-      if (db.agents.some((a) => a.id === body.id)) {
-        return HttpResponse.json({ error: { code: "conflict", message: `agent '${body.id}' already exists` } }, { status: 409 });
+      if (db.agents.some((a) => a.id === id)) {
+        return HttpResponse.json({ error: { code: "conflict", message: `agent '${id}' already exists` } }, { status: 409 });
       }
       const used = new Set(db.agents.map((a) => a.color));
       const agent: Agent = {
-        id: body.id,
+        id,
         name: body.name.trim(),
         color: body.color || (AGENT_COLORS.find(([key]) => !used.has(key)) ?? AGENT_COLORS[0]!)[0],
         model: body.model || (example<{ default_model: string }>("getModels")?.default_model ?? ""),
         order: db.agents.length,
         is_owner_assistant: false,
         description: body.description || null,
-        dm_session_id: `dm-${body.id}`,
+        dm_session_id: `dm-${id}`,
         skills: [],
         open_asks: 0,
         busy: false,

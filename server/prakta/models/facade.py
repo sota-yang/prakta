@@ -8,9 +8,9 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 
-from noeta.core.types import ModelRequest, SystemPart, user
+from noeta.core.types import Message, ModelRequest, SystemPart, Text, user
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -326,20 +326,26 @@ class Models(Facade):
         system: str,
         text: str,
         *,
+        before: Sequence[tuple[Literal["user", "assistant"], str]] = (),
+        model: str = "",
         schema: Mapping[str, Any] | None = None,
         timeout: float = 30.0,
+        max_tokens: int = ONE_SHOT_MAX_TOKENS,
     ) -> str:
-        """One call to the default model outside any conversation: ``system``
-        as its instructions, ``text`` as the user turn, ``schema`` the JSON
-        the answer must match; returns the reply's text. Raises
-        :class:`LookupError` when there is no model; the provider's errors
-        and ``TimeoutError`` pass through."""
-        model = await self.default_model()
+        """One call to ``model`` (the default one) outside any conversation:
+        ``system`` as its instructions, ``text`` as the user turn after what
+        was said ``before``, ``schema`` the JSON the answer must match;
+        returns the reply's text. Raises :class:`LookupError` when there is
+        no model; the provider's errors and ``TimeoutError`` pass through."""
+        model = model or await self.default_model()
         request = ModelRequest(
             model=model,
             system=[SystemPart(text=system)],
-            messages=[user(text)],
-            max_tokens=ONE_SHOT_MAX_TOKENS,
+            messages=[
+                *(Message(role=role, content=[Text(text=said)]) for role, said in before),
+                user(text),
+            ],
+            max_tokens=max_tokens,
             thinking=None,
             output_schema=dict(schema) if schema is not None else None,
         )

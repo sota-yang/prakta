@@ -17,8 +17,9 @@ import re
 import time
 import uuid
 import weakref
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any, cast
 
 from prakta import Facade
@@ -177,6 +178,7 @@ class Routing(Facade):
         self._callback_handlers: list[Callable[[Any], Any]] = []
         #: Returning True means the handler consumed a message (e.g. a numbered
         #: ask answer); it must not also reach the agent.
+        self._chat_listeners: list[Callable[[str, str], None]] = []
         self._inbound_handlers: list[Callable[[InboundMessage], Awaitable[bool]]] = []
 
     def register_callback_handler(self, handler: Callable[[Any], Any]) -> None:
@@ -190,6 +192,11 @@ class Routing(Facade):
     ) -> None:
         if handler not in self._inbound_handlers:
             self._inbound_handlers.append(handler)
+
+    def on_chat_message(self, listener: Callable[[str, str], None]) -> None:
+        """Call ``listener(conversation id, sender id)`` after someone other
+        than the owner wrote in a chat a Bot answers in."""
+        self._chat_listeners.append(listener)
 
     async def callback(self, event: Any) -> CallbackResult:
         """Dispatch a channel inline-button press to registered handlers."""
@@ -541,6 +548,7 @@ class Routing(Facade):
                         "topic_id": msg.topic_id,
                         "sent_at": msg.at,
                         "status": "delivering" if waking or mid_turn else "buffered",
+                        "asked": waking,
                     },
                 )
             if stored is None:
@@ -556,6 +564,9 @@ class Routing(Facade):
                 await self._deliver_wake(conv, msg, route, stored)
             elif mid_turn:
                 await self._deliver_injection(conv, msg, route, stored)
+        if route.place_kind == "chat" and not msg.is_owner:
+            for listener in self._chat_listeners:
+                listener(conv["id"], msg.sender_id)
 
     async def send(self, msg: OutboundMessage) -> str:
         """Send through the channel registered as ``msg.channel``; returns
@@ -931,6 +942,38 @@ class Routing(Facade):
         async with self.db.transaction() as conn:
             rows = await store.list_conversations(conn, agent_id=agent_id)
         return [store.conversation_view(row) for row in rows]
+
+    async def chat_log(self, conversation_id: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """The end of an outside chat, oldest first: ``at``, ``who``,
+        ``sender_id``, ``text``, ``asked`` (it called the Bot), ``bot``."""
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+            return await store.chat_log(conn, conv["id"], limit)
+
+    async def askers(
+        self,
+        agent_id: str,
+        *,
+        since: datetime | None = None,
+        query: str = "",
+        before: datetime | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """Who asked a Bot something in its chats, the latest first."""
+        async with self.db.transaction() as conn:
+            return await store.askers(
+                conn, agent_id, since=since, query=query.strip(), before=before, limit=limit
+            )
+
+    async def answering(self, conversation_ids: Iterable[str]) -> set[str]:
+        """The conversations whose Bot is in the middle of a turn."""
+        busy = set()
+        async with self.db.transaction() as conn:
+            rows = [await store.get_conversation(conn, one) for one in set(conversation_ids)]
+        for row in rows:
+            if row is not None and await self._mid_turn(row):
+                busy.add(str(row["id"]))
+        return busy
 
     async def notification_topic(
         self, conversation_id: str, channel: str, chat_id: str

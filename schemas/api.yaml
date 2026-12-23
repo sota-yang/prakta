@@ -3709,6 +3709,259 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/chats:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: getChats
+      summary: A Bot's chats with other people at a glance.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatsOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/chats/people:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: listChatPeople
+      summary: Who asked a Bot something, the latest first.
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          description: Finds people, chats and words at all times.
+      - name: topic
+        in: query
+        schema:
+          type: string
+          description: One of today's topics.
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChatPerson'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/missed-answers/{missedId}:
+    parameters:
+    - name: missedId
+      in: path
+      required: true
+      schema:
+        type: string
+    delete:
+      tags:
+      - agents
+      operationId: dismissMissedAnswer
+      summary: The owner had a look at an answer that seemed to miss.
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/posts:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - sessions
+      operationId: postToChat
+      summary: Answer in an outside chat in the Bot's name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - text
+              properties:
+                text:
+                  type: string
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/sessions/{sessionId}/corrections:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - sessions
+      operationId: correctAnswer
+      summary: 'An answer was wrong: the Bot remembers the right one and, when asked, tells the chat.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - right
+              properties:
+                right:
+                  type: string
+                question:
+                  type: string
+                wrong:
+                  type: string
+                  description: What the Bot had answered.
+                send:
+                  type: boolean
+                  description: Also post the right answer into the chat.
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/trial:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    post:
+      tags:
+      - agents
+      operationId: tryAgent
+      summary: What the Bot would answer, with instructions not saved yet. Nothing is started or kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - said
+              properties:
+                persona:
+                  type: string
+                  description: Instructions to try instead of the saved ones.
+                said:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - by
+                    - text
+                    properties:
+                      by:
+                        type: string
+                        enum:
+                        - owner
+                        - bot
+                      text:
+                        type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                properties:
+                  text:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/reworded:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    post:
+      tags:
+      - agents
+      operationId: rewordAgent
+      summary: The Bot's instructions with a wish of the owner worked in, for them to accept or not.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - wish
+              properties:
+                wish:
+                  type: string
+                persona:
+                  type: string
+                  description: Instructions to change instead of the saved ones.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - persona
+                properties:
+                  persona:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
 components:
   securitySchemes:
     cookieAuth:
@@ -8863,3 +9116,124 @@ components:
             type: boolean
           written:
             type: boolean
+    ChatsOverview:
+      type: object
+      required:
+      - people
+      - answering
+      - look
+      - places
+      - topics
+      properties:
+        people:
+          type: integer
+          description: How many asked the Bot something today.
+        answering:
+          type: integer
+        look:
+          type: array
+          items:
+            type: object
+            required:
+            - kind
+            - id
+            - session_id
+            - who
+            - question
+            - why
+            - at
+            properties:
+              kind:
+                type: string
+                enum:
+                - ask
+                - missed
+              id:
+                type: string
+                description: The ask, or the missed answer.
+              session_id:
+                type: string
+              who:
+                type: string
+              question:
+                type: string
+              why:
+                type:
+                - string
+                - 'null'
+              at:
+                type: string
+                format: date-time
+          description: 'What needs the owner: open questions, and answers somebody seems unhappy with.'
+        places:
+          type: array
+          items:
+            type: object
+            required:
+            - binding
+            - today
+            properties:
+              binding:
+                $ref: '#/components/schemas/Binding'
+              today:
+                type: integer
+                description: Messages to the Bot there today.
+        topics:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - count
+            properties:
+              name:
+                type: string
+              count:
+                type: integer
+          description: What people ask about today, the most asked first.
+      description: A Bot's chats with other people, today.
+    ChatPerson:
+      type: object
+      required:
+      - session_id
+      - who
+      - chat
+      - chat_kind
+      - channel
+      - question
+      - at
+      - state
+      - topic
+      properties:
+        session_id:
+          type: string
+        who:
+          type: string
+        chat:
+          type:
+          - string
+          - 'null'
+        chat_kind:
+          type: string
+          enum:
+          - group
+          - dm
+        channel:
+          type: string
+        question:
+          type: string
+        at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - waiting
+          - missed
+          - answering
+          - answered
+        topic:
+          type:
+          - string
+          - 'null'
+      description: Someone who asked a Bot something in a chat.

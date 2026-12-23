@@ -22,6 +22,7 @@ from prakta import Facade
 from prakta.agents import Agents
 from prakta.asks import Asks
 from prakta.auth import Auth
+from prakta.chats import Chats
 from prakta.config import Config
 from prakta.db import Database
 from prakta.live import Live
@@ -45,6 +46,7 @@ from . import (
     actions_routes,
     agents_routes,
     asks_routes,
+    chats_routes,
     machines_routes,
     memories_routes,
     outputs_routes,
@@ -101,6 +103,7 @@ class Api(Facade):
         tasks: Tasks,
         outputs: Outputs,
         memories: Memories,
+        chats: Chats,
         workers: Workers,
         projects: Projects,
         machines: Machines,
@@ -124,6 +127,7 @@ class Api(Facade):
         self.tasks = tasks
         self.outputs = outputs
         self.memories = memories
+        self.chats = chats
         self.workers = workers
         self.projects = projects
         self.machines = machines
@@ -220,6 +224,7 @@ class Api(Facade):
             *tasks_routes.routes(self),
             *outputs_routes.routes(self),
             *memories_routes.routes(self),
+            *chats_routes.routes(self),
             *asks_routes.routes(self),
             *plugins_routes.routes(self),
             *actions_routes.routes(self),
