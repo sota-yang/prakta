@@ -259,12 +259,9 @@ async def test_a_model_change_applies_from_the_next_turn(world: World) -> None:
         "replay", project_id="shop", prompt="hi", model="big", effort="high"
     )
     await workers.wait_idle(session_id, timeout=20)
-    with pytest.raises(ValueError, match="'high'"):
-        await workers.configure(session_id, model="small")
-
-    await workers.configure(session_id, model="small", effort="")
+    await workers.configure(session_id, model="small")
     session = await workers.get_session(session_id)
-    assert (session["model"], session["effort"]) == ("small", "")
+    assert (session["model"], session["effort"]) == ("small", "high")
     world.worker.next_turn(transcript("cc-error-401"))
     await workers.send(session_id, "go on")
     await workers.wait_idle(session_id, timeout=20)
@@ -272,13 +269,20 @@ async def test_a_model_change_applies_from_the_next_turn(world: World) -> None:
     assert resumed[resumed.index("--model") + 1] == "small" and "--effort" not in resumed
 
 
-async def test_an_effort_the_model_does_not_take_is_refused_at_start(world: World) -> None:
+@pytest.mark.parametrize("model", ["big", ""])
+async def test_an_engine_gets_the_nearest_level_it_has(world: World, model: str) -> None:
     workers = world.workers()
-    world.worker.listed = (ModelInfo("big", effort=("low",), default=True),)
+    world.worker.listed = (ModelInfo("big", effort=("low", "high"), default=True),)
     await workers.check("replay", "local")
-    with pytest.raises(ValueError, match="'max'"):
-        await workers.start("replay", project_id="shop", prompt="hi", model="big", effort="max")
-    assert world.worker.started == []
+    world.worker.queue.append(transcript("cc-error-401"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", model=model, effort="max"
+    )
+    await workers.wait_idle(session_id, timeout=20)
+    started = world.machine.spawned[-1][0]
+    assert started[started.index("--effort") + 1] == "high"
+    # What was picked is what the owner sees.
+    assert (await workers.get_session(session_id))["effort"] == "max"
 
 
 async def test_a_connecting_machine_is_asked_for_its_models(world: World) -> None:
@@ -301,15 +305,6 @@ async def test_an_engine_that_does_not_answer_keeps_its_last_list(world: World) 
     assert [m["id"] for m in (await workers.list_workers())[0]["models"]] == ["newest"]
     [seen] = workers.last_checks("local")
     assert (seen["worker"], seen["installed"]) == ("replay", True)
-
-
-async def test_an_effort_without_a_model_is_checked_against_the_default(world: World) -> None:
-    workers = world.workers()
-    world.worker.listed = (ModelInfo("big", effort=("low",), default=True),)
-    await workers.check("replay", "local")
-    with pytest.raises(ValueError, match="'ultra'"):
-        await workers.start("replay", project_id="shop", prompt="hi", effort="ultra")
-    assert world.worker.started == []
 
 
 async def test_restart_attaches_after_the_last_stored_line(world: World) -> None:

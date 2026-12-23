@@ -44,7 +44,7 @@ async def test_conversations_list_and_read(
     world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     container = world["container"]
-    scripted = container.models.provider_for("scripted-model")
+    scripted = world["model"]
     scripted.steps.clear()
     scripted.add(
         reply("我看一下。", ("Bash", {"command": "echo 1284 upstream timeouts"})),
@@ -129,7 +129,7 @@ async def test_outsider_conversations_only_on_request_and_framed_as_untrusted(
     world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     container = world["container"]
-    scripted = container.models.provider_for("scripted-model")
+    scripted = world["model"]
     scripted.steps.clear()
     scripted.add(reply("你好。"), reply("收到，我看看。"))
     own = (await container.routing.owner_message("早", agent_id="main")).conversation_id

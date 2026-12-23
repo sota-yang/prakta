@@ -43,7 +43,7 @@ from prakta.config import Config
 from prakta.db import Database
 from prakta.live import Live
 from prakta.machines import Machines, TerminalPlace
-from prakta.models import Models
+from prakta.models import Models, Source
 from prakta.noeta_host import NoetaHost, Reach
 from prakta.ops import Ops, OpsToolsExtension
 from prakta.plugins import RUN_ACTION, PluginActions, Plugins
@@ -96,11 +96,12 @@ class Container:
         await self.usage.load_timezone()
         await self.ops.load_settings()
         self.noeta_host.protect(await self.ops.backup_dir())
-        await self.models.start()
         await self.live.start()
         # The daemon hub is the ASGI WebSocket endpoint; its connection table
         # is served by the API app, so there is no background loop to start.
         await self.plugins.start()
+        # Most models come from plugins.
+        await self.models.start()
         # Channel plugins run under the host (plugins.start queued their
         # noeta channels); routing needs their senders before the host
         # launches the channel tasks.
@@ -123,6 +124,7 @@ class Container:
             agents=specs,
             provider=self.models.provider_for,
             default_model=default_model,
+            default_effort=self.models.default_effort,
         )
         await self.schedules.start()
         await self.schedules.seed_builtin(
@@ -185,7 +187,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
 
     auth = Auth(db, secrets_path=config.secrets_path)
     live = Live(db)
-    models = Models(db, auth)
+    models = Models(db)
     machines = Machines(db, live)
     noeta_host = NoetaHost(db, models)
     plugins = Plugins(db, auth, noeta_host, data_dir=config.data_dir)
@@ -356,9 +358,24 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         # The owner picks or changes the default model in settings; agents
         # whose SOUL.md names none take it from their next turn.
         with contextlib.suppress(LookupError):
-            noeta_host.set_default_model(await models.default_model())
+            noeta_host.set_defaults(await models.default_model(), models.default_effort)
 
+    async def _model_sources() -> list[Source]:
+        return [
+            Source(
+                id=s.plugin if s.name == s.plugin else f"{s.plugin}.{s.name}",
+                title=s.title,
+                plugin=s.plugin,
+                icon=s.icon,
+                found=s.source,
+                error=s.error,
+            )
+            for s in await plugins.model_sources()
+        ]
+
+    models.register_sources(_model_sources)
     models.on_change(_apply_default_model)
+    plugins.on_change(models.refresh)
     plugins.on_change(_refresh_skill_dirs)
     plugins.on_change(_refresh_mcp_servers)
     plugins.on_change(noeta_host.reach_changed)

@@ -415,6 +415,7 @@ async def test_tree_orders_owner_first_then_name(world: World) -> None:
             color=None,
             icon=None,
             model=None,
+            effort=None,
             machine=None,
             mcp_servers=(),
             skills=(),

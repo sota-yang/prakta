@@ -31,6 +31,7 @@ from noeta.core.channel import deliver as noeta_deliver
 from noeta.core.errors import Fatal, UnknownTask
 from noeta.core.provider import Provider
 from noeta.core.store import TaskRow
+from noeta.host.app import change_config
 from noeta.host.pending import card_title, choices, pending_tree
 
 from prakta import Facade, config
@@ -141,9 +142,14 @@ class NoetaHost(Facade):
         #: Outsider conversation ids, read synchronously by each task's exec env.
         self._outsiders: set[str] = set()
         self._default_model: str | None = None
+        self._default_effort: str | None = None
+        #: Agent -> the model and strength it was built with.
+        self._runs_on: dict[str, dict[str, str]] = {}
         self._gate = PluginGate((), EVERYTHING)
         self._made: dict[Any, Extension] = {}
-        self._hooks = HostHooks(self._report_turn_end, self._report_usage, self.is_outsider)
+        self._hooks = HostHooks(
+            self._report_turn_end, self._report_usage, self.is_outsider, self.runs_on
+        )
         self._fence = OutsiderFence(
             self.is_outsider, lambda: secrets_deny_rules(self.secrets_path, self._private_dirs)
         )
@@ -165,13 +171,14 @@ class NoetaHost(Facade):
         agents: Sequence[AgentSpec],
         provider: ProviderLike,
         default_model: str | None = None,
+        default_effort: str | None = None,
     ) -> None:
         """Create the store and LocalApp and start its worker and channels.
 
         ``provider`` is a noeta Provider or a ``model -> Provider`` function
-        (from the models block); ``default_model`` is the model of agents
-        whose ``SOUL.md`` names none (the models block's default when
-        omitted). Registered extension factories are built here.
+        (from the models block); ``default_model`` and ``default_effort``
+        are for agents whose ``SOUL.md`` names none (the model is the models
+        block's default when omitted). Registered extension factories are built here.
         """
         if self.app is not None:
             raise RuntimeError("the noeta host is already started")
@@ -179,6 +186,7 @@ class NoetaHost(Facade):
             with contextlib.suppress(LookupError):  # no model yet: set later
                 default_model = await self.models.default_model()
         self._default_model = default_model
+        self._default_effort = default_effort
         self._extensions = [(plugin, factory()) for plugin, factory in self._extension_factories]
         self._gate = PluginGate(self._extensions, self._reach)
         self._specs = {spec.id: spec for spec in agents}
@@ -280,13 +288,26 @@ class NoetaHost(Facade):
         one of them. Takes effect from each task's next turn."""
         self._rebuild()
 
-    def set_default_model(self, model: str) -> None:
-        """The model of agents whose ``SOUL.md`` names none, from their next
-        turn on."""
-        if model == self._default_model:
+    def set_defaults(self, model: str, effort: str) -> None:
+        """The model and strength of agents whose ``SOUL.md`` names none,
+        from their next turn on."""
+        if (model, effort) == (self._default_model, self._default_effort):
             return
-        self._default_model = model
+        self._default_model, self._default_effort = model, effort
         self._rebuild()
+
+    def runs_on(self, state: Any) -> dict[str, str]:
+        """The ``model`` and ``effort`` a task's next call uses: picked for
+        the task, else its Bot's, else the defaults."""
+        own = {k: str(state.config[k]) for k in ("model", "effort") if state.config.get(k)}
+        return {**self._runs_on.get(state.agent, {}), **own}
+
+    async def pick_model(self, task_id: str, *, model: str, effort: str) -> None:
+        """Run a task on ``model`` and ``effort`` from its next call; empty
+        follows its Bot again."""
+        await change_config(
+            self._client(), task_id, {"model": model or None, "effort": effort or None}
+        )
 
     @property
     def default_model(self) -> str | None:
@@ -318,9 +339,10 @@ class NoetaHost(Facade):
         return spec.memory_dir if spec is not None else None
 
     def _build(self, specs: Iterable[AgentSpec], model: str) -> list[Any]:
-        return build(
+        built = build(
             specs,
             model=model,
+            effort=self._default_effort,
             extensions=[
                 *self._extensions,
                 *(("", ext) for ext in (self._hooks, self._fence, self._gate)),
@@ -331,6 +353,10 @@ class NoetaHost(Facade):
             outsider=self.is_outsider,
             reach=self._reach,
         )
+        self._runs_on = {
+            a.name: {"model": a.model, **({"effort": a.effort} if a.effort else {})} for a in built
+        }
+        return built
 
     # ---------------------------------------------------------------- seams
 

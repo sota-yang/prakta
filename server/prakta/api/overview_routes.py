@@ -132,6 +132,7 @@ async def tree(api: Api) -> dict[str, Any]:
     model = await views.default_model(api)
     for agent in out["agents"]:
         agent["agent"]["model"] = agent["agent"].get("model") or model
+        agent["agent"]["effort"] = agent["agent"].get("effort") or api.models.default_effort
         for row in [*agent["sessions"], *(agent.get("worker_sessions") or [])]:
             _fill_session_row(row, sessions.get(row["id"]))
     for project in out["projects"]:

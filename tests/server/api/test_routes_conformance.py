@@ -74,9 +74,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     branch_id = branch["id"]
     await c.projects.write_branch_file(branch_id, "src/app.py", "print('fixed')\n")
 
-    # The fixture already registered a scripted provider + default model.
-    await c.models.set_default_model("scripted-model")
-
     # Binding + channel people.
     await c.routing.create_binding(
         {
@@ -315,20 +312,16 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
 
     r = await http.get("/api/models")
     assert_matches("getModels", 200, r.json())
-    r = await http.put("/api/models/default", json={"model": "scripted-model"})
+    r = await http.put("/api/models/default", json={"model": "scripted-model", "effort": "max"})
     assert_matches("setDefaultModel", 200, r.json())
-
-    r = await http.get("/api/providers")
-    assert_matches("listProviders", 200, r.json())
-    r = await http.post(
-        "/api/providers",
-        json={"name": "P2", "kind": "scripted", "models": ["m2"]},
-    )
-    assert r.status_code == 201, r.text
-    assert_matches("createProvider", 201, r.json())
-    provider_id = r.json()["id"]
-    r = await http.patch(f"/api/providers/{provider_id}", json={"name": "P2 renamed"})
-    assert_matches("updateProvider", 200, r.json())
+    assert r.json()["default_effort"] == "max"
+    r = await http.put("/api/models/default", json={"model": "no-such-model"})
+    assert r.status_code == 422, r.text
+    r = await http.put("/api/models/usual", json={"model": "scripted-model", "usual": True})
+    assert_matches("setUsualModel", 200, r.json())
+    assert r.json()["models"][0]["usual"] is True
+    r = await http.post("/api/models/refresh")
+    assert_matches("refreshModels", 200, r.json())
 
     # ------------------------------------------------------------ machines
     r = await http.get("/api/machines")

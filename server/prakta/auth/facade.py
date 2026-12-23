@@ -209,24 +209,6 @@ class Auth(Facade):
         """The secrets accessor for one plugin's namespace."""
         return PluginSecrets(self._store, plugin)
 
-    async def provider_key(self, provider_id: str) -> str:
-        """A model provider's API key, or ``""``."""
-        data = await self._store.read()
-        value = data.get("providers", {}).get(provider_id, "")
-        return value if isinstance(value, str) else ""
-
-    async def set_provider_key(self, provider_id: str, key: str) -> None:
-        def change(data: dict[str, Any]) -> None:
-            data.setdefault("providers", {})[provider_id] = key
-
-        await self._store.update(change)
-
-    async def delete_provider_key(self, provider_id: str) -> None:
-        def change(data: dict[str, Any]) -> None:
-            data.get("providers", {}).pop(provider_id, None)
-
-        await self._store.update(change)
-
     # -- HTTP ------------------------------------------------------------
 
     def middleware(self, *, open_paths: Sequence[str] = ()) -> Middleware:

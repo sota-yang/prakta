@@ -172,24 +172,26 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok(await api.models.config())
 
     async def set_default_model(request: Request) -> Response:
-        model = text(await body(request), "model", required=True) or ""
+        data = await body(request)
         try:
-            await api.models.set_default_model(model)
-        except KeyError:
-            raise ApiError(422, "invalid", f"no enabled model {model!r}") from None
+            await api.models.set_default(model=text(data, "model"), effort=text(data, "effort"))
+        except (KeyError, ValueError) as exc:
+            raise ApiError(422, "invalid", str(exc.args[0])) from None
         return ok(await api.models.config())
 
-    async def list_providers(request: Request) -> Response:
-        return ok({"items": await api.models.list_providers()})
+    async def set_usual_model(request: Request) -> Response:
+        data = await body(request)
+        try:
+            await api.models.set_usual(
+                text(data, "model", required=True) or "", bool(data.get("usual"))
+            )
+        except KeyError as exc:
+            raise ApiError(422, "invalid", str(exc.args[0])) from None
+        return ok(await api.models.config())
 
-    async def create_provider(request: Request) -> Response:
-        return created(await api.models.create_provider(await body(request)))
-
-    async def update_provider(request: Request) -> Response:
-        provider = await api.models.update_provider(
-            path(request, "providerId"), await body(request)
-        )
-        return ok(provider)
+    async def refresh_models(request: Request) -> Response:
+        await api.models.refresh()
+        return ok(await api.models.config())
 
     machine = "/api/machines/{machineId}"
     return [
@@ -203,7 +205,6 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/workers/{workerId}", update_worker, "PATCH"),
         route("/api/models", get_models, "GET"),
         route("/api/models/default", set_default_model, "PUT"),
-        route("/api/providers", list_providers, "GET"),
-        route("/api/providers", create_provider, "POST"),
-        route("/api/providers/{providerId}", update_provider, "PATCH"),
+        route("/api/models/usual", set_usual_model, "PUT"),
+        route("/api/models/refresh", refresh_models, "POST"),
     ]

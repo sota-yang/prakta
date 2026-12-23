@@ -9,7 +9,6 @@ import type {
   Effort,
   PanelData,
   ProjectCreate,
-  ProviderCreate,
   ScheduleCreate,
   ScheduleUpdate,
   SessionCreate,
@@ -1123,14 +1122,6 @@ export function useUpdateBinding() {
 
 export function useChannels() {
   return useQuery({ queryKey: ["channels"] as const, queryFn: async () => must(await api.GET("/api/channels")), staleTime: 60_000 });
-}
-
-export function useCreateProvider() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: ProviderCreate) => must(await api.POST("/api/providers", { body })),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.models }),
-  });
 }
 
 /** Chats a message came from without a binding, latest first. */

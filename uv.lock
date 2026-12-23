@@ -14,6 +14,7 @@ members = [
     "prakta-plugin-feishu-own",
     "prakta-plugin-github-prs",
     "prakta-plugin-memory-tidy",
+    "prakta-plugin-model-relay",
     "prakta-plugin-news",
     "prakta-plugin-noeta-worker",
     "prakta-plugin-telegram",
@@ -862,6 +863,21 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "prakta-sdk", editable = "sdk" }]
+
+[[package]]
+name = "prakta-plugin-model-relay"
+version = "0.1.0"
+source = { editable = "plugins/model_relay" }
+dependencies = [
+    { name = "httpx" },
+    { name = "prakta-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx" },
+    { name = "prakta-sdk", editable = "sdk" },
+]
 
 [[package]]
 name = "prakta-plugin-news"

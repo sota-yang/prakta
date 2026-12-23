@@ -60,6 +60,7 @@ class FakeAgents:
             color=color,
             icon=None,
             model=f"scripted-{agent_id}",
+            effort=None,
             machine=None,
             mcp_servers=(),
             skills=(),

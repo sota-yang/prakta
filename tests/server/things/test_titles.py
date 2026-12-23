@@ -13,11 +13,11 @@ from typing import Any
 import pytest
 from noeta.testing import ScriptedProvider, reply
 
-from prakta.auth import Auth
 from prakta.db import Database
 from prakta.live import Live
 from prakta.models import Models
 from prakta.things import Participant, Things
+from tests import scripted_models
 from tests.server.things.conftest import CC, CS, FakeSource
 
 ROOT_TEXT = "调用一直报 502，从中午开始的，帮看下"
@@ -35,11 +35,9 @@ class GatedProvider(ScriptedProvider):
         return await super().complete(request, on_delta)
 
 
-async def models_with(db: Database, tmp_path: Path, provider: ScriptedProvider) -> Models:
-    models = Models(db, Auth(db, secrets_path=tmp_path / "secrets.json"))
-    await models.start()
-    models.register_provider_factory("scripted", lambda **_: provider)
-    await models.create_provider({"name": "S", "kind": "scripted", "models": ["cheap"]})
+async def models_with(db: Database, provider: ScriptedProvider) -> Models:
+    models = Models(db)
+    await scripted_models.connect(models, provider, "cheap")
     return models
 
 
@@ -73,7 +71,7 @@ async def test_a_new_thing_is_named_by_the_default_model(
     things: Things, source: FakeSource, db: Database, tmp_path: Path, live: Live
 ) -> None:
     provider = GatedProvider(reply(json.dumps({"title": "「修 502」"})))
-    things.register_completion((await models_with(db, tmp_path, provider)).complete)
+    things.register_completion((await models_with(db, provider)).complete)
 
     thing_id = await start_from_chat(things, source)
     # The thing exists before the model answers, titled by its root message.
@@ -99,7 +97,7 @@ async def test_a_failed_naming_keeps_the_cut_message_and_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     provider = ScriptedProvider([RuntimeError("gateway down")])
-    things.register_completion((await models_with(db, tmp_path, provider)).complete)
+    things.register_completion((await models_with(db, provider)).complete)
 
     with caplog.at_level(logging.WARNING, logger="prakta.things"):
         thing_id = await start_from_chat(things, source)
@@ -116,7 +114,7 @@ async def test_a_failed_naming_keeps_the_cut_message_and_is_logged(
 async def test_without_a_default_model_the_cut_message_stays(
     things: Things, source: FakeSource, db: Database, tmp_path: Path
 ) -> None:
-    models = Models(db, Auth(db, secrets_path=tmp_path / "secrets.json"))
+    models = Models(db)
     await models.start()
     things.register_completion(models.complete)
 
@@ -143,7 +141,7 @@ async def test_a_title_set_while_naming_stays(
     things: Things, source: FakeSource, db: Database, tmp_path: Path
 ) -> None:
     provider = GatedProvider(reply(json.dumps({"title": "修 502"})))
-    things.register_completion((await models_with(db, tmp_path, provider)).complete)
+    things.register_completion((await models_with(db, provider)).complete)
 
     thing_id = await start_from_chat(things, source)
     await things.set_title(thing_id, "502 那件事")

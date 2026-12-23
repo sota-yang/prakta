@@ -247,34 +247,9 @@ describe("settings page", () => {
     expect(within(main()).queryByText(/prakta-machine install/)).toBeNull();
   });
 
-  test("添加来源 adds a model provider", async () => {
-    const r = await boot("#/set?page=model");
-    const posted = recordSaves(r, "POST", "/api/providers");
-    await within(main()).findByText("relaydesk 中转站");
-    fireEvent.click(within(main()).getByRole("button", { name: "添加来源" }));
-    fireEvent.change(within(main()).getByLabelText("名字"), { target: { value: "OpenRouter" } });
-    fireEvent.change(within(main()).getByLabelText("地址"), { target: { value: "https://openrouter.ai/api/v1" } });
-    fireEvent.change(within(main()).getByLabelText("密钥"), { target: { value: "sk-test" } });
-    fireEvent.change(within(main()).getByLabelText("模型"), { target: { value: "a-model, b-model" } });
-    fireEvent.click(within(main()).getByRole("button", { name: "添加" }));
-    expect(await screen.findByText("已添加「OpenRouter」")).toBeInTheDocument();
-    expect(posted[0]).toEqual({
-      name: "OpenRouter",
-      kind: "openai_compat",
-      endpoint: "https://openrouter.ai/api/v1",
-      api_key: "sk-test",
-      models: ["a-model", "b-model"],
-    });
-    await waitFor(() => expect(within(main()).queryByLabelText("名字")).toBeNull());
-    expect((await rowOf("OpenRouter")).textContent).toContain("2 个模型");
-  });
-
-  test("the sources are the coding assistants and the providers; a key shows masked, in pro mode only", async () => {
+  test("the sources are the coding assistants and the model plugins", async () => {
     await boot("#/set");
-    expect((await rowOf("DeepSeek")).textContent).not.toContain("sk-");
-    cleanup?.();
-    await boot("#/set?mode=pro");
-    expect((await rowOf("DeepSeek")).textContent).toContain("sk-…41f");
+    expect((await rowOf("模型中转站")).textContent).toContain("个模型");
     const sources = await section("模型来源");
     await waitFor(() => expect(sources.textContent).toContain("Claude Code"));
     fireEvent.click(within(sources).getByRole("button", { name: /^Claude Code/ }));
@@ -297,7 +272,7 @@ describe("settings page", () => {
     const r = await boot("#/set");
     await rowOf("助手默认用的模型");
     r.server.use(
-      http.get("*/api/models", () => HttpResponse.json({ ...example<object>("getModels"), agent_model_choices: [] })),
+      http.get("*/api/models", () => HttpResponse.json({ ...example<object>("getModels"), models: [] })),
       http.get("*/api/workers", () => HttpResponse.json({ items: [] })),
     );
     await r.client.invalidateQueries({ queryKey: ["models"] });

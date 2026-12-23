@@ -342,18 +342,18 @@ class Workers(Facade):
         if not self.plugins.bot_uses_worker(bot, worker):
             raise ValueError(f"the owner switched {self._title({'worker': worker})} off for {bot}")
 
-    def _check_effort(self, worker: str, model: str, effort: str) -> None:
-        """Refuse an effort the engine does not list for ``model`` (empty: its
-        default). A model it does not list, such as a relay's, takes any known one."""
+    def _engine_effort(self, worker: str, model: str, effort: str) -> str:
+        """The level to give the engine for the one picked: the nearest it
+        lists for ``model`` (empty: its default). A model it does not list,
+        such as a relay's, takes any known one."""
         listed = next(
             (m for m in self._models(worker) if (m.id == model if model else m.default)), None
         )
         allowed = listed.effort if listed is not None else EFFORTS
-        if effort and effort not in allowed:
-            raise ValueError(
-                f"{model or worker} does not take effort {effort!r}; "
-                f"it takes {', '.join(allowed) or 'none'}"
-            )
+        if effort not in EFFORTS or not allowed:
+            return ""
+        wanted = EFFORTS.index(effort)
+        return min(allowed, key=lambda e: (abs(EFFORTS.index(e) - wanted), EFFORTS.index(e)))
 
     async def _list_models(self, machine_id: str) -> None:
         """Ask every engine on a machine for its models (see :meth:`check`)."""
@@ -469,7 +469,6 @@ class Workers(Facade):
         """
         engine = await self._worker(worker)
         await self._check_reach(worker, conversation_id)
-        self._check_effort(worker, model, effort or "")
         project = await self.projects.get_project(project_id)
         if not title and prompt.strip():
             title = prompt.strip().splitlines()[0][:80]
@@ -572,7 +571,7 @@ class Workers(Facade):
                 cwd,
                 f"{prompt}\n\n{note}",
                 model=model,
-                effort=effort,
+                effort=self._engine_effort(worker, model, effort or "") or None,
                 read_only=read_only,
                 resume=resume,
             )
@@ -875,14 +874,14 @@ class Workers(Facade):
         self, run_id: str, *, model: str | None = None, effort: str | None = None
     ) -> None:
         """Use another model or effort of the same engine from the session's
-        next turn; None keeps what it has. An effort the new model does not
-        take is refused."""
+        next turn; None keeps what it has."""
         active = await self._tracked(run_id)
         row = active.row
         new_model = str(row["model"] if model is None else model)
         new_effort = str(row["effort"] if effort is None else effort)
-        self._check_effort(row["worker"], new_model, new_effort)
-        await active.run.configure(model=new_model, effort=new_effort)
+        await active.run.configure(
+            model=new_model, effort=self._engine_effort(row["worker"], new_model, new_effort)
+        )
         async with self.db.transaction() as conn:
             active.row = await store.update_session(
                 conn,

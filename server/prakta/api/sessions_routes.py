@@ -13,6 +13,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute
 
+import prakta_sdk
+from prakta.models import STRENGTHS
 from prakta.projects import ProjectError
 
 from . import store, targets, views
@@ -37,15 +39,25 @@ KINDS = ("conversation", "worker")
 
 
 async def with_models(api: Api, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Conversations carry their agent's model (its SOUL.md one or the default)."""
+    """Conversations carry the model and strength their next message runs on:
+    picked there, else the Bot's, else the default. The Bot's own choice is
+    what its main chat picks."""
     if not any(s["kind"] == "conversation" for s in sessions):
         return sessions
     infos = await views.agent_infos(api)
-    default = await views.default_model(api)
+    defaults = {
+        "model": await views.default_model(api),
+        "effort": api.models.default_effort,
+    }
     for session in sessions:
-        if session["kind"] == "conversation" and not session.get("model"):
-            info = infos.get(str(session.get("agent_id") or ""))
-            session["model"] = (info.model if info else None) or default or None
+        if session["kind"] != "conversation":
+            continue
+        info = infos.get(str(session.get("agent_id") or ""))
+        bot = {"model": info.model if info else None, "effort": info.effort if info else None}
+        own = bot if session.get("main_chat") else {k: session.get(k) for k in bot}
+        session["model_picked"] = any(own.values())
+        for key, value in bot.items():
+            session[key] = own[key] or value or defaults[key] or None
     return sessions
 
 
@@ -193,6 +205,18 @@ async def sent_entry(api: Api, session_id: str, sent: str, before: set[str]) -> 
     }
 
 
+def check_model(api: Api, model: str | None) -> str | None:
+    if model and model not in {m.id for m in api.models.list_models()}:
+        raise ApiError(422, "invalid", f"no model {model!r}")
+    return model
+
+
+def check_effort(effort: str | None, known: tuple[str, ...] = STRENGTHS) -> str | None:
+    if effort and effort not in known:
+        raise ApiError(422, "invalid", f"effort must be one of {', '.join(known)}")
+    return effort
+
+
 async def start_session(api: Api, data: dict[str, Any]) -> str:
     kind = text(data, "kind", required=True)
     prompt = text(data, "prompt", required=True) or ""
@@ -225,8 +249,14 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         conversation_id = str(conversation["id"])
     if kind == "conversation":
         agent_id = text(data, "agent_id")
+        model = check_model(api, text(data, "model")) or ""
+        effort = check_effort(text(data, "effort")) or ""
         if bool(data.get("task")):
-            delivery = await api.routing.start_web_task(prompt, agent_id=agent_id or None)
+            delivery = await api.routing.start_web_task(
+                prompt, agent_id=agent_id or None, model=model, effort=effort
+            )
+        elif model or effort:
+            raise ApiError(422, "invalid", "a main chat's model is changed on the chat")
         else:
             delivery = await api.routing.owner_message(prompt, agent_id=agent_id)
         return delivery.conversation_id
@@ -342,13 +372,12 @@ def routes(api: Api) -> list[BaseRoute]:
         session_id = path(request, "sessionId")
         await api.sessions.get(session_id)
         last = await api.usage.last_prompt(session_id)
-        route_info = api.models.route(last[0]) if last else None
-        window = (route_info or {}).get("context_window")
+        window = api.models.context_window(last[0]) if last else None
         return ok(
             {
                 "model": last[0] if last else None,
                 "input_tokens": last[1] if last else None,
-                "context_window": int(window) if window else None,
+                "context_window": window,
             }
         )
 
@@ -356,18 +385,27 @@ def routes(api: Api) -> list[BaseRoute]:
         session_id = path(request, "sessionId")
         session = await session_view(api, session_id)
         data = await body(request)
-        model, effort = text(data, "model"), text(data, "effort")
-        if "effort" in data and effort is None:
-            effort = ""  # null picks no effort; leaving it out keeps the one it has
+        # null goes back to what it follows; leaving a field out keeps it.
+        model, effort = (
+            (text(data, key) or "") if key in data else None for key in ("model", "effort")
+        )
         if session["kind"] == "worker":
+            check_effort(effort, prakta_sdk.EFFORTS)
             if session.get("own_terminal"):
                 raise ApiError(409, "read_only", session.get("read_only_reason") or "view only")
             try:
                 await api.workers.configure(session_id, model=model, effort=effort)
             except NotImplementedError as exc:
                 raise ApiError(409, "unsupported", str(exc)) from None
-        elif model and model != session.get("model"):
-            raise ApiError(409, "unsupported", "a Bot's model is changed on the Bot")
+        else:
+            check_model(api, model)
+            check_effort(effort)
+            if session.get("main_chat"):
+                for key, value in (("model", model), ("effort", effort)):
+                    if value is not None:
+                        await api.agents.set_header(session["agent_id"], key, value or None)
+            else:
+                await api.routing.pick_model(session_id, model=model, effort=effort)
         return ok(await session_view(api, session_id))
 
     async def stop_session(request: Request) -> Response:

@@ -24,7 +24,7 @@ from prakta.app import Container
 from prakta.workers.extension import WorkersExtension
 from prakta_demo.demo_worker import DemoWorker, demo_workers
 from prakta_demo.replay import MODEL
-from prakta_demo.setup import SCRIPTED_KIND, _scripted_factory
+from prakta_demo.setup import demo_models
 from prakta_demo.world import load
 
 #: The channel names of the four chat plugins.
@@ -123,7 +123,7 @@ class RecordingSender:
 def prepare(container: Container, *, hold_ends: bool = False) -> dict[str, DemoWorker]:
     """Wire the demo into a container that has not started yet; returns the
     replaying workers by world worker id."""
-    container.models.register_provider_factory(SCRIPTED_KIND, _scripted_factory)
+    container.models.add_source(demo_models(load()))
     # The canned demo narrative is recorded as WorkerStart tool calls; the
     # production agent drives workers through the `prakta` CLI instead and
     # does not register this extension. The demo replay still needs the real

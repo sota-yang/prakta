@@ -34,6 +34,7 @@ HEADERS = (
     ("color", "color"),
     ("icon", "icon"),
     ("model", "model"),
+    ("effort", "effort"),
 )
 
 
@@ -71,6 +72,7 @@ HEADER_NAMES = {
     "name": "名字",
     "description": "说明",
     "model": "模型",
+    "effort": "思考强度",
     "machine": "机器",
     "color": "颜色",
     "icon": "图标",
@@ -140,11 +142,13 @@ def _string_map(values: dict[str, Any]) -> dict[str, str]:
 async def agent_rows(api: Api) -> list[dict[str, Any]]:
     """Agents with their DM session and live counts (the tree's agent rows)."""
     tree = await api.sessions.tree()
-    model = await views.default_model(api)
+    model, effort = await views.default_model(api), api.models.default_effort
     out = []
     for row in tree["agents"]:
         agent = dict(row["agent"])
+        agent["model_picked"] = bool(agent.get("model") or agent.get("effort"))
         agent["model"] = agent.get("model") or model
+        agent["effort"] = agent.get("effort") or effort
         out.append(agent)
     return out
 

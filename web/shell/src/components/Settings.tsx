@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { ProviderCreate } from "../api/types";
 import { Icon } from "../icons";
 import { Row, State } from "./Rows";
 import { Button, Picker } from "./controls";
@@ -164,81 +163,6 @@ export function MachineJoin({
         ) : null}
       </div>
     </div>
-  );
-}
-
-const PROVIDER_KINDS: Array<{ value: ProviderCreate["kind"]; label: string }> = [
-  { value: "openai_compat", label: "OpenAI 兼容" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "openai_responses", label: "OpenAI Responses" },
-];
-
-/** Adds a model provider: its wire, address, key and models. */
-export function ProviderForm({
-  onCreate,
-  onDone,
-}: {
-  /** Resolves to an error message, or null once the provider is added. */
-  onCreate: (body: ProviderCreate) => Promise<string | null>;
-  onDone: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<ProviderCreate["kind"]>("openai_compat");
-  const [endpoint, setEndpoint] = useState("");
-  const [key, setKey] = useState("");
-  const [models, setModels] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="rows providerform"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        setBusy(true);
-        const failed = await onCreate({
-          name: name.trim(),
-          kind,
-          ...(endpoint.trim() ? { endpoint: endpoint.trim() } : {}),
-          ...(key.trim() ? { api_key: key.trim() } : {}),
-          models: models.split(/[\s,，]+/).filter(Boolean),
-        });
-        setBusy(false);
-        if (failed) setError(failed);
-        else onDone();
-      }}
-    >
-      <Row label="名字">
-        <input className="input" aria-label="名字" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-      </Row>
-      <Row label="接口">
-        <select className="input" aria-label="接口" value={kind} onChange={(e) => setKind(e.target.value as ProviderCreate["kind"])}>
-          {PROVIDER_KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
-      </Row>
-      <Row label="地址">
-        <input className="input mono" aria-label="地址" placeholder="https://…/v1" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} />
-      </Row>
-      <Row label="密钥">
-        <input className="input mono" type="password" aria-label="密钥" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
-      </Row>
-      <Row label="模型" about="几个模型名，用逗号或空格隔开">
-        <input className="input mono" aria-label="模型" value={models} onChange={(e) => setModels(e.target.value)} />
-      </Row>
-      <div className="fieldacts">
-        <Button type="submit" size="sm" variant="pri" disabled={busy || !name.trim()}>
-          {busy ? "正在添加" : "添加"}
-        </Button>
-        <Button type="button" size="sm" variant="quiet" onClick={onDone}>
-          取消
-        </Button>
-        {error ? <span className="errt">{error}</span> : null}
-      </div>
-    </form>
   );
 }
 

@@ -156,8 +156,18 @@
       "status": "200"
     },
     {
-      "file": "listProviders.json",
-      "operationId": "listProviders",
+      "file": "setDefaultModel.json",
+      "operationId": "setDefaultModel",
+      "status": "200"
+    },
+    {
+      "file": "setUsualModel.json",
+      "operationId": "setUsualModel",
+      "status": "200"
+    },
+    {
+      "file": "refreshModels.json",
+      "operationId": "refreshModels",
       "status": "200"
     },
     {

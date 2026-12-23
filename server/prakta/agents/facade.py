@@ -305,6 +305,7 @@ class Agents(Facade):
             color=_str_or_none(extra.get("color")),
             icon=_str_or_none(extra.get("icon")),
             model=parsed.file.model,
+            effort=parsed.file.effort,
             machine=_str_or_none(extra.get("machine")),
             mcp_servers=soul.mcp_server_names(extra.get("mcpServers")),
             skills=skills,
@@ -453,7 +454,8 @@ class Agents(Facade):
         self, agent_id: str, key: str, value: str | None, *, author: str = OWNER
     ) -> FileCommit | None:
         """Set one header line of ``SOUL.md`` (``name``, ``description``,
-        ``model``, ``machine``, ``color`` or ``icon``; ``None`` removes it).
+        ``model``, ``effort``, ``machine``, ``color`` or ``icon``; ``None``
+        removes it).
         Only that line changes; every other byte of the file stays."""
         if key not in soul.HEADER_KEYS:
             raise ValueError(f"{key!r} is not an editable header ({', '.join(soul.HEADER_KEYS)})")

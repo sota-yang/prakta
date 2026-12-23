@@ -1,32 +1,37 @@
 {
   "default_model": "deepseek-v4.1-flash",
-  "agent_model_choices": [
-    "deepseek-v4.1-flash",
-    "claude-opus-5-5",
-    "claude-sonnet-5-5"
-  ],
-  "providers": [
+  "default_effort": "medium",
+  "models": [
     {
-      "id": "relay",
-      "name": "relaydesk 中转站",
-      "endpoint": null,
-      "key_masked": null,
-      "enabled": true,
-      "status": "ok",
-      "status_text": "连着",
-      "models": [],
-      "model_count": 12
+      "id": "deepseek-v4.1-flash",
+      "title": "deepseek-v4.1-flash",
+      "source": "model_relay",
+      "usual": true,
+      "context_window": 128000
     },
     {
-      "id": "ds",
-      "name": "DeepSeek",
-      "endpoint": null,
-      "key_masked": "sk-…41f",
-      "enabled": true,
-      "status": "ok",
-      "status_text": "能用",
-      "models": [],
-      "model_count": 1
+      "id": "claude-opus-5-5",
+      "title": "claude-opus-5-5",
+      "source": "model_relay",
+      "usual": false,
+      "context_window": 128000
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "title": "claude-sonnet-5-5",
+      "source": "model_relay",
+      "usual": false,
+      "context_window": 128000
+    }
+  ],
+  "sources": [
+    {
+      "id": "model_relay",
+      "title": "模型中转站",
+      "plugin_id": "model_relay",
+      "icon": "relay",
+      "error": null,
+      "model_count": 3
     }
   ]
 }

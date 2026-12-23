@@ -38,7 +38,7 @@ describe("the composer's model", () => {
     const r = renderApp("#/s/dm-cs");
     cleanup = r.cleanup;
     r.server.use(
-      http.get("*/api/models", () => HttpResponse.json({ ...example<object>("getModels"), agent_model_choices: [] })),
+      http.get("*/api/models", () => HttpResponse.json({ ...example<object>("getModels"), models: [] })),
     );
     await waitFor(() => expect(r.client.getQueryData(qk.models)).toBeTruthy());
     const slot = await waitFor(() => {

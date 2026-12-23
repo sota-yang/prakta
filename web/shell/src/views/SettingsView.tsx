@@ -5,7 +5,6 @@ import {
   useAgents,
   useChannels,
   useCreateMachine,
-  useCreateProvider,
   useGeneralSettings,
   useMachines,
   useModels,
@@ -25,7 +24,7 @@ import { useBrowserNotify } from "../app/useNotifications";
 import { Aic } from "../components/Avatar";
 import { ModelButton } from "../components/ModelPicker";
 import { Fold, Row, State } from "../components/Rows";
-import { AboutRows, InlineEdit, MachineJoin, ProviderForm } from "../components/Settings";
+import { AboutRows, InlineEdit, MachineJoin } from "../components/Settings";
 import { Button, Picker, Segmented, Toggle } from "../components/controls";
 import { Icon } from "../icons";
 import { BrandMark } from "../icons/brand";
@@ -191,36 +190,13 @@ function ModelSources() {
   const { data: machines } = useMachines();
   const { data: plugins } = usePlugins();
   const setDefault = useSetDefaultModel();
-  const createProvider = useCreateProvider();
-  const [adding, setAdding] = useState(false);
   const installs = (machines?.items ?? []).flatMap((m) => m.workers ?? []);
   const engines = (workers?.items ?? []).filter((w) => w.enabled !== false);
   return (
     <Part
       id="model"
       title="模型来源"
-      action={
-        adding ? null : (
-          <Button size="sm" variant="quiet" icon="plus" onClick={() => setAdding(true)}>
-            添加来源
-          </Button>
-        )
-      }
     >
-      {adding ? (
-        <ProviderForm
-          onDone={() => setAdding(false)}
-          onCreate={async (body) => {
-            try {
-              const p = await createProvider.mutateAsync(body);
-              shell.toast(`已添加「${p.name}」`);
-              return null;
-            } catch (e) {
-              return e instanceof ApiError ? `没能添加：${e.message}` : "没能添加，请重试";
-            }
-          }}
-        />
-      ) : null}
       <div className="rows">
         {engines.map((w) => {
           const mine = installs.filter((i) => i.worker_id === w.id);
@@ -239,29 +215,20 @@ function ModelSources() {
             </Row>
           );
         })}
-        {(models?.providers ?? []).map((p) => (
+        {(models?.sources ?? []).map((s) => (
           <Row
-            key={p.id}
-            mark={<BrandMark name={p.id} size="l" />}
-            label={p.name}
-            about={[
-              `${p.models?.length || p.model_count || 0} 个模型`,
-              shell.pro ? p.endpoint : null,
-              shell.pro ? p.key_masked : null,
-            ]
-              .filter(Boolean)
-              .join("，")}
+            key={s.id}
+            mark={<BrandMark name={s.icon ?? s.id} size="l" />}
+            label={s.title}
+            about={`${s.model_count} 个模型`}
+            onOpen={s.plugin_id ? () => shell.go("plug", new URLSearchParams({ id: s.plugin_id! })) : undefined}
           >
-            <State
-              text={p.status === "error" ? `出错${p.status_text ? `：${p.status_text}` : ""}` : p.status === "ok" ? "可用" : "还没用过"}
-              ok={p.status === "ok"}
-              bad={p.status === "error"}
-            />
+            <State text={s.error ? `出错：${s.error}` : "可用"} ok={!s.error} bad={Boolean(s.error)} />
           </Row>
         ))}
         {models ? (
           <Row label="助手默认用的模型" about="没有单独选模型的助手用它">
-            {models.agent_model_choices.length ? (
+            {models.models.length ? (
               <ModelButton
                 variant="button"
                 sources={[botSource(models, undefined)]}

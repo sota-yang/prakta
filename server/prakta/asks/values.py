@@ -60,7 +60,7 @@ def failure_ask_id(session_id: str, key: str) -> str:
     return f"a-{_digest('failure', session_id, key)}"
 
 
-_NO_MODEL = re.compile(r"model '([^']*)' (?:is not in the catalog|has no enabled provider)")
+_NO_MODEL = re.compile(r"no source has the model '([^']*)'")
 #: The model an agent runs on while the owner has set no default.
 UNSET_MODEL = "default"
 
@@ -97,16 +97,15 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
         model = missing_model(message)
         if model == UNSET_MODEL:
             return Wording(
-                title="还没设默认模型：到 设置 → 模型来源 加一个",
+                title="还没有模型：到 设置 → 模型 接一个",
                 question=(
-                    "**还没设默认模型，助手回不了话。**\n\n"
-                    "到 设置 → 模型来源 加一个，再把话发一遍。"
+                    "**还没有模型，Bot 回不了话。**\n\n到 设置 → 模型 接一个，再把话发一遍。"
                 ),
                 facts=(
-                    ("问题", "还没有可用的模型，也就没有默认模型"),
+                    ("问题", "没有任何来源给出模型"),
                     (
                         "怎么改",
-                        "到 设置 → 模型来源 加一个模型服务和它的模型，设成默认；再把刚才的话发一遍",
+                        "到 设置 → 模型 接一个，再把刚才的话发一遍",
                     ),
                     ("影响", "SOUL.md 里没写 model 的助手都回不了话"),
                 ),

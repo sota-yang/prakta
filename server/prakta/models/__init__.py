@@ -1,6 +1,6 @@
 """Public surface of the ``models`` block."""
 
-from .catalog import CatalogModel
 from .facade import Models
+from .sources import STRENGTHS, CatalogModel, Source, build_provider
 
-__all__ = ["CatalogModel", "Models"]
+__all__ = ["STRENGTHS", "CatalogModel", "Models", "Source", "build_provider"]

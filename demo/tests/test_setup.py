@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from prakta_demo import setup
+from prakta_demo.replay import MODEL
 from prakta_demo.world import Seed
 
 pytestmark = pytest.mark.asyncio
@@ -16,16 +17,11 @@ async def seeded(seed: Seed) -> Seed:
     return seed
 
 
-async def test_default_model_and_scripted_provider(seeded: Seed) -> None:
+async def test_default_model_answers_from_the_script(seeded: Seed) -> None:
     models = seeded.container.models
     assert await models.default_model() == "deepseek-v4.1-flash"
-    providers = await models.list_providers()
-    assert len(providers) == 1
-    assert providers[0]["kind"] == "scripted"
-    catalog = {m.id for m in await models.list_models()}
-    assert catalog == {"deepseek-v4.1-flash"}
-    # The factory serves every demo name with a no-network provider.
-    assert models.provider_for("deepseek-v4.1-flash") is not None
+    assert {m.id for m in models.list_models()} == {"deepseek-v4.1-flash"}
+    assert models.provider_for("deepseek-v4.1-flash").family == MODEL.family
 
 
 async def test_owner_timezone(seeded: Seed) -> None:

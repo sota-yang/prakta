@@ -1,0 +1,37 @@
+{
+  "default_model": "deepseek-v4.1-flash",
+  "default_effort": "medium",
+  "models": [
+    {
+      "id": "deepseek-v4.1-flash",
+      "title": "deepseek-v4.1-flash",
+      "source": "model_relay",
+      "usual": true,
+      "context_window": 128000
+    },
+    {
+      "id": "claude-opus-5-5",
+      "title": "claude-opus-5-5",
+      "source": "model_relay",
+      "usual": false,
+      "context_window": 128000
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "title": "claude-sonnet-5-5",
+      "source": "model_relay",
+      "usual": false,
+      "context_window": 128000
+    }
+  ],
+  "sources": [
+    {
+      "id": "model_relay",
+      "title": "模型中转站",
+      "plugin_id": "model_relay",
+      "icon": "relay",
+      "error": null,
+      "model_count": 3
+    }
+  ]
+}

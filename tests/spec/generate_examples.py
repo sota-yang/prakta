@@ -1808,7 +1808,9 @@ def build() -> None:
     # Workers / models
     b.write("listWorkers", {"items": [b.map_worker(w) for w in demo["workers"]]})
     b.write("getModels", b.models_config())
-    b.write("listProviders", {"items": [b.map_provider(p) for p in demo["models"]["providers"]]})
+    b.write("setDefaultModel", b.models_config())
+    b.write("setUsualModel", b.models_config())
+    b.write("refreshModels", b.models_config())
 
     # Machines
     b.write("listMachines", {"items": [b.map_machine(m) for m in demo["machines"]]})
@@ -2332,32 +2334,31 @@ def _file_commit(self: Builder, agent_id: str) -> dict[str, Any]:
 
 def _models_config(self: Builder) -> dict[str, Any]:
     m = self.d["models"]
-    return scrub(
-        {
-            "default_model": m["default_model"],
-            "agent_model_choices": m["agent_model_choices"],
-            "providers": [self.map_provider(p) for p in m["providers"]],
-        }
-    )
-
-
-def _map_provider(self: Builder, p: dict[str, Any]) -> dict[str, Any]:
-    return scrub(
-        {
-            "id": p["id"],
-            "name": p["name"],
-            "endpoint": None,
-            "key_masked": "sk-…41f" if p["id"] == "ds" else None,
-            "enabled": p.get("enabled", True),
-            "status": "ok",
-            "status_text": next(
-                (r.get("status", {}).get("text") for r in p.get("rows", []) if r.get("status")),
-                "连着",
-            ),
-            "models": [],
-            "model_count": 12 if p["id"] == "relay" else 1,
-        }
-    )
+    names = m["agent_model_choices"]
+    return {
+        "default_model": m["default_model"],
+        "default_effort": "medium",
+        "models": [
+            {
+                "id": name,
+                "title": name,
+                "source": "model_relay",
+                "usual": name == m["default_model"],
+                "context_window": 128_000,
+            }
+            for name in names
+        ],
+        "sources": [
+            {
+                "id": "model_relay",
+                "title": "模型中转站",
+                "plugin_id": "model_relay",
+                "icon": "relay",
+                "error": None,
+                "model_count": len(names),
+            }
+        ],
+    }
 
 
 def _map_channel(self: Builder, c: dict[str, Any]) -> dict[str, Any]:
@@ -2587,7 +2588,6 @@ Builder.agent_things = _agent_things
 Builder.file_history = _file_history
 Builder.file_commit = _file_commit
 Builder.models_config = _models_config
-Builder.map_provider = _map_provider
 Builder.map_channel = _map_channel
 Builder.map_person = _map_person
 Builder.map_schedule = _map_schedule

@@ -50,7 +50,6 @@ export type QuickTier = S["QuickTier"];
 export type SessionTarget = S["SessionTarget"];
 export type SessionUpdate = S["SessionUpdate"];
 export type ModelsConfig = S["ModelsConfig"];
-export type ProviderCreate = S["ProviderCreate"];
 export type Machine = S["Machine"];
 export type Overview = S["Overview"];
 export type OverviewRunningRow = S["OverviewRunningRow"];

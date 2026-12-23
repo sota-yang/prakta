@@ -1,285 +1,267 @@
-"""Providers and models CRUD, default resolution and noeta provider construction."""
+"""One list of models over the sources, the defaults, and the strength that
+is really sent."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from collections.abc import AsyncIterator, Callable
+from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from noeta.testing import ScriptedProvider
+from noeta.core.errors import ModelError
+from noeta.core.types import ModelRequest, user
+from noeta.testing import ScriptedProvider, reply
 
-from prakta.auth import Auth
 from prakta.db import Database
-from prakta.models import CatalogModel, Models
+from prakta.models import STRENGTHS, Models, Source, build_provider
+from prakta_sdk import ModelSource, SourceModel
 from tests.spec.contract import assert_matches
 
 
-@pytest.fixture
-def secrets_path(tmp_path: Path) -> Path:
-    return tmp_path / "secrets.json"
+def source(
+    name: str = "one",
+    *models: str,
+    provider: Any = None,
+    **extra: Any,
+) -> Source:
+    found = ModelSource(
+        api="openai_compat",
+        base_url=f"http://{name}.invalid/v1",
+        api_key="sk-secret",
+        models=tuple(SourceModel(id=m) for m in models),
+    )
+    factory: Callable[[ModelSource], Any] | None = (
+        None if provider is None else lambda _source: provider
+    )
+    return Source(id=name, title=name.title(), found=found, factory=factory, **extra)
 
 
 @pytest.fixture
-async def models(db: Database, secrets_path: Path) -> Models:
-    models = Models(db, Auth(db, secrets_path=secrets_path))
+async def models(db: Database) -> AsyncIterator[Models]:
+    models = Models(db)
     await models.start()
-    return models
-
-
-async def add_deepseek(models: Models, **extra: Any) -> dict[str, Any]:
-    return await models.create_provider(
-        {
-            "name": "DeepSeek",
-            "endpoint": "https://api.deepseek.example/v1",
-            "api_key": "sk-deepseek-secret-41f",
-            "models": ["deepseek-v4.1-flash"],
-            **extra,
-        }
-    )
-
-
-async def test_create_provider_keeps_the_key_in_the_secrets_file(
-    models: Models, db: Database, secrets_path: Path
-) -> None:
-    provider = await add_deepseek(models)
-
-    assert provider == {
-        "id": "deepseek",
-        "name": "DeepSeek",
-        "kind": "openai_compat",
-        "endpoint": "https://api.deepseek.example/v1",
-        "key_masked": "sk-…41f",
-        "enabled": True,
-        "status": "unknown",
-        "status_text": "",
-        "models": ["deepseek-v4.1-flash"],
-        "model_count": 1,
-    }
-    assert_matches("createProvider", 201, provider)
-    assert json.loads(secrets_path.read_text())["providers"] == {
-        "deepseek": "sk-deepseek-secret-41f"
-    }
-    async with db.transaction() as conn:
-        row = await (
-            await conn.execute("SELECT secret_key, settings::text FROM prakta.providers")
-        ).fetchone()
-    assert row is not None
-    assert row[0] == "deepseek"
-    assert "sk-deepseek" not in row[1]
-
-    second = await models.create_provider({"name": "DeepSeek", "kind": "anthropic"})
-    assert second["id"] == "deepseek-2"
-    assert second["key_masked"] is None
-    named_in_chinese = await models.create_provider(
-        {"name": "中转站", "endpoint": "http://relay.example/v1"}
-    )
-    assert named_in_chinese["id"] == "provider"
-    assert_matches("listProviders", 200, {"items": await models.list_providers()})
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {},
-        {"name": "  "},
-        {"name": "x", "kind": "gemini"},
-        {"name": "x", "kind": "openai_compat"},
-        {"name": "x", "endpoint": "ftp://example/v1"},
-        {"name": "x", "kind": "openai_responses", "endpoint": "https://e.example/v1/responses"},
-        {"name": "x", "kind": "anthropic", "models": "claude"},
-        {"name": "x", "kind": "scripted"},
-    ],
-)
-async def test_invalid_providers_are_refused(models: Models, body: dict[str, Any]) -> None:
-    with pytest.raises(ValueError):
-        await models.create_provider(body)
-    assert await models.list_providers() == []
-
-
-async def test_update_provider(models: Models, secrets_path: Path) -> None:
-    await add_deepseek(models)
-
-    updated = await models.update_provider(
-        "deepseek",
-        {
-            "name": "DeepSeek API",
-            "endpoint": "https://other.example/v1",
-            "enabled": False,
-            "models": ["deepseek-chat", "deepseek-reasoner"],
-        },
-    )
-    assert updated["name"] == "DeepSeek API"
-    assert updated["endpoint"] == "https://other.example/v1"
-    assert updated["enabled"] is False
-    assert updated["models"] == ["deepseek-chat", "deepseek-reasoner"]
-    assert updated["key_masked"] == "sk-…41f"
-    assert_matches("updateProvider", 200, updated)
-
-    rekeyed = await models.update_provider("deepseek", {"api_key": "sk-new-key-0000abc"})
-    assert rekeyed["key_masked"] == "sk-…abc"
-    removed = await models.update_provider("deepseek", {"api_key": ""})
-    assert removed["key_masked"] is None
-    assert json.loads(secrets_path.read_text())["providers"] == {}
-
-    with pytest.raises(KeyError):
-        await models.update_provider("missing", {"name": "x"})
-    with pytest.raises(ValueError):
-        await models.update_provider("deepseek", {"endpoint": ""})
-
-
-async def test_delete_provider_removes_its_models_and_key(
-    models: Models, secrets_path: Path
-) -> None:
-    await add_deepseek(models)
-    await models.delete_provider("deepseek")
-
-    assert await models.list_providers() == []
-    assert await models.list_models(enabled_only=False) == []
-    assert json.loads(secrets_path.read_text())["providers"] == {}
-    with pytest.raises(KeyError):
-        await models.delete_provider("deepseek")
-
-
-async def test_model_crud(models: Models) -> None:
-    await add_deepseek(models)
-    model = await models.upsert_model(
-        "deepseek-v4.1-flash",
-        provider_id="deepseek",
-        name="DeepSeek Flash",
-        efforts=["high", "low"],
-        context_window=128_000,
-    )
-    assert model == CatalogModel(
-        id="deepseek-v4.1-flash",
-        provider_id="deepseek",
-        name="DeepSeek Flash",
-        efforts=("low", "high"),
-        context_window=128_000,
-    )
-    await models.upsert_model("deepseek-old", provider_id="deepseek", enabled=False)
-    assert [m.id for m in await models.list_models()] == ["deepseek-v4.1-flash"]
-    assert len(await models.list_models(enabled_only=False)) == 2
-
-    with pytest.raises(ValueError):
-        await models.upsert_model("m", provider_id="missing")
-    with pytest.raises(ValueError):
-        await models.upsert_model("m", provider_id="deepseek", efforts=["turbo"])
-
-    await models.delete_model("deepseek-old")
-    with pytest.raises(KeyError):
-        await models.delete_model("deepseek-old")
-
-
-async def test_default_model_resolution(models: Models) -> None:
-    with pytest.raises(LookupError):
-        await models.default_model()
-    assert (await models.config())["default_model"] == ""
-
-    await add_deepseek(models)
-    await models.create_provider(
-        {"name": "Anthropic", "kind": "anthropic", "api_key": "sk-ant-0123456789"}
-    )
-    await models.upsert_model("claude-opus-5-5", provider_id="anthropic")
-    assert await models.default_model() == "deepseek-v4.1-flash"
-
-    await models.set_default_model("claude-opus-5-5")
-    assert await models.default_model() == "claude-opus-5-5"
-    await models.set_default_model("deepseek-v4.1-flash")
-    assert await models.default_model() == "deepseek-v4.1-flash"
-    assert [m.id for m in await models.list_models() if m.is_default] == ["deepseek-v4.1-flash"]
-
-    assert await models.resolve_model("claude-opus-5-5") == "claude-opus-5-5"
-    assert await models.resolve_model(None) == "deepseek-v4.1-flash"
-    assert await models.resolve_model("inherit") == "deepseek-v4.1-flash"
-
-    with pytest.raises(KeyError):
-        await models.set_default_model("unknown-model")
-    await models.update_provider("deepseek", {"enabled": False})
-    assert await models.default_model() == "claude-opus-5-5"
-    with pytest.raises(KeyError):
-        await models.set_default_model("deepseek-v4.1-flash")
-
-
-async def test_models_config(models: Models) -> None:
-    await add_deepseek(models)
-    await models.upsert_model(
-        "deepseek-v4.1-flash", provider_id="deepseek", efforts=["low", "medium", "high"]
-    )
-    config = await models.config()
-
-    assert config["default_model"] == "deepseek-v4.1-flash"
-    assert config["agent_model_choices"] == ["deepseek-v4.1-flash"]
-    assert [p["id"] for p in config["providers"]] == ["deepseek"]
-    assert_matches("getModels", 200, config)
-
-
-async def test_provider_for_builds_noeta_providers_without_network(
-    models: Models, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    await add_deepseek(models)
-    await models.create_provider(
-        {"name": "Anthropic", "kind": "anthropic", "api_key": "sk-ant-0123456789"}
-    )
-    await models.upsert_model("claude-opus-5-5", provider_id="anthropic")
-
-    compat = models.provider_for("deepseek-v4.1-flash")
-    anthropic = models.provider_for("claude-opus-5-5")
-    assert compat.family == "openai_compat"
-    assert anthropic.family == "anthropic"
-    assert models.provider_for("deepseek-v4.1-flash") is compat
-
-    await models.update_provider("deepseek", {"api_key": "sk-rotated-key-999"})
-    assert models.provider_for("deepseek-v4.1-flash") is not compat
-
-    with pytest.raises(KeyError):
-        models.provider_for("not-in-catalog")
-    await models.update_provider("anthropic", {"enabled": False})
-    with pytest.raises(KeyError):
-        models.provider_for("claude-opus-5-5")
+    yield models
     await models.stop()
 
 
-async def test_registered_factories_serve_scripted_providers(models: Models) -> None:
-    scripted = ScriptedProvider()
-    seen: list[dict[str, Any]] = []
-
-    def factory(**kw: Any) -> ScriptedProvider:
-        seen.append(kw)
-        return scripted
-
-    models.register_provider_factory("scripted", factory)
-    await models.create_provider({"name": "Demo", "kind": "scripted", "models": ["demo-model"]})
-
-    assert models.provider_for("demo-model") is scripted
-    assert seen == [{"base_url": None, "api_key": None}]
-    with pytest.raises(ValueError):
-        models.register_provider_factory("anthropic", factory)
+def request(model: str, effort: Any = None) -> ModelRequest:
+    return ModelRequest(model=model, system=[], messages=[user("hi")], max_tokens=8, effort=effort)
 
 
-async def test_route_never_carries_the_key(models: Models) -> None:
-    await add_deepseek(models)
-    await models.upsert_model("deepseek-v4.1-flash", provider_id="deepseek", context_window=64_000)
-    assert models.route("deepseek-v4.1-flash") == {
-        "model": "deepseek-v4.1-flash",
-        "provider": "deepseek",
-        "context_window": 64_000,
+# ------------------------------------------------------------------ the list
+
+
+async def test_every_source_is_in_one_list_and_a_shared_name_is_qualified(models: Models) -> None:
+    models.add_source(source("one", "fast", "deep"))
+    models.add_source(source("two", "deep", "other"))
+    await models.refresh()
+
+    assert [m.id for m in models.list_models()] == ["fast", "deep", "two/deep", "other"]
+    config = await models.config()
+    assert_matches("getModels", 200, config)
+    assert [(s["id"], s["model_count"]) for s in config["sources"]] == [("one", 2), ("two", 2)]
+    assert "sk-secret" not in json.dumps(config)
+
+
+async def test_usual_models_come_first_and_stay_so(models: Models, db: Database) -> None:
+    models.add_source(source("one", "a", "b", "c"))
+    await models.refresh()
+    await models.set_usual("c", True)
+    assert [m.id for m in models.list_models()] == ["c", "a", "b"]
+    with pytest.raises(KeyError):
+        await models.set_usual("nowhere", True)
+
+    again = Models(db)
+    again.add_source(source("one", "a", "b", "c"))
+    await again.start()
+    assert [m.id for m in again.list_models()] == ["c", "a", "b"]
+    await again.set_usual("c", False)
+    assert [m.id for m in again.list_models()] == ["a", "b", "c"]
+    await again.stop()
+
+
+async def test_a_source_that_is_down_keeps_its_models_and_says_why(models: Models) -> None:
+    models.add_source(source("one", "a"))
+    await models.refresh()
+    models.add_source(Source(id="one", title="One", error="no answer"))
+    await models.refresh()
+
+    assert [m.id for m in models.list_models()] == ["a"]
+    [state] = (await models.config())["sources"]
+    assert (state["error"], state["model_count"]) == ("no answer", 1)
+    models.provider_for("a")
+
+
+async def test_new_models_are_told_to_listeners_once(models: Models) -> None:
+    told: list[list[str]] = []
+
+    async def listen() -> None:
+        told.append([m.id for m in models.list_models()])
+
+    models.on_change(listen)
+    models.add_source(source("one", "a"))
+    await models.refresh()
+    await models.refresh()
+    assert told == [["a"]]
+
+
+async def test_the_defaults(models: Models, db: Database) -> None:
+    with pytest.raises(LookupError):
+        await models.default_model()
+    assert (await models.config())["default_model"] == ""
+    assert models.default_effort == "medium"
+
+    models.add_source(source("one", "a", "b"))
+    await models.refresh()
+    assert await models.default_model() == "a"
+    await models.set_default(model="b")
+    await models.set_default(effort="max")
+    assert (await models.default_model(), models.default_effort) == ("b", "max")
+    with pytest.raises(KeyError):
+        await models.set_default(model="nowhere")
+    for unknown in ("turbo", "ultra"):
+        with pytest.raises(ValueError):
+            await models.set_default(effort=unknown)
+
+    again = Models(db)
+    again.add_source(source("one", "a", "b"))
+    await again.start()
+    assert (await again.default_model(), again.default_effort) == ("b", "max")
+    again.add_source(source("one", "a"))
+    await again.refresh()
+    # The picked one is gone for now: something still answers.
+    assert await again.default_model() == "a"
+    await again.stop()
+
+
+# -------------------------------------------------------------- the provider
+
+
+async def test_a_provider_lasts_until_its_address_or_key_changes(models: Models) -> None:
+    models.add_source(source("one", "a"))
+    await models.refresh()
+    first = models.provider_for("a")
+    models.add_source(source("one", "a", "b"))
+    await models.refresh()
+    assert models.provider_for("b") is first
+
+    new_key = source("one", "a")
+    assert new_key.found is not None
+    models.add_source(replace(new_key, found=replace(new_key.found, api_key="sk-new")))
+    await models.refresh()
+    assert models.provider_for("a") is not first
+    with pytest.raises(KeyError):
+        models.provider_for("b")
+
+
+async def test_a_qualified_name_is_sent_as_the_source_knows_it(models: Models) -> None:
+    provider = ScriptedProvider([reply("ok")])
+    models.add_source(source("one", "deep"))
+    models.add_source(source("two", "deep", provider=provider))
+    await models.refresh()
+    await models.provider_for("two/deep").complete(request("two/deep", "low"))
+    assert [(r.model, r.effort) for r in provider.requests] == [("deep", "low")]
+
+
+@pytest.mark.parametrize("api", ["openai_compat", "openai_responses", "anthropic"])
+@pytest.mark.parametrize("strength", STRENGTHS)
+def test_every_strength_is_sent_as_picked(api: Any, strength: str) -> None:
+    provider = build_provider(ModelSource(api=api, base_url="http://one.invalid/v1", api_key="k"))
+    model = "claude-opus-5-6" if api == "anthropic" else "some-model"
+    body = provider.build_body(request(model, strength))
+    sent = {
+        "openai_compat": lambda: body["reasoning_effort"],
+        "openai_responses": lambda: body["reasoning"]["effort"],
+        "anthropic": lambda: body["output_config"]["effort"],
     }
-    assert models.route("unknown") is None
+    assert sent[api]() == strength
 
 
-async def test_failures_and_successes_set_the_provider_status(models: Models) -> None:
-    await add_deepseek(models)
-    await models.record_failure("deepseek-v4.1-flash", "upstream timed out", 504)
-    provider = await models.get_provider("deepseek")
-    assert (provider["status"], provider["status_text"]) == ("error", "504: upstream timed out")
-
-    await models.record_success("deepseek-v4.1-flash")
-    provider = await models.get_provider("deepseek")
-    assert (provider["status"], provider["status_text"]) == ("ok", "")
+# ------------------------------------------------------------ the step down
 
 
-async def test_provider_for_needs_start(db: Database, secrets_path: Path) -> None:
-    with pytest.raises(RuntimeError):
-        Models(db, Auth(db, secrets_path=secrets_path)).provider_for("x")
+class Picky(ScriptedProvider):
+    """Refuses every strength above ``highest``, like an upstream that has
+    fewer of them."""
+
+    def __init__(self, highest: str, status: int = 400) -> None:
+        super().__init__([reply("ok") for _ in range(9)])
+        self.highest = highest
+        self.status = status
+        self.asked: list[str | None] = []
+
+    async def complete(self, request: ModelRequest, on_delta: Any = None) -> Any:
+        self.asked.append(request.effort)
+        levels = ["", *STRENGTHS]
+        if levels.index(request.effort or "") > levels.index(self.highest):
+            raise ModelError("bad request", status=self.status, body="unsupported reasoning_effort")
+        return await super().complete(request, on_delta)
+
+
+async def test_a_refused_strength_is_lowered_and_remembered(models: Models, db: Database) -> None:
+    provider = Picky("high")
+    models.add_source(source("one", "a", "b", provider=provider))
+    await models.refresh()
+    answer = await models.provider_for("a").complete(request("a", "max"))
+    assert answer.message.text == "ok"
+    assert provider.asked == ["max", "xhigh", "high"]
+
+    provider.asked.clear()
+    await models.provider_for("a").complete(request("a", "max"))
+    await models.provider_for("a").complete(request("a", "low"))
+    assert provider.asked == ["high", "low"]
+
+    # Another model of the source is tried on its own.
+    provider.asked.clear()
+    await models.provider_for("b").complete(request("b", "xhigh"))
+    assert provider.asked == ["xhigh", "high"]
+
+    again = Models(db)
+    again.add_source(source("one", "a", provider=provider))
+    await again.start()
+    provider.asked.clear()
+    await again.provider_for("a").complete(request("a", "max"))
+    assert provider.asked == ["high"]
+    await again.stop()
+
+
+async def test_a_refusal_is_tried_again_later(
+    models: Models, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Picky("high")
+    models.add_source(source("one", "a", provider=provider))
+    await models.refresh()
+    await models.provider_for("a").complete(request("a", "xhigh"))
+    monkeypatch.setattr("prakta.models.facade.REFUSAL_MEMORY", timedelta(0))
+    provider.asked.clear()
+    provider.highest = "max"
+    await models.provider_for("a").complete(request("a", "xhigh"))
+    assert provider.asked == ["xhigh"]
+
+
+async def test_a_model_that_takes_no_strength_still_answers(models: Models) -> None:
+    provider = Picky("")
+    models.add_source(source("one", "a", provider=provider))
+    await models.refresh()
+    await models.provider_for("a").complete(request("a", "medium"))
+    assert provider.asked == ["medium", "low", None]
+
+
+async def test_other_failures_are_not_about_the_strength(models: Models) -> None:
+    provider = Picky("high", status=503)
+    models.add_source(source("one", "a", provider=provider))
+    await models.refresh()
+    with pytest.raises(ModelError):
+        await models.provider_for("a").complete(request("a", "max"))
+    assert provider.asked == ["max"]
+
+
+async def test_one_call_outside_any_conversation(models: Models) -> None:
+    provider = ScriptedProvider([reply("a title")])
+    models.add_source(source("one", "a", provider=provider))
+    await models.refresh()
+    assert await models.complete("Name it.", "the text", schema={"type": "object"}) == "a title"
+    [sent] = provider.requests
+    assert (sent.model, sent.output_schema) == ("a", {"type": "object"})

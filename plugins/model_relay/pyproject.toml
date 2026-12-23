@@ -1,0 +1,20 @@
+[project]
+name = "prakta-plugin-model-relay"
+version = "0.1.0"
+description = "Models of a relay or a model API for Prakta: one address, its own model list."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk", "httpx"]
+
+[project.entry-points."prakta.plugins"]
+model_relay = "prakta_plugin_model_relay"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

@@ -24,7 +24,7 @@ import os
 import re
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import msgspec
 from noeta import Agent, Deny, Extension, TaskState, TaskView, ToolUse
@@ -363,6 +363,7 @@ def build(
     specs: Iterable[AgentSpec],
     *,
     model: str,
+    effort: str | None = None,
     extensions: Sequence[tuple[str, Extension]],
     made: dict[Any, Extension],
     plugin_skills: Mapping[str, str] | None = None,
@@ -371,7 +372,8 @@ def build(
     reach: Reach = EVERYTHING,
 ) -> list[Agent]:
     """noeta agents for ``specs`` plus the built-in sub-agent types, each
-    within its ``reach``. ``extensions`` pair each extension with the plugin
+    within its ``reach``. ``model`` and ``effort`` are for those whose file
+    names none. ``extensions`` pair each extension with the plugin
     it comes from (empty: Prakta itself). Raises ``ValueError`` when one
     cannot be built (a bad plugin argument its file implies)."""
     # Sub-agent types first: an agent with one's name replaces it.
@@ -408,7 +410,13 @@ def build(
         )
     except (TypeError, ValueError, LookupError) as exc:
         raise ValueError(str(exc)) from exc
-    return [_within_reach(a, extensions, made, reach) if a.name in bots else a for a in agents]
+    return [
+        dataclasses.replace(
+            _within_reach(a, extensions, made, reach) if a.name in bots else a,
+            effort=a.effort or cast("Any", effort),
+        )
+        for a in agents
+    ]
 
 
 def _secret_paths(secrets: Path, private_dirs: Sequence[Path] = ()) -> tuple[str, ...]:
@@ -511,8 +519,8 @@ def model_use(state: TaskState, recorded: Recorded, model: str) -> ModelUse | No
 
 
 class HostHooks(Extension):
-    """Loaded into every agent: passes the agent key and the outsider mark
-    to child tasks and reports each turn's end and each model call's usage
+    """Loaded into every agent: passes the agent key, the outsider mark and
+    the model and strength to child tasks and reports each turn's end and each model call's usage
     to the host."""
 
     name = "prakta_host"
@@ -522,10 +530,12 @@ class HostHooks(Extension):
         on_turn_end: TurnEndSink,
         on_usage: UsageSink | None = None,
         outsider: Callable[[TaskState], bool] | None = None,
+        runs_on: Callable[[TaskState], Mapping[str, str]] | None = None,
     ) -> None:
         self._on_turn_end = on_turn_end
         self._on_usage = on_usage
         self._outsider = outsider
+        self._runs_on = runs_on
         self._models: dict[str, str] = {}
         self._running: set[asyncio.Task[None]] = set()
 
@@ -533,6 +543,9 @@ class HostHooks(Extension):
         out: dict[str, Any] = {AGENT_KEY: agent_of(state)}
         if self._outsider is not None and self._outsider(state):
             out[OUTSIDER_KEY] = True
+        if self._runs_on is not None:
+            # The built-in sub-agent types would run on the default model.
+            out.update(self._runs_on(state))
         return out
 
     async def on_event(self, view: TaskView, recorded: Recorded) -> None:

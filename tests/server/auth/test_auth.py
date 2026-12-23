@@ -101,7 +101,7 @@ async def test_writes_keep_mode_0600_and_pick_up_hand_edits(secrets_path: Path) 
     secrets_path.write_text(json.dumps(data))
 
     assert await auth.token() == "ptok_edited_by_hand"
-    await auth.set_provider_key("ds", "sk-123456789")
+    await auth.plugin_secrets("telegram").set("bot_token", "123:abc")
     assert mode(secrets_path) == 0o600
     assert json.loads(secrets_path.read_text())["owner_token"] == "ptok_edited_by_hand"
 
@@ -130,15 +130,6 @@ async def test_plugin_secrets_are_namespaced_and_never_shown(secrets_path: Path)
     assert await telegram.keys() == []
     assert "telegram" not in json.loads(secrets_path.read_text())["plugins"]
     assert mode(secrets_path) == 0o600
-
-
-async def test_provider_keys(secrets_path: Path) -> None:
-    auth = Auth(UNOPENED, secrets_path=secrets_path)
-    assert await auth.provider_key("ds") == ""
-    await auth.set_provider_key("ds", "sk-abc")
-    assert await auth.provider_key("ds") == "sk-abc"
-    await auth.delete_provider_key("ds")
-    assert await auth.provider_key("ds") == ""
 
 
 def test_config_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

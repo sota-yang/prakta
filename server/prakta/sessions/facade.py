@@ -376,6 +376,9 @@ class Sessions(Facade):
             "agent_chat": place_kind == "agent",
             "empty": active_at is None,
             "outsider": bool(conv.get("outsider")),
+            "main_chat": place_kind == "owner_dm",
+            "model": conv.get("model") or None,
+            "effort": conv.get("effort") or None,
             "trigger": None,
             "workspace_gone": False,
             "can_continue": True,
@@ -908,6 +911,7 @@ class Sessions(Facade):
                 {
                     "agent": {
                         **({"icon": info.icon} if info.icon else {}),
+                        **({"effort": info.effort} if info.effort else {}),
                         "id": info.id,
                         "name": info.name,
                         "color": info.color or "",

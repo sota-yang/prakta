@@ -557,7 +557,7 @@ paths:
       tags:
       - models
       operationId: getModels
-      summary: Default model, selectable model lists and providers.
+      summary: Every model, the defaults and the sources.
       responses:
         '200':
           description: Model configuration.
@@ -572,18 +572,18 @@ paths:
       tags:
       - models
       operationId: setDefaultModel
-      summary: Set the global default model (设置 › 模型).
+      summary: Set the model and strength of Bots without their own.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required:
-              - model
               properties:
                 model:
                   type: string
+                effort:
+                  $ref: '#/components/schemas/Effort'
       responses:
         '200':
           description: Updated model config.
@@ -593,81 +593,6 @@ paths:
                 $ref: '#/components/schemas/ModelsConfig'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-  /api/providers:
-    get:
-      tags:
-      - models
-      operationId: listProviders
-      summary: Model providers with masked credentials and status.
-      responses:
-        '200':
-          description: Providers.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ModelProvider'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-    post:
-      tags:
-      - models
-      operationId: createProvider
-      summary: Add a model provider ("+ 加一个").
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ProviderCreate'
-      responses:
-        '201':
-          description: Created provider.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ModelProvider'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-  /api/providers/{providerId}:
-    parameters:
-    - name: providerId
-      in: path
-      required: true
-      schema:
-        type: string
-    patch:
-      tags:
-      - models
-      operationId: updateProvider
-      summary: Update a provider endpoint, key or enabled state. The key is write-only; responses mask it.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ProviderUpdate'
-      responses:
-        '200':
-          description: Updated provider.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ModelProvider'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /api/machines:
@@ -3096,6 +3021,52 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/models/usual:
+    put:
+      tags:
+      - models
+      operationId: setUsualModel
+      summary: Show a model first in every picker, or among the rest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - model
+              - usual
+              properties:
+                model:
+                  type: string
+                usual:
+                  type: boolean
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/models/refresh:
+    post:
+      tags:
+      - models
+      operationId: refreshModels
+      summary: Ask every source now what it has.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 components:
   securitySchemes:
     cookieAuth:
@@ -3503,6 +3474,9 @@ components:
           type: boolean
           description: A conversation with people other than the owner (a chat, or an agent-to-agent conversation one led
             to); its text is outside content, not the owner's.
+        main_chat:
+          type: boolean
+          description: The one permanent conversation of the owner with a Bot.
         trigger:
           type:
           - string
@@ -3577,6 +3551,9 @@ components:
           - allOf:
             - $ref: '#/components/schemas/Effort'
           - type: 'null'
+        model_picked:
+          type: boolean
+          description: 'The model or strength was picked here (for a main chat: for its Bot) rather than followed.'
         read_only:
           type: boolean
           description: Review mode (plan / codex read-only).
@@ -3652,8 +3629,8 @@ components:
           description: '`true` marks it read as of now; `false` marks it unread.'
     SessionUpdate:
       type: object
-      description: Takes effect from the conversation's next message. Coding conversations only, and only models of the same
-        worker. A field left out keeps its value; a null effort lets the engine choose.
+      description: 'Takes effect from the next message. A field left out keeps its value; null follows again what stands above
+        it: the Bot, the engine or the default. In a main chat it changes the Bot.'
       properties:
         model:
           type:
@@ -3781,6 +3758,7 @@ components:
           type:
           - string
           - 'null'
+          description: 'Left out: a task follows its Bot, a Worker its engine.'
         effort:
           anyOf:
           - allOf:
@@ -4451,6 +4429,11 @@ components:
           - 'null'
         model:
           type: string
+        effort:
+          $ref: '#/components/schemas/Effort'
+        model_picked:
+          type: boolean
+          description: The Bot names its own model or strength instead of following the defaults.
         order:
           type: integer
         is_owner_assistant:
@@ -4506,7 +4489,14 @@ components:
         icon:
           type: string
         model:
-          type: string
+          type:
+          - string
+          - 'null'
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
         name:
           type: string
         description:
@@ -4868,19 +4858,24 @@ components:
       type: object
       required:
       - default_model
-      - agent_model_choices
-      - providers
+      - default_effort
+      - models
+      - sources
       properties:
         default_model:
           type: string
-        agent_model_choices:
+          description: What Bots without their own choice run on; empty while there is no model.
+        default_effort:
+          $ref: '#/components/schemas/Effort'
+        models:
           type: array
           items:
-            type: string
-        providers:
+            $ref: '#/components/schemas/ModelChoice'
+          description: Every model there is, the usual ones first.
+        sources:
           type: array
           items:
-            $ref: '#/components/schemas/ModelProvider'
+            $ref: '#/components/schemas/ModelSourceState'
     ProviderKind:
       type: string
       description: The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need an
@@ -4891,83 +4886,6 @@ components:
       - anthropic
       - openai_responses
       - scripted
-    ModelProvider:
-      type: object
-      required:
-      - id
-      - name
-      - status
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        kind:
-          $ref: '#/components/schemas/ProviderKind'
-        endpoint:
-          type:
-          - string
-          - 'null'
-        key_masked:
-          type:
-          - string
-          - 'null'
-          example: sk-…41f
-        enabled:
-          type: boolean
-        status:
-          type: string
-          enum:
-          - ok
-          - error
-          - unknown
-        status_text:
-          type: string
-        models:
-          type: array
-          items:
-            type: string
-        model_count:
-          type:
-          - integer
-          - 'null'
-    ProviderCreate:
-      type: object
-      required:
-      - name
-      properties:
-        name:
-          type: string
-        kind:
-          allOf:
-          - $ref: '#/components/schemas/ProviderKind'
-          default: openai_compat
-        endpoint:
-          type: string
-        api_key:
-          type: string
-        models:
-          type: array
-          items:
-            type: string
-    ProviderUpdate:
-      type: object
-      properties:
-        name:
-          type: string
-        kind:
-          $ref: '#/components/schemas/ProviderKind'
-        endpoint:
-          type: string
-        api_key:
-          type: string
-          description: Write-only; an empty string removes the key.
-        enabled:
-          type: boolean
-        models:
-          type: array
-          items:
-            type: string
     Machine:
       type: object
       required:
@@ -7710,3 +7628,51 @@ components:
           type: object
           additionalProperties: true
           description: This Bot's values, the plugin-wide ones where it has none.
+    ModelChoice:
+      type: object
+      required:
+      - id
+      - title
+      - source
+      - usual
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+          description: Id of the source that has it.
+        usual:
+          type: boolean
+          description: 'The owner uses it often: pickers show it first.'
+        context_window:
+          type:
+          - integer
+          - 'null'
+    ModelSourceState:
+      type: object
+      required:
+      - id
+      - title
+      - model_count
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        plugin_id:
+          type:
+          - string
+          - 'null'
+        icon:
+          type:
+          - string
+          - 'null'
+        error:
+          type:
+          - string
+          - 'null'
+          description: Why the source has nothing right now; it keeps the models it had.
+        model_count:
+          type: integer

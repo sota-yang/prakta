@@ -675,20 +675,45 @@ class Routing(Facade):
         *,
         agent_id: str | None = None,
         title: str = "",
+        model: str = "",
+        effort: str = "",
     ) -> Delivery:
         """Open a fresh owner web task: its own conversation and noeta task
-        tree, titled from the first line. The permanent ``owner_dm`` shared with
+        tree, titled from the first line, on ``model`` and ``effort`` when
+        given. The permanent ``owner_dm`` shared with
         the channels is untouched."""
         conv = await self._new_task(
-            agent_id or self.fallback_agent, title.strip() or short_task_title(text)
+            agent_id or self.fallback_agent,
+            title.strip() or short_task_title(text),
+            model=model,
+            effort=effort,
         )
         return await self.owner_message(text, agent_id=conv["agent_id"], conversation_id=conv["id"])
 
-    async def _new_task(self, agent_id: str, title: str) -> dict[str, Any]:
+    async def pick_model(
+        self, conversation_id: str, *, model: str | None = None, effort: str | None = None
+    ) -> None:
+        """Run a conversation on ``model`` and ``effort`` from its next
+        message; empty follows its Bot, ``None`` keeps what it has."""
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+            picked = {
+                "model": conv["model"] if model is None else model,
+                "effort": conv["effort"] if effort is None else effort,
+            }
+            await store.set_conversation(conn, conv["id"], **picked)
+        if conv["current_task_id"]:
+            row = await self.noeta_host.task_row(conv["current_task_id"])
+            if row.status != "ended":
+                await self.noeta_host.pick_model(conv["current_task_id"], **picked)
+
+    async def _new_task(
+        self, agent_id: str, title: str, *, model: str = "", effort: str = ""
+    ) -> dict[str, Any]:
         """A task's own conversation, empty."""
         await self._check_agent(agent_id)
         async with self.db.transaction() as conn:
-            return await store.ensure_conversation(
+            conv = await store.ensure_conversation(
                 conn,
                 agent_id=agent_id,
                 place_kind="web_task",
@@ -697,6 +722,9 @@ class Routing(Facade):
                 chat_title=title,
                 chat_kind="dm",
             )
+            if model or effort:
+                await store.set_conversation(conn, conv["id"], model=model, effort=effort)
+            return conv
 
     # -- deliveries for other blocks ------------------------------------
 
@@ -1283,11 +1311,11 @@ class Routing(Facade):
     async def _current_task(self, conv: store.Row) -> str:
         """The conversation's live noeta task, creating the first segment or
         a continuation (``<id>.<n>``) once the current one ended."""
+        config = {CONVERSATION_KEY: conv["id"]}
+        config.update({k: conv[k] for k in ("model", "effort") if conv[k]})
         if not conv["current_task_id"]:
             task_id = conv["id"]
-            await self.noeta_host.create_task(
-                conv["agent_id"], task_id=task_id, config={CONVERSATION_KEY: conv["id"]}
-            )
+            await self.noeta_host.create_task(conv["agent_id"], task_id=task_id, config=config)
             segment = 1
         else:
             row = await self.noeta_host.task_row(conv["current_task_id"])
@@ -1299,7 +1327,7 @@ class Routing(Facade):
                 conv["agent_id"],
                 task_id=task_id,
                 # noeta's channel convention for a thread carried on.
-                config={CONVERSATION_KEY: conv["id"], "continued_as": "resume"},
+                config={**config, "continued_as": "resume"},
                 history_from=conv["current_task_id"],
             )
         async with self.db.transaction() as conn:

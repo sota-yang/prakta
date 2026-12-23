@@ -170,9 +170,9 @@ async def update_general(api: Api, request: Request) -> dict[str, Any]:
         model = text(data, "default_model") or ""
         if model:
             try:
-                await api.models.set_default_model(model)
+                await api.models.set_default(model=model)
             except KeyError:
-                raise ApiError(422, "invalid", f"no enabled model {model!r}") from None
+                raise ApiError(422, "invalid", f"no model {model!r}") from None
     if "notify_channel" in data:
         channel = text(data, "notify_channel") or "web"
         chat_id = text(data, "notify_chat_id") or ""

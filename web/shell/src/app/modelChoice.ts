@@ -65,7 +65,7 @@ export function workerSources(workers: readonly Worker[]): ModelSource[] {
 }
 
 export function botSource(models: ModelsConfig | undefined, agent: Agent | undefined, note?: string): ModelSource {
-  const ids = [...new Set([...(models?.agent_model_choices ?? []), ...(agent ? [agent.model] : [])])].filter(Boolean);
+  const ids = [...new Set([...(models?.models.map((m) => m.id) ?? []), ...(agent ? [agent.model] : [])])].filter(Boolean);
   return {
     id: BOT_SOURCE,
     label: agent ? `「${agent.name}」能用的` : "助手能用的",

@@ -52,7 +52,7 @@ export function useSidebarMenus(shell: Pick<Shell, "go" | "menu" | "toast">, age
         { agentId, body },
         { onSuccess: () => shell.toast("已保存"), onError: (e) => failed(e, "保存失败") },
       );
-    const choices = models.data?.agent_model_choices ?? [];
+    const choices = models.data?.models.map((m) => m.id) ?? [];
     shell.menu(anchor, [
       { icon: <Icon name="edit" />, label: "新建对话", onPick: () => shell.go("new", new URLSearchParams({ who: agentId })) },
       { icon: <Icon name="sliders" />, label: "编辑", onPick: () => shell.go(`editbot:${agentId}`) },

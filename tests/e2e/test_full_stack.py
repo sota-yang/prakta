@@ -31,6 +31,7 @@ from noeta.testing import ScriptedProvider, reply
 from prakta.app import build_container
 from prakta.config import Config
 from prakta_sdk import InboundMessage, OutboundMessage
+from tests import scripted_models
 from tests.server.machines.harness import ServerHarness, start_daemon
 from tests.server.workers.conftest import ReplayWorker
 from tests.spec.contract import assert_matches
@@ -165,11 +166,7 @@ async def stack(
 
     await container.models.start()
     model = FullStackModel()
-    container.models.register_provider_factory("scripted", lambda **_: model)
-    await container.models.create_provider(
-        {"name": "Scripted", "kind": "scripted", "models": ["scripted-model"]}
-    )
-    await container.models.set_default_model("scripted-model")
+    await scripted_models.connect(container.models, model, "scripted-model")
 
     await container.live.start()
 

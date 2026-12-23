@@ -134,8 +134,8 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] Runtime host: actions as tools, per-Bot skills, MCP servers and extensions, ask-first through asks
 - [x] Rules on events, beside schedules
 - [ ] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
-- [ ] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
-- [ ] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
+- [x] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
+- [x] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
 - [ ] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
 - [ ] Outputs block, `prakta output`, signed serving, comments as one message
 - [ ] Memory: folders, use records, contradictions, tidy
@@ -190,3 +190,5 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Event rules done as a third kind of schedule. What a plugin reports is quoted in the message: other people wrote it.
 - 2026-12-23: Found on the way: a service killed during a scheduled run could not start again, because the table refused the state `interrupted`. Fixed with a test.
 - 2026-12-23: Every database test migrates from scratch, 0.3 s idle and over 1 s under load, mostly waiting for the disk. The test database no longer waits for it; an existing container keeps its old settings until it is made again.
+- 2026-12-23: Models come from sources only; the tables keep what the owner marked and the highest strength an upstream took (tried again after seven days). The bundled source is `plugins/model_relay`: from an address with or without `/v1` it finds the list and the format by itself. Tried against a real relay: 28 models listed, low and max answered on both OpenAI formats.
+- 2026-12-23: The strengths go out unchanged through two small adapters over the runtime's; no runtime release needed.

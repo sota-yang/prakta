@@ -351,7 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Default model, selectable model lists and providers. */
+        /** Every model, the defaults and the sources. */
         get: operations["getModels"];
         put?: never;
         post?: never;
@@ -369,50 +369,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set the global default model (设置 › 模型). */
+        /** Set the model and strength of Bots without their own. */
         put: operations["setDefaultModel"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Model providers with masked credentials and status. */
-        get: operations["listProviders"];
-        put?: never;
-        /** Add a model provider ("+ 加一个"). */
-        post: operations["createProvider"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update a provider endpoint, key or enabled state. The key is write-only; responses mask it. */
-        patch: operations["updateProvider"];
         trace?: never;
     };
     "/api/machines": {
@@ -1929,6 +1892,40 @@ export interface paths {
         patch: operations["updateAgentPlugin"];
         trace?: never;
     };
+    "/api/models/usual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Show a model first in every picker, or among the rest. */
+        put: operations["setUsualModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask every source now what it has. */
+        post: operations["refreshModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2021,6 +2018,8 @@ export interface components {
             is_group?: boolean | null;
             /** @description A conversation with people other than the owner (a chat, or an agent-to-agent conversation one led to); its text is outside content, not the owner's. */
             outsider?: boolean;
+            /** @description The one permanent conversation of the owner with a Bot. */
+            main_chat?: boolean;
             /** @description Schedule trigger display, e.g. 每周三 11:00. */
             trigger?: string | null;
             schedule_id?: string | null;
@@ -2048,6 +2047,8 @@ export interface components {
             machine_id?: string | null;
             model?: string | null;
             effort?: components["schemas"]["Effort"] | null;
+            /** @description The model or strength was picked here (for a main chat: for its Bot) rather than followed. */
+            model_picked?: boolean;
             /** @description Review mode (plan / codex read-only). */
             read_only?: boolean;
             /** @description Owner-opened terminal session discovered from session files; read-only here. */
@@ -2077,7 +2078,7 @@ export interface components {
             /** @description `true` marks it read as of now; `false` marks it unread. */
             read: boolean;
         };
-        /** @description Takes effect from the conversation's next message. Coding conversations only, and only models of the same worker. A field left out keeps its value; a null effort lets the engine choose. */
+        /** @description Takes effect from the next message. A field left out keeps its value; null follows again what stands above it: the Bot, the engine or the default. In a main chat it changes the Bot. */
         SessionUpdate: {
             model?: string | null;
             effort?: components["schemas"]["Effort"] | null;
@@ -2126,6 +2127,7 @@ export interface components {
                 mode: "existing";
                 name: string;
             };
+            /** @description Left out: a task follows its Bot, a Worker its engine. */
             model?: string | null;
             effort?: components["schemas"]["Effort"] | null;
             /** @default false */
@@ -2363,6 +2365,9 @@ export interface components {
             color_label?: string | null;
             hue?: number | null;
             model: string;
+            effort?: components["schemas"]["Effort"];
+            /** @description The Bot names its own model or strength instead of following the defaults. */
+            model_picked?: boolean;
             order: number;
             is_owner_assistant?: boolean;
             description?: string | null;
@@ -2387,7 +2392,8 @@ export interface components {
         AgentUpdate: {
             color?: string;
             icon?: string;
-            model?: string;
+            model?: string | null;
+            effort?: components["schemas"]["Effort"] | null;
             name?: string;
             description?: string;
             /** @description Replaces the SOUL.md body; the header stays as is. */
@@ -2522,46 +2528,18 @@ export interface components {
             event: components["schemas"]["WorkerEvent"];
         };
         ModelsConfig: {
+            /** @description What Bots without their own choice run on; empty while there is no model. */
             default_model: string;
-            agent_model_choices: string[];
-            providers: components["schemas"]["ModelProvider"][];
+            default_effort: components["schemas"]["Effort"];
+            /** @description Every model there is, the usual ones first. */
+            models: components["schemas"]["ModelChoice"][];
+            sources: components["schemas"]["ModelSourceState"][];
         };
         /**
          * @description The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need an endpoint; `openai_responses` also an API key. `scripted` serves canned replies (tests and the demo seed) and is accepted only when the server registered a factory for it.
          * @enum {string}
          */
         ProviderKind: "openai_compat" | "anthropic" | "openai_responses" | "scripted";
-        ModelProvider: {
-            id: string;
-            name: string;
-            kind?: components["schemas"]["ProviderKind"];
-            endpoint?: string | null;
-            /** @example sk-…41f */
-            key_masked?: string | null;
-            enabled?: boolean;
-            /** @enum {string} */
-            status: "ok" | "error" | "unknown";
-            status_text?: string;
-            models?: string[];
-            model_count?: number | null;
-        };
-        ProviderCreate: {
-            name: string;
-            /** @default openai_compat */
-            kind: components["schemas"]["ProviderKind"];
-            endpoint?: string;
-            api_key?: string;
-            models?: string[];
-        };
-        ProviderUpdate: {
-            name?: string;
-            kind?: components["schemas"]["ProviderKind"];
-            endpoint?: string;
-            /** @description Write-only; an empty string removes the key. */
-            api_key?: string;
-            enabled?: boolean;
-            models?: string[];
-        };
         Machine: {
             id: string;
             name: string;
@@ -3602,6 +3580,24 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ModelChoice: {
+            id: string;
+            title: string;
+            /** @description Id of the source that has it. */
+            source: string;
+            /** @description The owner uses it often: pickers show it first. */
+            usual: boolean;
+            context_window?: number | null;
+        };
+        ModelSourceState: {
+            id: string;
+            title: string;
+            plugin_id?: string | null;
+            icon?: string | null;
+            /** @description Why the source has nothing right now; it keeps the models it had. */
+            error?: string | null;
+            model_count: number;
+        };
         Said: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -4559,7 +4555,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    model: string;
+                    model?: string;
+                    effort?: components["schemas"]["Effort"];
                 };
             };
         };
@@ -4574,84 +4571,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            422: components["responses"]["Unprocessable"];
-        };
-    };
-    listProviders: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Providers. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["ModelProvider"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    createProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProviderCreate"];
-            };
-        };
-        responses: {
-            /** @description Created provider. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelProvider"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            422: components["responses"]["Unprocessable"];
-        };
-    };
-    updateProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProviderUpdate"];
-            };
-        };
-        responses: {
-            /** @description Updated provider. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelProvider"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
         };
     };
@@ -7218,6 +7137,56 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    setUsualModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    model: string;
+                    usual: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsConfig"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    refreshModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsConfig"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

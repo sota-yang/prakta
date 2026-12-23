@@ -1020,6 +1020,9 @@ class Plugins(Facade):
                 title=str(entry.get("title") or manifest.get("title") or plugin),
                 icon=str(manifest.get("icon") or ""),
             )
+            secrets_set = set(await self.auth.plugin_secrets(plugin).keys())
+            if missing(manifest, self._settings.get(plugin, {}), secrets_set):
+                return replace(out, error="还没设置")
             try:
                 source = await asyncio.wait_for(run(self.context(plugin)), DATA_TIMEOUT)
                 if not isinstance(source, prakta_sdk.ModelSource):

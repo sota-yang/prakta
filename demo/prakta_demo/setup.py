@@ -1,4 +1,4 @@
-"""Seed step: Models/providers (a scripted provider serving the demo model names), owner
+"""Seed step: the default model (the demo models answer from a script), owner
 settings (timezone, theme), and machines (the main one plus an offline Mac record).
 """
 
@@ -6,18 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from noeta.testing import ScriptedProvider
-
+from prakta.models import Source
 from prakta_demo.replay import MODEL
 from prakta_demo.world import Seed
-
-SCRIPTED_KIND = "scripted"
-SCRIPTED_PROVIDER_NAME = "Demo (scripted)"
-
-
-def _scripted_factory(**_kwargs: Any) -> ScriptedProvider:
-    """Every demo model name is the one replay model the seed steps drive."""
-    return MODEL
+from prakta_sdk import ModelSource, SourceModel
 
 
 def _demo_model_names(world: dict[str, Any]) -> list[str]:
@@ -27,6 +19,16 @@ def _demo_model_names(world: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def demo_models(world: dict[str, Any]) -> Source:
+    """Every demo model name is the one replay model the seed steps drive."""
+    found = ModelSource(
+        api="openai_compat",
+        base_url="http://demo.invalid/v1",
+        models=tuple(SourceModel(id=name) for name in _demo_model_names(world)),
+    )
+    return Source(id="demo", title="Demo", found=found, factory=lambda _source: MODEL)
+
+
 def _timezone_name(world: dict[str, Any]) -> str:
     """``Asia/Shanghai (北京时间)`` -> ``Asia/Shanghai``."""
     assumed = str(world["_meta"]["clock"].get("timezone_assumed") or "")
@@ -34,15 +36,8 @@ def _timezone_name(world: dict[str, Any]) -> str:
 
 
 async def _seed_models(seed: Seed) -> None:
-    models = seed.container.models
-    models.register_provider_factory(SCRIPTED_KIND, _scripted_factory)
-    model_names = _demo_model_names(seed.world)
-    provider = await models.create_provider(
-        {"name": SCRIPTED_PROVIDER_NAME, "kind": SCRIPTED_KIND, "models": model_names}
-    )
-    seed.ids["provider"] = provider["id"]
     default_model = str(seed.world["models"]["default_model"])
-    await models.set_default_model(default_model)
+    await seed.container.models.set_default(model=default_model)
     seed.ids["default_model"] = default_model
 
 

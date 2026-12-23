@@ -150,11 +150,12 @@ async def test_a_coding_conversation_changes_model_and_effort(world: dict[str, A
     assert_matches("updateSession", 200, r.json())
     assert (r.json()["model"], r.json()["effort"]) == ("small", "low")
     r = await http.patch(f"/api/sessions/{session_id}", json={"effort": "xhigh"})
-    assert r.status_code == 422, r.text
-    # A model without efforts: leaving the effort out keeps "low", null drops it.
+    assert r.json()["effort"] == "xhigh"
+    # A model without efforts: what was picked is kept and the engine gets none.
     r = await http.patch(f"/api/sessions/{session_id}", json={"model": "plain"})
-    assert r.status_code == 422, r.text
+    assert (r.json()["model"], r.json()["effort"]) == ("plain", "xhigh")
     r = await http.patch(f"/api/sessions/{session_id}", json={"model": "plain", "effort": None})
     assert_matches("updateSession", 200, r.json())
     assert (r.json()["model"], r.json().get("effort")) == ("plain", None)
-    assert configured == [("small", "low"), ("plain", "")]
+    assert configured[0] == ("small", "low")
+    assert configured[-2:] == [("plain", ""), ("plain", "")]

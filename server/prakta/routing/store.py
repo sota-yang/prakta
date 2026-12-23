@@ -331,6 +331,8 @@ def conversation_view(row: Row) -> Row:
         "peer_agent_id": row["peer_agent_id"],
         "binding_id": row["binding_id"],
         "current_task_id": row["current_task_id"],
+        "model": row["model"],
+        "effort": row["effort"],
         "outsider": is_outsider(row),
     }
 

@@ -20,7 +20,7 @@ from .values import InvalidAgentFile
 PALETTE = ("olive", "teal", "cyan", "blue", "indigo", "violet", "magenta", "pink")
 
 #: Frontmatter lines Prakta edits on its own.
-HEADER_KEYS = ("name", "description", "model", "machine", "color", "icon")
+HEADER_KEYS = ("name", "description", "model", "effort", "machine", "color", "icon")
 
 _BOM = "﻿"
 _OPEN = re.compile(r"---[ \t]*\r?\n")
@@ -151,15 +151,19 @@ def header_value(parsed: Parsed, key: str) -> Any:
         return parsed.file.description or None
     if key == "model":
         return parsed.file.model
+    if key == "effort":
+        return parsed.file.effort
     return parsed.file.extra.get(key)
 
 
 def frontmatter(parsed: Parsed) -> dict[str, Any]:
-    """The fields of a parsed file, as written (``model`` included)."""
+    """The fields of a parsed file, as written."""
     out: dict[str, Any] = {"name": parsed.display_name}
     if parsed.file.description:
         out["description"] = parsed.file.description
     if parsed.file.model:
         out["model"] = parsed.file.model
+    if parsed.file.effort:
+        out["effort"] = parsed.file.effort
     out.update(parsed.file.extra)
     return out

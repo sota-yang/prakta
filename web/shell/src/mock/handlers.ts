@@ -18,7 +18,6 @@ import type {
   ModelsConfig,
   Project,
   ProjectCreate,
-  ProviderCreate,
   PullRequest,
   RepoCandidate,
   Schedule,
@@ -48,7 +47,6 @@ const STATIC_GETS: Array<[string, string]> = [
   ["/api/agents/:agentId/files/:fileId", "getAgentFile"],
   ["/api/agents/:agentId/files/:fileId/history", "listAgentFileHistory"],
   ["/api/owner/profile", "getOwnerProfile"],
-  ["/api/providers", "listProviders"],
   ["/api/machines/:machineId", "getMachine"],
   ["/api/projects", "listProjects"],
   ["/api/projects/:projectId", "getProject"],
@@ -456,7 +454,9 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       const id = String(params.agentId);
       const body = (await request.json()) as AgentUpdate;
       if (body.color && !AGENT_COLORS.some(([key]) => key === body.color)) return invalid(`unknown colour ${body.color}`);
-      if (!db.updateAgent(id, body)) return notFound();
+      const { model, effort, ...rest } = body;
+      const picked = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      if (!db.updateAgent(id, { ...rest, ...picked })) return notFound();
       return json(agentDetail(id));
     }),
     http.get("*/api/settings/general", () => guard(() => json(general))),
@@ -514,24 +514,6 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
         return p ? json({ current_version: p.version ?? "", update: p.update ?? null }) : notFound();
       }),
     ),
-    http.post("*/api/providers", async ({ request }) => {
-      if (!signedIn) return unauthorized();
-      const body = (await request.json()) as ProviderCreate;
-      const provider: ModelsConfig["providers"][number] = {
-        id: body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-        name: body.name,
-        kind: body.kind ?? "openai_compat",
-        endpoint: body.endpoint ?? null,
-        key_masked: body.api_key ? `${body.api_key.slice(0, 3)}…${body.api_key.slice(-3)}` : null,
-        enabled: true,
-        status: "unknown",
-        status_text: "",
-        models: body.models ?? [],
-        model_count: body.models?.length ?? 0,
-      };
-      models.providers.push(provider);
-      return HttpResponse.json(provider, { status: 201 });
-    }),
     http.get("*/api/workers", () => guard(() => json({ items: db.workers }))),
     http.patch("*/api/workers/:workerId", async ({ params, request }) => {
       if (!signedIn) return unauthorized();

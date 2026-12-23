@@ -1,4 +1,5 @@
-"""The ``models`` block: providers, the model catalog and the default model."""
+"""The ``models`` block: the models there are, the default one and how hard
+it thinks."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from noeta.core.types import ModelRequest, SystemPart, user
@@ -14,31 +16,33 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from prakta import Facade
-from prakta.auth import Auth
 from prakta.db import Database
 
-from .catalog import (
-    DEFAULT_KIND,
-    FACTORY_KINDS,
+from .sources import (
+    STRENGTHS,
     CatalogModel,
-    ProviderConfig,
     ProviderFactory,
+    Source,
+    SourceProvider,
     build_provider,
-    check_buildable,
-    check_efforts,
-    endpoint_field,
-    mask_key,
-    model_ids,
-    slug,
-    text_field,
 )
 
 log = logging.getLogger("prakta.models")
 
-STATUS_TEXT_LIMIT = 300
+#: ``prakta.settings`` keys.
+DEFAULT_MODEL = "models.default"
+DEFAULT_EFFORT = "models.effort"
+#: How hard models think where nobody picked it.
+FIRST_EFFORT = "medium"
+#: How often the sources are asked again what they have.
+REREAD_SECONDS = 3600.0
+#: How long a refused strength is not tried again.
+REFUSAL_MEMORY = timedelta(days=7)
 #: Output cap of a one-shot call: room for a reasoning model to think a
 #: little before a short answer.
 ONE_SHOT_MAX_TOKENS = 1024
+
+ReadSources = Callable[[], Awaitable[Sequence[Source]]]
 
 
 async def _rows(conn: AsyncConnection[Any], sql: str, params: Any = None) -> list[dict[str, Any]]:
@@ -48,266 +52,274 @@ async def _rows(conn: AsyncConnection[Any], sql: str, params: Any = None) -> lis
 
 
 class Models(Facade):
-    """Owns providers and the model catalog.
+    """One list of models over every source.
 
     Invariants:
 
-    * Provider API keys live in the secrets file through :class:`Auth`;
-      ``providers.secret_key`` names the entry, responses only mask it.
-    * At most one model carries the default flag; without one the first
-      enabled model is the default.
+    * Which models exist is what the sources say, read again every hour and
+      whenever plugins change; the tables keep only what the owner or an
+      upstream said about them (usual, the strength it stops at).
+    * A name two sources share belongs to the first; the other's is
+      ``<source>/<name>``.
     * :meth:`provider_for` and :meth:`route` are synchronous (noeta calls
-      them off its event loop) and read an in-memory copy of the catalog
-      that :meth:`start` loads and every write here refreshes.
+      them off its event loop) and read the list held in memory.
     """
 
-    dependencies = (Database, Auth)
+    dependencies = (Database,)
 
-    def __init__(self, db: Database, auth: Auth) -> None:
+    def __init__(self, db: Database) -> None:
         self.db = db
-        self.auth = auth
-        self._factories: dict[str, ProviderFactory] = {}
-        self._providers: dict[str, ProviderConfig] | None = None
+        self._read: ReadSources | None = None
+        self._added: dict[str, Source] = {}
+        self._sources: dict[str, Source] = {}
         self._models: dict[str, CatalogModel] = {}
-        self._built: dict[str, tuple[ProviderConfig, Any]] = {}
+        self._usual: set[str] = set()
+        self._highest: dict[str, tuple[str, datetime]] = {}
+        self._default: tuple[str, str] = ("", FIRST_EFFORT)
+        self._built: dict[str, tuple[Source, Any]] = {}
         self._listeners: list[Callable[[], Awaitable[None]]] = []
-        self._started = False
+        self._rereading: asyncio.Task[None] | None = None
+        self._reading = asyncio.Lock()
 
-    async def start(self) -> None:
-        """Load the catalog for :meth:`provider_for`."""
-        await self._reload()
-        self._started = True
+    # -- sources ---------------------------------------------------------
+
+    def register_sources(self, read: ReadSources) -> None:
+        """Ask ``read`` for the sources from the next :meth:`refresh` on."""
+        self._read = read
+
+    def add_source(self, source: Source) -> None:
+        """A source no plugin brings, from the next :meth:`refresh` on; one
+        with its ``id`` is replaced."""
+        self._added[source.id] = source
 
     def on_change(self, callback: Callable[[], Awaitable[None]]) -> None:
-        """Call ``callback`` after a provider or model write (the default
-        model may have changed); a failure is logged."""
+        """Call ``callback`` when the list or the defaults changed; a failure
+        is logged."""
         self._listeners.append(callback)
+
+    async def start(self) -> None:
+        """Load what is known about models, read the sources and keep reading
+        them."""
+        async with self.db.transaction() as conn:
+            marks = await _rows(conn, "SELECT * FROM prakta.model_marks")
+            settings = await _rows(
+                conn,
+                "SELECT key, value FROM prakta.settings WHERE key = ANY(%s)",
+                ([DEFAULT_MODEL, DEFAULT_EFFORT],),
+            )
+        self._usual = {m["model"] for m in marks if m["usual"]}
+        self._highest = {
+            m["model"]: (m["highest_effort"], m["refused_at"]) for m in marks if m["highest_effort"]
+        }
+        saved = {row["key"]: str(row["value"]) for row in settings}
+        self._default = (saved.get(DEFAULT_MODEL, ""), saved.get(DEFAULT_EFFORT, FIRST_EFFORT))
+        await self.refresh()
+        self._rereading = asyncio.create_task(self._reread(), name="prakta-models")
 
     async def stop(self) -> None:
         """Release the connections of every provider built."""
+        task, self._rereading = self._rereading, None
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         built, self._built = self._built, {}
-        for _config, provider in built.values():
-            close = getattr(provider, "aclose", None)
-            if close is not None:
-                with contextlib.suppress(Exception):
-                    await close()
+        for _source, provider in built.values():
+            with contextlib.suppress(Exception):
+                await provider.aclose()
 
-    def register_provider_factory(self, kind: str, factory: ProviderFactory) -> None:
-        """Serve providers of ``kind`` (``scripted`` / ``other``) with
-        ``factory(base_url=…, api_key=…)`` instead of noeta's built-ins."""
-        if kind not in FACTORY_KINDS:
-            raise ValueError(f"a factory kind must be one of {list(FACTORY_KINDS)}")
-        self._factories[kind] = factory
+    async def _reread(self) -> None:
+        while True:
+            await asyncio.sleep(REREAD_SECONDS)
+            try:
+                await self.refresh()
+            except Exception:
+                log.exception("reading the model sources failed")
 
-    # -- providers -------------------------------------------------------
+    async def refresh(self) -> None:
+        """Ask every source what it has now. A source that does not answer
+        keeps the models it had."""
+        async with self._reading:
+            read = [*(await self._read() if self._read is not None else ()), *self._added.values()]
+            sources = {}
+            for source in read:
+                before = self._sources.get(source.id)
+                if source.found is None and before is not None and before.found is not None:
+                    source = Source(
+                        id=source.id,
+                        title=source.title,
+                        plugin=source.plugin,
+                        icon=source.icon,
+                        found=before.found,
+                        error=source.error,
+                        factory=source.factory,
+                    )
+                sources[source.id] = source
+            if sources == self._sources:
+                return
+            self._sources = sources
+            self._list()
+        await self._changed()
 
-    async def list_providers(self) -> list[dict[str, Any]]:
-        """Every provider as ``ModelProvider``; keys only masked."""
+    def _list(self) -> None:
+        models: dict[str, CatalogModel] = {}
+        for source in self._sources.values():
+            for model in source.found.models if source.found is not None else ():
+                name = model.id if model.id not in models else f"{source.id}/{model.id}"
+                models[name] = CatalogModel(
+                    id=name,
+                    name=model.id,
+                    source=source.id,
+                    title=model.title,
+                    context_window=model.context_window,
+                    usual=name in self._usual,
+                )
+        self._models = models
+
+    async def _changed(self) -> None:
+        for callback in list(self._listeners):
+            try:
+                await callback()
+            except Exception:
+                log.exception("a models change listener failed")
+
+    # -- the list --------------------------------------------------------
+
+    def list_models(self) -> list[CatalogModel]:
+        """Every model there is, the owner's usual ones first."""
+        return sorted(self._models.values(), key=lambda m: not m.usual)
+
+    async def set_usual(self, model_id: str, usual: bool) -> None:
+        """Put a model first in every picker, or back among the rest."""
+        if model_id not in self._models:
+            raise KeyError(f"no model {model_id!r}")
         async with self.db.transaction() as conn:
-            providers = await _rows(conn, "SELECT * FROM prakta.providers ORDER BY created_at, id")
-            models = await _rows(
-                conn, "SELECT id, provider_id FROM prakta.models ORDER BY created_at, id"
-            )
-        return [await self._provider_out(row, models) for row in providers]
-
-    async def get_provider(self, provider_id: str) -> dict[str, Any]:
-        for provider in await self.list_providers():
-            if provider["id"] == provider_id:
-                return provider
-        raise KeyError(f"no provider {provider_id!r}")
-
-    async def create_provider(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Add a provider from a ``ProviderCreate`` body; ``ValueError`` when invalid."""
-        name = text_field(body, "name", required=True) or ""
-        kind = text_field(body, "kind") or DEFAULT_KIND
-        endpoint = endpoint_field(body) or ""
-        api_key = text_field(body, "api_key") or ""
-        models = model_ids(body) or []
-        check_buildable(kind, endpoint, api_key, self._factories)
-        async with self.db.transaction() as conn:
-            provider_id = await self._free_id(conn, slug(name))
             await conn.execute(
-                "INSERT INTO prakta.providers (id, name, family, base_url, secret_key) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (provider_id, name, kind, endpoint, provider_id if api_key else ""),
+                "INSERT INTO prakta.model_marks (model, usual) VALUES (%s, %s) "
+                "ON CONFLICT (model) DO UPDATE SET usual = EXCLUDED.usual",
+                (model_id, usual),
             )
-            await self._attach_models(conn, provider_id, models, replace=False)
-        if api_key:
-            await self.auth.set_provider_key(provider_id, api_key)
-        await self._reload()
-        return await self.get_provider(provider_id)
-
-    async def update_provider(self, provider_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Apply a ``ProviderUpdate``. An empty ``api_key`` removes the key."""
-        name = text_field(body, "name")
-        if name == "":
-            raise ValueError("name must not be empty")
-        kind = text_field(body, "kind")
-        endpoint = endpoint_field(body)
-        api_key = text_field(body, "api_key")
-        enabled = body.get("enabled")
-        if enabled is not None and not isinstance(enabled, bool):
-            raise ValueError("enabled must be a boolean")
-        models = model_ids(body)
-        async with self.db.transaction() as conn:
-            found = await _rows(
-                conn, "SELECT * FROM prakta.providers WHERE id = %s FOR UPDATE", (provider_id,)
-            )
-            if not found:
-                raise KeyError(f"no provider {provider_id!r}")
-            row = found[0]
-            key = await self.auth.provider_key(provider_id) if api_key is None else api_key
-            new_kind = kind if kind is not None else row["family"]
-            new_endpoint = endpoint if endpoint is not None else row["base_url"]
-            check_buildable(new_kind, new_endpoint, key, self._factories)
-            await conn.execute(
-                "UPDATE prakta.providers SET name = %s, family = %s, base_url = %s, "
-                "enabled = %s, secret_key = %s WHERE id = %s",
-                (
-                    name if name is not None else row["name"],
-                    new_kind,
-                    new_endpoint,
-                    enabled if enabled is not None else row["enabled"],
-                    provider_id if key else "",
-                    provider_id,
-                ),
-            )
-            if models is not None:
-                await self._attach_models(conn, provider_id, models, replace=True)
-        if api_key:
-            await self.auth.set_provider_key(provider_id, api_key)
-        elif api_key == "":
-            await self.auth.delete_provider_key(provider_id)
-        await self._reload()
-        return await self.get_provider(provider_id)
-
-    async def delete_provider(self, provider_id: str) -> None:
-        """Delete a provider, its models and its key."""
-        async with self.db.transaction() as conn:
-            await conn.execute("DELETE FROM prakta.models WHERE provider_id = %s", (provider_id,))
-            cursor = await conn.execute(
-                "DELETE FROM prakta.providers WHERE id = %s", (provider_id,)
-            )
-            if cursor.rowcount == 0:
-                raise KeyError(f"no provider {provider_id!r}")
-        await self.auth.delete_provider_key(provider_id)
-        await self._reload()
-
-    # -- models ----------------------------------------------------------
-
-    async def list_models(self, *, enabled_only: bool = True) -> list[CatalogModel]:
-        """Catalog models; ``enabled_only`` also drops those of disabled providers."""
-        sql = (
-            "SELECT m.*, p.enabled AS provider_enabled FROM prakta.models m "
-            "LEFT JOIN prakta.providers p ON p.id = m.provider_id "
-        )
-        if enabled_only:
-            sql += "WHERE m.enabled AND p.enabled "
-        async with self.db.transaction() as conn:
-            rows = await _rows(conn, sql + "ORDER BY m.created_at, m.id")
-        return [self._model_of(row) for row in rows]
-
-    async def upsert_model(
-        self,
-        model_id: str,
-        *,
-        provider_id: str,
-        name: str = "",
-        efforts: Sequence[str] = (),
-        context_window: int = 0,
-        enabled: bool = True,
-    ) -> CatalogModel:
-        """Create or update one catalog model (the default flag is separate)."""
-        model_id = model_id.strip()
-        if not model_id:
-            raise ValueError("a model id must not be empty")
-        levels = check_efforts(tuple(efforts))
-        async with self.db.transaction() as conn:
-            if not await _rows(
-                conn, "SELECT 1 FROM prakta.providers WHERE id = %s", (provider_id,)
-            ):
-                raise ValueError(f"no provider {provider_id!r}")
-            rows = await _rows(
-                conn,
-                "INSERT INTO prakta.models "
-                "(id, provider_id, name, effort_levels, context_window, enabled) "
-                "VALUES (%s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (id) DO UPDATE SET provider_id = EXCLUDED.provider_id, "
-                "name = EXCLUDED.name, effort_levels = EXCLUDED.effort_levels, "
-                "context_window = EXCLUDED.context_window, enabled = EXCLUDED.enabled "
-                "RETURNING *",
-                (model_id, provider_id, name, Jsonb(list(levels)), context_window, enabled),
-            )
-        await self._reload()
-        return self._model_of(rows[0])
-
-    async def delete_model(self, model_id: str) -> None:
-        async with self.db.transaction() as conn:
-            cursor = await conn.execute("DELETE FROM prakta.models WHERE id = %s", (model_id,))
-            if cursor.rowcount == 0:
-                raise KeyError(f"no model {model_id!r}")
-        await self._reload()
+        (self._usual.add if usual else self._usual.discard)(model_id)
+        self._list()
+        await self._changed()
 
     async def default_model(self) -> str:
-        """The flagged default, else the first enabled model.
-
-        Raises :class:`LookupError` when no model is configured.
-        """
-        models = await self.list_models()
-        for model in models:
-            if model.is_default:
-                return model.id
+        """The owner's default; while no source has it, the first of the
+        list. Raises :class:`LookupError` when there is no model at all."""
+        if self._default[0] in self._models:
+            return self._default[0]
+        models = self.list_models()
         if not models:
-            raise LookupError("no model is configured; add a provider and a model in settings")
+            raise LookupError("no model is connected; add a model source in settings")
         return models[0].id
 
-    async def set_default_model(self, model_id: str) -> None:
-        """Flag ``model_id`` as the default; ``KeyError`` unless it is enabled."""
-        if model_id not in {m.id for m in await self.list_models()}:
-            raise KeyError(f"no enabled model {model_id!r}")
-        async with self.db.transaction() as conn:
-            await conn.execute(
-                "UPDATE prakta.models SET is_default = FALSE WHERE is_default AND id <> %s",
-                (model_id,),
-            )
-            await conn.execute(
-                "UPDATE prakta.models SET is_default = TRUE WHERE id = %s", (model_id,)
-            )
-        await self._reload()
+    @property
+    def default_effort(self) -> str:
+        return self._default[1]
 
-    async def resolve_model(self, agent_model: str | None) -> str:
-        """An agent's ``model`` header when it names one, else the default."""
-        if agent_model and agent_model.strip() and agent_model.strip() != "inherit":
-            return agent_model.strip()
-        return await self.default_model()
+    async def set_default(self, *, model: str | None = None, effort: str | None = None) -> None:
+        """What Bots without their own choice use. ``KeyError`` for a model
+        no source has, ``ValueError`` for an unknown strength."""
+        if model is not None and model not in self._models:
+            raise KeyError(f"no model {model!r}")
+        if effort is not None and effort not in STRENGTHS:
+            raise ValueError(f"effort must be one of {', '.join(STRENGTHS)}")
+        new = (
+            self._default[0] if model is None else model,
+            self._default[1] if effort is None else effort,
+        )
+        async with self.db.transaction() as conn:
+            for key, value in zip((DEFAULT_MODEL, DEFAULT_EFFORT), new, strict=True):
+                await conn.execute(
+                    "INSERT INTO prakta.settings (key, value) VALUES (%s, %s) "
+                    "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+                    (key, Jsonb(value)),
+                )
+        self._default = new
+        await self._changed()
 
     async def config(self) -> dict[str, Any]:
-        """``ModelsConfig``: what Bots can run on."""
-        models = await self.list_models()
+        """``ModelsConfig``: what every picker offers and where it comes from."""
         try:
             default = await self.default_model()
         except LookupError:
             default = ""
         return {
             "default_model": default,
-            "agent_model_choices": [m.id for m in models],
-            "providers": await self.list_providers(),
+            "default_effort": self.default_effort,
+            "models": [
+                {
+                    "id": m.id,
+                    "title": m.title or m.id,
+                    "source": m.source,
+                    "usual": m.usual,
+                    "context_window": m.context_window or None,
+                }
+                for m in self.list_models()
+            ],
+            "sources": [
+                {
+                    "id": s.id,
+                    "title": s.title,
+                    "plugin_id": s.plugin or None,
+                    "icon": s.icon or None,
+                    "error": s.error or None,
+                    "model_count": sum(m.source == s.id for m in self._models.values()),
+                }
+                for s in self._sources.values()
+            ],
         }
 
     # -- noeta -----------------------------------------------------------
 
     def provider_for(self, model_id: str) -> Any:
-        """The noeta Provider serving ``model_id`` (built once per settings).
-
-        Raises :class:`KeyError` for a model that is unknown, disabled or
-        whose provider is disabled.
-        """
-        config = self._config_for(model_id)
-        built = self._built.get(config.id)
-        if built is None or built[0] != config:
-            built = (config, build_provider(config, self._factories))
-            self._built[config.id] = built
+        """The noeta Provider serving ``model_id`` (built once per source and
+        its settings). Raises :class:`KeyError` when no source has it."""
+        model = self._models.get(model_id)
+        if model is None:
+            raise KeyError(f"no source has the model {model_id!r}")
+        source = self._sources[model.source]
+        assert source.found is not None
+        built = self._built.get(source.id)
+        # A longer or shorter list is no reason for new connections.
+        if built is None or self._reach(built[0]) != self._reach(source):
+            make = source.factory or build_provider
+            built = (
+                source,
+                SourceProvider(
+                    make(source.found),
+                    name_of=self._name_of,
+                    highest_of=self._highest_of,
+                    refused=self._remember_refusal,
+                ),
+            )
+            self._built[source.id] = built
         return built[1]
+
+    @staticmethod
+    def _reach(source: Source) -> tuple[Any, ...]:
+        found = source.found
+        assert found is not None
+        return (found.api, found.base_url, found.api_key, found.headers, source.factory)
+
+    def _name_of(self, model_id: str) -> str:
+        model = self._models.get(model_id)
+        return model.name if model is not None else model_id
+
+    def _highest_of(self, model_id: str) -> str:
+        effort, refused_at = self._highest.get(model_id, ("", datetime.now(UTC)))
+        return effort if datetime.now(UTC) - refused_at < REFUSAL_MEMORY else ""
+
+    async def _remember_refusal(self, model_id: str, highest: str) -> None:
+        now = datetime.now(UTC)
+        self._highest[model_id] = (highest, now)
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO prakta.model_marks (model, highest_effort, refused_at) "
+                "VALUES (%s, %s, %s) ON CONFLICT (model) DO UPDATE SET "
+                "highest_effort = EXCLUDED.highest_effort, refused_at = EXCLUDED.refused_at",
+                (model_id, highest, now),
+            )
 
     async def complete(
         self,
@@ -320,8 +332,8 @@ class Models(Facade):
         """One call to the default model outside any conversation: ``system``
         as its instructions, ``text`` as the user turn, ``schema`` the JSON
         the answer must match; returns the reply's text. Raises
-        :class:`LookupError` when no model is configured; the provider's
-        errors and ``TimeoutError`` pass through."""
+        :class:`LookupError` when there is no model; the provider's errors
+        and ``TimeoutError`` pass through."""
         model = await self.default_model()
         request = ModelRequest(
             model=model,
@@ -334,132 +346,10 @@ class Models(Facade):
         response = await asyncio.wait_for(self.provider_for(model).complete(request), timeout)
         return response.message.text
 
-    def route(self, model_id: str) -> dict[str, Any] | None:
-        """What a noeta task records with its model (``MODEL_ROUTE``): the
-        provider id and known limits. Never carries the key."""
+    def context_window(self, model_id: str) -> int | None:
+        """What the model's source says fits in a request, if it says so."""
         model = self._models.get(model_id)
-        if model is None or model.provider_id is None:
-            return None
-        route: dict[str, Any] = {"model": model_id, "provider": model.provider_id}
-        if model.context_window:
-            route["context_window"] = model.context_window
-        return route
+        return model.context_window or None if model is not None else None
 
-    async def record_failure(self, model_id: str, error: str, status: int | None = None) -> None:
-        """Mark the model's provider ``error`` (shown in settings)."""
-        text = f"{status}: {error}" if status is not None else error
-        await self._set_status(model_id, "error", text[:STATUS_TEXT_LIMIT])
 
-    async def record_success(self, model_id: str) -> None:
-        """Mark the model's provider ``ok`` after a successful call."""
-        await self._set_status(model_id, "ok", "")
-
-    # -- internals -------------------------------------------------------
-
-    def _config_for(self, model_id: str) -> ProviderConfig:
-        if self._providers is None:
-            raise RuntimeError("Models.start() has not run")
-        model = self._models.get(model_id)
-        if model is None or not model.enabled:
-            raise KeyError(f"model {model_id!r} is not in the catalog")
-        config = self._providers.get(model.provider_id or "")
-        if config is None or not config.enabled:
-            raise KeyError(f"model {model_id!r} has no enabled provider")
-        return config
-
-    async def _reload(self) -> None:
-        async with self.db.transaction() as conn:
-            providers = await _rows(
-                conn, "SELECT id, family, base_url, enabled FROM prakta.providers"
-            )
-            models = await _rows(conn, "SELECT * FROM prakta.models")
-        configs = {}
-        for row in providers:
-            configs[row["id"]] = ProviderConfig(
-                id=row["id"],
-                kind=row["family"],
-                base_url=row["base_url"],
-                enabled=row["enabled"],
-                api_key=await self.auth.provider_key(row["id"]),
-            )
-        self._providers = configs
-        self._models = {row["id"]: self._model_of(row) for row in models}
-        for provider_id in set(self._built) - set(configs):
-            del self._built[provider_id]
-        if self._started:
-            for callback in list(self._listeners):
-                try:
-                    await callback()
-                except Exception:
-                    log.exception("a models change listener failed")
-
-    async def _provider_out(
-        self, row: dict[str, Any], models: list[dict[str, Any]]
-    ) -> dict[str, Any]:
-        own = [m["id"] for m in models if m["provider_id"] == row["id"]]
-        settings = row["settings"] or {}
-        return {
-            "id": row["id"],
-            "name": row["name"],
-            "kind": row["family"],
-            "endpoint": row["base_url"] or None,
-            "key_masked": mask_key(await self.auth.provider_key(row["id"])),
-            "enabled": row["enabled"],
-            "status": settings.get("status", "unknown"),
-            "status_text": settings.get("status_text", ""),
-            "models": own,
-            "model_count": len(own),
-        }
-
-    @staticmethod
-    def _model_of(row: dict[str, Any]) -> CatalogModel:
-        return CatalogModel(
-            id=row["id"],
-            provider_id=row["provider_id"],
-            name=row["name"],
-            efforts=tuple(row["effort_levels"] or ()),
-            context_window=row["context_window"],
-            enabled=row["enabled"],
-            is_default=row["is_default"],
-        )
-
-    @staticmethod
-    async def _free_id(conn: AsyncConnection[Any], base: str) -> str:
-        taken = {
-            row["id"]
-            for row in await _rows(
-                conn,
-                "SELECT id FROM prakta.providers WHERE id = %s OR id LIKE %s",
-                (base, f"{base}-%"),
-            )
-        }
-        candidate, n = base, 2
-        while candidate in taken:
-            candidate, n = f"{base}-{n}", n + 1
-        return candidate
-
-    @staticmethod
-    async def _attach_models(
-        conn: AsyncConnection[Any], provider_id: str, models: list[str], *, replace: bool
-    ) -> None:
-        for model_id in models:
-            await conn.execute(
-                "INSERT INTO prakta.models (id, provider_id) VALUES (%s, %s) "
-                "ON CONFLICT (id) DO UPDATE SET provider_id = EXCLUDED.provider_id",
-                (model_id, provider_id),
-            )
-        if replace:
-            await conn.execute(
-                "DELETE FROM prakta.models WHERE provider_id = %s AND NOT (id = ANY(%s))",
-                (provider_id, models),
-            )
-
-    async def _set_status(self, model_id: str, status: str, text: str) -> None:
-        async with self.db.transaction() as conn:
-            await conn.execute(
-                "UPDATE prakta.providers SET settings = settings || %s "
-                "WHERE id = (SELECT provider_id FROM prakta.models WHERE id = %s) "
-                "AND (settings->>'status' IS DISTINCT FROM %s "
-                "OR settings->>'status_text' IS DISTINCT FROM %s)",
-                (Jsonb({"status": status, "status_text": text}), model_id, status, text),
-            )
+__all__ = ["CatalogModel", "Models", "ProviderFactory", "Source"]

@@ -25,8 +25,8 @@ class AgentExists(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class AgentInfo:
-    """An agent as Prakta reads its ``SOUL.md`` (Decision 8). ``model`` is
-    ``None`` when the file names none (the default model applies)."""
+    """An agent as Prakta reads its ``SOUL.md`` (Decision 8). ``model`` and
+    ``effort`` are ``None`` when the file names none (the defaults apply)."""
 
     id: str
     name: str
@@ -34,6 +34,7 @@ class AgentInfo:
     color: str | None
     icon: str | None
     model: str | None
+    effort: str | None
     machine: str | None
     mcp_servers: tuple[str, ...]
     skills: tuple[str, ...]

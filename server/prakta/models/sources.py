@@ -1,0 +1,162 @@
+"""Where models come from, and one source as a noeta provider."""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, get_args
+
+import msgspec
+import noeta
+from noeta.backends.providers.openai_compat import OpenAICompatProvider
+from noeta.backends.providers.openai_responses import OpenAIResponsesProvider
+from noeta.core.errors import ModelError
+from noeta.core.types import Effort, ModelRequest, ModelResponse
+
+from prakta_sdk import ModelSource
+
+log = logging.getLogger("prakta.models")
+
+#: How hard a model can be asked to think, lowest first.
+STRENGTHS: tuple[str, ...] = get_args(Effort)
+
+#: ``factory(source) -> noeta Provider``, instead of the one its ``api`` names.
+ProviderFactory = Callable[[ModelSource], Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    """One place models come from, as it describes itself right now;
+    ``error`` says why ``found`` is missing."""
+
+    id: str
+    title: str
+    plugin: str = ""
+    icon: str = ""
+    found: ModelSource | None = None
+    error: str = ""
+    factory: ProviderFactory | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogModel:
+    """One model that can be picked. ``id`` is what Bots and tasks keep;
+    ``name`` is what the source calls it."""
+
+    id: str
+    name: str
+    source: str
+    title: str = ""
+    context_window: int = 0
+    usual: bool = False
+
+
+class _Chat(OpenAICompatProvider):
+    """Sends the two highest strengths as asked; the runtime's own adapter
+    sends ``high`` for both."""
+
+    def build_body(self, request: ModelRequest) -> dict[str, Any]:
+        body = super().build_body(request)
+        if "reasoning_effort" in body:
+            body["reasoning_effort"] = request.effort
+        return body
+
+
+class _Responses(OpenAIResponsesProvider):
+    def build_body(self, request: ModelRequest) -> dict[str, Any]:
+        body = super().build_body(request)
+        if request.effort and request.thinking is not False and "reasoning" in body:
+            body["reasoning"] = {**body["reasoning"], "effort": request.effort}
+        return body
+
+
+def build_provider(source: ModelSource) -> Any:
+    """The noeta provider speaking to ``source``. Raises ``ValueError`` when
+    it cannot be built."""
+    headers = dict(source.headers)
+    base_url = source.base_url.rstrip("/")
+    if source.api == "anthropic":
+        return noeta.provider(
+            "anthropic", base_url=base_url, api_key=source.api_key, extra_headers=headers
+        )
+    if not base_url:
+        raise ValueError("the source gives no address")
+    if source.api == "openai_compat":
+        return _Chat(base_url, source.api_key, extra_headers=headers)
+    if source.api == "openai_responses":
+        endpoint = base_url if base_url.endswith("/responses") else f"{base_url}/responses"
+        # The runtime sends the key as `api-key` only, which is Azure's way.
+        bearer = {"Authorization": f"Bearer {source.api_key}"}
+        return _Responses(endpoint, source.api_key, extra_headers={**bearer, **headers})
+    raise ValueError(f"unknown api {source.api!r}")
+
+
+#: What a refusal of the strength says, and other bad requests do not.
+_ABOUT_STRENGTH = re.compile(r"effort|reasoning|thinking", re.IGNORECASE)
+
+
+class SourceProvider:
+    """A source's models under the names Prakta gives them. A strength the
+    upstream refuses is asked for again one level lower; what then works is
+    the highest that is sent for that model from then on."""
+
+    def __init__(
+        self,
+        inner: Any,
+        *,
+        name_of: Callable[[str], str],
+        highest_of: Callable[[str], str],
+        refused: Callable[[str, str], Awaitable[None]],
+    ) -> None:
+        self._inner = inner
+        self._name_of = name_of
+        self._highest_of = highest_of
+        self._refused = refused
+        self.family: str = inner.family
+        if hasattr(inner, "complete_whole"):
+            self.complete_whole = self._complete_whole
+        if hasattr(inner, "count_tokens"):
+            self.count_tokens = self._count_tokens
+
+    async def complete(self, request: ModelRequest, on_delta: Any = None) -> ModelResponse:
+        return await self._send(request, lambda r: self._inner.complete(r, on_delta))
+
+    async def _complete_whole(self, request: ModelRequest) -> ModelResponse:
+        return await self._send(request, self._inner.complete_whole)
+
+    async def _count_tokens(self, model: str, text: str) -> int | None:
+        return await self._inner.count_tokens(self._name_of(model), text)
+
+    async def aclose(self) -> None:
+        close = getattr(self._inner, "aclose", None)
+        if close is not None:
+            await close()
+
+    async def _send(
+        self, request: ModelRequest, call: Callable[[ModelRequest], Awaitable[ModelResponse]]
+    ) -> ModelResponse:
+        model = request.model
+        sent = msgspec.structs.replace(request, model=self._name_of(model))
+        highest = self._highest_of(model)
+        if sent.effort and highest and STRENGTHS.index(sent.effort) > STRENGTHS.index(highest):
+            sent = msgspec.structs.replace(sent, effort=highest)
+        refusal: ModelError | None = None
+        while True:
+            try:
+                response = await call(sent)
+            except ModelError as exc:
+                about = exc.status in (400, 422) and _ABOUT_STRENGTH.search(f"{exc} {exc.body}")
+                level = STRENGTHS.index(sent.effort) if sent.effort else -1
+                if level < 0 or not about:
+                    # A refusal no lower level cures was about something else.
+                    raise refusal or exc from None
+                refusal = refusal or exc
+                lower = STRENGTHS[level - 1] if level else None
+                sent = msgspec.structs.replace(sent, effort=lower)
+                continue
+            if refusal is not None and sent.effort:
+                log.info("model %s takes strengths up to %s: %s", model, sent.effort, refusal)
+                await self._refused(model, sent.effort)
+            return response

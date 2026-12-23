@@ -28,6 +28,7 @@ from prakta.app import build_container
 from prakta.config import Config
 from prakta_sdk import CheckResult, ModelInfo, Run, Worker
 from prakta_sdk.events import Said
+from tests import scripted_models
 
 
 class ScriptedRun(Run):
@@ -233,11 +234,7 @@ async def world(
 
     # Scripted model provider for any real noeta turn.
     scripted = ScriptedProvider([reply("ok")])
-    container.models.register_provider_factory("scripted", lambda **_: scripted)
-    await container.models.create_provider(
-        {"name": "Scripted", "kind": "scripted", "models": ["scripted-model"]}
-    )
-    await container.models.set_default_model("scripted-model")
+    await scripted_models.connect(container.models, scripted, "scripted-model")
 
     # Replace the discovered worker engines with one deterministic fake.
     fake_worker = ScriptedWorker()

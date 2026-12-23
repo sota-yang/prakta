@@ -54,7 +54,7 @@ test("only enabled agents with models are offered", () => {
 });
 
 test("an assistant's own model is offered even when it is not in the list", () => {
-  const s = botSource({ agent_model_choices: ["x"] } as ModelsConfig, { name: "客服", model: "y" } as Agent);
+  const s = botSource({ models: [{ id: "x", title: "x", source: "s", usual: false }] } as ModelsConfig, { name: "客服", model: "y" } as Agent);
   expect(s.models.map((m) => m.id)).toEqual(["x", "y"]);
 });
 
