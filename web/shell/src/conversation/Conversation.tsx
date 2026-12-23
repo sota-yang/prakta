@@ -1,0 +1,170 @@
+import { useMemo, type ReactNode } from "react";
+import { useLiveTopics } from "../api/LiveProvider";
+import { useLiveTail, useOpenAsks, useSendMessage, useSession, useSessionEntries, useStopSession } from "../api/queries";
+import type { Ask, Session } from "../api/types";
+import { AskCard } from "../asks/AskCard";
+import { useAnswer } from "../asks/useAnswer";
+import { useShell } from "../frame/shell";
+import { useScrollPin } from "../hooks/useScrollPin";
+import { Icon } from "../icons";
+import { cx } from "../ui/controls";
+import { Markdown } from "../ui/Markdown";
+import { ActorMark } from "../ui/marks";
+import { Composer } from "./Composer";
+import { splitChanges } from "./changeNotes";
+import { EarlierEntries } from "./EarlierEntries";
+import { Thread, type OpenBeside } from "./Thread";
+import { turnFolds } from "./timelineModel";
+import { useReadOnScreen } from "./useReadOnScreen";
+
+interface ConversationProps {
+  sessionId: string;
+  open: OpenBeside;
+  /** What the box to type in says. */
+  label: string;
+  model?: ReactNode;
+  /** Beside a page instead of in the middle of it. */
+  beside?: boolean;
+  /** The task whose open questions show here, whoever asks. */
+  taskId?: string;
+  /** Its questions show beside instead. */
+  askedBeside?: string;
+  /** Shown while nothing was said yet. */
+  empty?: ReactNode;
+  /** Before what was said. */
+  top?: ReactNode;
+  /** Instead of the box. */
+  foot?: ReactNode;
+  onSend?: (text: string) => Promise<unknown>;
+}
+
+/** Why nothing can be said in a conversation; null when it can. */
+function closedWhy(session: Session | undefined): string | null {
+  if (session?.own_terminal) return "正在终端里运行，这里只能看";
+  if (session?.workspace_gone) return "它的目录已经删掉，这里只能看";
+  return null;
+}
+
+/** Stops a conversation's work, asking first when a question would go with it. */
+export function useStop(): (session: Session) => Promise<void> {
+  const shell = useShell();
+  const stop = useStopSession().mutateAsync;
+  return async (session) => {
+    if (session.status === "waiting" && session.open_asks?.length) {
+      const sure = await shell.ask({ title: "停下来？", note: "它还在等你答一个问题，停下以后不用答了。", confirm: "停下", danger: true });
+      if (!sure) return;
+    }
+    try {
+      await stop(session.id);
+    } catch (error) {
+      shell.failed(error, "没能停下，请重试");
+    }
+  };
+}
+
+/** One conversation: what was said, the question it waits on, and the box to type in. */
+export function Conversation({
+  sessionId,
+  open,
+  label,
+  model,
+  beside,
+  taskId,
+  askedBeside,
+  empty,
+  top,
+  foot,
+  onSend,
+}: ConversationProps) {
+  useLiveTopics([`session:${sessionId}`]);
+  const session = useSession(sessionId).data;
+  const entries = useSessionEntries(sessionId).data;
+  const tail = useLiveTail(sessionId);
+  const asks = useOpenAsks().data?.items;
+  const send = useSendMessage().mutateAsync;
+  const stop = useStop();
+  const { give } = useAnswer();
+  useReadOnScreen(session);
+  const running = session?.status === "running";
+  const last = entries?.[entries.length - 1];
+  const { ref, measure } = useScrollPin(`${last?.id}:${last?.text?.length ?? 0}:${last?.tools?.length ?? 0}:${tail?.said.length ?? 0}:${running}`);
+
+  const mine = (asks ?? []).filter(
+    (a) =>
+      a.session_id !== askedBeside &&
+      (a.session_id === sessionId || a.also_shown_in?.includes(sessionId) || (!!taskId && a.thing_id === taskId)),
+  );
+  const ask = mine[0];
+  const closed = closedWhy(session);
+  // A live fold at the end already says what is going on.
+  const told = useMemo(() => !!entries && turnFolds(entries, { running }).at(-1)?.runEnd === entries.length, [entries, running]);
+
+  const say = async (text: string) => {
+    if (ask?.allow_text) await give(ask, { text });
+    else if (onSend) await onSend(text);
+    else await send({ sessionId, text });
+  };
+
+  const dock = (
+    <>
+      {ask ? <AskCard key={ask.id} ask={ask} from={<AskedBy ask={ask} sessionId={sessionId} open={open} />} say={closed ? "field" : "below"} /> : null}
+      {foot ??
+        (closed ? (
+          <p className="work">
+            <Icon name="eye" />
+            {closed}
+          </p>
+        ) : (
+          <Composer
+            draft={sessionId}
+            label={ask?.allow_text ? "或者直接说你的想法" : running ? "补充一句，它马上能看到" : label}
+            onSend={say}
+            onStop={running && session ? () => void stop(session) : undefined}
+            model={model}
+            botId={session?.agent_id ?? undefined}
+            sessionId={sessionId}
+            files={session?.project_id && session.branch ? { projectId: session.project_id, branch: session.branch } : null}
+          />
+        ))}
+    </>
+  );
+
+  return (
+    <>
+      <div className={beside ? "pb chat" : "thread"} data-thread ref={ref} onScroll={measure}>
+        <div className="col" role="log" aria-label="对话">
+          {top}
+          <EarlierEntries sessionId={sessionId} oldestId={entries?.[0]?.id} />
+          {session && entries ? <Thread session={session} entries={entries} open={open} taskId={taskId} /> : null}
+          {tail?.said ? (
+            <div className="say">
+              <Markdown text={splitChanges(tail.said).text} streaming />
+              <span className="cur" />
+            </div>
+          ) : running && session && !told ? (
+            <div className="work live" role="status">
+              <span className="busy">
+                <ActorMark actor={session.actor} />
+              </span>
+              <span className="shim">在想</span>
+            </div>
+          ) : null}
+          {entries && !entries.length && !running ? empty : null}
+        </div>
+      </div>
+      <div className={cx(beside ? "pdock" : "dock")}>{beside ? dock : <div className="col">{dock}</div>}</div>
+    </>
+  );
+}
+
+/** Whose question it is, when it is not the one spoken to here. */
+function AskedBy({ ask, sessionId, open }: { ask: Ask; sessionId: string; open: OpenBeside }) {
+  const who = ask.chain?.[ask.chain.length - 1];
+  if (ask.session_id === sessionId || !who) return null;
+  return (
+    <button type="button" className="f" onClick={() => open.worker(ask.session_id)}>
+      <ActorMark actor={who} />
+      <span className="el">{who.name} 问的，点这里看它在做什么</span>
+    </button>
+  );
+}

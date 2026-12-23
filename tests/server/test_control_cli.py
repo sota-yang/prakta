@@ -5,7 +5,7 @@ import io
 import json
 import urllib.error
 from contextlib import redirect_stdout
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -211,6 +211,26 @@ def test_worker_start_builds_new_branch_body(monkeypatch: pytest.MonkeyPatch) ->
         "read_only": False,
         "in_place": False,
     }
+
+
+def test_the_default_worker_is_one_that_is_logged_in() -> None:
+    client = _RecordingClient()
+    install = {"state": "installed", "logged_in": True}
+    client.get = lambda path, **params: {  # type: ignore[method-assign]
+        "/api/settings/general": {"default_coder": ""},
+        "/api/workers": {"items": [{"id": "claude_code"}, {"id": "codex"}]},
+        "/api/machines": {
+            "items": [
+                {
+                    "workers": [
+                        {**install, "worker_id": "claude_code", "logged_in": False},
+                        {**install, "worker_id": "codex"},
+                    ]
+                }
+            ]
+        },
+    }[path]
+    assert control_cli._resolve_worker(cast(Any, client), None) == "codex"
 
 
 def test_worker_start_uses_configured_default_coder(monkeypatch: pytest.MonkeyPatch) -> None:

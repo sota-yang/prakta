@@ -116,7 +116,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Unified palette index (asks, sessions, agents, plugins, market, settings, actions). */
+        /** Conversations by title, by who they are with and by their state. */
         get: operations["getSearch"];
         put?: never;
         post?: never;
@@ -163,25 +163,6 @@ export interface paths {
         head?: never;
         /** Update agent settings. Colour/model rewrites the SOUL.md frontmatter (Decision 8). */
         patch: operations["updateAgent"];
-        trace?: never;
-    };
-    "/api/agents/{agentId}/things": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        /** The agent's 它的事 pane: asks, running sessions, done entries, schedules. */
-        get: operations["getAgentThings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/agents/{agentId}/files": {
@@ -285,6 +266,65 @@ export interface paths {
         put?: never;
         /** Revert an agent-file change to a git commit (the prototype's "退回" action). */
         post: operations["revertAgentFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** What was changed in the Bot's files, latest first. */
+        get: operations["getAgentHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/history/{commitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                commitId: string;
+            };
+            cookie?: never;
+        };
+        /** One change of the Bot's files with its diff. */
+        get: operations["getAgentCommit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/history/{commitId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                commitId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take one change of the Bot's files back, with a new commit. */
+        post: operations["undoAgentCommit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,6 +547,26 @@ export interface paths {
         post?: never;
         /** Forget a project and remove Prakta-managed worktrees; the owner checkout and adopted worktrees stay. */
         delete: operations["deleteProject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** What Bots and Workers are told about the project. */
+        get: operations["getProjectNotes"];
+        /** Replace the project's notes. */
+        put: operations["saveProjectNotes"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -743,23 +803,6 @@ export interface paths {
         put?: never;
         /** Start a new session: either message an agent (conversation) or start a worker in a project branch (new or existing). This is the "新的" screen action. */
         post: operations["createSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sessions/target": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Suggest who should take a new conversation. Starts nothing. */
-        post: operations["pickSessionTarget"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1016,49 +1059,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sessions/{sessionId}/panels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * The plugin panels of the session's right pane, in order (Decision 27).
-         * @description A worker session on a branch gets the active panels that apply to a branch, a conversation those that apply to an agent. The shell adds its own terminal and browser (branch) or its work and files (agent).
-         */
-        get: operations["listSessionPanels"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sessions/{sessionId}/panels/{panelId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-                /** @description A panel id from `listSessionPanels`. */
-                panelId: string;
-            };
-            cookie?: never;
-        };
-        /** One plugin panel for the session: its descriptor plus a `Shape` payload (Decision 27). A failing plugin yields a Markdown shape saying so. */
-        get: operations["getSessionPanel"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/asks": {
         parameters: {
             query?: never;
@@ -1304,10 +1304,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Skills with the merged skills tree for the settings page. */
+        /** The shared skills, each Bot's own and the enabled plugins'. */
         get: operations["listSkills"];
         put?: never;
-        post?: never;
+        /** Write a skill every Bot can use. */
+        post: operations["createSkill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1327,7 +1328,8 @@ export interface paths {
         get: operations["getSkill"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete a skill that no plugin brings. */
+        delete: operations["deleteSkill"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1581,23 +1583,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** All overview cards (built-in and plugin) with Shape data. */
-        get: operations["listCards"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/settings/general": {
         parameters: {
             query?: never;
@@ -1693,7 +1678,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `outputs`, `thing:<id>`, `terminal:<id>`.
+         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `outputs`, `memories`, `plugins`, `schedules`, `bindings`, `machines`, `projects`, `chats`, `thing:<id>`, `terminal:<id>`.
          *     Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}` → `{"op":"pong"}`.
          *     Data frames: `{"topic":"asks","op":"snapshot|upsert|append|remove","data":...}`.
          *     Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch worktree on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client `{"op":"input","topic":...,"data":"..."}`, `{"op":"resize","topic":...,"cols":120,"rows":30}`; server `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`. Unsubscribing leaves the shell running; one nobody watches is closed after a while.
@@ -1733,7 +1718,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** One view with its data; a failing plugin yields a Markdown shape saying so. */
+        /** One view with its data. */
         get: operations["getView"];
         put?: never;
         post?: never;
@@ -1891,6 +1876,26 @@ export interface paths {
         head?: never;
         /** Change what this Bot may use of a plugin, from its next message. */
         patch: operations["updateAgentPlugin"];
+        trace?: never;
+    };
+    "/api/agents/{agentId}/skills/{skillId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                skillId: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Give or take one skill from this Bot, from its next message. */
+        patch: operations["updateAgentSkill"];
         trace?: never;
     };
     "/api/models/usual": {
@@ -2513,17 +2518,6 @@ export interface components {
             model?: string | null;
             effort?: components["schemas"]["Effort"] | null;
         };
-        /** @description Who should take a new conversation, and in which project. */
-        SessionTarget: {
-            /** @enum {string} */
-            kind: "agent" | "worker";
-            id: string;
-            /** @description Only for a worker; null when the text names no known project. */
-            project_id: string | null;
-            reason: string;
-            /** @description False when no model could pick and the owner's assistant takes it. */
-            picked: boolean;
-        };
         SessionContext: {
             /** @description Model of the conversation's newest agent model call. */
             model: string | null;
@@ -2707,6 +2701,8 @@ export interface components {
             title?: string;
             /** @description Markdown question; facts carry problem/change/impact. */
             question: string;
+            /** @description Its Bot said it cannot wait until morning, so it is sent out in the quiet hours too. */
+            urgent?: boolean;
             facts?: components["schemas"]["AskFact"][];
             options: components["schemas"]["AskOption"][];
             allow_text: boolean;
@@ -2893,23 +2889,6 @@ export interface components {
             changed?: string | null;
             body_md: string;
         };
-        AgentThings: {
-            asks?: components["schemas"]["Ask"][];
-            running?: components["schemas"]["Session"][];
-            done?: components["schemas"]["DoneEntry"][];
-            schedules?: components["schemas"]["Schedule"][];
-        };
-        DoneEntry: {
-            id: string;
-            title: string;
-            actor: components["schemas"]["ActorRef"];
-            result: string;
-            /** Format: date-time */
-            at: string;
-            /** @enum {string} */
-            day?: "today" | "yesterday";
-            session_id?: string | null;
-        };
         Worker: {
             id: string;
             name: string;
@@ -2930,23 +2909,6 @@ export interface components {
             /** @description Efforts this model takes, weakest first; empty when it has none. */
             efforts: components["schemas"]["Effort"][];
             default_effort: components["schemas"]["Effort"] | null;
-            tier: components["schemas"]["Tier"] | null;
-        };
-        /** @enum {string} */
-        Tier: "fast" | "balanced" | "deep";
-        /** @description One of the quick choices of the model picker. */
-        QuickTier: {
-            tier: components["schemas"]["Tier"];
-            worker: string;
-            model: string;
-            effort: components["schemas"]["Effort"] | null;
-            /** @description Set by the owner rather than taken from the default coder. */
-            custom: boolean;
-        };
-        QuickTierChoice: {
-            worker: string;
-            model: string;
-            effort?: components["schemas"]["Effort"] | null;
         };
         WorkerUpdate: {
             default_model?: string;
@@ -2962,16 +2924,13 @@ export interface components {
         ModelsConfig: {
             /** @description What Bots without their own choice run on; empty while there is no model. */
             default_model: string;
+            /** @description False while `default_model` is only the first in the list, because the owner never said. */
+            default_picked: boolean;
             default_effort: components["schemas"]["Effort"];
             /** @description Every model there is, the usual ones first. */
             models: components["schemas"]["ModelChoice"][];
             sources: components["schemas"]["ModelSourceState"][];
         };
-        /**
-         * @description The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need an endpoint; `openai_responses` also an API key. `scripted` serves canned replies (tests and the demo seed) and is accepted only when the server registered a factory for it.
-         * @enum {string}
-         */
-        ProviderKind: "openai_compat" | "anthropic" | "openai_responses" | "scripted";
         Machine: {
             id: string;
             name: string;
@@ -3026,6 +2985,10 @@ export interface components {
             live_session_ids?: string[];
             idle_branch_names?: string[];
             branch_count?: number;
+        };
+        ProjectNotes: {
+            /** @description Markdown. */
+            text: string;
         };
         ProjectCreate: {
             /** @description Repo name / slug. */
@@ -3370,14 +3333,19 @@ export interface components {
         Skill: {
             id: string;
             name: string;
+            title: string;
             description?: string | null;
-            dir?: string;
             /** @enum {string} */
-            scope: "all" | "agent" | "plugin" | "repo";
-            scope_label?: string;
+            author: "owner" | "bot" | "plugin" | "prakta";
             owner_agent_id?: string | null;
             plugin_id?: string | null;
             read_only: boolean;
+            /** @description Bots it can be switched on for. */
+            available_to: string[];
+            /** @description Bots that use it. */
+            used_by: string[];
+            /** @description Its first file, under the data directory. */
+            path: string;
             files?: components["schemas"]["SkillFileMeta"][];
         };
         SkillFileMeta: {
@@ -3394,7 +3362,6 @@ export interface components {
         };
         SkillList: {
             items: components["schemas"]["Skill"][];
-            tree: components["schemas"]["TreeNode"][];
         };
         /**
          * @description Stable codes; the shell localizes to the prototype's Chinese group labels.
@@ -3444,13 +3411,14 @@ export interface components {
             source?: string | null;
             source_commit?: string | null;
             channel?: string | null;
-            overview_card_id?: string | null;
             has_settings?: boolean;
-            /** @description The outside service it connects; plugins of one service share a tile and a page. */
-            service?: string;
             /** @description Things the owner can say once it is connected. */
             examples?: string[];
             abilities?: string[];
+            /** @description What its manifest `brings`: `models`, `workers`, `channels`, `skills` and so on. */
+            brings?: string[];
+            /** @description Extensions of the files it can open, without the dot. */
+            opens?: string[];
             /** @description What its author says it does not do. Not an enforced rule. */
             limits?: string[];
             /** @description A required setting or secret is still empty, so the plugin cannot work yet. */
@@ -3528,43 +3496,17 @@ export interface components {
             source_commit?: string;
             needs_after_install?: components["schemas"]["MarketNeed"][];
             gives?: components["schemas"]["MarketGive"][];
-            service?: string;
             examples?: string[];
             abilities?: string[];
+            /** @description Extensions of the files it can open, without the dot. */
+            opens?: string[];
             limits?: string[];
-            overview_card_on_install?: components["schemas"]["Card"] | null;
             installed?: boolean;
         };
         InstallResult: {
             plugin: components["schemas"]["Plugin"];
             needs_configuration?: boolean;
-            card_added?: boolean;
             message?: string | null;
-        };
-        CardDescriptor: {
-            id: string;
-            title: string;
-            icon?: string | null;
-            plugin_id?: string | null;
-            /** @description Display name of the plugin that owns this card; null for built-in cards. */
-            plugin_name?: string | null;
-            kind?: string | null;
-        };
-        Card: {
-            descriptor: components["schemas"]["CardDescriptor"];
-            data: components["schemas"]["Shape"];
-        };
-        PanelDescriptor: {
-            id: string;
-            title: string;
-            icon?: string | null;
-            plugin_id?: string | null;
-        };
-        PanelData: {
-            id: string;
-            title: string;
-            icon?: string | null;
-            data: components["schemas"]["Shape"];
         };
         GeneralSettings: {
             fallback_agent: string;
@@ -3573,6 +3515,7 @@ export interface components {
             notify_choices?: string[];
             /** @description Choices with no chat to notify yet (the owner has never written to the bot there); asks are notified there once they do. */
             notify_unreachable?: string[];
+            quiet_hours?: components["schemas"]["QuietHours"];
             default_model: string;
             backup_dir: string;
             /** @description IANA zone the schedules and day boundaries use. */
@@ -3581,37 +3524,39 @@ export interface components {
             self_upgrade?: boolean;
             /** @description `self_upgrade` can be switched on only once rollback has been verified. */
             rollback_verified?: boolean;
-            /** @description In order fast, balanced, deep; empty when no worker is usable. */
-            quick_tiers?: components["schemas"]["QuickTier"][];
         };
         GeneralSettingsUpdate: {
             fallback_agent?: string;
             default_coder?: string;
             notify_channel?: string;
+            quiet_hours?: components["schemas"]["QuietHours"];
             default_model?: string;
             backup_dir?: string;
             timezone?: string;
             self_upgrade?: boolean;
-            /** @description Keyed by `Tier`; only the given ones change, and null returns one to its default. */
-            quick_tiers?: {
-                [key: string]: components["schemas"]["QuickTierChoice"] | null;
-            };
+        };
+        /** @description When asks are not sent to the owner's chat, except urgent ones; what waited is sent at the end. Owner's time zone. */
+        QuietHours: {
+            on?: boolean;
+            /** @description HH:MM */
+            from?: string;
+            /** @description HH:MM */
+            to?: string;
         };
         AppearanceSettings: {
             /** @enum {string} */
             theme: "auto" | "light" | "dark";
-            /**
-             * @description How much the shell shows; `pro` adds branches, commands, terminals and tabs.
-             * @enum {string}
-             */
-            mode: "simple" | "pro";
+            /** @description Whether changes on the page move; the system's own setting still counts. */
+            movement: boolean;
+            /** @description Plugins' views the owner took away from a place, as `<view id>@<place>`. */
+            hidden_views: string[];
             storage_key?: string | null;
         };
         AppearanceUpdate: {
             /** @enum {string} */
             theme?: "auto" | "light" | "dark";
-            /** @enum {string} */
-            mode?: "simple" | "pro";
+            movement?: boolean;
+            hidden_views?: string[];
         };
         AboutInfo: {
             prakta: string;
@@ -3703,13 +3648,6 @@ export interface components {
             today_rest_tokens?: number;
             week_total_tokens?: number;
         };
-        OverviewFigure: {
-            /** @enum {string} */
-            key: "wait" | "run" | "done" | "conv" | "tokens";
-            label: string;
-            value: number;
-            unit?: string | null;
-        };
         OverviewRunningRow: {
             session: components["schemas"]["Session"];
             title: string;
@@ -3719,36 +3657,27 @@ export interface components {
         ConversationCount: {
             actor: components["schemas"]["ActorRef"];
             count: number;
+            /** @description Those of them with other people. */
+            with_others?: number;
             sub?: string;
         };
         Overview: {
             /** Format: date */
             day?: string;
-            figures: components["schemas"]["OverviewFigure"][];
             open_asks: components["schemas"]["Ask"][];
             running: components["schemas"]["OverviewRunningRow"][];
-            done_today: components["schemas"]["DoneEntry"][];
-            done_yesterday?: components["schemas"]["DoneEntry"][];
             conversations_today: components["schemas"]["ConversationCount"][];
         };
         SearchResult: {
-            query?: string;
-            groups: components["schemas"]["SearchGroup"][];
-        };
-        SearchGroup: {
-            /** @enum {string} */
-            kind: "ask" | "session" | "agent" | "worker" | "action" | "plugin" | "market" | "settings";
-            label?: string;
             items: components["schemas"]["SearchItem"][];
         };
         SearchItem: {
+            /** @description The conversation's. */
             id: string;
             title: string;
+            /** @description Who it is with. */
             subtitle?: string | null;
-            icon?: string | null;
             state?: string | null;
-            /** @description Client navigation target, e.g. `session:w502`, `settings:gen`, `plugin:cc`. */
-            action?: string;
         };
         TreeAgentSession: {
             id: string;
@@ -3951,6 +3880,8 @@ export interface components {
         };
         ViewData: components["schemas"]["ViewDescriptor"] & {
             data: components["schemas"]["Shape"];
+            /** @description Why the plugin could not say what to show; `data` is empty then. */
+            error?: string;
         };
         PluginAction: {
             /** @description `<plugin>.<name>`. */
@@ -4107,7 +4038,7 @@ export interface components {
             next_cursor?: string | null;
         };
         /**
-         * @description `text`: read and corrected in place. `page`: a web page, one file or a folder. `file`: to download, or opened by the plugin named in `opener`. `changes`: a branch, computed.
+         * @description `text`: read and corrected in place. `page`: a web page, one file or a folder. `file`: to download, or opened by a plugin. `changes`: a branch, computed. Where `opener` names a plugin, that shows it, whatever the kind.
          * @enum {string}
          */
         OutputKind: "text" | "page" | "image" | "file" | "changes";
@@ -4398,6 +4329,7 @@ export interface components {
         Tone: "" | "good" | "wait" | "bad";
         /** @description Starts one of the plugin's own actions with `input` filled in; an empty `label` means the action's title. */
         Button: {
+            /** @description Its name in the plugin; the API answers with the action's id. */
             action: string;
             input?: {
                 [key: string]: unknown;
@@ -4814,7 +4746,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ranked results grouped by kind. */
+            /** @description The newest first. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4952,30 +4884,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
-        };
-    };
-    getAgentThings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Agent-scoped work. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentThings"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
         };
     };
     listAgentFiles: {
@@ -5134,6 +5042,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentFile"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAgentHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["FileCommit"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAgentCommit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                commitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileCommit"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    undoAgentCommit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                commitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Bot after it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDetail"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -5577,6 +5562,59 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getProjectNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notes; empty when there are none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectNotes"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveProjectNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectNotes"];
+            };
+        };
+        responses: {
+            /** @description The notes as kept. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectNotes"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     listBranches: {
         parameters: {
             query?: never;
@@ -6012,34 +6050,6 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
-    pickSessionTarget: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    text: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Suggestion. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionTarget"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            422: components["responses"]["Unprocessable"];
-        };
-    };
     getSession: {
         parameters: {
             query?: never;
@@ -6380,58 +6390,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionTrace"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listSessionPanels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Panel descriptors. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["PanelDescriptor"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getSessionPanel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-                /** @description A panel id from `listSessionPanels`. */
-                panelId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Panel descriptor and shape data. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelData"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -6901,7 +6859,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Skills and tree. */
+            /** @description OK. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6911,6 +6869,38 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    createSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    /** @description When a Bot should use it; all it reads before opening the skill. */
+                    description: string;
+                    /** @description The steps, in Markdown. */
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     getSkill: {
@@ -6935,6 +6925,29 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    deleteSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getSkillFile: {
@@ -7377,29 +7390,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-        };
-    };
-    listCards: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cards. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["Card"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
         };
     };
     getGeneralSettings: {
@@ -7854,6 +7844,38 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
+    updateAgentSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+                skillId: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     setUsualModel: {
         parameters: {
             query?: never;
@@ -8236,6 +8258,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     downloadOutput: {

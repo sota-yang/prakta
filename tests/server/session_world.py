@@ -125,6 +125,12 @@ class FakeProjects:
             {"id": "noeta", "machine_id": "dev", "tier": "quiet"},
         ]
 
+    async def get_project(self, project_id: str) -> dict[str, Any]:
+        return next(p for p in await self.list_projects() if p["id"] == project_id)
+
+    async def notes(self, project_id: str) -> str:
+        return "改完要跑测试。" if project_id == "relaydesk" else ""
+
     async def list_branches(self, project_id: str) -> list[dict[str, Any]]:
         if project_id != "relaydesk":
             return []
@@ -432,6 +438,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
     routing = Routing(db, host, cast(Any, agents), cast(Any, FakePlugins()), things, live)
     workers = FakeWorkers()
     asks = Asks(db, host, cast(Any, workers), routing, live, things)
+    asks.clock = lambda: datetime(2026, 1, 5, 12, 0)  # never in the quiet hours
     usage = Usage(db)
     outputs = Outputs(
         db,
@@ -457,7 +464,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
         outputs,
         poll_interval=0.05,
     )
-    tasks = Tasks(db, live, routing, things, sessions, outputs)
+    tasks = Tasks(db, live, routing, things, sessions, outputs, cast(Any, FakeProjects()))
     channel = FakeChannel("bot")
     await routing.register_channel("bot", channel)
     models = {agent: Model() for agent in AGENTS}

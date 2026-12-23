@@ -1,0 +1,20 @@
+[project]
+name = "prakta-plugin-slides"
+version = "0.1.0"
+description = "Shows decks and PDF files page by page, so each page can be commented on."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["prakta-sdk"]
+
+[project.entry-points."prakta.plugins"]
+slides = "prakta_plugin_slides"
+
+[tool.uv.sources]
+prakta-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

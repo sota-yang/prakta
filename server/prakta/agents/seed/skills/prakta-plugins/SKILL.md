@@ -33,7 +33,7 @@ description: 写或改一个 Prakta 插件：接一个外部服务、多一个�
 |---|---|
 | `title` `description` `icon` | 名字、一句话、图标名 |
 | `examples` `abilities` `limits` | 主人可以怎么说、让 Bot 能做什么、不做什么，各写几句短的 |
-| `settings` | 要填的：`key` `title` `type`，可选 `default` `required` `description`。`"scope": "bot"` 表示每个 Bot 各填各的 |
+| `settings` | 要填的：`key` `title` `type`，可选 `default` `required` `description`。`"scope": "bot"` 表示每个 Bot 各填各的，`"advanced": true` 表示很少改，页面会收起来 |
 | `secrets` | 密钥：`key`（全大写）`title` |
 | `views` | 显示的：`name` `title` `places` `run`。`home` 今天页，`page` 左边自己一页，`side` 对话右边（`"needs": "branch"` 只在有分支时，`"chat"` 只在跟外人的聊天旁） |
 | `actions` | 能做的：`name` `title` `description`（写给 Bot 看：做什么、什么时候用）`input`（同 `settings` 的写法）`run` |

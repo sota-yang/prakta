@@ -10,8 +10,8 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
-from datetime import datetime
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from datetime import datetime, time
 from typing import Any
 
 from prakta import Facade
@@ -53,6 +53,9 @@ SUMMARY_LIMIT = 200
 #: Events read back from a turn's end to find why it failed.
 FAILURE_LOOKBACK = 40
 WEB_CHANNEL = "web"
+#: When notices wait for the morning, on the owner's clock.
+QUIET_HOURS = {"on": True, "from": "23:00", "to": "08:00"}
+QUIET_CHECK = 60.0
 
 #: ``1``, ``a-<id> 2`` or ``/ask a-<id>:2``. Numbers are displayed 1-based;
 #: conversion to the stored zero-based option index happens in one place.
@@ -160,6 +163,9 @@ class Asks(Facade):
         #: Action -> what applies its approved asks; installed by app.py, as the
         #: blocks doing the actions (agents, workers) are not dependencies.
         self._appliers: dict[str, ActionApplier] = {}
+        #: The owner's clock; app.py installs one that knows their time zone.
+        self.clock: Callable[[], datetime] = datetime.now
+        self._morning: asyncio.Task[None] | None = None
         self.routing.register_callback_handler(self.handle_callback)
         self.routing.register_inbound_handler(self.handle_text)
 
@@ -184,6 +190,13 @@ class Asks(Facade):
         if self.live is not None:
             self.live.register_snapshot("asks", self._snapshot)
         await self.reconcile_thing_asks()
+        self._morning = asyncio.create_task(self._send_held())
+
+    async def stop(self) -> None:
+        if self._morning is not None:
+            self._morning.cancel()
+            await asyncio.gather(self._morning, return_exceptions=True)
+            self._morning = None
 
     async def reconcile_thing_asks(self) -> int:
         """Close thing-side ask markers left open by a crash mid-answer.
@@ -774,10 +787,12 @@ class Asks(Facade):
         draft: str = "",
         quote: dict[str, Any] | None = None,
         extra_actions: Sequence[dict[str, Any]] = (),
+        urgent: bool = False,
     ) -> dict[str, Any]:
         """Record an agent's question to the owner (idempotent per call);
-        the answer is delivered to its conversation as a message. Raises
-        ``ValueError`` for an empty question."""
+        the answer is delivered to its conversation as a message. An
+        ``urgent`` one is sent in the quiet hours too. Raises ``ValueError``
+        for an empty question."""
         if not question.strip():
             raise ValueError("the question is empty")
         try:
@@ -809,6 +824,7 @@ class Asks(Facade):
                 "extra_actions": [dict(a) for a in extra_actions],
                 "detail": {"kind": AGENT_ASK},
                 "position": position,
+                "urgent": urgent,
             }
         )
         return await self.get(ask_id)
@@ -1275,6 +1291,45 @@ class Asks(Facade):
                 conn, store.NOTIFY_KEY, {"channel": channel, "chat_id": chat_id}
             )
 
+    async def quiet_hours(self) -> dict[str, Any]:
+        """``{"on", "from", "to"}``: when only urgent asks are sent out."""
+        async with self.db.transaction() as conn:
+            value = await store.get_setting(conn, store.QUIET_KEY)
+        return {**QUIET_HOURS, **(value if isinstance(value, dict) else {})}
+
+    async def set_quiet_hours(self, change: Mapping[str, Any]) -> None:
+        """Merge ``change``; raises ``ValueError`` for a time that is none."""
+        hours = {**await self.quiet_hours(), **change}
+        for key in ("from", "to"):
+            hours[key] = time.fromisoformat(str(hours[key])).strftime("%H:%M")
+        async with self.db.transaction() as conn:
+            await store.set_setting(
+                conn,
+                store.QUIET_KEY,
+                {"on": bool(hours["on"]), "from": hours["from"], "to": hours["to"]},
+            )
+        await self.flush_notifications()
+
+    async def _is_quiet(self) -> bool:
+        hours = await self.quiet_hours()
+        start, end = str(hours["from"]), str(hours["to"])
+        if not hours["on"] or start == end:
+            return False
+        now = self.clock().strftime("%H:%M")
+        return start <= now < end if start < end else now >= start or now < end
+
+    async def _send_held(self) -> None:
+        """Send what waited as soon as the quiet hours are over."""
+        quiet = True  # they may have ended while the server was down
+        while True:
+            try:
+                before, quiet = quiet, await self._is_quiet()
+                if before and not quiet:
+                    await self.flush_notifications()
+            except Exception:
+                log.exception("asks: sending what was held")
+            await asyncio.sleep(QUIET_CHECK)
+
     async def mark_notified(self, ask_id: str, channel: str) -> bool:
         """Record a notification; True only for the first one."""
         async with self.db.transaction() as conn:
@@ -1298,7 +1353,7 @@ class Asks(Facade):
     async def _notify(self, view: dict[str, Any]) -> None:
         target = await self.notify_target()
         channel, chat_id = target["channel"], target["chat_id"]
-        if channel == WEB_CHANNEL:
+        if channel == WEB_CHANNEL or (not view["urgent"] and await self._is_quiet()):
             return
         # Saved before the owner wrote to the bot there: their DM is known only now.
         chat_id = chat_id or await self.routing.owner_dm_chat(channel) or ""
@@ -1401,6 +1456,7 @@ def _view(row: dict[str, Any], notified: list[str]) -> dict[str, Any]:
         "thing_id": row["thing_id"] or None,
         "title": row["title"],
         "question": row["question"],
+        "urgent": bool(row["urgent"]),
         "facts": list(row["facts"] or []),
         "options": [
             {"label": str(o.get("label")), "description": o.get("description") or None}

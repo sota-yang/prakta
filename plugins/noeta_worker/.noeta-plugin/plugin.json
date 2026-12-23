@@ -4,7 +4,6 @@
   "icon": "noeta",
   "version": "0.0.0",
   "description": "在你的项目里写代码，模型用你自己接的",
-  "service": "noeta",
   "examples": ["给这个项目写一份上手说明"],
   "abilities": ["读写你添加的项目", "在项目里运行命令"],
   "limits": ["改动都在单独的分支上，由你决定要不要合并"],
@@ -13,6 +12,7 @@
   "settings": [
     {
       "key": "command",
+      "advanced": true,
       "title": "命令",
       "description": "那台机器上的 noeta 命令。",
       "type": "string",
@@ -20,6 +20,7 @@
     },
     {
       "key": "home",
+      "advanced": true,
       "title": "它的文件夹",
       "description": "Worker 运行时用的 NOETA_HOME，任务存储也在里面。",
       "type": "string",
@@ -27,6 +28,7 @@
     },
     {
       "key": "permission_mode",
+      "advanced": true,
       "title": "权限模式",
       "description": "总是显式传入：noeta 自己默认是 bypassPermissions。",
       "type": "choice",
@@ -66,6 +68,7 @@
     { "key": "base_url", "title": "API 地址", "type": "string", "default": "" },
     {
       "key": "plugin_dirs",
+      "advanced": true,
       "title": "技能插件目录",
       "description": "每行一个路径，各自作为 --plugin-dir 传入。",
       "type": "text",

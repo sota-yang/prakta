@@ -193,6 +193,22 @@ async def test_a_conversation_timeline_normalises(world: World) -> None:
     assert session["thing_id"] == ask["thing_id"]
 
 
+async def test_a_background_notice_is_not_said_by_the_owner(world: World) -> None:
+    background = {"command": "true", "description": "跑测试", "run_in_background": True}
+    world.script("main", reply("", ("Bash", background)), reply("在跑。"), reply("跑完了。"))
+    await start_host(world)
+    await world.routing.owner_message("跑一下测试", agent_id="main")
+
+    async def told() -> list[dict[str, Any]]:
+        items = (await world.sessions.entry_page("dm-main"))["items"]
+        return items if any(e.get("text") == "跑完了。" for e in items) else []
+
+    items = await until(told)
+    assert [e["text"] for e in items if e["speaker"]["kind"] == "owner"] == ["跑一下测试"]
+    [note] = [e for e in items if e["kind"] == "note"]
+    assert note["text"] == "后台的「跑测试」跑完了"
+
+
 async def test_worker_events_normalise(world: World) -> None:
     conv, worker, _ = await the_502_story(world)
 
@@ -323,9 +339,8 @@ async def test_a_stopped_worker_thing_uses_its_note_as_result(world: World) -> N
     await world.things.record_start("w-stop", {"kind": "owner", "text": "跑一下"})
     world.workers.emit("w-stop", {"type": "ended", "failure": "crashed", "message": "boom"})
     await world.things.refresh("w-stop", "worker")
-    overview = await world.sessions.overview()
-    [done] = overview["done_today"]
-    assert done["result"] == "停了：boom"
+    [thing] = await world.things.list_things()
+    assert thing["result"] == "停了：boom"
 
 
 async def test_the_thing_closes_through_the_answer_turn(world: World) -> None:
@@ -509,16 +524,12 @@ async def test_tree_rows_use_channel_icon_time_and_hide_agent_chats(
     assert agent_chat_id not in [s["id"] for a in tree["agents"] for s in a["sessions"]]
 
 
-async def test_overview_numbers(world: World) -> None:
+async def test_the_overview_follows_the_work(world: World) -> None:
     conv, _worker, ask = await the_502_story(world)
     world.workers.add("w-run", branch="skeleton", title="skeleton")
-    await world.usage.record(model="m", input_tokens=1000, output_tokens=200, agent_id="cs")
 
     overview = await world.sessions.overview()
     assert_matches("getOverview", 200, overview)
-    figures = {f["key"]: f["value"] for f in overview["figures"]}
-    # 1,200 tokens is 0 万 (the figure counts in 万, as the shell shows it).
-    assert figures == {"wait": 1, "run": 1, "done": 0, "conv": 3, "tokens": 0}
     assert [a["id"] for a in overview["open_asks"]] == [ask["id"]]
     [running] = overview["running"]
     assert running["session"]["id"] == "w-run" and running["title"] == "skeleton"
@@ -527,19 +538,15 @@ async def test_overview_numbers(world: World) -> None:
     await world.settle()
     overview = await world.sessions.overview()
     assert_matches("getOverview", 200, overview)
-    figures = {f["key"]: f["value"] for f in overview["figures"]}
-    assert figures["wait"] == 0 and figures["done"] == 1
-    [done] = overview["done_today"]
+    assert overview["open_asks"] == []
+    [done] = await world.things.list_things(status=("done",))
     assert done["title"] == "调用一直报 502，从中午开始的，帮看下"
-    assert done["result"] == "合了，已部署。" and done["session_id"] == conv
-    assert done["actor"]["id"] == "cs"
+    assert done["result"] == "合了，已部署。" and done["root_session_id"] == conv
     counts = {c["actor"]["id"]: c["count"] for c in overview["conversations_today"]}
     assert counts["cs"] == 1 and counts["cc"] == 2
     subs = {c["actor"]["id"]: c.get("sub") for c in overview["conversations_today"]}
     assert subs["cs"] == "relaydesk 用户群"
     assert subs["cc"] in ("1 个分支", "2 个分支")
-    tokens = next(f for f in overview["figures"] if f["key"] == "tokens")
-    assert tokens["unit"] == "万"
 
 
 async def test_owner_started_worker_shows_its_brief_once_and_is_a_thing(world: World) -> None:
@@ -565,11 +572,8 @@ async def test_owner_started_worker_shows_its_brief_once_and_is_a_thing(world: W
     assert session["thing_id"] == thing_id and session["start_source"] == "owner"
     assert session["root_session_id"] == "w-own"
 
-    overview = await world.sessions.overview()
-    assert_matches("getOverview", 200, overview)
-    [done] = overview["done_today"]
-    assert (done["id"], done["session_id"]) == (thing_id, "w-own")
-    assert done["result"] == "改好了，加了 /healthz。" and done["actor"]["id"] == "cc"
+    done = await world.things.get(thing_id)
+    assert (done["status"], done["result"]) == ("done", "改好了，加了 /healthz。")
 
 
 async def test_a_chat_only_turn_is_no_thing_but_counts_as_a_conversation(world: World) -> None:
@@ -586,8 +590,6 @@ async def test_a_chat_only_turn_is_no_thing_but_counts_as_a_conversation(world: 
     assert [s.text for s in world.channel.sent] == ["我查一下。", "按天，0 点重置。"]
     assert await world.things.list_things() == []
     overview = await world.sessions.overview()
-    figures = {f["key"]: f["value"] for f in overview["figures"]}
-    assert figures["done"] == 0 and figures["conv"] == 1
     assert [c["actor"]["id"] for c in overview["conversations_today"]] == ["cs"]
 
 
@@ -608,9 +610,8 @@ async def test_scheduled_runs_fold_out_of_rows_and_the_count(world: World) -> No
     assert run["session_id"] not in [s["id"] for s in cs["sessions"]]
     assert [s["id"] for s in cs["scheduled_sessions"]] == [run["session_id"]]
     overview = await world.sessions.overview()
-    figures = {f["key"]: f["value"] for f in overview["figures"]}
-    assert figures["conv"] == 1
-    assert {c["actor"]["id"]: c["count"] for c in overview["conversations_today"]} == {"cs": 1}
+    [talks] = overview["conversations_today"]
+    assert (talks["actor"]["id"], talks["count"], talks["with_others"]) == ("cs", 1, 1)
 
 
 async def test_overview_running_puts_terminal_sessions_last(world: World) -> None:

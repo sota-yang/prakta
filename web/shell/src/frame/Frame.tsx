@@ -1,0 +1,93 @@
+import { LIVE_TOPICS } from "../api/liveCache";
+import { useLiveTopics } from "../api/LiveProvider";
+import { BotPage } from "../bots/BotPage";
+import { BotsPage } from "../bots/BotsPage";
+import { FocusPage } from "../today/FocusPage";
+import { TodayPage } from "../today/TodayPage";
+import { SessionPage } from "../conversation/SessionPage";
+import { NewTaskPage } from "../tasks/NewTaskPage";
+import { TaskPage } from "../tasks/TaskPage";
+import { TasksPage } from "../tasks/TasksPage";
+import { PluginPage } from "../plugins/PluginPage";
+import { PluginsPage } from "../plugins/PluginsPage";
+import { ViewPage } from "../plugins/ViewPage";
+import { WorkshopPage } from "../plugins/WorkshopPage";
+import { ProjectPage } from "../projects/ProjectPage";
+import { ProjectsPage } from "../projects/ProjectsPage";
+import { SettingsPage } from "../settings/SettingsPage";
+import { SkillsPage } from "../skills/SkillsPage";
+import { StartPage, useNotStarted } from "../start/StartPage";
+import { cx } from "../ui/controls";
+import { ConnectionNotice } from "./ConnectionNotice";
+import { LeftColumn } from "./LeftColumn";
+import { useNotices } from "./notices";
+import { Page } from "./Page";
+import { useRoute, type Route } from "./route";
+import { useShell } from "./shell";
+import { ShellProvider } from "./ShellProvider";
+
+/** The left column and the page the address names. */
+export function Frame() {
+  useLiveTopics(LIVE_TOPICS);
+  return (
+    <ShellProvider>
+      <Columns />
+    </ShellProvider>
+  );
+}
+
+function Columns() {
+  const shell = useShell();
+  const route = useRoute();
+  useNotices();
+  return (
+    <div id="app" className={cx(!shell.left.open && "noside")}>
+      <LeftColumn />
+      <PageAt route={route} />
+      <ConnectionNotice />
+    </div>
+  );
+}
+
+function PageAt({ route }: { route: Route }) {
+  const [id = "", tab, item] = route.args;
+  const notStarted = useNotStarted();
+  switch (route.page) {
+    case "start":
+      return <StartPage />;
+    case "today":
+      return notStarted ? <StartPage /> : <TodayPage />;
+    case "focus":
+      return <FocusPage />;
+    case "new":
+      return <NewTaskPage />;
+    case "tasks":
+      return <TasksPage />;
+    case "t":
+      return <TaskPage key={id} taskId={id} />;
+    case "bots":
+      return <BotsPage />;
+    case "b":
+      return <BotPage key={`${id}/${tab ?? ""}`} botId={id} tab={tab} item={item} />;
+    case "skills":
+      return <SkillsPage skillId={route.args[0]} />;
+    case "plugins":
+      return id === "new" ? <WorkshopPage /> : id ? <PluginPage pluginId={id} /> : <PluginsPage />;
+    case "projects":
+      return <ProjectsPage />;
+    case "r":
+      return <ProjectPage key={id} projectId={id} />;
+    case "v":
+      return <ViewPage key={id} viewId={id} />;
+    case "set":
+      return <SettingsPage part={route.args[0]} />;
+    case "c":
+      return <SessionPage key={id} sessionId={id} />;
+    default:
+      return (
+        <Page>
+          <p className="none pad">没有这个页面</p>
+        </Page>
+      );
+  }
+}

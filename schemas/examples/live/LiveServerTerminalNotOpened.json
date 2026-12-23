@@ -1,6 +1,0 @@
-{
-  "op": "exit",
-  "topic": "terminal:main",
-  "code": -1,
-  "reason": "session main does not work on a branch"
-}

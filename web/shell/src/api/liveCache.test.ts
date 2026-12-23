@@ -1,8 +1,11 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
-import { example, liveExample } from "../mock/examples";
+import { MockWorld } from "../mock/world";
 import { applyLiveFrame, qk, upsertEntry, type LiveTail } from "./liveCache";
-import type { AgentThings, Ask, LiveDataFrame, Overview, Session, SessionEntry, SessionTrace, Tree } from "./types";
+import type { Ask, LiveDataFrame, Overview, Session, SessionEntry, SessionTrace, Task, Tree } from "./types";
+
+const world = new MockWorld();
+const ASK = "ask-cs-group";
 
 function ownerMessage(id: string, seq: number, text: string): SessionEntry {
   return {
@@ -17,15 +20,14 @@ function ownerMessage(id: string, seq: number, text: string): SessionEntry {
 
 function seeded() {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  const overview = example<Overview>("getOverview")!;
+  const overview = world.get<Overview>("/api/overview");
   qc.setQueryData(qk.overview, overview);
   qc.setQueryData(qk.asks, { items: overview.open_asks });
-  qc.setQueryData(qk.ask("a502"), example<Ask>("getAsk", "a502"));
-  qc.setQueryData(qk.agentThings("cs"), example<AgentThings>("getAgentThings", "cs"));
-  qc.setQueryData(qk.session("w502"), example<Session>("getSession", "w502"));
-  qc.setQueryData(qk.sessions, { items: [example<Session>("getSession", "w502")] });
-  qc.setQueryData(qk.entries("w502"), example<{ items: SessionEntry[] }>("listSessionEntries", "w502")!.items);
-  qc.setQueryData(qk.trace("cs-group"), example<SessionTrace>("getSessionTrace"));
+  qc.setQueryData(qk.ask(ASK), overview.open_asks.find((a) => a.id === ASK));
+  qc.setQueryData(qk.session("w502"), world.get("/api/sessions/w502"));
+  qc.setQueryData(qk.sessions, { items: [world.get("/api/sessions/w502")] });
+  qc.setQueryData(qk.entries("w502"), world.get<{ items: SessionEntry[] }>("/api/sessions/w502/entries").items);
+  qc.setQueryData(qk.trace("cs-group"), world.get("/api/sessions/cs-group/trace"));
   return qc;
 }
 
@@ -36,14 +38,15 @@ const frame = (topic: string, op: LiveDataFrame["op"], data: unknown): LiveDataF
 });
 
 describe("live cache reducer", () => {
-  test("the example append frame lands in the session's timeline in seq order", () => {
+  test("an appended entry lands in the timeline in seq order", () => {
     const qc = seeded();
-    const f = liveExample<LiveDataFrame>("LiveServerDataAppend")!;
-    const e = { ...(f.data as SessionEntry), id: "w502#8", seq: 8 };
-    applyLiveFrame(qc, { ...f, data: e });
-    const list = qc.getQueryData<SessionEntry[]>(qk.entries("w502"))!;
-    expect(list[list.length - 1]!.id).toBe("w502#8");
-    expect(list.map((x) => x.seq)).toEqual([...list.map((x) => x.seq)].sort((a, b) => a - b));
+    const before = qc.getQueryData<SessionEntry[]>(qk.entries("w502"))!;
+    const last = before.at(-1)!;
+    applyLiveFrame(qc, frame("session:w502", "append", { ...last, id: "w502#99", seq: 99 }));
+    applyLiveFrame(qc, frame("session:w502", "append", { ...last, id: "w502#98", seq: 98 }));
+    const ids = qc.getQueryData<SessionEntry[]>(qk.entries("w502"))!.map((e) => e.id);
+    expect(ids.slice(-2)).toEqual(["w502#98", "w502#99"]);
+    expect(ids).toHaveLength(before.length + 2);
   });
 
   test("an upsert of an existing entry replaces it (live tool card growing)", () => {
@@ -58,7 +61,7 @@ describe("live cache reducer", () => {
 
   test("a session upsert updates the session and the sessions index", () => {
     const qc = seeded();
-    const s = example<Session>("getSession", "w502")!;
+    const s = world.get<Session>("/api/sessions/w502");
     applyLiveFrame(qc, frame("session:w502", "upsert", { ...s, status: "running" }));
     expect(qc.getQueryData<Session>(qk.session("w502"))!.status).toBe("running");
     expect(qc.getQueryData<{ items: Session[] }>(qk.sessions)!.items[0]!.status).toBe("running");
@@ -66,7 +69,7 @@ describe("live cache reducer", () => {
 
   test("the sessions topic adds a session started elsewhere to the index", () => {
     const qc = seeded();
-    const s = example<Session>("getSession", "w502")!;
+    const s = world.get<Session>("/api/sessions/w502");
     const other = { ...s, id: "n-other-tab", title: "别的标签页开的" };
     applyLiveFrame(qc, frame("sessions", "upsert", { session: other }));
     expect(qc.getQueryData<{ items: Session[] }>(qk.sessions)!.items.map((x) => x.id)).toEqual(["w502", "n-other-tab"]);
@@ -75,30 +78,51 @@ describe("live cache reducer", () => {
     expect(qc.getQueryData<{ items: Session[] }>(qk.sessions)!.items.map((x) => x.id)).toEqual(["n-other-tab"]);
   });
 
-  test("an answered ask is written into every resource that shows it", () => {
+  test("an answered ask leaves every place that shows it open", () => {
     const qc = seeded();
-    const ask = example<Ask>("getAsk", "a502")!;
+    const ask = qc.getQueryData<Ask>(qk.ask(ASK))!;
     applyLiveFrame(qc, frame("asks", "upsert", { ...ask, state: "answered", answer: { kind: "option", option_index: 0 } }));
-    expect(qc.getQueryData<Ask>(qk.ask("a502"))!.state).toBe("answered");
-    const ov = qc.getQueryData<Overview>(qk.overview)!;
-    expect(ov.open_asks.map((a) => a.id)).toEqual(["ajia"]);
-    expect(ov.figures.find((f) => f.key === "wait")!.value).toBe(1);
-    expect(qc.getQueryData<{ items: Ask[] }>(qk.asks)!.items.map((a) => a.id)).toEqual(["ajia"]);
-    expect(qc.getQueryData<AgentThings>(qk.agentThings("cs"))!.asks).toEqual([]);
+    expect(qc.getQueryData<Ask>(qk.ask(ASK))!.state).toBe("answered");
+    for (const left of [qc.getQueryData<Overview>(qk.overview)!.open_asks, qc.getQueryData<{ items: Ask[] }>(qk.asks)!.items]) {
+      expect(left.map((a) => a.id)).toEqual(["ask-k-quota", "ask-work-jia"]);
+    }
   });
 
-  test("the example asks snapshot replaces the open list; remove drops an ask", () => {
+  test("an asks snapshot replaces the open list; remove drops an ask", () => {
     const qc = seeded();
-    applyLiveFrame(qc, liveExample<LiveDataFrame>("LiveServerDataSnapshot")!);
-    expect(qc.getQueryData<{ items: Ask[] }>(qk.asks)!.items.map((a) => a.id)).toEqual(["a502"]);
-    applyLiveFrame(qc, frame("asks", "remove", { id: "a502" }));
+    applyLiveFrame(qc, frame("asks", "snapshot", [qc.getQueryData<Ask>(qk.ask(ASK))!]));
+    expect(qc.getQueryData<{ items: Ask[] }>(qk.asks)!.items.map((a) => a.id)).toEqual([ASK]);
+    applyLiveFrame(qc, frame("asks", "remove", { id: ASK }));
     expect(qc.getQueryData<{ items: Ask[] }>(qk.asks)!.items).toEqual([]);
-    expect(qc.getQueryData<Overview>(qk.overview)!.open_asks.some((a) => a.id === "a502")).toBe(false);
+    expect(qc.getQueryData<Overview>(qk.overview)!.open_asks.some((a) => a.id === ASK)).toBe(false);
+  });
+
+  test("a task stays in what the owner follows until it is done and seen", () => {
+    const qc = seeded();
+    const task = world.get<Task>("/api/tasks/k-traffic");
+    qc.setQueryData(qk.following, { items: [] });
+    const followed = () => qc.getQueryData<{ items: Task[] }>(qk.following)!.items.map((t) => t.id);
+    applyLiveFrame(qc, frame("tasks", "upsert", task));
+    expect(followed()).toEqual(["k-traffic"]);
+    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, seen: true }));
+    expect(followed()).toEqual([]);
+    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, seen: true, pinned: true }));
+    expect(followed()).toEqual(["k-traffic"]);
+    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, pinned: true, archived: true }));
+    expect(followed()).toEqual([]);
+  });
+
+  test("a live row does not cut an opened task's result short", () => {
+    const qc = seeded();
+    const task = world.get<Task>("/api/tasks/k-feedback");
+    qc.setQueryData(qk.task(task.id), task);
+    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, title: "新名字", result: task.result!.slice(0, 10) }));
+    expect(qc.getQueryData<Task>(qk.task(task.id))).toMatchObject({ title: "新名字", result: task.result });
   });
 
   test("tree and overview snapshots replace the cached document", () => {
     const qc = seeded();
-    const tree = example<Tree>("getTree")!;
+    const tree = world.get<Tree>("/api/tree");
     applyLiveFrame(qc, frame("tree", "snapshot", { ...tree, open_ask_count: 0 }));
     expect(qc.getQueryData<Tree>(qk.tree)!.open_ask_count).toBe(0);
   });
@@ -114,7 +138,7 @@ describe("live cache reducer", () => {
 
   test("a session snapshot fills the timeline from items and keeps an untaken send", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-    const s = example<Session>("getSession", "w502")!;
+    const s = world.get<Session>("/api/sessions/w502");
     qc.setQueryData<SessionEntry[]>(qk.entries("w502"), [ownerMessage("w502#1", 1, "旧的"), ownerMessage("w502#sent-3", 3, "刚发")]);
     applyLiveFrame(
       qc,
@@ -143,7 +167,7 @@ describe("live cache reducer", () => {
     // The owner's own message does not end it; the agent's reply does.
     applyLiveFrame(qc, frame("session:dm-main", "append", ownerMessage("dm-main#3", 3, "插一句")));
     expect(qc.getQueryData<LiveTail>(qk.tail("dm-main"))!.said).toBe("我在");
-    const reply: SessionEntry = { ...ownerMessage("dm-main#4", 4, "我在的。"), speaker: { kind: "agent", id: "main", name: "助理" } };
+    const reply: SessionEntry = { ...ownerMessage("dm-main#4", 4, "我在的。"), speaker: { kind: "agent", id: "main", name: "主 Bot" } };
     applyLiveFrame(qc, frame("session:dm-main", "append", reply));
     expect(qc.getQueryData<LiveTail>(qk.tail("dm-main"))).toEqual({ said: "", thought: "" });
     expect(qc.getQueryData<SessionEntry[]>(qk.entries("dm-main"))!.at(-1)!.text).toBe("我在的。");
@@ -151,7 +175,7 @@ describe("live cache reducer", () => {
 
   test("a session that stops running ends its tail; a mid-stream snapshot waits for the next reset", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-    const s = { ...example<Session>("getSession", "w502")!, id: "c1", kind: "conversation" as const, status: "running" as const };
+    const s = { ...world.get<Session>("/api/sessions/w502"), id: "c1", kind: "conversation" as const, status: "running" as const };
     const part = (text: string, reset?: boolean) =>
       frame("session:c1", "upsert", { session_id: "c1", partial: { type: "said", text, partial: true }, ...(reset ? { reset } : {}) });
     applyLiveFrame(qc, part("半句", true));
@@ -165,38 +189,39 @@ describe("live cache reducer", () => {
     expect(qc.getQueryData<LiveTail>(qk.tail("c1"))).toEqual({ said: "新的一句", thought: "" });
   });
 
-  test("a session whose work moves on refetches its branch views and agent things", () => {
-    const qc = seeded();
-    const keys = [qk.diff("w502"), qk.panel("w502", "files"), qk.file("w502", "a.py"), qk.agentThings("cs")];
-    for (const k of keys.slice(0, 3)) qc.setQueryData(k, {});
-    const stale = () => keys.map((k) => qc.getQueryState(k)!.isInvalidated);
-    const s = qc.getQueryData<Session>(qk.session("w502"))!;
-    applyLiveFrame(qc, frame("session:w502", "upsert", { session: { ...s, title: "只改了标题" } }));
-    expect(stale()).toEqual([false, false, false, false]);
-    applyLiveFrame(qc, frame("session:w502", "upsert", { session: { ...s, changes: { ...s.changes, added: "+99" } } }));
-    expect(stale()).toEqual([true, true, true, true]);
-  });
+  describe("a Worker's work moving on", () => {
+    const keys = [["branchDiff", "relaydesk", "fix-502"], ["branchFiles", "relaydesk", "fix-502"], qk.preview("w502"), qk.outputs("cs-group"), ["viewData", "x", "w502"]];
+    const other = ["branchDiff", "relaydesk", "quota-reset-hint"];
+    function opened() {
+      const qc = seeded();
+      for (const key of [...keys, other]) qc.setQueryData(key, {});
+      return { qc, stale: () => [...keys, other].map((key) => qc.getQueryState(key)!.isInvalidated) };
+    }
 
-  test("a tool step finishing refetches the diff; an overview count moving refetches cards", () => {
-    const qc = seeded();
-    qc.setQueryData(qk.diff("w502"), {});
-    qc.setQueryData(qk.cards, { items: [] });
-    const tool = qc.getQueryData<SessionEntry[]>(qk.entries("w502"))!.find((e) => e.kind === "tool")!;
-    applyLiveFrame(qc, frame("session:w502", "upsert", { entry: { ...tool, tools: [...(tool.tools ?? []), { name: "Edit", arg: "a.py", status: "running" }] } }));
-    expect(qc.getQueryState(qk.diff("w502"))!.isInvalidated).toBe(false);
-    applyLiveFrame(qc, frame("session:w502", "upsert", { entry: { ...tool, tools: [...(tool.tools ?? []), { name: "Edit", arg: "a.py", status: "completed" }] } }));
-    expect(qc.getQueryState(qk.diff("w502"))!.isInvalidated).toBe(true);
+    test("refetches what its branch, output and views show, and no other branch's", () => {
+      const { qc, stale } = opened();
+      const s = qc.getQueryData<Session>(qk.session("w502"))!;
+      applyLiveFrame(qc, frame("session:w502", "upsert", { session: { ...s, title: "只改了标题" } }));
+      expect(stale()).toEqual([false, false, false, false, false, false]);
+      applyLiveFrame(qc, frame("session:w502", "upsert", { session: { ...s, changes: { ...s.changes, added: 99 } } }));
+      expect(stale()).toEqual([true, true, true, true, true, false]);
+    });
 
-    const ov = qc.getQueryData<Overview>(qk.overview)!;
-    applyLiveFrame(qc, frame("overview", "upsert", { ...ov }));
-    expect(qc.getQueryState(qk.cards)!.isInvalidated).toBe(false);
-    applyLiveFrame(qc, frame("overview", "upsert", { ...ov, done_today: [] }));
-    expect(qc.getQueryState(qk.cards)!.isInvalidated).toBe(true);
+    test("a tool step moves it when it finishes, not when it starts", () => {
+      const { qc, stale } = opened();
+      const tool = qc.getQueryData<SessionEntry[]>(qk.entries("w502"))!.find((e) => e.kind === "tool")!;
+      const step = (status: "running" | "completed") =>
+        frame("session:w502", "upsert", { entry: { ...tool, tools: [...(tool.tools ?? []), { name: "Edit", arg: "a.py", status }] } });
+      applyLiveFrame(qc, step("running"));
+      expect(stale()).not.toContain(true);
+      applyLiveFrame(qc, step("completed"));
+      expect(stale()).toEqual([true, true, true, true, true, false]);
+    });
   });
 
   test("a thing trace upsert refreshes every session trace showing that thing", () => {
     const qc = seeded();
-    const t = example<SessionTrace>("getSessionTrace")!;
+    const t = world.get<SessionTrace>("/api/sessions/cs-group/trace");
     applyLiveFrame(qc, frame(`thing:${t.thing.id}`, "upsert", { ...t.trace, steps: t.trace.steps.slice(0, 2) }));
     expect(qc.getQueryData<SessionTrace>(qk.trace("cs-group"))!.trace.steps.length).toBe(2);
   });

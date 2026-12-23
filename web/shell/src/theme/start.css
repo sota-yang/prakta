@@ -1,0 +1,4 @@
+/* ---------- first run ---------- */
+.first{max-width:600px!important;padding-top:9vh!important}.first .mk{margin:0 auto 24px}.first .in{width:300px}.rad{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--line2);transition:box-shadow .2s var(--ease);flex:none}[aria-checked=true]>.rad{box-shadow:inset 0 0 0 6px var(--acc)}
+.stx{display:grid;gap:14px}.wrote{list-style:none;padding:0;display:grid;gap:8px}.wrote li{padding:11px 16px;border-radius:12px;background:var(--accbg)}
+.pickers{text-align:left}.pickers.tall{max-height:min(46vh,430px);overflow-y:auto;margin-top:12px}.pickers.tall .line{min-height:46px}.first form .card{text-align:left}.first>.in.find{display:block;width:100%;max-width:none;height:42px}

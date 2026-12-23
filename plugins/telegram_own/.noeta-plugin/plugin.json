@@ -5,7 +5,6 @@
   "version": "0.0.0",
   "enabled_by_default": false,
   "description": "用你自己的 Telegram 号收发，读历史、搜消息。它以你本人的身份收发，可能违反平台规则，账号有被限制或封禁的风险。",
-  "service": "telegram",
   "examples": ["搜一下上周谁提过退款"],
   "abilities": ["用你的账号收发消息", "读历史、搜消息"],
   "api": 2,
@@ -28,6 +27,7 @@
     },
     {
       "key": "TELEGRAM_SESSION",
+      "advanced": true,
       "title": "登录串（session string）",
       "description": "可选：`prakta-telegram-login --string` 打出来的那一串。不填就用 `prakta-telegram-login` 写在插件数据目录里的登录文件。"
     }

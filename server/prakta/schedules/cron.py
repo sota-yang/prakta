@@ -175,20 +175,24 @@ def describe(expr: str) -> str:
 
 def from_description(text: str) -> str:
     """The cron expression for a :func:`describe` text (``每天 09:00``,
-    ``每天 12:00、18:00``, ``工作日 09:30``, ``每周三 11:00``); ``ValueError``
-    for anything else."""
+    ``每天 12:00、18:00``, ``工作日 09:30``, ``每周三 11:00``,
+    ``每月 1 日 09:00``); ``ValueError`` for anything else."""
     text = text.strip()
     match = re.fullmatch(
-        rf"(每天|工作日|每周([日一二三四五六天]))\s*({_TIME}(?:\s*[、,]\s*{_TIME})*)", text
+        rf"(每天|工作日|每周([日一二三四五六天])|每月\s*([1-9]|[12]\d|3[01])\s*日)"
+        rf"\s*({_TIME}(?:\s*[、,]\s*{_TIME})*)",
+        text,
     )
     if not match:
         raise ValueError(f"{text!r} is not a schedule I can read; give a cron expression")
-    times = re.findall(_TIME, match.group(3))
+    times = re.findall(_TIME, match.group(4))
     minutes = {int(m) for _, m in times}
     if len(minutes) != 1:
         raise ValueError(f"{text!r}: the times must share their minutes")
     hours = ",".join(str(int(h)) for h, _ in times)
     minute = minutes.pop()
+    if match.group(3):
+        return f"{minute} {hours} {match.group(3)} * *"
     if match.group(1) == "每天":
         weekday = "*"
     elif match.group(1) == "工作日":

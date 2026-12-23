@@ -191,13 +191,13 @@ async def test_the_list_scopes_to_configured_repos_and_limit() -> None:
 
 
 async def test_the_list_without_a_machine_or_with_gh_failing_raises() -> None:
-    with pytest.raises(RuntimeError, match="no machine"):
+    with pytest.raises(RuntimeError, match="没有连上的机器"):
         await pull_requests(prakta_sdk.PluginContext(name="github_prs"), HOME)
     failing = FakeMachine(
         {("gh",): (4, "To get started with GitHub CLI, please run: gh auth login")}
     )
     ctx = prakta_sdk.PluginContext(name="github_prs", machine=failing)
-    with pytest.raises(RuntimeError, match="exited 4: To get started"):
+    with pytest.raises(RuntimeError, match="gh auth login"):
         await pull_requests(ctx, HOME)
 
 
@@ -427,8 +427,8 @@ async def test_a_new_review_request_is_reported_but_not_the_ones_already_there(
 
 async def test_the_watch_job_fails_when_gh_does(tmp_path: Path) -> None:
     watched = Watched(tmp_path, [])
-    watched.machine.answers[("gh", "pr", "list")] = (4, "please run gh auth login")
-    with pytest.raises(RuntimeError, match="acme/widgets: gh pr list exited 4"):
+    watched.machine.answers[("gh", "pr", "list")] = (1, "HTTP 502")
+    with pytest.raises(RuntimeError, match="acme/widgets: gh pr list exited 1"):
         await watched.poll()
 
 

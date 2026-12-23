@@ -382,7 +382,8 @@ def _collect_ask_text(ask: dict[str, Any]) -> str:
 
 def _resolve_worker(client: Client, wanted: str | None) -> str:
     """Pick the worker id: explicit flag, the general default, else the first
-    installed worker (the web shell uses the same fallback)."""
+    that is installed and logged in on some machine, else the first there is
+    (the web shell uses the same fallback)."""
     if wanted:
         return wanted
     general = client.get("/api/settings/general")
@@ -391,10 +392,16 @@ def _resolve_worker(client: Client, wanted: str | None) -> str:
         return default_coder
     workers = client.get("/api/workers")
     items = workers.get("items") if isinstance(workers, dict) else workers
-    for worker in items or []:
-        worker_id = worker.get("id") if isinstance(worker, dict) else None
-        if worker_id:
-            return str(worker_id)
+    ids = [str(w["id"]) for w in items or [] if isinstance(w, dict) and w.get("id")]
+    machines = client.get("/api/machines")
+    ready = {
+        install.get("worker_id")
+        for machine in (machines.get("items") if isinstance(machines, dict) else None) or []
+        for install in machine.get("workers") or []
+        if install.get("state") == "installed" and install.get("logged_in") is not False
+    }
+    for worker_id in [i for i in ids if i in ready] or ids:
+        return worker_id
     raise CliError("no worker available: set a default coder in settings or pass --worker")
 
 

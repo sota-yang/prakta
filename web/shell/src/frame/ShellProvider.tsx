@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ApiError } from "../api/client";
+import { useAppearanceSettings, useSaveAppearance } from "../api/queries";
+import { DraftStore } from "../conversation/drafts";
+import { Menu, type MenuSpec } from "../ui/Menu";
+import { FieldDialog } from "./FieldDialog";
+import { SearchDialog } from "./SearchDialog";
+import { paneStep } from "./route";
+import { ShellContext, type DialogSpec, type Shell, type Theme } from "./shell";
+
+const THEME_KEY = "prakta-theme";
+const LEFT_KEY = "prakta-left";
+const HAN = /[㐀-鿿]/;
+const NARROW = "(max-width: 1180px)";
+
+function useMedia(query: string): boolean {
+  const list = useMemo(() => window.matchMedia?.(query), [query]);
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => {
+        list?.addEventListener("change", cb);
+        return () => list?.removeEventListener("change", cb);
+      },
+      [list],
+    ),
+    () => list?.matches ?? false,
+  );
+}
+
+/** The theme seen here last, for the time before the server's answer. */
+export function savedTheme(): Theme {
+  const saved = localStorage.getItem(THEME_KEY);
+  return saved === "light" || saved === "dark" ? saved : "auto";
+}
+
+/** Puts the theme on the document, following the system for `auto`. */
+export function useThemeOnPage(theme: Theme) {
+  const dark = useMedia("(prefers-color-scheme: dark)");
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme === "auto" ? (dark ? "dark" : "light") : theme;
+  }, [theme, dark]);
+}
+
+type OpenDialog = DialogSpec & { id: number; done: (values: Record<string, unknown> | null) => void };
+
+export function ShellProvider({ children }: { children: ReactNode }) {
+  const appearance = useAppearanceSettings().data;
+  const save = useSaveAppearance().mutate;
+  const narrow = useMedia(NARROW);
+  const phone = useMedia("(max-width: 720px)");
+  const [drafts] = useState(() => new DraftStore());
+  const [menu, setMenu] = useState<(MenuSpec & { id: number }) | null>(null);
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [message, setMessage] = useState("");
+  const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem(LEFT_KEY) !== "closed");
+  const [leftOver, setLeftOver] = useState(false);
+  const [paneOpen, setPaneOpen] = useState(!narrow);
+  const count = useRef(0);
+
+  const theme = appearance?.theme ?? savedTheme();
+  const movement = appearance?.movement ?? true;
+  useThemeOnPage(theme);
+  useEffect(() => {
+    if (appearance) localStorage.setItem(THEME_KEY, appearance.theme);
+  }, [appearance]);
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("still", !movement);
+  }, [movement]);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 2600);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  // What covers the page is put away when the owner goes somewhere else.
+  const asked = useRef<OpenDialog | null>(null);
+  useEffect(() => {
+    asked.current = dialog;
+  }, [dialog]);
+  useEffect(() => {
+    const onMove = () => {
+      setLeftOver(false);
+      asked.current?.done(null);
+      setDialog(null);
+      onStep();
+    };
+    const onStep = () => {
+      if (window.matchMedia?.(NARROW).matches) setPaneOpen(paneStep.here());
+    };
+    window.addEventListener("hashchange", onMove);
+    window.addEventListener("popstate", onStep);
+    return () => {
+      window.removeEventListener("hashchange", onMove);
+      window.removeEventListener("popstate", onStep);
+    };
+  }, []);
+  const setPane = useCallback((on: boolean) => {
+    if (window.matchMedia?.(NARROW).matches) {
+      if (on) paneStep.take();
+      else if (paneStep.undo()) return;
+    }
+    setPaneOpen(on);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const shell = useMemo<Shell>(
+    () => ({
+      menu: (at, entries, options = {}) => setMenu({ id: ++count.current, at, entries, ...options }),
+      ask: (spec) => new Promise((done) => setDialog({ ...spec, id: ++count.current, done })),
+      toast: setMessage,
+      failed: (error, fallback = "没能做到，请重试") =>
+        // The server's own words are for the owner only when they are in the owner's language.
+        setMessage(error instanceof ApiError && HAN.test(error.message) ? error.message : fallback),
+      search: () => setSearching(true),
+      drafts,
+      left: {
+        open: phone ? leftOver : leftOpen,
+        toggle: () => {
+          if (phone) return setLeftOver((on) => !on);
+          localStorage.setItem(LEFT_KEY, leftOpen ? "closed" : "open");
+          setLeftOpen(!leftOpen);
+        },
+      },
+      pane: { open: paneOpen, set: setPane },
+      narrow,
+      phone,
+      theme,
+      setTheme: (next) => save({ theme: next }),
+      movement,
+      setMovement: (on) => save({ movement: on }),
+    }),
+    [drafts, leftOpen, leftOver, movement, narrow, paneOpen, phone, save, setPane, theme],
+  );
+
+  return (
+    <ShellContext.Provider value={shell}>
+      {children}
+      {menu ? <Menu key={menu.id} {...menu} onClose={closeMenu} /> : null}
+      {dialog ? (
+        <FieldDialog
+          key={dialog.id}
+          {...dialog}
+          onDone={(values) => {
+            setDialog(null);
+            dialog.done(values);
+          }}
+        />
+      ) : null}
+      {searching ? <SearchDialog onClose={() => setSearching(false)} /> : null}
+      <div id="toast" className={message ? "on" : undefined} role="status">
+        {message}
+      </div>
+    </ShellContext.Provider>
+  );
+}

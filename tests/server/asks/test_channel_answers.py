@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -344,3 +345,29 @@ async def _stored_message_id(world: World, ask_id: str) -> str:
         value = await row.fetchone()
     assert value is not None
     return str(value[0])
+
+
+async def test_what_waited_at_night_is_sent_in_the_morning(world: World) -> None:
+    await world.asks.set_notify_target("bot", "owner-chat")
+    world.asks.clock = lambda: datetime(2026, 1, 5, 23, 30)
+
+    held = await make_ask(world, "q-night")
+    assert world.channel.sent == []
+
+    world.asks.clock = lambda: datetime(2026, 1, 6, 8, 0)
+    await world.asks.flush_notifications()
+    assert notification(world, held["id"])
+
+
+async def test_quiet_hours_are_checked_and_can_be_switched_off(world: World) -> None:
+    await world.asks.set_notify_target("bot", "owner-chat")
+    world.asks.clock = lambda: datetime(2026, 1, 5, 2, 0)
+    ask = await make_ask(world, "q-off")
+    assert world.channel.sent == []
+
+    with pytest.raises(ValueError):
+        await world.asks.set_quiet_hours({"from": "25 o'clock"})
+    await world.asks.set_quiet_hours({"on": False})
+
+    assert notification(world, ask["id"])
+    assert await world.asks.quiet_hours() == {"on": False, "from": "23:00", "to": "08:00"}

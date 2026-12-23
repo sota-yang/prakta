@@ -257,6 +257,20 @@ async def test_the_owners_marks_and_what_is_followed(world: World) -> None:
     assert await following() == [b, a]
 
 
+async def test_a_task_knows_which_project_it_is_about(world: World) -> None:
+    world.script("main", reply("好。"), reply("好了。"))
+    task = await world.tasks.open("修登录页", agent_id="main", project_id="relaydesk")
+    await finished(world, task["id"])
+    told = prompts(world, "main")[-1]
+    assert told.startswith("修登录页")
+    assert "about the project `relaydesk` (/work/relaydesk)" in told and "改完要跑测试。" in told
+    assert (await kinds(world, task["id"]))[0][1] == "修登录页"
+
+    await world.routing.owner_message("再改改", conversation_id=task["id"])
+    await finished(world, task["id"])
+    assert prompts(world, "main")[-1] == "再改改"
+
+
 async def test_finding_tasks(world: World) -> None:
     ids = [
         (await world.tasks.open(text, agent_id=bot, project_id=project))["id"]

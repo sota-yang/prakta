@@ -116,7 +116,9 @@ async def test_the_defaults(models: Models, db: Database) -> None:
     models.add_source(source("one", "a", "b"))
     await models.refresh()
     assert await models.default_model() == "a"
+    assert (await models.config())["default_picked"] is False
     await models.set_default(model="b")
+    assert (await models.config())["default_picked"] is True
     await models.set_default(effort="max")
     assert (await models.default_model(), models.default_effort) == ("b", "max")
     with pytest.raises(KeyError):

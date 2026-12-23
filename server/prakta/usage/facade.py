@@ -301,10 +301,6 @@ class Usage(Facade):
         )
         return int(rows[0][0])
 
-    async def today_tokens(self) -> int:
-        """The overview's "today's tokens" figure."""
-        return await self.day_tokens(self.today())
-
     async def last_prompt(self, session_id: str) -> tuple[str, int] | None:
         """``(model, prompt tokens)`` of an agent's newest model call in a
         conversation, or ``None`` before its first. A turn ends on its main

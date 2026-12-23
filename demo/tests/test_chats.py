@@ -100,8 +100,7 @@ async def test_history_lands_on_the_world_timeline(seeded: Seed) -> None:
     await work.seed(seeded)
     await clock.seed(seeded)
     overview = await seeded.container.sessions.overview()
-    figures = {f["key"]: f["value"] for f in overview["figures"]}
     # The world's older chats (dated in November) no longer count as today's.
-    assert figures["conv"] < 25
+    assert sum(c["count"] for c in overview["conversations_today"]) < 25
     running = {r["title"]: r for r in overview["running"]}
     assert "回 @user2 额度怎么重置" in running or any("user2" in t for t in running)

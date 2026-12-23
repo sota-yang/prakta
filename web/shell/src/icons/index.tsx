@@ -60,11 +60,20 @@ export type IconName =
   | "tick"
   | "trace"
   | "upright"
+  | "today"
+  | "pin"
+  | "unseen"
+  | "archive"
+  | "slides"
+  | "image"
+  | "identity"
+  | "copy"
+  | "download"
   | "web";
 
-export type IconProps = SVGProps<SVGSVGElement>;
+type IconProps = SVGProps<SVGSVGElement>;
 
-export function IconBack(props: IconProps) {
+function IconBack(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M15 5 8 12l7 7" />
@@ -72,7 +81,7 @@ export function IconBack(props: IconProps) {
   );
 }
 
-export function IconBars(props: IconProps) {
+function IconBars(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M5 20v-8M12 20V5M19 20v-5" />
@@ -80,7 +89,7 @@ export function IconBars(props: IconProps) {
   );
 }
 
-export function IconBranch(props: IconProps) {
+function IconBranch(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="7" cy="5.5" r="2" />
@@ -92,7 +101,7 @@ export function IconBranch(props: IconProps) {
   );
 }
 
-export function IconBrief(props: IconProps) {
+function IconBrief(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="3" y="7.5" width="18" height="12" rx="2.2" />
@@ -102,7 +111,7 @@ export function IconBrief(props: IconProps) {
   );
 }
 
-export function IconCc(props: IconProps) {
+function IconCc(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M12 3.5v17M4.6 7.75l14.8 8.5M4.6 16.25l14.8-8.5" />
@@ -110,7 +119,7 @@ export function IconCc(props: IconProps) {
   );
 }
 
-export function IconCheck(props: IconProps) {
+function IconCheck(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="8.5" />
@@ -119,7 +128,7 @@ export function IconCheck(props: IconProps) {
   );
 }
 
-export function IconChev(props: IconProps) {
+function IconChev(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m9 6 6 6-6 6" />
@@ -127,7 +136,7 @@ export function IconChev(props: IconProps) {
   );
 }
 
-export function IconClock(props: IconProps) {
+function IconClock(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="8.5" />
@@ -136,7 +145,7 @@ export function IconClock(props: IconProps) {
   );
 }
 
-export function IconClose(props: IconProps) {
+function IconClose(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M6 6l12 12M18 6 6 18" />
@@ -144,7 +153,7 @@ export function IconClose(props: IconProps) {
   );
 }
 
-export function IconCode(props: IconProps) {
+function IconCode(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4" />
@@ -152,7 +161,7 @@ export function IconCode(props: IconProps) {
   );
 }
 
-export function IconCodex(props: IconProps) {
+function IconCodex(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m5.5 7.5 4.5 4.5-4.5 4.5M12.5 17h6" />
@@ -160,7 +169,7 @@ export function IconCodex(props: IconProps) {
   );
 }
 
-export function IconDiff(props: IconProps) {
+function IconDiff(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M12 4v8M8 8h8M8 18h8" />
@@ -168,7 +177,7 @@ export function IconDiff(props: IconProps) {
   );
 }
 
-export function IconDoc(props: IconProps) {
+function IconDoc(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M6.5 3.5h7l4 4v13h-11z" />
@@ -178,7 +187,7 @@ export function IconDoc(props: IconProps) {
   );
 }
 
-export function IconDot(props: IconProps) {
+function IconDot(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="2" />
@@ -186,7 +195,7 @@ export function IconDot(props: IconProps) {
   );
 }
 
-export function IconDown(props: IconProps) {
+function IconDown(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m6 9 6 6 6-6" />
@@ -194,7 +203,7 @@ export function IconDown(props: IconProps) {
   );
 }
 
-export function IconEdit(props: IconProps) {
+function IconEdit(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z" />
@@ -203,7 +212,7 @@ export function IconEdit(props: IconProps) {
   );
 }
 
-export function IconEngine(props: IconProps) {
+function IconEngine(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="6" y="6" width="12" height="12" rx="2.5" />
@@ -212,7 +221,7 @@ export function IconEngine(props: IconProps) {
   );
 }
 
-export function IconEye(props: IconProps) {
+function IconEye(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
@@ -221,7 +230,7 @@ export function IconEye(props: IconProps) {
   );
 }
 
-export function IconFilter(props: IconProps) {
+function IconFilter(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4 5.5h16l-6.2 7.3v5.4l-3.6 1.8v-7.2z" />
@@ -229,7 +238,7 @@ export function IconFilter(props: IconProps) {
   );
 }
 
-export function IconMore(props: IconProps) {
+function IconMore(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" {...props}>
       <circle cx="6" cy="12" r="1.5" />
@@ -239,7 +248,7 @@ export function IconMore(props: IconProps) {
   );
 }
 
-export function IconFolder(props: IconProps) {
+function IconFolder(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M3.5 7.5c0-1.1.9-2 2-2h4l2 2h7c1.1 0 2 .9 2 2v8c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2z" />
@@ -247,7 +256,7 @@ export function IconFolder(props: IconProps) {
   );
 }
 
-export function IconFs(props: IconProps) {
+function IconFs(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4.5 19.5c7.5-.4 13.2-5.6 15-15-6.4 1.5-11.6 5-13.6 10.2" />
@@ -257,7 +266,7 @@ export function IconFs(props: IconProps) {
   );
 }
 
-export function IconFsown(props: IconProps) {
+function IconFsown(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4.5 19.5c7.5-.4 13.2-5.6 15-15-6.4 1.5-11.6 5-13.6 10.2" />
@@ -267,7 +276,7 @@ export function IconFsown(props: IconProps) {
   );
 }
 
-export function IconGh(props: IconProps) {
+function IconGh(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="6.5" cy="6" r="2" />
@@ -280,7 +289,7 @@ export function IconGh(props: IconProps) {
   );
 }
 
-export function IconHeadset(props: IconProps) {
+function IconHeadset(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2" />
@@ -291,7 +300,7 @@ export function IconHeadset(props: IconProps) {
   );
 }
 
-export function IconInbox(props: IconProps) {
+function IconInbox(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M3.5 13.5 6 5.5h12l2.5 8v5h-17z" />
@@ -300,7 +309,7 @@ export function IconInbox(props: IconProps) {
   );
 }
 
-export function IconMcp(props: IconProps) {
+function IconMcp(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M9 3.5v5M15 3.5v5" />
@@ -310,7 +319,7 @@ export function IconMcp(props: IconProps) {
   );
 }
 
-export function IconMem(props: IconProps) {
+function IconMem(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M7 3.5h10v17l-5-3.5-5 3.5z" />
@@ -318,7 +327,7 @@ export function IconMem(props: IconProps) {
   );
 }
 
-export function IconMenu(props: IconProps) {
+function IconMenu(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4 7h16M4 12h16M4 17h16" />
@@ -326,7 +335,7 @@ export function IconMenu(props: IconProps) {
   );
 }
 
-export function IconModel(props: IconProps) {
+function IconModel(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m12 3.5 8 4.5-8 4.5-8-4.5z" />
@@ -336,7 +345,7 @@ export function IconModel(props: IconProps) {
   );
 }
 
-export function IconMoon(props: IconProps) {
+function IconMoon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />
@@ -344,7 +353,7 @@ export function IconMoon(props: IconProps) {
   );
 }
 
-export function IconNoeta(props: IconProps) {
+function IconNoeta(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="6.5" cy="7" r="2.2" />
@@ -355,7 +364,7 @@ export function IconNoeta(props: IconProps) {
   );
 }
 
-export function IconPanel(props: IconProps) {
+function IconPanel(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
@@ -364,7 +373,7 @@ export function IconPanel(props: IconProps) {
   );
 }
 
-export function IconPerson(props: IconProps) {
+function IconPerson(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="8.5" r="3.5" />
@@ -373,7 +382,7 @@ export function IconPerson(props: IconProps) {
   );
 }
 
-export function IconPlug(props: IconProps) {
+function IconPlug(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />
@@ -381,7 +390,7 @@ export function IconPlug(props: IconProps) {
   );
 }
 
-export function IconPlus(props: IconProps) {
+function IconPlus(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M12 5v14M5 12h14" />
@@ -389,7 +398,7 @@ export function IconPlus(props: IconProps) {
   );
 }
 
-export function IconRefresh(props: IconProps) {
+function IconRefresh(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
@@ -398,7 +407,7 @@ export function IconRefresh(props: IconProps) {
   );
 }
 
-export function IconSearch(props: IconProps) {
+function IconSearch(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="11" cy="11" r="6.5" />
@@ -407,7 +416,7 @@ export function IconSearch(props: IconProps) {
   );
 }
 
-export function IconSend(props: IconProps) {
+function IconSend(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M12 19V5M6 11l6-6 6 6" />
@@ -415,7 +424,7 @@ export function IconSend(props: IconProps) {
   );
 }
 
-export function IconServer(props: IconProps) {
+function IconServer(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="3.5" y="4.5" width="17" height="6.5" rx="1.8" />
@@ -425,7 +434,7 @@ export function IconServer(props: IconProps) {
   );
 }
 
-export function IconSkill(props: IconProps) {
+function IconSkill(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M14.5 5.5a4 4 0 0 0 4.9 4.9l-8.9 8.9a2.1 2.1 0 0 1-3-3l8.9-8.9" />
@@ -434,7 +443,7 @@ export function IconSkill(props: IconProps) {
   );
 }
 
-export function IconSliders(props: IconProps) {
+function IconSliders(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
@@ -444,7 +453,7 @@ export function IconSliders(props: IconProps) {
   );
 }
 
-export function IconSun(props: IconProps) {
+function IconSun(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="4" />
@@ -453,7 +462,7 @@ export function IconSun(props: IconProps) {
   );
 }
 
-export function IconTerm(props: IconProps) {
+function IconTerm(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
@@ -462,7 +471,7 @@ export function IconTerm(props: IconProps) {
   );
 }
 
-export function IconTg(props: IconProps) {
+function IconTg(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M21 3.8 2.8 11l6.4 2.2L11.3 20l3.2-4.1 4.9 3.6z" />
@@ -471,7 +480,7 @@ export function IconTg(props: IconProps) {
   );
 }
 
-export function IconTgown(props: IconProps) {
+function IconTgown(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M21 3.8 2.8 11l6.4 2.2L11.3 20l3.2-4.1 4.9 3.6z" />
@@ -480,7 +489,7 @@ export function IconTgown(props: IconProps) {
   );
 }
 
-export function IconTick(props: IconProps) {
+function IconTick(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -488,7 +497,7 @@ export function IconTick(props: IconProps) {
   );
 }
 
-export function IconTrace(props: IconProps) {
+function IconTrace(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M3 12h4l2.5-7 5 14 2.5-7h4" />
@@ -496,7 +505,7 @@ export function IconTrace(props: IconProps) {
   );
 }
 
-export function IconUpright(props: IconProps) {
+function IconUpright(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M7 17 17 7M9 7h8v8" />
@@ -504,7 +513,7 @@ export function IconUpright(props: IconProps) {
   );
 }
 
-export function IconWeb(props: IconProps) {
+function IconWeb(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="8.5" />
@@ -514,7 +523,7 @@ export function IconWeb(props: IconProps) {
   );
 }
 
-export function IconAssistants(props: IconProps) {
+function IconAssistants(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="9" cy="8.5" r="3.2" />
@@ -524,7 +533,7 @@ export function IconAssistants(props: IconProps) {
   );
 }
 
-export function IconAuto(props: IconProps) {
+function IconAuto(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M12 3.5 13.9 10 20.5 12l-6.6 2L12 20.5 10.1 14 3.5 12l6.6-2z" />
@@ -532,7 +541,7 @@ export function IconAuto(props: IconProps) {
   );
 }
 
-export function IconClip(props: IconProps) {
+function IconClip(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="m19 11.5-7.3 7.3a4.6 4.6 0 0 1-6.5-6.5l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8" />
@@ -540,7 +549,7 @@ export function IconClip(props: IconProps) {
   );
 }
 
-export function IconDesktop(props: IconProps) {
+function IconDesktop(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="3.5" y="5" width="17" height="11" rx="1.8" />
@@ -549,7 +558,7 @@ export function IconDesktop(props: IconProps) {
   );
 }
 
-export function IconFull(props: IconProps) {
+function IconFull(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M14 4.5h5.5V10M10 19.5H4.5V14M19 5l-6 6M5 19l6-6" />
@@ -557,7 +566,7 @@ export function IconFull(props: IconProps) {
   );
 }
 
-export function IconPhone(props: IconProps) {
+function IconPhone(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="7" y="3.5" width="10" height="17" rx="2.2" />
@@ -565,7 +574,7 @@ export function IconPhone(props: IconProps) {
   );
 }
 
-export function IconSide(props: IconProps) {
+function IconSide(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
@@ -574,7 +583,7 @@ export function IconSide(props: IconProps) {
   );
 }
 
-export function IconStop(props: IconProps) {
+function IconStop(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
@@ -582,7 +591,94 @@ export function IconStop(props: IconProps) {
   );
 }
 
+function IconToday(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M3.5 18.5h17M6.5 18.5a5.5 5.5 0 0 1 11 0M12 5.5v3M4.8 9.3l1.9 1.9M19.2 9.3l-1.9 1.9" />
+    </svg>
+  );
+}
+
+function IconPin(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M5 4.5h14M12 20V9M7 13.5l5-5 5 5" />
+    </svg>
+  );
+}
+
+function IconUnseen(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconArchive(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="4" y="5" width="16" height="4" rx="1" />
+      <path d="M5.5 9v10h13V9M10 13h4" />
+    </svg>
+  );
+}
+
+function IconSlides(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="3.5" y="5" width="17" height="11.5" rx="1.8" />
+      <path d="M12 16.5V20M8.5 20h7" />
+    </svg>
+  );
+}
+
+function IconImage(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" />
+    </svg>
+  );
+}
+
+function IconIdentity(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="9" cy="8.5" r="3.3" />
+      <path d="M2.8 19.5c.7-3.4 3.2-5.2 6.2-5.2 1.5 0 2.9.4 4 1.3M17 13v6M14 16h6" />
+    </svg>
+  );
+}
+
+function IconCopy(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 5.5v-1h-11v11h1" />
+    </svg>
+  );
+}
+
+function IconDownload(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />
+    </svg>
+  );
+}
+
 export const ICONS: Record<IconName, (props: IconProps) => React.JSX.Element> = {
+  "today": IconToday,
+  "pin": IconPin,
+  "unseen": IconUnseen,
+  "archive": IconArchive,
+  "slides": IconSlides,
+  "image": IconImage,
+  "identity": IconIdentity,
+  "copy": IconCopy,
+  "download": IconDownload,
   "assistants": IconAssistants,
   "auto": IconAuto,
   "back": IconBack,

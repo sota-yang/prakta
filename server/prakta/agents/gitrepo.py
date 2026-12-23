@@ -151,6 +151,11 @@ class GitRepo:
         """The change ``commit`` made to ``path`` (against its parent)."""
         return await self.run("show", "--format=", "--no-color", commit, "--", path)
 
+    async def files(self, commit: str, folder: str) -> list[str]:
+        """The files ``commit`` changed under ``folder``."""
+        out = await self.run("show", "--format=", "--name-only", "-z", commit, "--", folder)
+        return [name for name in out.strip("\0\n").split("\0") if name]
+
     async def resolve(self, commit: str) -> str:
         return (await self.run("rev-parse", "--verify", "-q", f"{commit}^{{commit}}")).strip()
 

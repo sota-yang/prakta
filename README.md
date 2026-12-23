@@ -28,6 +28,11 @@ Install sets up the data dir and systemd user services for the server,
 this machine's daemon and daily backups. Upgrade, rollback and backups:
 [docs/operations.md](docs/operations.md).
 
+## Plugins
+
+Services, channels, models, coding agents, views and file kinds all come as
+plugins. Ask a Bot for one, or write it: [docs/plugins.md](docs/plugins.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Humans and coding agents follow the

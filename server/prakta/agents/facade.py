@@ -39,6 +39,7 @@ from .values import (
     FileCommit,
     InvalidAgentFile,
     Rejected,
+    RevertConflict,
     SoulFile,
     SyncResult,
     TreeNode,
@@ -734,6 +735,29 @@ class Agents(Facade):
         return await self._change(
             {path: content}, author=author, message=f"Revert {sha[:12]} on {path}"
         )
+
+    async def bot_history(self, agent_id: str, limit: int = 50) -> list[FileCommit]:
+        """Commits that changed any file of the agent, newest first."""
+        await self.get_agent(agent_id)
+        return await self.repo.log(f"agents/{agent_id}", limit=limit)
+
+    async def bot_diff(self, agent_id: str, commit: str) -> str:
+        """Everything ``commit`` changed in the agent's files."""
+        await self.get_agent(agent_id)
+        return await self.repo.diff(await self._commit_id(commit), f"agents/{agent_id}")
+
+    async def undo(self, agent_id: str, commit: str, *, author: str = OWNER) -> None:
+        """:meth:`revert` for all files of the agent ``commit`` changed, as
+        one commit."""
+        await self.get_agent(agent_id)
+        home = f"agents/{agent_id}"
+        sha = await self._commit_id(commit)
+        changes = {p: await self.repo.reverted(sha, p) for p in await self.repo.files(sha, home)}
+        if not changes:
+            raise KeyError(commit)
+        if changes.get(f"{home}/SOUL.md", "") is None:
+            raise RevertConflict(f"commit {sha[:12]} made the agent; delete the agent instead")
+        await self._change(changes, author=author, message=f"Revert {sha[:12]} on {home}")
 
     async def _commit_id(self, commit: str) -> str:
         if not re.fullmatch(r"[0-9a-fA-F]{4,64}", commit):

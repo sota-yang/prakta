@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from .facade import Api
 
 
-PAGE_COPY = ("service", "examples", "abilities", "limits")
+PAGE_COPY = ("examples", "abilities", "limits", "opens")
 
 
 def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
@@ -39,10 +39,10 @@ def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
         "source": item.get("source"),
         "source_commit": item.get("source_commit"),
         "channel": item.get("channel"),
-        "overview_card_id": item.get("overview_card_id"),
         "has_settings": bool(item.get("has_settings")),
         "needs_configuration": bool(item.get("needs_configuration")),
         "restart_required": bool(item.get("restart_required")),
+        "brings": sorted(kind for kind, items in (item.get("brings") or {}).items() if items),
         **{key: item.get(key) for key in PAGE_COPY},
     }
     return {k: v for k, v in out.items() if v is not None or k in ("id", "kind", "name", "enabled")}
@@ -198,7 +198,6 @@ def routes(api: Api) -> list[BaseRoute]:
             {
                 "plugin": _plugin_row(result["plugin"]),
                 "needs_configuration": bool(result.get("needs_configuration")),
-                "card_added": bool(result.get("card_added")),
                 "message": result.get("message"),
             }
         )

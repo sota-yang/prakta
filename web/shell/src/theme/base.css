@@ -1,0 +1,18 @@
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+html,body,#root{height:100%}
+body{font:15px/1.6 var(--sans);color:var(--fg);background:var(--shell);-webkit-font-smoothing:antialiased;overflow:hidden;text-autospace:normal}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0;padding:0}
+a{color:var(--acc);text-underline-offset:.25em}
+textarea{resize:none;display:block;width:100%;field-sizing:content}
+::placeholder{color:var(--fg3);opacity:1}
+h1,h2,h3{font-weight:600;text-wrap:balance}
+svg{width:18px;height:18px;flex:none;display:block}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input:focus-visible,textarea:focus-visible{outline:none}
+[hidden]{display:none!important}
+.mono{font-family:var(--mono);font-size:.9em}
+.add{color:var(--ok)}.del{color:var(--err)}
+.sp{flex:1}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.n{color:var(--fg3);font-weight:400;font-size:.88em;font-variant-numeric:tabular-nums;margin-left:3px}

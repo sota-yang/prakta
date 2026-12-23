@@ -7,7 +7,6 @@ members = [
     "prakta",
     "prakta-demo",
     "prakta-machine",
-    "prakta-plugin-branch-panels",
     "prakta-plugin-claude-code",
     "prakta-plugin-codex",
     "prakta-plugin-feishu",
@@ -17,6 +16,7 @@ members = [
     "prakta-plugin-model-relay",
     "prakta-plugin-news",
     "prakta-plugin-noeta-worker",
+    "prakta-plugin-slides",
     "prakta-plugin-telegram",
     "prakta-plugin-telegram-own",
     "prakta-sdk",
@@ -784,17 +784,6 @@ dependencies = [
 requires-dist = [{ name = "websockets", specifier = ">=14" }]
 
 [[package]]
-name = "prakta-plugin-branch-panels"
-version = "0.1.0"
-source = { editable = "plugins/branch_panels" }
-dependencies = [
-    { name = "prakta-sdk" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "prakta-sdk", editable = "sdk" }]
-
-[[package]]
 name = "prakta-plugin-claude-code"
 version = "0.0.0"
 source = { editable = "plugins/claude_code" }
@@ -898,6 +887,17 @@ requires-dist = [
 name = "prakta-plugin-noeta-worker"
 version = "0.0.0"
 source = { editable = "plugins/noeta_worker" }
+dependencies = [
+    { name = "prakta-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "prakta-sdk", editable = "sdk" }]
+
+[[package]]
+name = "prakta-plugin-slides"
+version = "0.1.0"
+source = { editable = "plugins/slides" }
 dependencies = [
     { name = "prakta-sdk" },
 ]

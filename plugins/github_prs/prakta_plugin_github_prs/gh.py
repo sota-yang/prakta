@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """Running the ``gh`` CLI on a machine and reading what it prints."""
 
 from __future__ import annotations
@@ -12,11 +13,19 @@ import prakta_sdk
 GH_ENV = {"GH_PROMPT_DISABLED": "1", "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
 
 
+#: What ``gh`` exits with when nobody is logged in.
+NOT_LOGGED_IN = 4
+
+
 class GhError(RuntimeError):
     """``gh`` exited non-zero; the message carries what it printed."""
 
     def __init__(self, args: Sequence[str], code: int, output: str) -> None:
-        super().__init__(f"gh {' '.join(args[:2])} exited {code}: {output.strip()[:300]}")
+        super().__init__(
+            "那台机器上的 gh 还没登录 GitHub，在上面运行 gh auth login"
+            if code == NOT_LOGGED_IN
+            else f"gh {' '.join(args[:2])} exited {code}: {output.strip()[:300]}"
+        )
         self.code = code
         self.output = output
 

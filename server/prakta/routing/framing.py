@@ -141,6 +141,15 @@ def task_brief(text: str, *, opened_in: str) -> str:
     )
 
 
+def task_project(*, project_id: str, path: str, notes: str) -> str:
+    """Which project a task is about; the owner picked it, the text may not say."""
+    told = f" What to know about it:\n{notes}" if notes else ""
+    return (
+        f"This task is about the project `{project_id}` ({path}). Its code is changed by Workers "
+        f"started with `--project {project_id}`.{told}"
+    )
+
+
 def task_done(*, title: str, task_id: str, result: str) -> str:
     """The report that wakes the conversation a task was asked for in."""
     return (

@@ -200,3 +200,35 @@ async def test_trying_and_rewording_instructions(world: dict[str, Any]) -> None:
     ):
         refused = await http.post(f"/api/agents/{where}", json=body)
         assert refused.status_code == status, refused.text
+
+
+async def test_a_change_of_a_bot_is_taken_back(world: dict[str, Any]) -> None:
+    http, agents = world["http"], world["container"].agents
+    await agents.create_agent("cs", name="客服", body="Be brief.")
+    await agents.write_files(
+        {
+            "agents/cs/memory/a.md": "---\nname: a\ndescription: d\n---\nx\n",
+            "agents/cs/SOUL.md": "---\nname: 客服\n---\nBe long.\n",
+        },
+        message="Update agents/cs/SOUL.md",
+    )
+    r = await http.get("/api/agents/cs/history")
+    assert_matches("getAgentHistory", 200, r.json())
+    newest, made = r.json()["items"]
+    assert (newest["summary"], made["summary"]) == ("改了说明", "建了这个 Bot")
+
+    r = await http.get(f"/api/agents/cs/history/{newest['id']}")
+    assert_matches("getAgentCommit", 200, r.json())
+    assert "+Be long." in r.json()["diff"]
+    assert "memory/a.md" in r.json()["diff"]
+
+    r = await http.post(f"/api/agents/cs/history/{newest['id']}/undo")
+    assert_matches("undoAgentCommit", 200, r.json())
+    assert r.json()["soul"]["body_md"].strip() == "Be brief."
+    assert not (agents.data_dir / "agents/cs/memory/a.md").exists()
+    history = (await http.get("/api/agents/cs/history")).json()["items"]
+    assert history[0]["summary"] == "退回了一次改动"
+
+    assert (await http.post(f"/api/agents/cs/history/{made['id']}/undo")).status_code == 409
+    assert (await http.post("/api/agents/cs/history/ffffffff/undo")).status_code == 404
+    assert (await http.get("/api/agents/none/history")).status_code == 404

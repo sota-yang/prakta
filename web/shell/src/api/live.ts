@@ -6,7 +6,7 @@ export type TerminalFrame = Extract<LiveServerMessage, { op: "open" | "output" |
  *  while reconnecting after a drop (or once stopped). */
 export type LiveStatus = "connecting" | "open" | "closed";
 
-export interface LiveOptions {
+interface LiveOptions {
   url: string;
   onData: (frame: LiveDataFrame) => void;
   /** Called when the socket could not open; the caller checks auth over HTTP. */

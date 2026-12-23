@@ -83,7 +83,6 @@ from .stream_json import ControlAnswer, StreamJsonClient, StreamSpec
 from .vocab import ActorRef, Ask, Place, Session, SessionEntry, Thing, ThingTrace, TreeNode
 from .worker import (
     EFFORTS,
-    TIERS,
     BufferedRun,
     CheckResult,
     ModelInfo,
@@ -122,7 +121,6 @@ __all__ = [
     "ENTRY_WORKERS",
     "NEUTRAL_CWD",
     "SERVER_ONLY_SKILLS",
-    "TIERS",
     "UI_API",
     "ActionResult",
     "ActorRef",

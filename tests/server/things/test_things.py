@@ -211,12 +211,6 @@ async def test_status_moves_waiting_running_done(things: Things, source: FakeSou
 
     source.busy("w502", False)
     assert (await things.get(story.thing))["status"] == "done"
-    done = await things.done_since(story_start(source))
-    assert [d["id"] for d in done] == [story.thing]
-
-
-def story_start(source: FakeSource):  # type: ignore[no-untyped-def]
-    return source.timelines["cs-group"][0].at
 
 
 async def test_a_busy_conversation_in_another_thing_does_not_run_this_one(

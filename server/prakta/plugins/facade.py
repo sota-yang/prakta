@@ -52,6 +52,7 @@ from .parts import (
     PluginJob,
     PluginModels,
     PluginWorker,
+    ViewFailed,
     action_result,
     shape_json,
 )
@@ -542,20 +543,12 @@ class Plugins(Facade):
             "source_url": row["source_url"] or None,
             "source_commit": row["source_commit"] or None,
             "channel": (brings.get("channels") or [None])[0],
-            "overview_card_id": next(
-                (
-                    f"{name}.{v['name']}"
-                    for v in mf.entries(manifest, "views")
-                    if "home" in (v.get("places") or [])
-                ),
-                None,
-            ),
             "has_settings": bool(mf.setting_fields(manifest) or mf.secret_fields(manifest)),
             "needs_configuration": bool(lacking),
             "missing": lacking,
             "brings": brings,
             "sections": sections,
-            **mf.page_copy(manifest, name),
+            **mf.page_copy(manifest),
             "path": row["install_path"],
         }
 
@@ -789,11 +782,11 @@ class Plugins(Facade):
         self, plugin: str, what: str, run: Awaitable[Any], timeout: float = DATA_TIMEOUT
     ) -> Any:
         try:
-            return shape_json(await asyncio.wait_for(run, timeout))
-        except Exception as exc:  # noqa: BLE001 -- a failing plugin shows as an error shape
-            message = await self._scrub(plugin, f"{type(exc).__name__}: {exc}")
-            log.warning("plugin %s %s failed: %s", plugin, what, message)
-            return prakta_sdk.to_json(prakta_sdk.Markdown(text=f"{what} failed: {message}"))
+            return shape_json(await asyncio.wait_for(run, timeout), plugin)
+        except Exception as exc:  # noqa: BLE001 -- a plugin may fail in any way
+            message = await self._scrub(plugin, str(exc) or type(exc).__name__)
+            log.warning("plugin %s %s failed: %s: %s", plugin, what, type(exc).__name__, message)
+            raise ViewFailed(message) from None
 
     def _declared(self, kind: str) -> dict[str, tuple[str, dict[str, Any], Any]]:
         """``<plugin>.<name>`` -> (plugin, its manifest entry, its function)
@@ -843,15 +836,19 @@ class Plugins(Facade):
         )
 
     async def view_data(self, view_id: str, target: prakta_sdk.ViewTarget) -> dict[str, Any]:
-        """One view: its descriptor and its shape as JSON, a Markdown shape
-        saying so when it fails. ``KeyError`` when there is no such view,
+        """One view: its descriptor and its shape as JSON, with ``error`` and
+        an empty shape when it fails. ``KeyError`` when there is no such view,
         ``ValueError`` when it is not for ``target``."""
         plugin, entry, run = self._declared("views")[view_id]
         if target.place not in (entry.get("places") or []) or not self._fits(plugin, entry, target):
             raise ValueError(f"view {view_id!r} is not shown there")
         ctx = self.context(plugin, bot_id=target.bot_id, task_id=target.task_id)
-        data = await self._shape(plugin, f"view {entry['name']}", run(ctx, target))
-        return {**self._view_descriptor(view_id, plugin, entry), "data": data}
+        view = self._view_descriptor(view_id, plugin, entry)
+        try:
+            data = await self._shape(plugin, f"view {entry['name']}", run(ctx, target))
+        except ViewFailed as exc:
+            return {**view, "data": prakta_sdk.to_json(prakta_sdk.Markdown("")), "error": str(exc)}
+        return {**view, "data": data}
 
     # -------------------------------------------------------------- actions
 
@@ -924,7 +921,7 @@ class Plugins(Facade):
         context = self.context(action.plugin, bot_id=bot_id, task_id=task_id, caller=caller)
         try:
             result = await asyncio.wait_for(function(context, checked), ACTION_TIMEOUT)
-            text, shape = action_result(result)
+            text, shape = action_result(result, action.plugin)
             status = "done"
         except Exception as exc:  # noqa: BLE001 -- the plugin's failure is recorded and passed on
             detail = str(exc) or type(exc).__name__
@@ -1052,7 +1049,7 @@ class Plugins(Facade):
         ]
 
     async def open_file(self, opener_id: str, file: prakta_sdk.OpenedFile) -> Any:
-        """The shape an opener makes of ``file``, as JSON."""
+        """The shape an opener makes of ``file``, as JSON; ``ViewFailed`` when it cannot."""
         plugin, entry, run = self._declared("openers")[opener_id]
         return await self._shape(
             plugin, f"opener {entry['name']}", run(self.context(plugin), file), OPEN_TIMEOUT
@@ -1140,6 +1137,12 @@ class Plugins(Facade):
             await self.grants.set_mode(agent_id, plugin, name, mode)
         if own:
             await self.grants.set_values(agent_id, plugin, own)
+        await self._notify()
+
+    async def set_bot_skill(self, agent_id: str, skill: str, on: bool) -> None:
+        """Give or take one skill, by its name in the Bot's list, from the
+        Bot's next message on."""
+        await self.grants.set_skill(agent_id, skill, on)
         await self._notify()
 
     async def jobs(self) -> list[PluginJob]:
@@ -1273,7 +1276,7 @@ class Plugins(Facade):
             "gives": list(entry.get("gives") or []),
             "installed": entry["name"] in self._rows,
             "error": entry.get("error") or None,
-            **mf.page_copy(entry.get("manifest") or {}, entry["name"]),
+            **mf.page_copy(entry.get("manifest") or {}),
         }
 
     async def list_market_entries(
@@ -1376,7 +1379,6 @@ class Plugins(Facade):
         return {
             "plugin": plugin,
             "needs_configuration": plugin["needs_configuration"],
-            "card_added": bool(plugin["loaded"] and plugin["overview_card_id"]),
             "message": None,
         }
 

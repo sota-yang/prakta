@@ -46,7 +46,7 @@ async def pull_requests(
     drafts, with how their checks stand."""
     machine = ctx.machine
     if machine is None:
-        raise RuntimeError("no machine is connected to run gh on")
+        raise RuntimeError("没有连上的机器")
     limit = _limit(ctx.settings)
     scope = [arg for repo in _repos(ctx.settings) for arg in ("--repo", repo)]
     found: dict[str, tuple[dict[str, Any], str]] = {}

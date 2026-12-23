@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # e2e-real-server — a throwaway demo instance (replay model, replaying workers)
 # for the real-backend browser smoke; web/shell/playwright.real.config.ts runs it.
+# With --empty it is what a new owner starts: no demo world, model or machine.
 #
-# Everything is its own: a database prakta_e2e_<checkout hash> on the test
+# Everything is its own: a database prakta_e2e_<checkout hash>[_empty] on the test
 # Postgres (scripts/test-db.sh), recreated each run; PRAKTA_HOME and the
 # daemon's HOME under PRAKTA_E2E_DIR (emptied each run, kept after exit for
 # reading logs); PRAKTA_E2E_PORT or a free port. It never touches ~/.prakta,
@@ -14,6 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
 hash=$(printf '%s' "$root" | sha1sum | cut -c1-10)
+[ "${1:-}" = --empty ] && hash="${hash}_empty"
 # The daemon runs with HOME moved; keep uv's cache where it was.
 export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
 
@@ -72,19 +74,24 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-uv run --no-sync prakta-demo serve --host 127.0.0.1 --port "$port" --reset \
-  >"$dir/server.log" 2>&1 &
+serve=(prakta-demo serve --reset)
+[ "${1:-}" = --empty ] && serve=(prakta serve)
+uv run --no-sync "${serve[@]}" --host 127.0.0.1 --port "$port" >"$dir/server.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 1 300); do
   curl -sf "$url/api/health" >/dev/null 2>&1 && break
   if ! kill -0 "${pids[0]}" 2>/dev/null; then
-    echo "e2e-real-server: prakta-demo serve exited early; see $dir/server.log" >&2
+    echo "e2e-real-server: the server exited early; see $dir/server.log" >&2
     exit 1
   fi
   sleep 0.2
 done
 
 uv run --no-sync prakta token >"$dir/owner-token"
+if [ "${1:-}" = --empty ]; then
+  wait
+  exit 1
+fi
 join_token="$(uv run --no-sync prakta local-join --server "$url")"
 HOME="$dir/home" uv run --no-sync prakta-machine join "$url" "$join_token" >/dev/null
 # sh as the login shell: the moved HOME has no rc files for the owner's own shell.

@@ -37,7 +37,6 @@ tags:
 - name: skills
 - name: plugins
 - name: market
-- name: cards
 - name: settings
 - name: usage
 - name: live
@@ -163,7 +162,7 @@ paths:
       tags:
       - search
       operationId: getSearch
-      summary: Unified palette index (asks, sessions, agents, plugins, market, settings, actions).
+      summary: Conversations by title, by who they are with and by their state.
       parameters:
       - name: q
         in: query
@@ -181,7 +180,7 @@ paths:
           default: 40
       responses:
         '200':
-          description: Ranked results grouped by kind.
+          description: The newest first.
           content:
             application/json:
               schema:
@@ -296,25 +295,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
-  /api/agents/{agentId}/things:
-    parameters:
-    - $ref: '#/components/parameters/AgentId'
-    get:
-      tags:
-      - agents
-      operationId: getAgentThings
-      summary: 'The agent''s 它的事 pane: asks, running sessions, done entries, schedules.'
-      responses:
-        '200':
-          description: Agent-scoped work.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentThings'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /api/agents/{agentId}/files:
     parameters:
     - $ref: '#/components/parameters/AgentId'
@@ -478,6 +458,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/agents/{agentId}/history:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    get:
+      tags:
+      - agents
+      operationId: getAgentHistory
+      summary: What was changed in the Bot's files, latest first.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FileCommit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/history/{commitId}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: commitId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - agents
+      operationId: getAgentCommit
+      summary: One change of the Bot's files with its diff.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCommit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/agents/{agentId}/history/{commitId}/undo:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - name: commitId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - agents
+      operationId: undoAgentCommit
+      summary: Take one change of the Bot's files back, with a new commit.
+      responses:
+        '200':
+          description: The Bot after it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDetail'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -867,6 +923,49 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/projects/{projectId}/notes:
+    parameters:
+    - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags:
+      - projects
+      operationId: getProjectNotes
+      summary: What Bots and Workers are told about the project.
+      responses:
+        '200':
+          description: The notes; empty when there are none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectNotes'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - projects
+      operationId: saveProjectNotes
+      summary: Replace the project's notes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectNotes'
+      responses:
+        '200':
+          description: The notes as kept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectNotes'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/projects/{projectId}/branches:
     parameters:
     - $ref: '#/components/parameters/ProjectId'
@@ -1323,35 +1422,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
-  /api/sessions/target:
-    post:
-      tags:
-      - sessions
-      operationId: pickSessionTarget
-      summary: Suggest who should take a new conversation. Starts nothing.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - text
-              properties:
-                text:
-                  type: string
-                  minLength: 1
-      responses:
-        '200':
-          description: Suggestion.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SessionTarget'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
   /api/sessions/{sessionId}:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -1678,62 +1748,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionTrace'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/sessions/{sessionId}/panels:
-    parameters:
-    - $ref: '#/components/parameters/SessionId'
-    get:
-      tags:
-      - sessions
-      operationId: listSessionPanels
-      summary: The plugin panels of the session's right pane, in order (Decision 27).
-      description: A worker session on a branch gets the active panels that apply to a branch, a conversation those that apply
-        to an agent. The shell adds its own terminal and browser (branch) or its work and files (agent).
-      responses:
-        '200':
-          description: Panel descriptors.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/PanelDescriptor'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/sessions/{sessionId}/panels/{panelId}:
-    parameters:
-    - $ref: '#/components/parameters/SessionId'
-    - name: panelId
-      in: path
-      required: true
-      description: A panel id from `listSessionPanels`.
-      schema:
-        type: string
-    get:
-      tags:
-      - sessions
-      operationId: getSessionPanel
-      summary: 'One plugin panel for the session: its descriptor plus a `Shape` payload (Decision 27). A failing plugin yields
-        a Markdown shape saying so.
-
-        '
-      responses:
-        '200':
-          description: Panel descriptor and shape data.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PanelData'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -2156,16 +2170,50 @@ paths:
       tags:
       - skills
       operationId: listSkills
-      summary: Skills with the merged skills tree for the settings page.
+      summary: The shared skills, each Bot's own and the enabled plugins'.
       responses:
         '200':
-          description: Skills and tree.
+          description: OK.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SkillList'
         '401':
           $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - skills
+      operationId: createSkill
+      summary: Write a skill every Bot can use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - description
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                  description: When a Bot should use it; all it reads before opening the skill.
+                text:
+                  type: string
+                  description: The steps, in Markdown.
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/skills/{skillId}:
     parameters:
     - $ref: '#/components/parameters/SkillId'
@@ -2185,6 +2233,20 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - skills
+      operationId: deleteSkill
+      summary: Delete a skill that no plugin brings.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/skills/{skillId}/files/{path}:
     parameters:
     - $ref: '#/components/parameters/SkillId'
@@ -2582,28 +2644,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /api/cards:
-    get:
-      tags:
-      - cards
-      operationId: listCards
-      summary: All overview cards (built-in and plugin) with Shape data.
-      responses:
-        '200':
-          description: Cards.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Card'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /api/settings/general:
     get:
       tags:
@@ -2737,7 +2777,7 @@ paths:
       operationId: liveStream
       summary: 'One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`;
         server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`,
-        `tasks`, `outputs`, `thing:<id>`, `terminal:<id>`.
+        `tasks`, `outputs`, `memories`, `plugins`, `schedules`, `bindings`, `machines`, `projects`, `chats`, `thing:<id>`, `terminal:<id>`.
 
         Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}`
         → `{"op":"pong"}`.
@@ -2800,7 +2840,7 @@ paths:
       tags:
       - plugins
       operationId: getView
-      summary: One view with its data; a failing plugin yields a Markdown shape saying so.
+      summary: One view with its data.
       responses:
         '200':
           description: OK.
@@ -3031,6 +3071,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentPlugin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/agents/{agentId}/skills/{skillId}:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    - $ref: '#/components/parameters/SkillId'
+    patch:
+      tags:
+      - agents
+      operationId: updateAgentSkill
+      summary: Give or take one skill from this Bot, from its next message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -3436,6 +3509,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/outputs/{outputId}/download:
     parameters:
     - name: outputId
@@ -4555,33 +4630,6 @@ components:
           - allOf:
             - $ref: '#/components/schemas/Effort'
           - type: 'null'
-    SessionTarget:
-      type: object
-      description: Who should take a new conversation, and in which project.
-      required:
-      - kind
-      - id
-      - project_id
-      - reason
-      - picked
-      properties:
-        kind:
-          type: string
-          enum:
-          - agent
-          - worker
-        id:
-          type: string
-        project_id:
-          type:
-          - string
-          - 'null'
-          description: Only for a worker; null when the text names no known project.
-        reason:
-          type: string
-        picked:
-          type: boolean
-          description: False when no model could pick and the owner's assistant takes it.
     SessionContext:
       type: object
       required:
@@ -5077,6 +5125,9 @@ components:
         question:
           type: string
           description: Markdown question; facts carry problem/change/impact.
+        urgent:
+          type: boolean
+          description: Its Bot said it cannot wait until morning, so it is sent out in the quiet hours too.
         facts:
           type: array
           items:
@@ -5593,54 +5644,6 @@ components:
           - 'null'
         body_md:
           type: string
-    AgentThings:
-      type: object
-      properties:
-        asks:
-          type: array
-          items:
-            $ref: '#/components/schemas/Ask'
-        running:
-          type: array
-          items:
-            $ref: '#/components/schemas/Session'
-        done:
-          type: array
-          items:
-            $ref: '#/components/schemas/DoneEntry'
-        schedules:
-          type: array
-          items:
-            $ref: '#/components/schemas/Schedule'
-    DoneEntry:
-      type: object
-      required:
-      - id
-      - title
-      - actor
-      - result
-      - at
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        actor:
-          $ref: '#/components/schemas/ActorRef'
-        result:
-          type: string
-        at:
-          type: string
-          format: date-time
-        day:
-          type: string
-          enum:
-          - today
-          - yesterday
-        session_id:
-          type:
-          - string
-          - 'null'
     Worker:
       type: object
       required:
@@ -5683,7 +5686,6 @@ components:
       - description
       - efforts
       - default_effort
-      - tier
       properties:
         id:
           type: string
@@ -5697,56 +5699,6 @@ components:
           items:
             $ref: '#/components/schemas/Effort'
         default_effort:
-          anyOf:
-          - allOf:
-            - $ref: '#/components/schemas/Effort'
-          - type: 'null'
-        tier:
-          anyOf:
-          - allOf:
-            - $ref: '#/components/schemas/Tier'
-          - type: 'null'
-    Tier:
-      type: string
-      enum:
-      - fast
-      - balanced
-      - deep
-    QuickTier:
-      type: object
-      description: One of the quick choices of the model picker.
-      required:
-      - tier
-      - worker
-      - model
-      - effort
-      - custom
-      properties:
-        tier:
-          $ref: '#/components/schemas/Tier'
-        worker:
-          type: string
-        model:
-          type: string
-        effort:
-          anyOf:
-          - allOf:
-            - $ref: '#/components/schemas/Effort'
-          - type: 'null'
-        custom:
-          type: boolean
-          description: Set by the owner rather than taken from the default coder.
-    QuickTierChoice:
-      type: object
-      required:
-      - worker
-      - model
-      properties:
-        worker:
-          type: string
-        model:
-          type: string
-        effort:
           anyOf:
           - allOf:
             - $ref: '#/components/schemas/Effort'
@@ -5781,6 +5733,7 @@ components:
       type: object
       required:
       - default_model
+      - default_picked
       - default_effort
       - models
       - sources
@@ -5788,6 +5741,9 @@ components:
         default_model:
           type: string
           description: What Bots without their own choice run on; empty while there is no model.
+        default_picked:
+          type: boolean
+          description: False while `default_model` is only the first in the list, because the owner never said.
         default_effort:
           $ref: '#/components/schemas/Effort'
         models:
@@ -5799,16 +5755,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ModelSourceState'
-    ProviderKind:
-      type: string
-      description: The wire the provider speaks (noeta's provider families). `openai_compat` and `openai_responses` need an
-        endpoint; `openai_responses` also an API key. `scripted` serves canned replies (tests and the demo seed) and is accepted
-        only when the server registered a factory for it.
-      enum:
-      - openai_compat
-      - anthropic
-      - openai_responses
-      - scripted
     Machine:
       type: object
       required:
@@ -5969,6 +5915,15 @@ components:
             type: string
         branch_count:
           type: integer
+    ProjectNotes:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          maxLength: 12000
+          description: Markdown.
     ProjectCreate:
       type: object
       required:
@@ -6825,28 +6780,30 @@ components:
       required:
       - id
       - name
-      - scope
+      - title
+      - author
       - read_only
+      - available_to
+      - used_by
+      - path
       properties:
         id:
           type: string
         name:
           type: string
+        title:
+          type: string
         description:
           type:
           - string
           - 'null'
-        dir:
-          type: string
-        scope:
+        author:
           type: string
           enum:
-          - all
-          - agent
+          - owner
+          - bot
           - plugin
-          - repo
-        scope_label:
-          type: string
+          - prakta
         owner_agent_id:
           type:
           - string
@@ -6857,6 +6814,19 @@ components:
           - 'null'
         read_only:
           type: boolean
+        available_to:
+          type: array
+          description: Bots it can be switched on for.
+          items:
+            type: string
+        used_by:
+          type: array
+          description: Bots that use it.
+          items:
+            type: string
+        path:
+          type: string
+          description: Its first file, under the data directory.
         files:
           type: array
           items:
@@ -6895,16 +6865,11 @@ components:
       type: object
       required:
       - items
-      - tree
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/Skill'
-        tree:
-          type: array
-          items:
-            $ref: '#/components/schemas/TreeNode'
     PluginKind:
       type: string
       description: Stable codes; the shell localizes to the prototype's Chinese group labels.
@@ -7034,15 +6999,8 @@ components:
           type:
           - string
           - 'null'
-        overview_card_id:
-          type:
-          - string
-          - 'null'
         has_settings:
           type: boolean
-        service:
-          type: string
-          description: The outside service it connects; plugins of one service share a tile and a page.
         examples:
           type: array
           description: Things the owner can say once it is connected.
@@ -7050,6 +7008,16 @@ components:
             type: string
         abilities:
           type: array
+          items:
+            type: string
+        brings:
+          type: array
+          description: 'What its manifest `brings`: `models`, `workers`, `channels`, `skills` and so on.'
+          items:
+            type: string
+        opens:
+          type: array
+          description: Extensions of the files it can open, without the dot.
           items:
             type: string
         limits:
@@ -7231,8 +7199,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarketGive'
-        service:
-          type: string
         examples:
           type: array
           items:
@@ -7241,15 +7207,15 @@ components:
           type: array
           items:
             type: string
+        opens:
+          type: array
+          description: Extensions of the files it can open, without the dot.
+          items:
+            type: string
         limits:
           type: array
           items:
             type: string
-        overview_card_on_install:
-          anyOf:
-          - allOf:
-            - $ref: '#/components/schemas/Card'
-          - type: 'null'
         installed:
           type: boolean
     InstallResult:
@@ -7261,84 +7227,10 @@ components:
           $ref: '#/components/schemas/Plugin'
         needs_configuration:
           type: boolean
-        card_added:
-          type: boolean
         message:
           type:
           - string
           - 'null'
-    CardDescriptor:
-      type: object
-      required:
-      - id
-      - title
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        icon:
-          type:
-          - string
-          - 'null'
-        plugin_id:
-          type:
-          - string
-          - 'null'
-        plugin_name:
-          type:
-          - string
-          - 'null'
-          description: Display name of the plugin that owns this card; null for built-in cards.
-        kind:
-          type:
-          - string
-          - 'null'
-    Card:
-      type: object
-      required:
-      - descriptor
-      - data
-      properties:
-        descriptor:
-          $ref: '#/components/schemas/CardDescriptor'
-        data:
-          $ref: ./events.schema.json#/$defs/Shape
-    PanelDescriptor:
-      type: object
-      required:
-      - id
-      - title
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        icon:
-          type:
-          - string
-          - 'null'
-        plugin_id:
-          type:
-          - string
-          - 'null'
-    PanelData:
-      type: object
-      required:
-      - id
-      - title
-      - data
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        icon:
-          type:
-          - string
-          - 'null'
-        data:
-          $ref: ./events.schema.json#/$defs/Shape
     GeneralSettings:
       type: object
       required:
@@ -7364,6 +7256,8 @@ components:
             type: string
           description: Choices with no chat to notify yet (the owner has never written to the bot there); asks are notified
             there once they do.
+        quiet_hours:
+          $ref: '#/components/schemas/QuietHours'
         default_model:
           type: string
         backup_dir:
@@ -7377,11 +7271,6 @@ components:
         rollback_verified:
           type: boolean
           description: '`self_upgrade` can be switched on only once rollback has been verified.'
-        quick_tiers:
-          type: array
-          description: In order fast, balanced, deep; empty when no worker is usable.
-          items:
-            $ref: '#/components/schemas/QuickTier'
     GeneralSettingsUpdate:
       type: object
       properties:
@@ -7391,6 +7280,8 @@ components:
           type: string
         notify_channel:
           type: string
+        quiet_hours:
+          $ref: '#/components/schemas/QuietHours'
         default_model:
           type: string
         backup_dir:
@@ -7399,19 +7290,25 @@ components:
           type: string
         self_upgrade:
           type: boolean
-        quick_tiers:
-          type: object
-          description: Keyed by `Tier`; only the given ones change, and null returns one to its default.
-          additionalProperties:
-            anyOf:
-            - allOf:
-              - $ref: '#/components/schemas/QuickTierChoice'
-            - type: 'null'
+    QuietHours:
+      type: object
+      description: When asks are not sent to the owner's chat, except urgent ones; what waited is sent at the end. Owner's
+        time zone.
+      properties:
+        'on':
+          type: boolean
+        from:
+          type: string
+          description: HH:MM
+        to:
+          type: string
+          description: HH:MM
     AppearanceSettings:
       type: object
       required:
       - theme
-      - mode
+      - movement
+      - hidden_views
       properties:
         theme:
           type: string
@@ -7419,12 +7316,14 @@ components:
           - auto
           - light
           - dark
-        mode:
-          type: string
-          description: How much the shell shows; `pro` adds branches, commands, terminals and tabs.
-          enum:
-          - simple
-          - pro
+        movement:
+          type: boolean
+          description: Whether changes on the page move; the system's own setting still counts.
+        hidden_views:
+          type: array
+          description: Plugins' views the owner took away from a place, as `<view id>@<place>`.
+          items:
+            type: string
         storage_key:
           type:
           - string
@@ -7439,11 +7338,12 @@ components:
           - auto
           - light
           - dark
-        mode:
-          type: string
-          enum:
-          - simple
-          - pro
+        movement:
+          type: boolean
+        hidden_views:
+          type: array
+          items:
+            type: string
     AboutInfo:
       type: object
       required:
@@ -7709,29 +7609,6 @@ components:
           type: integer
         week_total_tokens:
           type: integer
-    OverviewFigure:
-      type: object
-      required:
-      - key
-      - label
-      - value
-      properties:
-        key:
-          type: string
-          enum:
-          - wait
-          - run
-          - done
-          - conv
-          - tokens
-        label:
-          type: string
-        value:
-          type: integer
-        unit:
-          type:
-          - string
-          - 'null'
     OverviewRunningRow:
       type: object
       required:
@@ -7760,24 +7637,21 @@ components:
           $ref: '#/components/schemas/ActorRef'
         count:
           type: integer
+        with_others:
+          type: integer
+          description: Those of them with other people.
         sub:
           type: string
     Overview:
       type: object
       required:
-      - figures
       - open_asks
       - running
-      - done_today
       - conversations_today
       properties:
         day:
           type: string
           format: date
-        figures:
-          type: array
-          items:
-            $ref: '#/components/schemas/OverviewFigure'
         open_asks:
           type: array
           items:
@@ -7786,14 +7660,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OverviewRunningRow'
-        done_today:
-          type: array
-          items:
-            $ref: '#/components/schemas/DoneEntry'
-        done_yesterday:
-          type: array
-          items:
-            $ref: '#/components/schemas/DoneEntry'
         conversations_today:
           type: array
           items:
@@ -7801,33 +7667,8 @@ components:
     SearchResult:
       type: object
       required:
-      - groups
-      properties:
-        query:
-          type: string
-        groups:
-          type: array
-          items:
-            $ref: '#/components/schemas/SearchGroup'
-    SearchGroup:
-      type: object
-      required:
-      - kind
       - items
       properties:
-        kind:
-          type: string
-          enum:
-          - ask
-          - session
-          - agent
-          - worker
-          - action
-          - plugin
-          - market
-          - settings
-        label:
-          type: string
         items:
           type: array
           items:
@@ -7840,23 +7681,18 @@ components:
       properties:
         id:
           type: string
+          description: The conversation's.
         title:
           type: string
         subtitle:
           type:
           - string
           - 'null'
-        icon:
-          type:
-          - string
-          - 'null'
+          description: Who it is with.
         state:
           type:
           - string
           - 'null'
-        action:
-          type: string
-          description: Client navigation target, e.g. `session:w502`, `settings:gen`, `plugin:cc`.
     TreeAgentSession:
       type: object
       required:
@@ -8407,6 +8243,9 @@ components:
         properties:
           data:
             $ref: ./events.schema.json#/$defs/Shape
+          error:
+            type: string
+            description: Why the plugin could not say what to show; `data` is empty then.
     PluginAction:
       type: object
       required:
@@ -8794,7 +8633,7 @@ components:
       - file
       - changes
       description: '`text`: read and corrected in place. `page`: a web page, one file or a folder. `file`: to download, or
-        opened by the plugin named in `opener`. `changes`: a branch, computed.'
+        opened by a plugin. `changes`: a branch, computed. Where `opener` names a plugin, that shows it, whatever the kind.'
     OutputMaker:
       type: object
       required:

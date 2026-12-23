@@ -160,7 +160,6 @@ async def test_install_copies_the_pinned_commit_and_runs_nothing(
 
     result = await plugins.install("team-plugins:hello")
     assert result["needs_configuration"] is True
-    assert result["card_added"] is True
     plugin = result["plugin"]
     assert (plugin["source"], plugin["market"], plugin["source_commit"]) == (
         "market",

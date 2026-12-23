@@ -344,7 +344,7 @@ class PrWatch(prakta_sdk.Job):
         if not repos:
             return
         if ctx.machine is None:
-            raise RuntimeError("no machine is connected to run gh on")
+            raise RuntimeError("没有连上的机器")
         path = Path(ctx.data_dir or ".") / STATE_FILE
         try:
             state = load_state(path)

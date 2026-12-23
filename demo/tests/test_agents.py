@@ -22,7 +22,7 @@ async def seeded(seed: Seed) -> Seed:
 
 
 EXPECTED = {
-    "main": ("我的助理", "violet", "deepseek-v4.1-flash"),
+    "main": ("主 Bot", "violet", "deepseek-v4.1-flash"),
     "cs": ("relaydesk 客服", "teal", "deepseek-v4.1-flash"),
     "work": ("工作", "blue", "deepseek-v4.1-flash"),
     "review": ("评审", "pink", "deepseek-v4.1-flash"),

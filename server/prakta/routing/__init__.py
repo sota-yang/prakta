@@ -2,7 +2,7 @@
 
 from .extension import PLACE_KEY
 from .facade import Routing
-from .framing import task_brief, task_done, task_done_note, without_notes
+from .framing import task_brief, task_done, task_done_note, task_project, without_notes
 from .store import conversation_id
 from .values import (
     BACKGROUND_CAP,
@@ -28,5 +28,6 @@ __all__ = [
     "task_brief",
     "task_done",
     "task_done_note",
+    "task_project",
     "without_notes",
 ]

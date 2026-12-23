@@ -17,7 +17,7 @@ import prakta_sdk
 from prakta.models import STRENGTHS
 from prakta.projects import ProjectError
 
-from . import store, targets, views
+from . import store, views
 from .http import (
     ApiError,
     body,
@@ -110,7 +110,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
                 )
             return branch
     # Base-checkout sessions have no branches row; resolve the synthetic
-    # @base view instead of 404ing their diff/panels.
+    # @base view instead of 404ing their diff.
     return await api.projects.branch_view(branch_id)
 
 
@@ -302,31 +302,6 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
     )
 
 
-async def panels(api: Api, session_id: str) -> list[dict[str, Any]]:
-    from .actions_routes import view_target
-
-    target = await view_target(api, session_id)
-    return [
-        {"id": _panel_id(v), "title": v["title"], "icon": v["icon"], "plugin_id": v["plugin_id"]}
-        for v in await api.plugins.views("side", target=target)
-    ]
-
-
-def _panel_id(view: dict[str, Any]) -> str:
-    return str(view["id"]).split(".", 1)[1]
-
-
-async def panel(api: Api, session_id: str, panel_id: str) -> dict[str, Any]:
-    from .actions_routes import view_target
-
-    target = await view_target(api, session_id)
-    for view in await api.plugins.views("side", target=target):
-        if _panel_id(view) == panel_id:
-            data = await api.plugins.view_data(view["id"], target)
-            return {**{k: data[k] for k in ("title", "icon", "data")}, "id": panel_id}
-    raise not_found(f"panel {panel_id!r} for this session")
-
-
 def routes(api: Api) -> list[BaseRoute]:
     async def list_sessions(request: Request) -> Response:
         kind = query(request, "kind")
@@ -360,12 +335,6 @@ def routes(api: Api) -> list[BaseRoute]:
     async def create_session(request: Request) -> Response:
         session_id = await start_session(api, await body(request))
         return created(await session_view(api, session_id))
-
-    async def pick_target(request: Request) -> Response:
-        wanted = text(await body(request), "text", required=True) or ""
-        if not wanted.strip():
-            raise ApiError(422, "invalid", "text must not be empty")
-        return ok(await targets.pick(api, wanted))
 
     async def get_session(request: Request) -> Response:
         return ok(await session_view(api, path(request, "sessionId")))
@@ -483,17 +452,10 @@ def routes(api: Api) -> list[BaseRoute]:
     async def session_trace(request: Request) -> Response:
         return ok(await api.sessions.session_trace(path(request, "sessionId")))
 
-    async def session_panels(request: Request) -> Response:
-        return ok({"items": await panels(api, path(request, "sessionId"))})
-
-    async def session_panel(request: Request) -> Response:
-        return ok(await panel(api, path(request, "sessionId"), path(request, "panelId")))
-
     session = "/api/sessions/{sessionId}"
     return [
         route("/api/sessions", list_sessions, "GET"),
         route("/api/sessions", create_session, "POST"),
-        route("/api/sessions/target", pick_target, "POST"),
         route(session, get_session, "GET"),
         route(session, update_session, "PATCH"),
         route(session + "/context", session_context, "GET"),
@@ -507,6 +469,4 @@ def routes(api: Api) -> list[BaseRoute]:
         route(session + "/files/{path:path}", session_file, "GET"),
         route(session + "/preview", session_preview, "GET"),
         route(session + "/trace", session_trace, "GET"),
-        route(session + "/panels", session_panels, "GET"),
-        route(session + "/panels/{panelId}", session_panel, "GET"),
     ]

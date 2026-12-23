@@ -32,11 +32,6 @@
       "type": "string",
       "description": "A web shell icon name for the plugin and what it shows."
     },
-    "service": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9_-]*$",
-      "description": "The outside service this plugin connects; plugins naming the same one share a tile and a page. Defaults to `name`."
-    },
     "examples": {
       "type": "array",
       "maxItems": 6,
@@ -55,7 +50,7 @@
         "minLength": 1,
         "maxLength": 60
       },
-      "description": "What the plugin lets assistants do, one short sentence each."
+      "description": "What the plugin lets Bots do, one short sentence each."
     },
     "limits": {
       "type": "array",
@@ -296,7 +291,7 @@
           }
         }
       ],
-      "description": "Something to fill in. `bot`, `project`, `machine`, `model` and `chat` are picked from what Prakta has and stored as their id; `time` is HH:MM; `list` holds several of `of`."
+      "description": "Something to fill in. `bot`, `project`, `machine`, `model` and `chat` are picked from what Prakta has and stored as their id; a chat's is `<channel>:<chat id>`; `time` is HH:MM; `list` holds several of `of`."
     },
     "Setting": {
       "type": "object",
@@ -382,6 +377,11 @@
           ],
           "default": "plugin",
           "description": "`bot`: every Bot has its own value; the plugin-wide one is what a Bot without its own uses."
+        },
+        "advanced": {
+          "type": "boolean",
+          "default": false,
+          "description": "Seldom changed: the plugin's page keeps it behind 更多设置."
         }
       },
       "allOf": [
@@ -426,6 +426,11 @@
         },
         "required": {
           "type": "boolean"
+        },
+        "advanced": {
+          "type": "boolean",
+          "default": false,
+          "description": "Seldom changed: the plugin's page keeps it behind 更多设置."
         }
       }
     },

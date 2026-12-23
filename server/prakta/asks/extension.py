@@ -69,6 +69,13 @@ def input_schema() -> dict[str, Any]:
                 },
             },
             "draft": {"type": "string", "description": "An editable draft answer."},
+            "urgent": {
+                "type": "boolean",
+                "description": (
+                    "The answer cannot wait until morning (an outage, a deadline tonight). At "
+                    "night only these reach the owner's phone; everything else waits."
+                ),
+            },
             "quote": {
                 "type": "object",
                 "description": "The owner message this question answers.",
@@ -140,6 +147,7 @@ class AskOwnerTool:
                 ]
                 if diff_session
                 else [],
+                urgent=input.get("urgent") is True,
             )
         except (LookupError, ValueError) as exc:
             return text_output(f"Not asked: {exc}", is_error=True)

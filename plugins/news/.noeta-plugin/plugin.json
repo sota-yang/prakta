@@ -16,9 +16,9 @@
     {
       "key": "sources",
       "title": "订阅源",
-      "description": "每行一个 RSS 或 Atom 地址。",
-      "type": "text",
-      "default": ""
+      "description": "RSS 或 Atom 的地址。",
+      "type": "list",
+      "default": []
     },
     {
       "key": "limit",
@@ -28,6 +28,7 @@
     },
     {
       "key": "refresh_minutes",
+      "advanced": true,
       "title": "隔多久再取（分钟）",
       "type": "number",
       "default": 60

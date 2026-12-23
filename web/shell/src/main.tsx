@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./styles/index.css";
+import "./theme/index.css";
 import { App } from "./App";
 
 async function boot() {

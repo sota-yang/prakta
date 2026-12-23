@@ -1,8 +1,7 @@
-"""Tree, overview, search, cards and usage: the screens that span blocks."""
+"""Tree, overview, search and usage: the screens that span blocks."""
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -11,7 +10,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute
 
-import prakta_sdk
 from prakta.projects import ProjectError
 
 from . import views
@@ -19,21 +17,6 @@ from .http import ApiError, ok, query, query_int, route
 
 if TYPE_CHECKING:
     from .facade import Api
-
-SETTINGS_PAGES = (
-    ("general", "通用"),
-    ("models", "模型来源"),
-    ("machines", "机器"),
-    ("appearance", "外观"),
-    ("skills", "技能"),
-    ("about", "关于"),
-)
-ACTIONS = (
-    ("new-session", "新的", "plus"),
-    ("open-overview", "首页", "home"),
-    ("open-settings", "设置", "settings"),
-    ("open-plugins", "插件", "plugin"),
-)
 
 
 def parse_day(request: Request) -> date | None:
@@ -44,63 +27,6 @@ def parse_day(request: Request) -> date | None:
         return date.fromisoformat(value)
     except ValueError:
         raise ApiError(400, "bad_request", "day must be YYYY-MM-DD") from None
-
-
-def _wan(tokens: int) -> str:
-    return f"{round(tokens / 10_000)} 万"
-
-
-async def builtin_cards(api: Api) -> list[dict[str, Any]]:
-    """The overview's own cards: today's tokens by model and today's
-    conversations by actor."""
-    report = await usage(api, 1, None)
-    usage_rows = [
-        {
-            "text": m["model"],
-            "sub": m["used_by_label"] or None,
-            "aside": _wan(m["tokens"]),
-            "value": m["tokens"],
-        }
-        for m in report["today_by_model"]
-    ]
-    overview = await api.sessions.overview()
-    conv_rows = [
-        {
-            "text": c["actor"].get("name") or c["actor"]["id"],
-            "sub": c.get("sub"),
-            "aside": str(c["count"]),
-            "value": c["count"],
-        }
-        for c in overview["conversations_today"]
-    ]
-    return [
-        {
-            "descriptor": {"id": "usage", "title": "用量", "kind": "metric"},
-            "data": {"type": "rows", "rows": [views.drop_none(r, "sub") for r in usage_rows]},
-        },
-        {
-            "descriptor": {"id": "conv", "title": "对话", "kind": "metric"},
-            "data": {"type": "rows", "rows": [views.drop_none(r, "sub") for r in conv_rows]},
-        },
-    ]
-
-
-async def cards(api: Api) -> list[dict[str, Any]]:
-    """The built-in cards, then every view plugins show on the start page."""
-    target = prakta_sdk.ViewTarget(place="home")
-    shown = await api.plugins.views("home")
-    data = await asyncio.gather(*(api.plugins.view_data(v["id"], target) for v in shown))
-    out = [
-        {
-            "descriptor": {
-                **{k: v[k] for k in ("id", "title", "icon", "plugin_id", "plugin_name")},
-                "kind": "plugin",
-            },
-            "data": v["data"],
-        }
-        for v in data
-    ]
-    return [*await builtin_cards(api), *out]
 
 
 async def with_chains(api: Api, asks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -156,104 +82,19 @@ async def overview(api: Api, day: date | None) -> dict[str, Any]:
     return out
 
 
-def _matches(needle: str, *parts: Any) -> bool:
-    return not needle or needle in " ".join(str(p) for p in parts if p).lower()
-
-
 async def search(api: Api, q: str, limit: int) -> dict[str, Any]:
-    needle = q.strip().lower()
-    groups: list[dict[str, Any]] = []
-
-    def group(kind: str, label: str, items: list[dict[str, Any]]) -> None:
-        if items:
-            groups.append({"kind": kind, "label": label, "items": items[:limit]})
-
-    asks = await api.asks.list_open()
-    group(
-        "ask",
-        "等你",
-        [
-            {"id": a["id"], "title": a.get("title") or a["question"], "subtitle": a["question"],
-             "icon": "ask", "state": a["state"], "action": f"ask:{a['id']}"}
-            for a in asks
-            if _matches(needle, a.get("title"), a["question"])
-        ],
-    )  # fmt: skip
-    sessions = await api.sessions.search(q, limit) if needle else []
-    group(
-        "session",
-        "对话",
-        [
-            {"id": s["id"], "title": s["title"], "subtitle": s["actor"].get("name"),
-             "icon": s["actor"].get("icon"), "state": s["status"], "action": f"session:{s['id']}"}
-            for s in sessions
-        ],
-    )  # fmt: skip
-    agents = await api.agents.list_agents()
-    group(
-        "agent",
-        "Bot",
-        [
-            {"id": a.id, "title": a.name, "subtitle": a.description or None,
-             "action": f"agent:{a.id}"}
-            for a in agents
-            if _matches(needle, a.id, a.name, a.description)
-        ],
-    )  # fmt: skip
-    workers = await views.workers(api)
-    group(
-        "worker",
-        "Worker",
-        [
+    found = await api.sessions.search(q, limit) if q.strip() else []
+    return {
+        "items": [
             {
-                "id": w["id"],
-                "title": w["name"],
-                "icon": w.get("icon"),
-                "action": f"worker:{w['id']}",
+                "id": s["id"],
+                "title": s["title"],
+                "subtitle": s["actor"].get("name"),
+                "state": s["status"],
             }
-            for w in workers
-            if _matches(needle, w["id"], w["name"])
-        ],
-    )
-    plugins = await api.plugins.list_installed(q=needle or None)
-    group(
-        "plugin",
-        "插件",
-        [
-            {"id": p["id"], "title": p["name"], "subtitle": p.get("desc") or None,
-             "icon": p.get("icon") or None, "action": f"plugin:{p['id']}"}
-            for p in plugins
-        ],
-    )  # fmt: skip
-    entries = await api.plugins.list_market_entries(q=needle or None) if needle else []
-    group(
-        "market",
-        "插件市场",
-        [
-            {"id": e["id"], "title": e["name"], "subtitle": e.get("desc") or None,
-             "icon": e.get("icon") or None, "action": f"market:{e['id']}"}
-            for e in entries
-        ],
-    )  # fmt: skip
-    group(
-        "settings",
-        "设置",
-        [
-            {"id": key, "title": label, "action": f"settings:{key}"}
-            for key, label in SETTINGS_PAGES
-            if _matches(needle, key, label)
-        ],
-    )
-    group(
-        "action",
-        "操作",
-        [
-            {"id": key, "title": label, "icon": icon, "action": key}
-            for key, label, icon in ACTIONS
-            if _matches(needle, key, label)
-        ],
-    )
-    return {"query": q, "groups": groups}
+            for s in found
+        ]
+    }
 
 
 async def usage(api: Api, days: int, day: date | None) -> dict[str, Any]:
@@ -327,9 +168,6 @@ def routes(api: Api) -> list[BaseRoute]:
         q = request.query_params.get("q") or ""
         return ok(await search(api, q, query_int(request, "limit", 40, low=1, high=100)))
 
-    async def list_cards(request: Request) -> Response:
-        return ok({"items": await cards(api)})
-
     async def get_usage(request: Request) -> Response:
         days = query_int(request, "days", 7, low=1, high=366)
         return ok(await usage(api, days, parse_day(request)))
@@ -338,6 +176,5 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/tree", get_tree, "GET"),
         route("/api/overview", get_overview, "GET"),
         route("/api/search", get_search, "GET"),
-        route("/api/cards", list_cards, "GET"),
         route("/api/usage", get_usage, "GET"),
     ]

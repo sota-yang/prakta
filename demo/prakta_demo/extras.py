@@ -170,9 +170,9 @@ async def seed_schedules(seed: Seed) -> None:
 
 MARKET_KINDS: dict[str, str] = {
     "渠道": "channel",
-    "工人": "worker",
+    "Worker": "worker",
     "连接": "connection",
-    "首页卡片": "card",
+    "首页卡片": "connection",
     "能力": "capability",
 }
 
@@ -212,7 +212,7 @@ async def seed_market(seed: Seed) -> dict[str, Any]:
             "description": str(entry.get("desc") or entry.get("description") or ""),
             "icon": str(entry.get("icon") or "doc"),
             "kind": kind,
-            "api": 1,
+            "api": 2,
         }
         (manifest_dir / "plugin.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -412,7 +412,7 @@ async def seed_news(seed: Seed) -> None:
     data_dir = seed.container.plugins.plugin_data_dir("news")
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "feeds.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    await seed.container.plugins.update_settings("news", {"sources": source, "limit": 5})
+    await seed.container.plugins.update_settings("news", {"sources": [source], "limit": 5})
 
 
 async def seed(seed: Seed) -> None:

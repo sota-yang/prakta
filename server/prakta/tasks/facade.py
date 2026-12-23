@@ -13,7 +13,15 @@ from prakta import Facade
 from prakta.db import Database
 from prakta.live import Live
 from prakta.outputs import Outputs
-from prakta.routing import Cause, Routing, task_brief, task_done, task_done_note
+from prakta.projects import Projects
+from prakta.routing import (
+    Cause,
+    Routing,
+    task_brief,
+    task_done,
+    task_done_note,
+    task_project,
+)
 from prakta.sessions import Sessions
 from prakta.things import Things
 
@@ -57,7 +65,7 @@ class Tasks(Facade):
       line stands in until the default model named it.
     """
 
-    dependencies = (Database, Live, Routing, Things, Sessions, Outputs)
+    dependencies = (Database, Live, Routing, Things, Sessions, Outputs, Projects)
 
     def __init__(
         self,
@@ -67,6 +75,7 @@ class Tasks(Facade):
         things: Things,
         sessions: Sessions,
         outputs: Outputs,
+        projects: Projects,
     ) -> None:
         self.db = db
         self.live = live
@@ -74,6 +83,7 @@ class Tasks(Facade):
         self.things = things
         self.sessions = sessions
         self.outputs = outputs
+        self.projects = projects
         self._background: set[asyncio.Task[None]] = set()
         #: Tasks between two Bots: the first one has stopped, but not at an end.
         self._changing_hands: set[str] = set()
@@ -120,9 +130,11 @@ class Tasks(Facade):
         ``asked_in`` is the conversation a Bot opens it from (``agent_id``
         then defaults to that Bot); ``rule_id`` the rule that fired. Without
         either the owner opened it. Raises :class:`KeyError` for an unknown
-        conversation or Bot."""
+        conversation or Bot and :class:`~prakta.projects.ProjectError` for an
+        unknown project."""
         if not text.strip():
             raise ValueError("say what the task is about")
+        place = await self._place_of_work(project_id) if project_id else ""
         asked: dict[str, Any] = {}
         source: dict[str, Any] = {}
         if asked_in:
@@ -148,6 +160,8 @@ class Tasks(Facade):
                     "rule_id": rule_id,
                 },
             )
+        if place:
+            await self.routing.note(task_id, place)
         if asked_in:
             await self.things.record_start(
                 task_id,
@@ -167,6 +181,14 @@ class Tasks(Facade):
         if not named:
             self._later(self._name(task_id, first, text))
         return await self.get(task_id)
+
+    async def _place_of_work(self, project_id: str) -> str:
+        project = await self.projects.get_project(project_id)
+        return task_project(
+            project_id=project_id,
+            path=str(project.get("path") or ""),
+            notes=await self.projects.notes(project_id),
+        )
 
     async def open_approved(self, spec: Mapping[str, Any]) -> str:
         """Open a task the owner agreed to; returns what to tell the

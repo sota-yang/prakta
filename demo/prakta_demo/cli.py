@@ -1,4 +1,5 @@
-"""``prakta-demo serve [--reset]``: a Prakta instance holding the demo world."""
+"""``prakta-demo serve [--reset]``: a Prakta instance holding the demo world;
+``prakta-demo record`` keeps what it answers for the shell's tests."""
 
 from __future__ import annotations
 
@@ -20,13 +21,14 @@ from starlette.applications import Starlette
 from prakta.app import Container, build_container
 from prakta.cli import WS_MAX_SIZE, owner_auth
 from prakta.config import Config
-from prakta_demo import agents, chats, clock, extras, projects, runtime, setup, work
+from prakta_demo import agents, chats, clock, extras, projects, runtime, setup, tasks, work
+from prakta_demo.record import record
 from prakta_demo.world import Seed, load
 
 #: extras before chats: the replayed schedules wake their conversations.
 log = logging.getLogger("prakta_demo")
 
-STEPS = (setup, agents, projects, extras, chats, work, clock)
+STEPS = (setup, agents, projects, extras, chats, work, tasks, clock)
 
 
 async def drop_everything(config: Config) -> None:
@@ -162,6 +164,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     served.add_argument("--host", default="127.0.0.1")
     served.add_argument("--port", type=int, default=7821)
     served.add_argument("--reset", action="store_true", help="drop Prakta's data first")
+    recorded = commands.add_parser(
+        "record", help="write what a served demo answers to the shell's mock data"
+    )
+    recorded.add_argument("--server", default="http://127.0.0.1:7821")
+    recorded.add_argument("--home", type=Path, required=True, help="its PRAKTA_HOME")
     args = parser.parse_args(argv)
     if args.command == "serve":
         serve(args.host, args.port, reset=args.reset)
+    else:
+        record(args.server, args.home)

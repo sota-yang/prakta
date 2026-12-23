@@ -134,7 +134,7 @@ async def test_unreadable_project_memory_is_logged_and_the_worker_starts(
     workers = world.workers()
     plain = await started_prompt(world, workers)
 
-    with caplog.at_level("WARNING", logger="prakta.workers"):
+    with caplog.at_level("WARNING", logger="prakta.projects"):
         (memory_dir / "shop.md").write_bytes(b"\xff\xfe not utf-8")
         assert await started_prompt(world, workers) == plain
         (memory_dir / "shop.md").unlink()
@@ -146,7 +146,7 @@ async def test_unreadable_project_memory_is_logged_and_the_worker_starts(
 
     warnings = [r.getMessage() for r in caplog.records if "project memory" in r.getMessage()]
     assert len(warnings) == 3
-    assert all(w.startswith("workers: cannot read project memory for shop") for w in warnings)
+    assert all(w.startswith("projects: cannot read project memory for shop") for w in warnings)
 
 
 async def test_start_events_end_and_hand_back(world: World) -> None:

@@ -5,6 +5,7 @@ records an ask and returns; the owner's answer comes back as a message."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -201,3 +202,26 @@ async def test_an_open_ask_survives_a_restart(world: World) -> None:
     *_, delivery = await world.routing.deliveries("dm-main")
     assert delivery["cause_kind"] == "ask_answer"
     assert "：不回了" in str(world.models["main"].requests[-1])
+
+
+async def test_an_urgent_question_reaches_the_owner_at_night(world: World) -> None:
+    await world.asks.set_notify_target("bot", "owner-chat")
+    world.asks.clock = lambda: datetime(2026, 1, 5, 23, 30)
+    options = ASK_OWNER["options"]
+    world.script(
+        "main",
+        reply("", ("ask_owner", {"question": "周报先发谁看？", "options": options})),
+        reply(
+            "",
+            ("ask_owner", {"question": "线上挂了，回滚吗？", "options": options, "urgent": True}),
+        ),
+        reply("问了。"),
+    )
+    await start_host(world)
+    await world.routing.owner_message("盯着线上", agent_id="main")
+    await world.settle()
+
+    urgent = {a["question"]: a["urgent"] for a in await world.asks.list_open()}
+    assert urgent == {"周报先发谁看？": False, "线上挂了，回滚吗？": True}
+    [sent] = world.channel.sent
+    assert "线上挂了" in sent.text

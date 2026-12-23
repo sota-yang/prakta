@@ -2,5 +2,6 @@
 
 from .errors import ProjectError
 from .facade import Projects
+from .notes import read_notes
 
-__all__ = ["ProjectError", "Projects"]
+__all__ = ["ProjectError", "Projects", "read_notes"]

@@ -35,8 +35,7 @@ def _number(settings: dict[str, Any], key: str, default: float) -> float:
 
 
 def _sources(settings: dict[str, Any]) -> list[str]:
-    text = str(settings.get("sources") or "")
-    return list(dict.fromkeys(line.strip() for line in text.splitlines() if line.strip()))
+    return list(dict.fromkeys(url.strip() for url in settings.get("sources") or () if url.strip()))
 
 
 def _load(path: Path) -> dict[str, Any]:

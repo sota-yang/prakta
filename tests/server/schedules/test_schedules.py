@@ -201,14 +201,31 @@ async def test_edit_disable_delete_and_run_now(
 async def test_builtin_review_seed_targets_the_reviewer_dm(
     schedules: Schedules,
 ) -> None:
-    created = await schedules.seed_builtin(["review"], timezone="Asia/Tokyo")
+    created = await schedules.seed_builtin(["review"])
     assert created == ["sch-weekly-review"]
     [weekly] = await schedules.list_schedules(agent_id="review")
     assert weekly["session_id"] == "dm-review"
 
     await schedules.update(weekly["id"], {"session_id": "owner-chat"})
-    await schedules.seed_builtin(["review"], timezone="Asia/Tokyo")
+    await schedules.seed_builtin(["review"])
     assert (await schedules.get(weekly["id"]))["session_id"] == "owner-chat"
+
+
+async def test_schedules_follow_the_owner_to_another_time_zone(
+    schedules: Schedules, clock: Any
+) -> None:
+    clock.set("2026-12-16T00:00:00+00:00")
+    await schedules.move_timezone("Asia/Shanghai")
+    spec = {"title": "t", "agent_id": "main", "message": "ping", "cron": "0 9 * * *"}
+    mine = await schedules.create(spec)
+    fixed = await schedules.create({**spec, "timezone": "Asia/Tokyo"})
+    assert mine["next_run_at"] == "2026-12-16T01:00:00+00:00"
+
+    await schedules.move_timezone("Europe/Berlin")
+
+    assert (await schedules.get(mine["id"]))["next_run_at"] == "2026-12-16T08:00:00+00:00"
+    assert (await schedules.get(fixed["id"]))["timezone"] == "Asia/Tokyo"
+    assert (await schedules.create(spec))["timezone"] == "Europe/Berlin"
 
 
 async def test_the_ticker_fires_due_schedules(

@@ -9,6 +9,7 @@ from starlette.responses import FileResponse, HTMLResponse, Response
 from starlette.routing import Route
 
 from prakta.outputs import OutputConflict, OutputTooLarge, with_pointer
+from prakta.plugins import ViewFailed
 
 from .http import (
     ApiError,
@@ -145,7 +146,10 @@ def routes(api: Api) -> list[Route]:
 
     async def opened(request: Request) -> Response:
         version = _version(query(request, "version"))
-        return ok(await outputs.open_with_plugin(path(request, "outputId"), version))
+        try:
+            return ok(await outputs.open_with_plugin(path(request, "outputId"), version))
+        except ViewFailed as exc:
+            raise ApiError(422, "plugin_failed", str(exc)) from None
 
     async def download(request: Request) -> Response:
         version = _version(query(request, "version"))

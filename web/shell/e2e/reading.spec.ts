@@ -1,0 +1,56 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Reading and commenting with a real pointer, which the unit tests' DOM has not.
+
+const beside = (page: Page) => page.locator("#panel");
+const main = (page: Page) => page.locator("#main");
+
+test("words selected in a document take a comment, and the Bot's answer streams in", async ({ page }) => {
+  await page.goto("/?tick=400#/t/k-feedback");
+  const cell = beside(page).locator("td, li").first();
+  await cell.scrollIntoViewIfNeeded();
+  const box = (await cell.boundingBox())!;
+  await page.mouse.move(box.x + 14, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "写意见" }).click();
+  const note = page.getByRole("textbox", { name: "这里怎么改" });
+  await expect(note).toBeFocused();
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await note.fill("写短点");
+  await page.getByRole("button", { name: "加上", exact: true }).click();
+  await beside(page).getByRole("button", { name: "让它改这 1 处" }).click();
+  await expect(main(page).getByText("写短点")).toBeVisible();
+  await expect(main(page).getByText("记下了，我这就去办。")).toBeVisible();
+});
+
+test("on a phone what is beside a task covers it, and going back shows it again", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/t/k-feedback");
+  await expect(main(page).getByRole("textbox")).toBeVisible();
+  await expect(beside(page).getByRole("heading", { name: "上周用户反馈" })).not.toBeInViewport();
+  await main(page).getByRole("button", { name: /上周用户反馈/ }).first().click();
+  await expect(beside(page).getByRole("heading", { name: "上周用户反馈" }).first()).toBeInViewport();
+  await page.goBack();
+  await expect(main(page).getByRole("textbox")).toBeInViewport();
+  await expect(beside(page).getByRole("heading")).toHaveCount(0);
+
+  // The overview covers it too, and what is opened from there stays open.
+  await main(page).getByRole("button", { name: "打开右栏" }).click();
+  await beside(page).getByRole("button", { name: "返回" }).click();
+  await beside(page).getByRole("button", { name: /上周用户反馈/ }).click();
+  await expect(beside(page).getByRole("heading", { name: "上周用户反馈" }).first()).toBeInViewport();
+  await beside(page).getByRole("button", { name: "关上右栏" }).click();
+  await expect(main(page).getByRole("textbox")).toBeInViewport();
+});
+
+test("a long conversation opens at its end, and shows the way back down", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 420 });
+  await page.goto("/#/b/main");
+  const thread = main(page).locator("[data-thread]");
+  const fromEnd = () => thread.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+  await expect.poll(fromEnd).toBeLessThan(3);
+  await thread.evaluate((el) => el.scrollTo(0, 0));
+  await expect.poll(fromEnd).toBeGreaterThan(200);
+});

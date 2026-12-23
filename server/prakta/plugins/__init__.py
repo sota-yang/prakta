@@ -15,6 +15,7 @@ from .parts import (
     PluginJob,
     PluginModels,
     PluginWorker,
+    ViewFailed,
 )
 from .settings import InvalidSettings
 from .trying import PARTS, PluginProblem, check_folder, new_folder, try_part
@@ -36,6 +37,7 @@ __all__ = [
     "PluginProblem",
     "PluginWorker",
     "Plugins",
+    "ViewFailed",
     "check_folder",
     "from_directory",
     "load",

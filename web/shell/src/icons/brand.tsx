@@ -147,16 +147,12 @@ function hueFor(name: string): number {
   return n;
 }
 
-export function brandHue(name: string): number {
-  return MARKS[name]?.hue ?? hueFor(name);
-}
-
-export type BrandSize = "xs" | "sm" | "base" | "l" | "m" | "xl" | "xxl";
+type BrandSize = "" | "l" | "m" | "xl" | "xxl";
 
 /** A service or engine mark; an unknown one gets its icon (or the plug) on a colour of its own. */
-export function BrandMark({ name, size = "base" }: { name: string; size?: BrandSize }) {
+export function BrandMark({ name, size = "" }: { name: string; size?: BrandSize }) {
   const mark = MARKS[name];
-  const cls = `brandmark ${size}${mark?.light ? " light" : ""}`;
+  const cls = ["br", size, mark?.light && "lite"].filter(Boolean).join(" ");
   if (mark) {
     return (
       <span className={cls} style={{ background: mark.color }} aria-hidden="true">

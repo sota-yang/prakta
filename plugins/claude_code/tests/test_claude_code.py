@@ -307,7 +307,7 @@ def script(path: Path, body: str) -> str:
 async def test_check_lists_the_models_the_cli_offers(machine: LocalMachine, tmp_path: Path) -> None:
     engine = worker(script(tmp_path / "claude.py", LISTING_CLI), model="opus")
     opus, haiku = (await engine.check(machine)).models
-    assert (opus.id, opus.name, opus.default, opus.tier) == ("opus", "Opus 5.6", True, "deep")
+    assert (opus.id, opus.name, opus.default) == ("opus", "Opus 5.6", True)
     assert opus.description == "For complex work · $4/$20 per Mtok"
     # Weakest first, and only efforts Prakta knows.
     assert opus.effort == ("low", "high", "max")

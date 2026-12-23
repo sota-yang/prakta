@@ -133,7 +133,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] Plugins block: load the new kinds, per-Bot fields, grants table and API
 - [x] Runtime host: actions as tools, per-Bot skills, MCP servers and extensions, ask-first through asks
 - [x] Rules on events, beside schedules
-- [ ] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
+- [x] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
 - [x] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
 - [x] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
 - [x] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
@@ -141,14 +141,14 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] Memory: folders, use records, contradictions, tidy
 - [x] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
 - [x] Seed instructions and skills: when to open a task, how to add outputs, how to write a plugin
-- [ ] Shell: tokens, frame, left column, movement
-- [ ] Shell: today, tasks, task view, right pane, viewers and comments
-- [ ] Shell: Bot pages, skills, plugins, plugin workshop
-- [ ] Shell: model box, settings, first run
-- [ ] Opener plugin for slides, as proof that a new kind needs no shell change
-- [ ] Remove mode, tab strip and the replaced views and API
-- [ ] Mock data, unit tests, both e2e suites, screenshots at 1440 / 1100 / 390 px in both themes
-- [ ] Docs: `CONTEXT.md`, operations, plugin author guide
+- [x] Shell: tokens, frame, left column, movement
+- [x] Shell: today, tasks, task view, right pane, viewers and comments
+- [x] Shell: Bot pages, skills, plugins, plugin workshop
+- [x] Shell: model box, settings, first run
+- [x] Opener plugin for slides, as proof that a new kind needs no shell change
+- [x] Remove mode, tab strip and the replaced views and API
+- [x] Mock data, unit tests, both e2e suites, screenshots at 1440 / 1100 / 390 px in both themes
+- [x] Docs: `CONTEXT.md`, operations, plugin author guide
 
 ## Acceptance criteria
 
@@ -205,3 +205,10 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Trying a Bot and having its instructions reworded are one call to its model each, outside any conversation and without tools. The proposal is the whole new text, compared and saved by the page, so nothing pending is stored.
 - 2026-12-23: When to open a task and how to hand over a file is said by the server in every Bot's main chat and tasks, not in the main Bot's `SOUL.md`: a Bot the owner made needs it too, and nobody can edit it away.
 - 2026-12-23: Writing a plugin has commands: `prakta plugin new` makes a small one that works, `check` and `try` run it outside the server, `reload` makes the server look again. A folder put into `plugins/` by hand or by a Bot now starts switched off whatever its manifest says.
+- 2026-12-23: The shell is written anew rather than changed: all of `web/shell/src` that drew the old views is gone, and with it mode, tabs, targets, cards, panels, the things views and the quick tiers on both sides of the API. The bundled engines stay without a setting for their model list: the box reads it from the engine.
+- 2026-12-23: What the demo had only drawn needed server parts: the owner's time zone (days and quiet hours go by it), quiet hours with asks marked urgent, notes a project gives to every task in it, a Bot's whole history with a way back, skills of all Bots in one list, monthly rules, settings a plugin marks as seldom changed.
+- 2026-12-23: The slides plugin is the proof for openers: it came last and the shell did not change for it. Without LibreOffice it draws a `.pptx` from the places of its texts.
+- 2026-12-23: `schemas/examples/` (hand-kept answers the mock ran on, 15,000 lines) is replaced by a recording of the demo world (`prakta-demo record`); a test holds it against the API. The mock on top of it is 420 lines instead of 2,100.
+- 2026-12-23: Found by the unit tests: a menu did not give the focus back, a failed list request left a blank page, one silent step took three clicks to read.
+- 2026-12-23: Found by the e2e against a real server, and by nothing before it, because the tests' world was kinder than the server: the shell did not listen to the `outputs` and `memories` topics, so a new version did not show by itself; buttons a view returns carried the plugin's short action name, which no list has, so none was drawn; model and strength were sent as a pair, so picking one after the other undid the first; on a phone going back left the task instead of closing what covered it; a plugin could not open a file that is plain text. All fixed, each with a test; the unit tests now drop frames of topics nobody listens to.
+- 2026-12-23: The demo's seeded times could end hours in the future, depending on the machine's clock. They now end no later than now.

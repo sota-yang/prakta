@@ -15,6 +15,7 @@ Conn = AsyncConnection[Any]
 _JSON = ("also_shown_in", "facts", "options", "extra_actions", "detail", "failure", "answered_by")
 
 NOTIFY_KEY = "asks.notify"
+QUIET_KEY = "asks.quiet_hours"
 
 
 async def _rows(conn: Conn, sql: str, params: Sequence[Any] = ()) -> list[Row]:

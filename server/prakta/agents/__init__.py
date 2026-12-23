@@ -1,6 +1,6 @@
 """Public surface of the ``agents`` block."""
 
-from .facade import Agents
+from .facade import BUILTIN_SKILLS, Agents
 from .file_gate import AgentFileChangeGate
 from .soul import PALETTE
 from .values import (
@@ -17,6 +17,7 @@ from .values import (
 )
 
 __all__ = [
+    "BUILTIN_SKILLS",
     "OWNER",
     "PALETTE",
     "AgentExists",

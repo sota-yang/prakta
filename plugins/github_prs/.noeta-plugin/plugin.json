@@ -3,7 +3,6 @@
   "title": "GitHub",
   "version": "0.1.0",
   "description": "看 PR、检查和评审，出问题就叫 Bot 去处理",
-  "service": "github",
   "examples": ["把检查没过的 PR 列出来", "这个 PR 的检查过了就告诉我"],
   "abilities": ["列出等你看的 PR 和检查结果", "合并、重跑检查、写评论", "PR 有变化时叫 Bot 去处理"],
   "limits": ["用你机器上 gh 的登录，看不到它没权限的仓库"],

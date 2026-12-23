@@ -54,6 +54,16 @@ def routes(api: Api) -> list[BaseRoute]:
         await api.projects.delete_project(path(request, "projectId"))
         return no_content()
 
+    async def get_notes(request: Request) -> Response:
+        return ok({"text": await api.projects.notes(path(request, "projectId"))})
+
+    async def save_notes(request: Request) -> Response:
+        said = text(await body(request), "text") or ""
+        try:
+            return ok({"text": await api.projects.save_notes(path(request, "projectId"), said)})
+        except ValueError as exc:
+            raise ApiError(422, "invalid", str(exc)) from None
+
     async def list_branches(request: Request) -> Response:
         return ok({"items": await api.projects.list_branches(path(request, "projectId"))})
 
@@ -140,6 +150,8 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/projects/repo-scan", scan_repos, "GET"),
         route(project, get_project, "GET"),
         route(project, delete_project, "DELETE"),
+        route(project + "/notes", get_notes, "GET"),
+        route(project + "/notes", save_notes, "PUT"),
         route(project + "/branches", list_branches, "GET"),
         route(project + "/branches", create_branch, "POST"),
         route(branch + "/merge", merge_branch, "POST"),

@@ -95,7 +95,6 @@ def worker_model(model: Mapping[str, Any]) -> dict[str, Any]:
         "description": model.get("description") or "",
         "efforts": list(model.get("effort") or ()),
         "default_effort": model.get("default_effort") or None,
-        "tier": model.get("tier") or None,
     }
 
 

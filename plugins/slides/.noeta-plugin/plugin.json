@@ -1,0 +1,22 @@
+{
+  "name": "slides",
+  "title": "幻灯片和 PDF",
+  "version": "0.1.0",
+  "description": "Bot 做的幻灯片和 PDF 直接在右边一页页看",
+  "examples": ["把这份周报做成 5 页幻灯片"],
+  "abilities": ["一页页显示幻灯片和 PDF", "点着某一处写意见"],
+  "limits": ["不改文件，改由 Bot 来做"],
+  "icon": "slides",
+  "kind": "capability",
+  "api": 2,
+  "brings": {
+    "openers": [
+      {
+        "name": "deck",
+        "title": "幻灯片和 PDF",
+        "extensions": ["pptx", "ppt", "odp", "pdf"],
+        "run": "prakta_plugin_slides:deck"
+      }
+    ]
+  }
+}

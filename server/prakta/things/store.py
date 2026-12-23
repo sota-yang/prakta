@@ -341,16 +341,12 @@ async def list_things(
     conn: Conn,
     *,
     status: Sequence[str] | None = None,
-    done_since: datetime | None = None,
     limit: int = 100,
 ) -> list[Row]:
     clauses, params = [], []
     if status is not None:
         clauses.append("status = ANY(%s)")
         params.append(list(status))
-    if done_since is not None:
-        clauses.append("done_at >= %s")
-        params.append(done_since)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     params.append(limit)
     return await _rows(

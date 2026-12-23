@@ -1,0 +1,441 @@
+import { http, HttpResponse, ws, type HttpHandler, type WebSocketHandler } from "msw";
+import type {
+  ActionMode,
+  AgentDetail,
+  AgentPlugin,
+  Ask,
+  AskAnswer,
+  LiveClientMessage,
+  LiveDataFrame,
+  MemoryList,
+  Output,
+  OutputComment,
+  OutputDetail,
+  Overview,
+  PluginSettings,
+  Session,
+  SessionEntry,
+  Task,
+  TaskCreate,
+  Tree,
+} from "../api/types";
+import recording from "./world.json?raw";
+
+type Row = Record<string, unknown>;
+type Items<T> = { items: T[] };
+
+interface Recording {
+  /** The moment the recorded world's timeline ends at. */
+  now: string;
+  /** Path -> what the server answered. */
+  answers: Record<string, unknown>;
+  /** Output id -> its text. */
+  files: Record<string, string>;
+}
+
+const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+
+/** The recorded world, moved so that its timeline ends now. */
+function load(): Recording {
+  const late = Date.now() - Date.parse((JSON.parse(recording) as Recording).now);
+  return JSON.parse(recording, (_key, value: unknown) =>
+    typeof value === "string" && INSTANT.test(value) ? new Date(Date.parse(value) + late).toISOString() : value,
+  ) as Recording;
+}
+
+const json = (body: unknown, status = 200) => HttpResponse.json(body as Row, { status });
+const refuse = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
+const nothing = () => new HttpResponse(null, { status: 204 });
+
+const OWNER: SessionEntry["speaker"] = { kind: "owner", id: "owner", name: "你" };
+const REPLY = "记下了，我这就去办。";
+
+export interface MockOptions {
+  /** Start signed out, so the login page shows. */
+  signedOut?: boolean;
+  /** How long a Bot takes to answer, and between two pieces of its answer. */
+  tickMs?: number;
+}
+
+/**
+ * A server that starts from the recorded demo world and keeps what is written
+ * to it. A `PUT` or `PATCH` without a rule of its own is laid over the answer
+ * at the same path and over the row of the same id in the list above it.
+ */
+export class MockWorld {
+  /** Every write so far, in order. */
+  readonly writes: Array<{ method: string; path: string; body: unknown }> = [];
+  readonly handlers: Array<HttpHandler | WebSocketHandler>;
+  private readonly answers: Record<string, unknown>;
+  private readonly files: Record<string, string>;
+  private readonly listeners = new Set<(frame: LiveDataFrame) => void>();
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly tickMs: number;
+  private signedIn: boolean;
+  private made = 0;
+
+  constructor(opts: MockOptions = {}) {
+    const { answers, files } = load();
+    const { "/api/asks?state=open": asks, ...rest } = answers;
+    this.answers = { ...rest, "/api/asks": asks };
+    this.files = files;
+    this.signedIn = !opts.signedOut;
+    this.tickMs = opts.tickMs ?? 700;
+    this.handlers = [
+      http.all("*/api/*", async ({ request }) => {
+        const url = new URL(request.url);
+        const path = url.pathname.replace(/^.*?(?=\/api\/)/, "");
+        if (request.method === "GET") return this.read(path, url.searchParams);
+        const text = await request.text();
+        const body = (text ? JSON.parse(text) : {}) as Row;
+        this.writes.push({ method: request.method, path, body });
+        return this.write(request.method, path, body);
+      }),
+      http.get("*/files/:id", ({ params }) => {
+        const text = this.files[String(params.id)];
+        return text === undefined ? nothing() : HttpResponse.text(text);
+      }),
+      this.live(),
+    ];
+  }
+
+  get<T>(path: string): T {
+    const found = this.answers[path];
+    if (found === undefined) throw new Error(`the mock world has no ${path}`);
+    return found as T;
+  }
+
+  set(path: string, answer: unknown) {
+    this.answers[path] = answer;
+  }
+
+  /** Lays `fields` over what a path answers. */
+  change<T>(path: string, fields: Partial<T>): T {
+    const next = { ...this.get<T>(path), ...fields };
+    this.set(path, next);
+    return next;
+  }
+
+  onFrame(listener: (frame: LiveDataFrame) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  emit(topic: string, op: LiveDataFrame["op"], data: unknown) {
+    for (const listener of this.listeners) listener({ topic, op, data } as LiveDataFrame);
+  }
+
+  stop() {
+    this.timers.forEach(clearTimeout);
+    this.timers.clear();
+    this.listeners.clear();
+  }
+
+  /** Someone says something in a conversation. */
+  say(sessionId: string, said: Pick<SessionEntry, "speaker" | "text"> & Partial<SessionEntry>): SessionEntry {
+    const page = this.get<Items<SessionEntry>>(`/api/sessions/${sessionId}/entries`);
+    const seq = (page.items.at(-1)?.seq ?? 0) + 1;
+    const entry = { id: `${sessionId}#${seq}`, seq, at: this.now(), session_id: sessionId, kind: "message", ...said } as SessionEntry;
+    page.items = [...page.items, entry];
+    this.emit(`session:${sessionId}`, "append", entry);
+    return entry;
+  }
+
+  changeSession(sessionId: string, fields: Partial<Session>): Session {
+    const session = this.lay<Session>(`/api/sessions/${sessionId}`, fields);
+    this.emit(`session:${sessionId}`, "upsert", { session });
+    this.emit("sessions", "upsert", { session });
+    return session;
+  }
+
+  changeTask(taskId: string, fields: Partial<Task>): Task {
+    const task = this.lay<Task>(`/api/tasks/${taskId}`, { updated_at: this.now(), ...fields });
+    this.emit("tasks", "upsert", task);
+    return task;
+  }
+
+  private now() {
+    return new Date().toISOString();
+  }
+
+  private later(ticks: number, run: () => void) {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      run();
+    }, ticks * this.tickMs);
+    this.timers.add(timer);
+  }
+
+  /** `change`, for the answer itself and its row in the list above it. */
+  private lay<T>(path: string, fields: Partial<T>): T {
+    const cut = path.lastIndexOf("/");
+    const id = decodeURIComponent(path.slice(cut + 1));
+    const list = this.answers[path.slice(0, cut)] as Partial<Items<Row>> | undefined;
+    const isIt = (row: Row) => (row.id ?? row.file ?? row.plugin_id) === id;
+    const row = list?.items?.find(isIt);
+    const next = { ...row, ...(this.answers[path] as Row | undefined), ...fields } as Row;
+    if (this.answers[path] !== undefined) this.set(path, next);
+    if (list?.items) list.items = list.items.map((r) => (isIt(r) ? { ...r, ...fields } : r));
+    return next as T;
+  }
+
+  private read(path: string, query: URLSearchParams) {
+    if (!this.signedIn) {
+      return path === "/api/auth/session" ? json({ authenticated: false, owner: null }, 401) : refuse(401, "unauthorized", "log in first");
+    }
+    if (path === "/api/tasks") return json({ items: this.tasks(query), next_cursor: null });
+    if (path === "/api/search") {
+      const q = query.get("q") ?? "";
+      const found = this.get<Items<Session>>("/api/sessions").items.filter((s) => s.title.includes(q));
+      return json({ items: found.map((s) => ({ id: s.id, title: s.title, subtitle: s.actor.name, state: s.status })) });
+    }
+    const found = this.answers[path];
+    if (found !== undefined) return json(found);
+    const cut = path.lastIndexOf("/");
+    const over = path.slice(0, cut);
+    const row = (this.answers[over] as Partial<Items<Row>> | undefined)?.items?.find((r) => r.id === decodeURIComponent(path.slice(cut + 1)));
+    // Known, but nothing recorded of what is in it.
+    if (!row && over.startsWith("/api/sessions/") && !path.endsWith("/preview") && this.read(over, query).status === 200) return json({ items: [] });
+    return row ? json(row) : refuse(404, "not_found", `not in the recorded world: ${path}`);
+  }
+
+  private tasks(query: URLSearchParams): Task[] {
+    const is = (key: string, value: unknown) => !query.has(key) || query.get(key) === String(value ?? "");
+    return this.get<Items<Task>>("/api/tasks").items.filter(
+      (t) =>
+        (query.get("following") !== "true" || (!t.archived && (t.pinned || t.state !== "done" || !t.seen))) &&
+        (query.has("following") || t.archived === (query.get("archived") === "true")) &&
+        is("state", t.state) &&
+        is("bot_id", t.bot_id) &&
+        is("project_id", t.project_id) &&
+        (t.title + t.goal).includes(query.get("q") ?? ""),
+    );
+  }
+
+  private write(method: string, path: string, body: Row) {
+    if (path === "/api/auth/login") {
+      if (!body.token) return refuse(401, "unauthorized", "bad token");
+      this.signedIn = true;
+      return json(this.get("/api/auth/session"));
+    }
+    if (!this.signedIn) return refuse(401, "unauthorized", "log in first");
+    const [, , kind = "", id = "", part = "", ...rest] = path.split("/").map(decodeURIComponent);
+    switch (`${method} ${kind}${part ? `/${part}` : ""}`) {
+      case "POST asks/answer":
+        return json(this.answer(id, body as AskAnswer));
+      case "POST tasks":
+        return json(this.openTask(body as unknown as TaskCreate), 201);
+      case "PATCH tasks":
+        return json(this.changeTask(id, body as Partial<Task>));
+      case "POST sessions/messages":
+        return json(this.take(id, String(body.text)), 202);
+      case "POST sessions/read":
+        return json(this.changeSession(id, { unread: !body.read }));
+      case "POST sessions/stop":
+        return json(this.changeSession(id, { status: "idle", open_asks: [] }));
+      case "PATCH sessions":
+        return json(this.changeSession(id, body as Partial<Session>));
+      case "POST outputs/comments":
+        return json(this.comment(id, body as { version?: number; comments: OutputComment[] }), 201);
+      case "POST agents/forgotten-memories":
+        return json(this.forget(id, body.files as string[]));
+      case "PUT owner":
+        return json(this.lay(path, { body_md: body.content }));
+      case "PATCH agents":
+        return json(this.changeBot(id, body));
+      case "PATCH agents/plugins":
+        return json(this.grant(id, rest[0]!, body as { on?: boolean; actions?: Record<string, ActionMode>; values?: Row }));
+      case "POST outputs/versions":
+        return json(this.saveOutput(id, body as { text?: string; restore?: number }), 201);
+      case "PUT plugins/settings":
+        return json(this.saveSettings(path, body));
+      case "POST plugins/enable":
+      case "POST plugins/disable":
+        return json(this.lay(`/api/plugins/${id}`, { enabled: part === "enable" }));
+    }
+    if (method === "DELETE") return this.remove(path);
+    if ((method === "PUT" || method === "PATCH") && this.read(path, new URLSearchParams()).status === 200) {
+      return json(this.lay(path, body));
+    }
+    return refuse(404, "not_found", `the mock world does not take ${method} ${path}`);
+  }
+
+  private remove(path: string) {
+    const cut = path.lastIndexOf("/");
+    const id = decodeURIComponent(path.slice(cut + 1));
+    const list = this.answers[path.slice(0, cut)] as Partial<Items<Row>> | undefined;
+    if (list?.items) list.items = list.items.filter((r) => (r.id ?? r.file) !== id);
+    delete this.answers[path];
+    return nothing();
+  }
+
+  private saveSettings(path: string, values: Row): PluginSettings {
+    const now = this.get<PluginSettings>(path);
+    const secret = new Set((now.secret_fields ?? []).map((f) => f.key));
+    const configured = new Set(now.secrets_configured);
+    const kept: Row = { ...now.values };
+    for (const [key, value] of Object.entries(values)) {
+      if (!secret.has(key)) kept[key] = value ?? now.fields?.find((f) => f.key === key)?.default;
+      else if (value) configured.add(key);
+      else configured.delete(key);
+    }
+    return this.change<PluginSettings>(path, { values: kept as PluginSettings["values"], secrets_configured: [...configured] });
+  }
+
+  private changeBot(id: string, { persona, ...fields }: Row): AgentDetail {
+    const bot = this.lay<AgentDetail>(`/api/agents/${id}`, fields as Partial<AgentDetail>);
+    if (persona === undefined) return bot;
+    return this.change<AgentDetail>(`/api/agents/${id}`, { soul: { ...bot.soul!, body_md: String(persona) } });
+  }
+
+  private forget(botId: string, files: string[]) {
+    const path = `/api/agents/${botId}/memories`;
+    const now = this.get<MemoryList>(path);
+    const items = now.items.filter((m) => !files.includes(m.file));
+    this.change<MemoryList>(path, { items, total: items.length });
+    return { forgotten: now.items.length - items.length };
+  }
+
+  private grant(botId: string, pluginId: string, set: { on?: boolean; actions?: Record<string, ActionMode>; values?: Row }): AgentPlugin {
+    const list = this.get<Items<AgentPlugin>>(`/api/agents/${botId}/plugins`);
+    const now = list.items.find((p) => p.plugin_id === pluginId)!;
+    const next: AgentPlugin = {
+      ...now,
+      on: set.on ?? now.on,
+      actions: now.actions.map((a) => ({ ...a, mode: set.actions?.[a.id.slice(pluginId.length + 1)] ?? a.mode })),
+      values: { ...now.values, ...set.values } as AgentPlugin["values"],
+    };
+    list.items = list.items.map((p) => (p === now ? next : p));
+    return next;
+  }
+
+  private answer(askId: string, given: AskAnswer) {
+    const open = this.get<Items<Ask>>("/api/asks");
+    const asked = open.items.find((a) => a.id === askId)!;
+    const option = given.option_index;
+    const ask: Ask = {
+      ...asked,
+      state: "answered",
+      answered_at: this.now(),
+      answer: option === undefined ? { kind: "text", text: given.text } : { kind: "option", option_index: option, text: given.text },
+    };
+    open.items = open.items.filter((a) => a.id !== askId);
+    const overview = this.get<Overview>("/api/overview");
+    this.set("/api/overview", { ...overview, open_asks: open.items });
+    this.change<Tree>("/api/tree", { open_ask_count: open.items.length });
+    this.emit("asks", "upsert", ask);
+    if (this.answers[`/api/tasks/${ask.session_id}`]) this.changeTask(ask.session_id, { state: "running" });
+    if (this.answers[`/api/sessions/${ask.session_id}/entries`]) {
+      if (given.text !== undefined) this.say(ask.session_id, { speaker: OWNER, text: given.text, ask_id: askId });
+      this.goOn(ask.session_id);
+    }
+    return { ask, sessions: [] };
+  }
+
+  private openTask(asked: TaskCreate): Task {
+    const id = `k-new-${++this.made}`;
+    const bot = asked.bot_id ?? "main";
+    const at = this.now();
+    const task: Task = {
+      id,
+      title: asked.title ?? asked.prompt.slice(0, 20),
+      goal: asked.prompt,
+      bot_id: bot,
+      state: "running",
+      seen: true,
+      pinned: false,
+      archived: false,
+      project_id: asked.project_id ?? null,
+      result: null,
+      workers: [],
+      outputs: [],
+      created_at: at,
+      updated_at: at,
+    };
+    const main = this.get<Session>("/api/sessions/dm-main");
+    const actor = this.get<Items<Session>>("/api/sessions").items.find((s) => s.agent_id === bot)?.actor ?? main.actor;
+    const session = { ...main, id, title: task.title, actor, agent_id: bot, main_chat: false, thing_id: id, root_session_id: id, created_at: at, updated_at: at, unread: false };
+    for (const part of ["outputs", "views", "memories", "action-runs"]) this.set(`/api/sessions/${id}/${part}`, { items: [] });
+    this.set(`/api/sessions/${id}/entries`, { items: [], next_cursor: null, prev_cursor: null });
+    this.set(`/api/sessions/${id}`, session);
+    this.set(`/api/tasks/${id}`, task);
+    this.get<Items<Session>>("/api/sessions").items.unshift(session);
+    this.get<Items<Task>>("/api/tasks").items.unshift(task);
+    this.emit("tasks", "upsert", task);
+    this.take(id, asked.prompt);
+    return task;
+  }
+
+  /** The owner's message goes in, and the Bot goes on. */
+  private take(sessionId: string, text: string) {
+    const entry = this.say(sessionId, { speaker: OWNER, text });
+    this.goOn(sessionId);
+    return { entry };
+  }
+
+  /** The Bot works for a moment, and its words stream in. */
+  private goOn(sessionId: string) {
+    const { actor } = this.changeSession(sessionId, { status: "running" });
+    const half = Math.ceil(REPLY.length / 2);
+    [REPLY.slice(0, half), REPLY.slice(half)].forEach((piece, i) =>
+      this.later(i + 1, () =>
+        this.emit(`session:${sessionId}`, "upsert", { session_id: sessionId, partial: { type: "said", text: piece }, reset: i === 0 }),
+      ),
+    );
+    this.later(3, () => {
+      this.say(sessionId, { speaker: actor, text: REPLY });
+      this.changeSession(sessionId, { status: "idle" });
+      if (this.answers[`/api/tasks/${sessionId}`]) this.changeTask(sessionId, { state: "done", result: REPLY, seen: false, done_at: this.now() });
+    });
+  }
+
+  private comment(outputId: string, { comments }: { version?: number; comments: OutputComment[] }) {
+    const output = this.get<OutputDetail>(`/api/outputs/${outputId}`);
+    const text = comments.map((c) => c.text).join("\n");
+    return this.take(output.session_id, `关于「${output.title}」：${text}`);
+  }
+
+  /** A new version of an output: words given, or those of an older one. */
+  saveOutput(outputId: string, { text, restore }: { text?: string; restore?: number }): OutputDetail {
+    const path = `/api/outputs/${outputId}`;
+    const now = this.get<OutputDetail>(path);
+    const from = now.versions.find((v) => v.version === (restore ?? now.version))!;
+    const version = now.version + 1;
+    const file = `${outputId}-${version}`;
+    this.files[file] = text ?? this.files[from.url.split("/").pop()!]!;
+    const made = { ...from, version, from_version: restore ?? null, created_at: this.now(), url: `/files/${file}` };
+    const next = this.change<OutputDetail>(path, { version, versions: [...now.versions, made] });
+    this.emit("outputs", "upsert", { id: outputId, session_id: now.session_id } as Output);
+    return next;
+  }
+
+  private snapshot(topic: string): unknown {
+    if (topic === "tree" || topic === "overview") return this.get(`/api/${topic}`);
+    if (topic === "asks") return this.get<Items<Ask>>("/api/asks").items;
+    if (topic === "sessions") return this.get("/api/sessions");
+    if (topic === "tasks") return { items: this.tasks(new URLSearchParams({ following: "true" })) };
+    const id = topic.replace(/^session:/, "");
+    const session = this.answers[`/api/sessions/${id}`];
+    return session && { session, ...this.get<Items<SessionEntry>>(`/api/sessions/${id}/entries`) };
+  }
+
+  private live(): WebSocketHandler {
+    return ws.link(/\/api\/live$/).addEventListener("connection", ({ client }) => {
+      const topics = new Set<string>();
+      const send = (message: unknown) => client.send(JSON.stringify(message));
+      const off = this.onFrame((frame) => topics.has(frame.topic) && send(frame));
+      client.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as LiveClientMessage;
+        if (message.op === "ping") send({ op: "pong" });
+        if (message.op === "unsubscribe") message.topics.forEach((t) => topics.delete(t));
+        if (message.op !== "subscribe") return;
+        for (const topic of message.topics) {
+          topics.add(topic);
+          const data = this.snapshot(topic);
+          if (data !== undefined) send({ topic, op: "snapshot", data });
+        }
+      });
+      client.addEventListener("close", off);
+    });
+  }
+}

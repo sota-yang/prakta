@@ -1,8 +1,0 @@
-{
-  "id": "custom-panel",
-  "title": "自定义面板",
-  "data": {
-    "type": "markdown",
-    "text": "## 面板\n插件交回的 Markdown。"
-  }
-}

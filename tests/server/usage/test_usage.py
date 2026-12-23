@@ -59,7 +59,7 @@ async def test_today_breakdowns(usage: Usage) -> None:
     today = usage.today()
     await seed(usage, today)
 
-    assert await usage.today_tokens() == 2000 + 4000 + 12_000 + 7
+    assert await usage.day_tokens(usage.today()) == 2000 + 4000 + 12_000 + 7
     assert await usage.by_actor(today) == [
         ActorTokens("worker", "cc", 12_000),
         ActorTokens("agent", "cs", 4000),
@@ -106,7 +106,7 @@ async def test_cumulative_worker_totals_count_only_their_growth(usage: Usage, db
             at=at(today),
         )
 
-    assert await usage.today_tokens() == 2500
+    assert await usage.day_tokens(usage.today()) == 2500
     async with db.transaction() as conn:
         rows = await (
             await conn.execute(
@@ -139,7 +139,7 @@ async def test_per_call_usage_then_the_session_total_counts_once(usage: Usage) -
         run_id="run-3",
         at=at(today),
     )
-    assert await usage.today_tokens() == 1200
+    assert await usage.day_tokens(usage.today()) == 1200
 
 
 async def test_rollup_day_rebuilds_from_raw_records(usage: Usage, db: Database) -> None:
@@ -162,7 +162,7 @@ async def test_rollup_day_rebuilds_from_raw_records(usage: Usage, db: Database) 
 
 async def test_an_idle_day_is_zero(usage: Usage) -> None:
     today = usage.today()
-    assert await usage.today_tokens() == 0
+    assert await usage.day_tokens(usage.today()) == 0
     assert await usage.by_day(today - timedelta(1), today) == [
         DayTokens(today - timedelta(1), 0),
         DayTokens(today, 0),

@@ -21,8 +21,6 @@ from .machine import Machine
 
 #: Every reasoning effort a model may name, weakest first.
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")
-#: The quick picks a worker may mark a model for (:attr:`ModelInfo.tier`).
-TIERS = ("fast", "balanced", "deep")
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,8 +36,6 @@ class ModelInfo:
     description: str = ""
     #: What the engine uses when no effort is picked; "" when unknown.
     default_effort: str = ""
-    #: The quick pick this model serves, one of :data:`TIERS`, or "".
-    tier: str = ""
 
 
 @dataclass(frozen=True, slots=True)

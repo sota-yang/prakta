@@ -1,9 +1,0 @@
-{
-  "op": "subscribe",
-  "topics": [
-    "tree",
-    "overview",
-    "asks",
-    "session:w502"
-  ]
-}

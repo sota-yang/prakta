@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import posixpath
@@ -10,12 +11,13 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any, LiteralString
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from prakta import Facade
+from prakta import Facade, config
 from prakta.db import Database, notify
 from prakta.live import Live
 from prakta.machines import MachineError, MachineHandle, Machines
@@ -23,6 +25,7 @@ from prakta.machines import MachineError, MachineHandle, Machines
 from . import github, gitops
 from .errors import ProjectError
 from .gitops import git, out
+from .notes import read_notes, write_notes
 from .shapes import (
     build_tree,
     change_stat,
@@ -121,7 +124,7 @@ class Projects(Facade):
     the repo's ``.worktreeinclude`` are copied from the main checkout. Every
     git and file operation runs through the machine's
     :class:`~prakta.machines.MachineHandle`, so remote machines behave like
-    the main one; this block never touches the local filesystem.
+    the main one; the local filesystem holds only a project's notes.
 
     Ids: a project id is its name slug, suffixed with the short id when the
     name is taken; a branch id is ``<project id>/<branch name>``. Refusals
@@ -131,10 +134,13 @@ class Projects(Facade):
 
     dependencies = (Database, Machines, Live)
 
-    def __init__(self, db: Database, machines: Machines, live: Live) -> None:
+    def __init__(
+        self, db: Database, machines: Machines, live: Live, data_dir: Path | None = None
+    ) -> None:
         self.db = db
         self.machines = machines
         self.live = live
+        self.data_dir = data_dir or config.data_dir()
         #: Async callbacks ``(branch_id) -> None`` after a branch row is deleted.
         self._branch_deleted_listeners: list[Any] = []
         #: Async callbacks ``(project_id) -> None`` after a project is deleted.
@@ -178,6 +184,17 @@ class Projects(Facade):
             if project["id"] == project_id:
                 return {**project, "branches": await self.list_branches(project_id)}
         raise ProjectError("not_found", f"no project {project_id}")
+
+    async def notes(self, project_id: str) -> str:
+        """What Bots and Workers are told about the project (Markdown)."""
+        await self._project(project_id)
+        return await asyncio.to_thread(read_notes, self.data_dir, project_id)
+
+    async def save_notes(self, project_id: str, text: str) -> str:
+        """Replace the notes. Raises :class:`ValueError` for ones too long."""
+        await self._project(project_id)
+        await asyncio.to_thread(write_notes, self.data_dir, project_id, text)
+        return await self.notes(project_id)
 
     async def create_project(self, spec: dict[str, Any]) -> dict[str, Any]:
         """Add a project on a machine (default: the main machine).

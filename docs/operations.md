@@ -35,12 +35,13 @@ unless lingering is on: `loginctl enable-linger $USER`. Logs:
 
 Another machine: install the daemon package (`uv tool install ./machine`
 from a checkout), then `prakta-machine install --server <url> --token <join
-token>`. In **Settings → Machines → Add a machine**, edit the server URL before
-copying the command: it defaults to the web origin, but a remote daemon cannot
-use a `127.0.0.1` address or a local Vite proxy. Use the scheme, host and port
-the daemon can reach, with no path. The generated command installs and starts
-`prakta-machine.service`; the page also shows the foreground `join` command
-and the legacy one-line installer when the server supplies one.
+token>`. **设置 → 机器 → 接入一台机器** writes that command: check the address
+it offers first, which must be one the other machine can open (scheme, host and
+port, no path, not `127.0.0.1`). The token in it works once.
+
+Optional, on the server: `soffice` (LibreOffice) and `pdftoppm` (poppler) let
+the bundled slides plugin show `.pptx` and PDF outputs as pages. Without them a
+`.pptx` is drawn from its texts and a PDF can only be downloaded.
 
 ## Upgrade and roll back
 
@@ -76,8 +77,8 @@ prakta ops status --json   # stable fields for scripts
 It reports the running package version, checkout commit when applicable, a
 real `SELECT 1` database probe, `prakta.service` active/enabled and linger, the main daemon's reported
 protocol/version/last heartbeat, and the latest completed backup's time, age
-and whether its dump/data archive are present. The web **About** page shows
-the same health data. A probe the CLI cannot perform is `unknown`; in
+and whether its dump/data archive are present. **设置 → 更新和备份** shows
+the backup and the version. A probe the CLI cannot perform is `unknown`; in
 particular, the standalone CLI cannot see the API process's live socket, so
 its daemon connection state is `unknown` rather than “online”. With the
 database unavailable, the backup directory setting and daemon row are also

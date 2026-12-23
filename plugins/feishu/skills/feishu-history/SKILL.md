@@ -3,7 +3,7 @@ name: feishu-history
 description: 以机器人身份用 lark-cli 读取、搜索 Prakta 机器人所在飞书 / Lark 聊天里更早的消息。需要这段对话之前在飞书里说过什么，或要找某条消息时用。
 ---
 
-# Feishu history and search (as the bot)
+# 飞书聊天里更早的消息
 
 Use the official `lark-cli` with the profile `prakta-feishu` (the Feishu
 plugin sets it up with the bot's credentials) and `--as bot`. Always pass

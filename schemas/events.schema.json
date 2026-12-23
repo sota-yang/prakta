@@ -262,7 +262,7 @@
       "additionalProperties": false,
       "required": ["action"],
       "properties": {
-        "action": { "type": "string" },
+        "action": { "type": "string", "description": "Its name in the plugin; the API answers with the action's id." },
         "input": { "type": "object", "additionalProperties": true },
         "label": { "type": "string" }
       }

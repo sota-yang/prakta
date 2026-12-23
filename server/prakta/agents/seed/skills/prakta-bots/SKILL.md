@@ -1,6 +1,6 @@
 ---
 name: prakta-bots
-description: 新建或修改 Bot 和它的定时任务。主人的消息以「新建 Bot：」「编辑 Bot「名字」（id）：」「新建定时任务（Bot「名字」，id）：」「编辑定时任务「标题」（id）：」开头，或让你建一个 Bot、改某个 Bot 的说明、模型、颜色、渠道或定时任务时用。
+description: 新建或修改 Bot 和它的定时任务。主人让你建一个 Bot，或改某个 Bot 的说明、模型、颜色、渠道或定时任务时用。
 ---
 # 新建和修改 Bot
 
@@ -23,7 +23,7 @@ CLI 里的 `agent` 就是 Bot。命令写法见 `prakta-cli` 技能的「Bot、�
 
 ## 修改 Bot
 
-消息里括号中的 id 就是要改的 Bot。先用 `$P agent show <id>` 看它现在的 SOUL.md（需要时
+先用 `$P agent list` 找到它的 id，再用 `$P agent show <id>` 看它现在的 SOUL.md（需要时
 再看 `schedule list`、`binding list`），用一两句话说明打算怎么改，主人同意后再改。
 
 - 名字、描述、模型、颜色：`$P agent update <id> --name … --description … --model … --color …`

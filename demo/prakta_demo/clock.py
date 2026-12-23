@@ -5,7 +5,7 @@ instance would show the whole world as having just happened. This step
 rewrites the timestamps written while seeding: whatever a wake's processing
 wrote lands at that wake's world time (plus how long into its processing it
 was written, capped before the next wake), and the whole timeline is shifted
-so the world's "now" is the moment seeding finished. Ages ("1 小时 2 分"),
+to end today (see ``moved``). Ages ("1 小时 2 分"),
 today/earlier splits and orderings then read as in the world.
 
 It is demo-only and writes the database directly: no product block offers a
@@ -15,8 +15,10 @@ way to rewrite history, nor should one.
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from psycopg import sql
@@ -105,21 +107,28 @@ def _case(
     return sql.SQL("CASE {} ELSE {} END").format(sql.SQL(" ").join(whens), column)
 
 
+def moved(world: Mapping[str, Any]) -> tuple[datetime, float]:
+    """The world's "now" on the real timeline, and how far that moves it.
+
+    Whole calendar days, so that its wall-clock times stay on the real today;
+    less where it would end in the future, which nothing said later could
+    come after."""
+    clock = world["_meta"]["clock"]
+    tz = ZoneInfo(str(clock.get("timezone_assumed", "Asia/Shanghai")).split()[0])
+    ends = datetime.fromisoformat(clock["now"])
+    real = datetime.now(tz)
+    days = (real.date() - ends.astimezone(tz).date()).days * 86400.0
+    shift = min(days, real.timestamp() - ends.timestamp())
+    return datetime.fromtimestamp(ends.timestamp() + shift, tz), shift
+
+
 async def backdate(seed: Seed, marks: list[tuple[float, str]]) -> None:
-    tz = ZoneInfo(
-        str(seed.world["_meta"]["clock"].get("timezone_assumed", "Asia/Shanghai")).split()[0]
-    )
-    world_now_dt = datetime.fromisoformat(seed.world["_meta"]["clock"]["now"])
-    world_now = world_now_dt.timestamp()
-    parts = segments(marks, world_now, tz)
+    clock = seed.world["_meta"]["clock"]
+    tz = ZoneInfo(str(clock.get("timezone_assumed", "Asia/Shanghai")).split()[0])
+    parts = segments(marks, datetime.fromisoformat(clock["now"]).timestamp(), tz)
     if not parts:
         return
-    # Move whole calendar days so the world's wall-clock times (14:xx) are
-    # preserved on the real today, instead of shifting by the seed's elapsed
-    # seconds which would stamp everything at seeding time (17:xx).
-    world_day = world_now_dt.astimezone(tz).date()
-    real_day = datetime.now(tz).date()
-    shift = (real_day - world_day).days * 86400
+    _, shift = moved(seed.world)
     async with seed.container.db.transaction() as conn:
         columns = await (
             await conn.execute(

@@ -5,8 +5,6 @@ import { defineConfig } from "vitest/config";
 // the production build ships no public dir.
 const mock = process.env.VITE_PRAKTA_MOCK === "1";
 
-// The gallery (gallery.html) is a dev-only entry: it is served by `vite dev`
-// but intentionally absent from the production rollup inputs below.
 export default defineConfig({
   plugins: [react()],
   publicDir: mock ? "mock-public" : false,
@@ -18,13 +16,6 @@ export default defineConfig({
           "/api": { target: "http://127.0.0.1:7820", ws: true },
           "/files": { target: "http://127.0.0.1:7820" },
         },
-  },
-  build: {
-    rollupOptions: {
-      input: {
-        main: new URL("./index.html", import.meta.url).pathname,
-      },
-    },
   },
   test: {
     environment: "jsdom",

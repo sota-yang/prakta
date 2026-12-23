@@ -53,7 +53,7 @@ class Feeds:
 
 
 def context(tmp_path: Path, **settings: object) -> prakta_sdk.PluginContext:
-    values = {"sources": f"{RSS_URL}\n{ATOM_URL}\n", "limit": 4, "refresh_minutes": 60}
+    values = {"sources": [RSS_URL, ATOM_URL], "limit": 4, "refresh_minutes": 60}
     values.update(settings)
     return prakta_sdk.PluginContext(name="news", settings=values, data_dir=str(tmp_path))
 
@@ -151,10 +151,10 @@ async def test_a_feed_that_is_down_keeps_what_it_last_had(tmp_path: Path) -> Non
 async def test_no_sources_or_a_page_that_is_not_a_feed(tmp_path: Path) -> None:
     feeds = Feeds()
     read = reader(feeds)
-    assert await read(context(tmp_path, sources="")) == prakta_sdk.Rows()
+    assert await read(context(tmp_path, sources=[])) == prakta_sdk.Rows()
     assert feeds.requests == []
 
-    shape = await read(context(tmp_path, sources="https://example.com/page"))
+    shape = await read(context(tmp_path, sources=["https://example.com/page"]))
     assert shape == prakta_sdk.Rows()
     cached = json.loads((tmp_path / "feeds.json").read_text())["feeds"]
     assert cached["https://example.com/page"]["error"] == (

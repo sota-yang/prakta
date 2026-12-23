@@ -85,7 +85,7 @@
  "agents": [
   {
    "id": "main",
-   "name": "我的助理",
+   "name": "主 Bot",
    "icon": "person",
    "color": "violet",
    "color_label": "紫",
@@ -93,18 +93,18 @@
    "model": "deepseek-v4.1-flash",
    "is_owner_assistant": true,
    "order": 0,
-   "description_ui": "你的助理。网页、Telegram、飞书跟它说的是同一段对话",
+   "description_ui": "你的主 Bot。网页、Telegram、飞书跟它说的是同一段对话",
    "soul": {
     "path": "agents/main/SOUL.md",
     "changed": "12-15",
-    "frontmatter_raw": "name: 我的助理\ndescription: 主人的助理\nmodel: deepseek-v4.1-flash\ncolor: violet",
+    "frontmatter_raw": "name: 主 Bot\ndescription: 主人的 Bot\nmodel: deepseek-v4.1-flash\ncolor: violet",
     "frontmatter": {
-     "name": "我的助理",
-     "description": "主人的助理",
+     "name": "主 Bot",
+     "description": "主人的 Bot",
      "model": "deepseek-v4.1-flash",
      "color": "violet"
     },
-    "body_md": "## 你是谁\n你是主人的助理。他在网页、Telegram、飞书跟你说的话是同一段对话。\n\n## 怎么办事\n- 小事自己办，办完说结果。\n- 写代码的活，在对应项目开个分支，起 Claude Code 或 Codex 去写。\n- 要合并的改动，来问他之前，在同一个分支换一个工人再看一遍，只看不改。\n- 影响大的先问他，只说问题、怎么改、影响。"
+    "body_md": "## 你是谁\n你是主人的 Bot。他在网页、Telegram、飞书跟你说的话是同一段对话。\n\n## 怎么办事\n- 小事自己办，办完说结果。\n- 写代码的活，在对应项目开个分支，起 Claude Code 或 Codex 去写。\n- 要合并的改动，来问他之前，在同一个分支换一个 Worker再看一遍，只看不改。\n- 影响大的先问他，只说问题、怎么改、影响。"
    },
    "memory": {
     "dir": "agents/main/memory/",
@@ -1254,7 +1254,7 @@
   {
    "agent_id": "main",
    "kind": "dm",
-   "title": "我的助理",
+   "title": "主 Bot",
    "id": "main",
    "state": "idle",
    "time_display": "14:32",
@@ -2691,7 +2691,7 @@
      "id": "wrewrite#1",
      "seq": 1,
      "kind": "channel.in",
-     "from": "我的助理",
+     "from": "主 Bot",
      "from_agent": "main",
      "role": "brief_from_parent_agent",
      "text": "在 prakta 新开 skeleton 分支，搭骨架：一个进程里嵌 noeta，挂上它的接口；Postgres 存储；先出 Agent、绑定、一件事三张表。",
@@ -2795,7 +2795,7 @@
      "id": "wnoeta#1",
      "seq": 1,
      "kind": "channel.in",
-     "from": "我的助理",
+     "from": "主 Bot",
      "from_agent": "main",
      "role": "brief_from_parent_agent",
      "text": "给 noeta 加一个口子：插件除了往一段对话里放状态条和小组件，还能交一组数据给首页，外壳来画成卡片。",
@@ -2904,6 +2904,94 @@
       }
      ],
      "live": true
+    }
+   ]
+  },
+  {
+   "worker": "cc",
+   "project_id": "relaydesk",
+   "branch": "quota-reset-hint",
+   "branch_id": "relaydesk/quota-reset-hint",
+   "title": "额度页加一行重置时间",
+   "started_by": "agent",
+   "model": "claude-opus-5-5",
+   "model_source": "worker_default",
+   "effort": "高",
+   "id": "wquota",
+   "state": "idle",
+   "time_at": "2026-12-16T14:20:00+08:00",
+   "state_text": "改完了",
+   "parent_session_id": "k-quota",
+   "report": [
+    {
+     "label": "做了",
+     "text": "额度页加一行「每天 0 点重置」，按用户自己的时区显示"
+    },
+    {
+     "label": "验过",
+     "text": "make check 全过（43 个）"
+    }
+   ],
+   "events": [
+    {
+     "id": "wquota#1",
+     "seq": 1,
+     "kind": "channel.in",
+     "from": "relaydesk 客服",
+     "from_agent": "cs",
+     "role": "brief_from_parent_agent",
+     "text": "额度页上写清楚每天几点重置，按用户自己的时区显示。要的结果：测试全过，先不合并。"
+    },
+    {
+     "id": "wquota#2",
+     "seq": 2,
+     "kind": "say",
+     "agent": "cc",
+     "text": "先看额度页现在怎么写的。"
+    },
+    {
+     "id": "wquota#3",
+     "seq": 3,
+     "kind": "tool",
+     "agent": "cc",
+     "steps": [
+      {
+       "raw": "Read web/quota.tsx — 88 行",
+       "tool": "Read",
+       "args": "web/quota.tsx",
+       "output": "88 行"
+      },
+      {
+       "raw": "Edit web/quota.tsx +12 −3",
+       "tool": "Edit",
+       "args": "web/quota.tsx +12 −3",
+       "output": null
+      },
+      {
+       "raw": "Bash make check — 43 passed in 6.3s",
+       "tool": "Bash",
+       "args": "make check",
+       "output": "43 passed in 6.3s"
+      }
+     ],
+     "duration": "3 分钟"
+    },
+    {
+     "id": "wquota#4",
+     "seq": 4,
+     "kind": "ended",
+     "agent": "cc",
+     "report": [
+      {
+       "label": "做了",
+       "text": "额度页加一行「每天 0 点重置」，按用户自己的时区显示"
+      },
+      {
+       "label": "验过",
+       "text": "make check 全过（43 个）"
+      }
+     ],
+     "at": "2026-12-16T14:20:00+08:00"
     }
    ]
   }
@@ -3419,7 +3507,7 @@
    "name": "write-documents",
    "dir": "skills/",
    "path": "skills/write-documents/",
-   "scope_label": "所有 Agent 和工人",
+   "scope_label": "所有 Agent 和Worker",
    "scope": "all",
    "read_only": false,
    "description": "写报告、方案、网页、幻灯片时用",
@@ -3866,7 +3954,7 @@
   },
   {
    "id": "noeta",
-   "kind": "工人",
+   "kind": "Worker",
    "icon": "noeta",
    "name": "noeta",
    "sub": "自带",
@@ -3888,7 +3976,7 @@
   },
   {
    "id": "cc",
-   "kind": "工人",
+   "kind": "Worker",
    "icon": "cc",
    "name": "Claude Code",
    "sub": "两台机器都装了",
@@ -3961,7 +4049,7 @@
   },
   {
    "id": "codex",
-   "kind": "工人",
+   "kind": "Worker",
    "icon": "codex",
    "name": "Codex",
    "sub": "开发机上装了",
@@ -4025,7 +4113,7 @@
   },
   {
    "id": "acp",
-   "kind": "工人",
+   "kind": "Worker",
    "icon": "engine",
    "name": "ACP",
    "sub": "没开",
@@ -4284,7 +4372,7 @@
   },
   {
    "id": "m-gemini",
-   "kind": "工人",
+   "kind": "Worker",
    "icon": "engine",
    "name": "Gemini CLI",
    "desc": "在项目里起 Gemini CLI 写代码",
@@ -4294,7 +4382,7 @@
    "needs_after_install": [],
    "gives": [
     {
-     "what": "工人",
+     "what": "Worker",
      "detail": "Gemini CLI"
     }
    ],
@@ -4410,7 +4498,7 @@
    "needs_after_install": [],
    "gives": [
     {
-     "what": "写代码的助手",
+     "what": "写代码的 Worker",
      "detail": "重复调用前会停下来问"
     }
    ],
@@ -4441,7 +4529,7 @@
  ],
  "plugin_kinds": [
   "渠道",
-  "工人",
+  "Worker",
   "连接",
   "首页卡片",
   "能力"
@@ -4531,7 +4619,7 @@
       {
        "label": "早报",
        "value": "每天 09:00",
-       "note": "我的助理"
+       "note": "主 Bot"
       },
       {
        "label": "值班群工单",
@@ -4546,7 +4634,7 @@
       {
        "label": "值得你看",
        "value": "每天 12:00、18:00",
-       "note": "我的助理"
+       "note": "主 Bot"
       },
       {
        "label": "relaydesk 日报",
@@ -4556,7 +4644,7 @@
       {
        "label": "整理记忆",
        "value": "每天 04:00",
-       "note": "我的助理"
+       "note": "主 Bot"
       }
      ]
     }
@@ -4574,7 +4662,7 @@
    "source": null,
    "sections": [
     {
-     "title": "所有 Agent 和工人都有",
+     "title": "所有 Agent 和Worker都有",
      "rows": [
       {
        "label": "write-documents",
@@ -4629,7 +4717,7 @@
       },
       {
        "label": "别的机器",
-       "value": "从主机器同步；起工人时放进它自己的配置目录"
+       "value": "从主机器同步；起Worker时放进它自己的配置目录"
       }
      ]
     },
@@ -4638,7 +4726,7 @@
      "rows": [
       {
        "label": "加一个、拿掉一个",
-       "value": "跟助理说一句，或者把技能目录放进去"
+       "value": "跟 Bot 说一句，或者把技能目录放进去"
       }
      ]
     }
@@ -4868,7 +4956,7 @@
    },
    {
     "model": "deepseek-v4.1-flash",
-    "used_by_label": "我的助理、relaydesk 客服、工作、评审",
+    "used_by_label": "主 Bot、relaydesk 客服、工作、评审",
     "wan": 63
    },
    {
@@ -6370,7 +6458,7 @@
    "events": [
     {
      "kind": "channel.in",
-     "from": "我的助理",
+     "from": "主 Bot",
      "from_agent": "main",
      "text": "在 <project> 开 <branch>。",
      "t": "<idle age>"
@@ -6461,9 +6549,79 @@
     [
      "14:31",
      "main",
-     "主人在 Telegram 问助理「502 修得怎么样了」；助理向 cs-group 发消息、收到回复、转述，并带出 a502 的迷你卡片"
+     "主人在 Telegram 问主 Bot「502 修得怎么样了」；主 Bot 向 cs-group 发消息、收到回复、转述，并带出 a502 的迷你卡片"
     ]
    ]
+  }
+ ],
+ "tasks": [
+  {
+   "id": "k-feedback",
+   "agent_id": "cs",
+   "title": "整理上周的用户反馈",
+   "text": "把上周群里和私聊里的反馈整理成一份，按多少人提到排个序",
+   "at": "2026-12-16T10:20:00+08:00",
+   "seen": true,
+   "steps": [
+    {
+     "tool": "Bash",
+     "args": "prakta conversation search 反馈 --since 7d",
+     "output": "14 条"
+    }
+   ],
+   "say": "整理好了：14 条归成 5 类，问得最多的是额度什么时候重置。建议先把重置时间写清楚。",
+   "output": {
+    "name": "上周用户反馈.md",
+    "text": "# 上周用户反馈\n\n群里和私聊一共 14 条，归成 5 类，按提到的人数排。\n\n| 说的是什么 | 几个人 | 现在怎么样 |\n|---|---|---|\n| 额度什么时候重置，看不出来 | 6 | 正在加提示 |\n| 中午报 502 | 4 | 已经修好 |\n| 发票要手动要 | 2 | 还没做 |\n| 想要按天的用量明细 | 1 | 还没做 |\n| 文档里的地址是旧的 | 1 | 已经改了 |\n\n## 建议先做\n\n1. **额度页写清楚重置时间**，问的人最多，改动小。\n2. 开完票自动发邮件，每周能少回两三次。\n"
+   }
+  },
+  {
+   "id": "k-traffic",
+   "agent_id": "main",
+   "title": "做一页一周请求量",
+   "text": "把 relaydesk 这一周的请求量做成一页，我要发给合伙人看",
+   "at": "2026-12-16T13:50:00+08:00",
+   "steps": [
+    {
+     "tool": "Bash",
+     "args": "relaydesk stats --days 7",
+     "output": "41 44 22 19 47 52 38"
+    }
+   ],
+   "say": "做好了，一页图加一句说明。周三那天少一截，是 502 的缘故，写在上面了。",
+   "output": {
+    "name": "一周请求量.html",
+    "text": "<!doctype html>\n<html lang=\"zh\"><meta charset=\"utf-8\"><title>relaydesk 一周请求量</title>\n<style>\nbody{font:15px/1.6 system-ui,sans-serif;margin:40px auto;max-width:640px;padding:0 20px;color:#17231d}\nh1{font-size:22px;margin:0 0 4px}p{color:#5b6b63;margin:0 0 28px}\n.d{display:flex;align-items:center;gap:12px;margin:10px 0}.d b{width:44px;font-weight:500}\n.d i{display:block;height:14px;border-radius:0 4px 4px 0;background:#0f7a55}.d span{color:#5b6b63}\n</style>\n<h1>一周请求量</h1><p>单位：万次。周三有 1,284 次 502，修完以后恢复。</p>\n<div id=\"days\"></div>\n<script>\nconst days=[[\"周四\",41],[\"周五\",44],[\"周六\",22],[\"周日\",19],[\"周一\",47],[\"周二\",52],[\"周三\",38]];\ndocument.getElementById(\"days\").innerHTML=days.map(([d,n])=>`<div class=\"d\"><b>${d}</b><i style=\"width:${n*8}px\"></i><span>${n}</span></div>`).join(\"\");\n</script></html>\n"
+   }
+  },
+  {
+   "id": "k-quota",
+   "agent_id": "cs",
+   "project_id": "relaydesk",
+   "title": "额度页写清楚重置时间",
+   "text": "额度页上写清楚每天几点重置，问的人太多了",
+   "at": "2026-12-16T14:10:00+08:00",
+   "worker_session": "wquota",
+   "start_say": "我让 Claude Code 在单独的分支上改。",
+   "say": "在改了，改完我先看一遍再找你。",
+   "ask": {
+    "question": "额度页的提示合并吗？",
+    "title": "合并提示",
+    "options": [
+     "合并",
+     "先不合"
+    ],
+    "facts": [
+     {
+      "label": "改了",
+      "text": "额度页多一行「每天 0 点重置」，按用户自己的时区显示。"
+     },
+     {
+      "label": "影响",
+      "text": "只动一个页面，测试都过了，不用重启。"
+     }
+    ]
+   }
   }
  ]
 }

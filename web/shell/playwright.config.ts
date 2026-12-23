@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 // @ts-expect-error -- plain ESM helper shared with the visual tools
 import { findChromium } from "./visual/chromium.mjs";
 
-// Functional smoke of the shell in mock mode (schemas/examples behind MSW).
+// What needs a real browser: every page at every width, on the recorded demo
+// world (src/mock). Whole flows run against a server in e2e-real/.
 const port = Number(process.env.E2E_PORT ?? 5288);
 const executablePath = (findChromium as () => string | undefined)();
 

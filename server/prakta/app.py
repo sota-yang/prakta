@@ -135,10 +135,9 @@ class Container:
             default_model=default_model,
             default_effort=self.models.default_effort,
         )
+        self.schedules.timezone = self.usage.timezone_name or self.schedules.timezone
         await self.schedules.start()
-        await self.schedules.seed_builtin(
-            await self.noeta_host.agent_ids(), timezone=self.usage.timezone_name or None
-        )
+        await self.schedules.seed_builtin(await self.noeta_host.agent_ids())
         await self.workers.open()
         await self.asks.start()
         await self.sessions.start()
@@ -154,6 +153,7 @@ class Container:
                 self.chats.stop,
                 self.tasks.stop,
                 self.sessions.stop,
+                self.asks.stop,
                 self.workers.shutdown,
                 self.schedules.stop,
                 self.things.stop,
@@ -205,7 +205,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     noeta_host = NoetaHost(db, models)
     plugins = Plugins(db, auth, noeta_host, data_dir=config.data_dir)
     agents = Agents(db, noeta_host)
-    projects = Projects(db, machines, live)
+    projects = Projects(db, machines, live, data_dir=config.data_dir)
     things = Things(db, live)
     routing = Routing(db, noeta_host, agents, plugins, things, live)
     memories = Memories(db, noeta_host, agents, routing, live)
@@ -230,7 +230,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         plugins,
         outputs,
     )
-    tasks = Tasks(db, live, routing, things, sessions, outputs)
+    tasks = Tasks(db, live, routing, things, sessions, outputs, projects)
     schedules = Schedules(db, routing, plugins, tasks, live=live)
     ops = Ops(db, auth, config=config)
 
@@ -259,6 +259,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     # workers), and the asks block applies an approved action back through
     # the block that owns it.
     agents.register_file_change_requester(asks.create_agent_file_change_ask)
+    asks.clock = lambda: datetime.now(usage.tz)
 
     async def _apply_file_change(spec: dict[str, Any]) -> None:
         path = str(spec.get("path") or "")

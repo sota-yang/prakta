@@ -5,7 +5,7 @@ import type { paths } from "./schema.gen";
  * Auth state shared by the HTTP client, the live socket and the UI. Any 401
  * outside `/api/auth/*` flips it to `out`; a successful login flips it back.
  */
-export type AuthStatus = "unknown" | "in" | "out";
+type AuthStatus = "unknown" | "in" | "out";
 
 let authStatus: AuthStatus = "unknown";
 const authListeners = new Set<() => void>();
@@ -74,4 +74,9 @@ export function must<T>(r: { data?: T; error?: unknown; response: Response }): T
     );
   }
   return r.data;
+}
+
+/** For calls that answer with nothing (204): throws what `must` throws. */
+export function done(r: { error?: unknown; response: Response }): void {
+  if (!r.response.ok) must({ error: r.error ?? {}, response: r.response });
 }

@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from noeta.toolkit.notices import NOTICE_GUARD
+
 from prakta.asks import classify_failure, failure_wording, noeta_ask_id, worker_ask_id
 from prakta.noeta_host import TaskEvent
 from prakta.routing import without_notes
@@ -42,6 +44,7 @@ _ATTR = re.compile(r"([a-z_]+)=\"([^\"]*)\"")
 _OWNER_VIA = re.compile(r"\n\n\(sent by your owner via ([^)]+)\)\s*$")
 _MAIN_ARGS = ("command", "file_path", "path", "pattern", "url", "query", "description", "prompt")
 _WORKER_TAIL = re.compile(r"\s*" + re.escape(WORKER_TAIL).replace(r"\{\}", r"[^\n]+") + r"\s*$")
+_NOTICE_FIELD = re.compile(r"<(status|summary)>(.*?)</\1>", re.S)
 _EMPHASIS = re.compile(r"(\*\*|__)(.+?)\1")
 _HEADING = re.compile(r"^#{1,6}\s+", re.M)
 
@@ -438,6 +441,9 @@ class ConversationTimeline:
         delivery: Mapping[str, Any] | None,
     ) -> None:
         text = without_notes(text)
+        if text.startswith(NOTICE_GUARD):
+            self._note(turn, at, _background_note(text), icon="clock")
+            return
         kind = cause.kind if cause else str((delivery or {}).get("cause_kind") or "")
         speaker = (delivery or {}).get("speaker") or (cause.speaker if cause else None)
         chat = self.conv.chat
@@ -716,6 +722,19 @@ class ConversationTimeline:
                 "side_talk": self.conv.chat or self._agent_side(),
             },
         )
+
+
+def _background_note(notice: str) -> str:
+    """noeta's notice to the agent that what it left running ended or
+    has something to say, in a line for the owner."""
+    said = {tag: html.unescape(body) for tag, body in _NOTICE_FIELD.findall(notice)}
+    summary = said.get("summary", "")
+    named = re.search(r'"(.+)"', summary)
+    what = f"后台的「{named.group(1)}」" if named else "后台的一件事"
+    return {
+        "completed": f"{what}跑完了",
+        "": f"{what}有新消息",
+    }.get(said.get("status", ""), f"{what}没跑完")
 
 
 def ask_extra(ask: Mapping[str, Any] | None) -> dict[str, Any]:

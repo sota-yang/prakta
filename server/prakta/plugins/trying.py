@@ -21,7 +21,7 @@ import prakta_sdk
 from . import manifest as mf
 from .discovery import NAME, Found, from_directory
 from .loading import Loaded, LoadError, Made, load, unload
-from .parts import action_result, shape_json
+from .parts import action_result, shape_json, starters
 from .settings import InvalidSettings, check_input, resolve, split
 
 _STARTER = resources.files(__package__).joinpath("starter")
@@ -138,7 +138,7 @@ async def try_part(
                 text, shape = action_result(
                     await run(context, check_input(entry.get("input") or (), values))
                 )
-                return {"text": text, "shape": _checked(shape)}
+                return {"text": text, "shape": _checked(shape, found.manifest)}
             if kind == "models":
                 source = await run(context)
                 if not isinstance(source, prakta_sdk.ModelSource):
@@ -150,9 +150,10 @@ async def try_part(
                 opened = prakta_sdk.OpenedFile(
                     path=str(file.resolve()), name=file.name, work_dir=data_dir
                 )
-                return _checked(shape_json(await run(context, opened)))
+                return _checked(shape_json(await run(context, opened)), found.manifest)
             place: Any = (entry.get("places") or ["page"])[0]
-            return _checked(shape_json(await run(context, prakta_sdk.ViewTarget(place=place))))
+            shape = shape_json(await run(context, prakta_sdk.ViewTarget(place=place)))
+            return _checked(shape, found.manifest)
         except (PluginProblem, InvalidSettings):
             raise
         except Exception as exc:
@@ -168,11 +169,15 @@ def _shape_schema() -> jsonschema.Draft202012Validator:
     return jsonschema.Draft202012Validator({"$ref": "#/$defs/Shape", "$defs": schema["$defs"]})
 
 
-def _checked(shape: Any) -> Any:
+def _checked(shape: Any, manifest: dict[str, Any]) -> Any:
     if shape is None:
         return None
     problem = best_match(_shape_schema().iter_errors(shape))
     if problem is not None:
         where = "/".join(str(p) for p in problem.absolute_path) or "the shape"
         raise PluginProblem(f"{where}: {problem.message}")
+    declared = {entry["name"] for entry in mf.entries(manifest, "actions")}
+    for starter in starters(shape):
+        if starter["action"] not in declared:
+            raise PluginProblem(f"the manifest declares no action {starter['action']!r}")
     return shape

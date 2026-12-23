@@ -1,18 +1,17 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { api, authState, must } from "./client";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { api, authState, done, must } from "./client";
 import { patchAskEverywhere, patchUnread, putSession, qk, upsertEntry, type LiveTail } from "./liveCache";
 import type {
+  AgentDetail,
+  AgentUpdate,
   AppearanceUpdate,
   Ask,
   AskAnswer,
   BindingCreate,
   Effort,
-  PanelData,
   ProjectCreate,
   ScheduleCreate,
   ScheduleUpdate,
-  SessionCreate,
-  TaskCreate,
   SessionEntry,
   WorkerUpdate,
 } from "./types";
@@ -60,14 +59,6 @@ export function useAsk(id: string | null | undefined) {
     enabled: !!id,
     queryFn: async () => must(await api.GET("/api/asks/{askId}", { params: { path: { askId: id! } } })),
     initialData: () => (id ? findCachedAsk(qc, id) : undefined),
-  });
-}
-
-/** One ask known only by id (a search hit): from any cached list, else the server. */
-export function fetchAsk(qc: QueryClient, id: string): Promise<Ask> {
-  return qc.ensureQueryData({
-    queryKey: qk.ask(id),
-    queryFn: async () => findCachedAsk(qc, id) ?? must(await api.GET("/api/asks/{askId}", { params: { path: { askId: id } } })),
   });
 }
 
@@ -186,30 +177,6 @@ export function useSessionTrace(id: string | null | undefined) {
   });
 }
 
-export function useSessionDiff(id: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.diff(id ?? ""),
-    enabled: !!id,
-    queryFn: async () =>
-      must(await api.GET("/api/sessions/{sessionId}/diff", { params: { path: { sessionId: id! } } })),
-  });
-}
-
-export async function listWorkspaceSessions(
-  projectId: string,
-  branch: string,
-  cursor?: string | null,
-) {
-  return must(
-    await api.GET("/api/projects/{projectId}/branches/{branchName}/sessions", {
-      params: {
-        path: { projectId, branchName: branch },
-        query: { limit: 30, cursor: cursor ?? undefined },
-      },
-    }),
-  );
-}
-
 /** A project branch's diff against its base, for the workspace when no live session exists. */
 export function useBranchDiff(projectId: string | null | undefined, branch: string | null | undefined) {
   return useQuery({
@@ -241,15 +208,6 @@ export function useBranchStatus(projectId: string | null | undefined, branch: st
 
 const branchStatusKey = (projectId: string, branch: string) => ["branchStatus", projectId, branch] as const;
 
-/** A fresh status read outside a component (the delete confirmation). */
-export async function fetchBranchStatus(projectId: string, branch: string) {
-  return must(
-    await api.GET("/api/projects/{projectId}/branches/{branchName}/status", {
-      params: { path: { projectId, branchName: branch } },
-    }),
-  );
-}
-
 /** What a workspace action changed: the rail, its status and its diff. */
 function invalidateWorkspace(qc: QueryClient, projectId: string, branch: string) {
   void qc.invalidateQueries({ queryKey: qk.tree });
@@ -258,21 +216,6 @@ function invalidateWorkspace(qc: QueryClient, projectId: string, branch: string)
 }
 
 type WorkspaceRef = { projectId: string; branch: string };
-
-/** Set (or clear, with "") a workspace's display title; the git branch keeps its name. */
-export function useRenameWorkspace() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ projectId, branch, title }: WorkspaceRef & { title: string }) =>
-      must(
-        await api.PATCH("/api/projects/{projectId}/branches/{branchName}", {
-          params: { path: { projectId, branchName: branch } },
-          body: { title },
-        }),
-      ),
-    onSuccess: (_r, v) => invalidateWorkspace(qc, v.projectId, v.branch),
-  });
-}
 
 /** Stage everything in the worktree and commit it. */
 export function useCommitBranch() {
@@ -381,42 +324,6 @@ export function useSaveBranchFileContent() {
   });
 }
 
-/** The plugin panels of a session's right pane. */
-export function useSessionPanels(id: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.panels(id ?? ""),
-    enabled: !!id,
-    queryFn: async () =>
-      must(await api.GET("/api/sessions/{sessionId}/panels", { params: { path: { sessionId: id! } } })),
-  });
-}
-
-export function useSessionPanel(id: string | null | undefined, panelId: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.panel(id ?? "", panelId ?? ""),
-    enabled: !!id && !!panelId,
-    queryFn: async () =>
-      must(
-        await api.GET("/api/sessions/{sessionId}/panels/{panelId}", {
-          params: { path: { sessionId: id!, panelId: panelId! } },
-        }),
-      ) as unknown as PanelData,
-  });
-}
-
-export function useSessionFile(id: string | null | undefined, path: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.file(id ?? "", path ?? ""),
-    enabled: !!id && !!path,
-    queryFn: async () =>
-      must(
-        await api.GET("/api/sessions/{sessionId}/files/{path}", {
-          params: { path: { sessionId: id!, path: path! } },
-        }),
-      ),
-  });
-}
-
 export function useSessionPreview(id: string | null | undefined) {
   return useQuery({
     queryKey: qk.preview(id ?? ""),
@@ -425,10 +332,6 @@ export function useSessionPreview(id: string | null | undefined) {
     queryFn: async () =>
       must(await api.GET("/api/sessions/{sessionId}/preview", { params: { path: { sessionId: id! } } })),
   });
-}
-
-export function useCards() {
-  return useQuery({ queryKey: qk.cards, queryFn: async () => must(await api.GET("/api/cards")) });
 }
 
 export function useWorkers() {
@@ -494,89 +397,12 @@ export function useRepoScan(machineId: string | null | undefined) {
   });
 }
 
-export function useAgentThings(id: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.agentThings(id ?? ""),
-    enabled: !!id,
-    queryFn: async () =>
-      must(await api.GET("/api/agents/{agentId}/things", { params: { path: { agentId: id! } } })),
-  });
-}
-
 /** One Bot's profile: SOUL header fields plus its tools and what a turn loads. */
 export function useAgentDetail(id: string | null | undefined) {
   return useQuery({
     queryKey: qk.agent(id ?? ""),
     enabled: !!id,
     queryFn: async () => must(await api.GET("/api/agents/{agentId}", { params: { path: { agentId: id! } } })),
-  });
-}
-
-/** The chats routed to one Bot. */
-export function useAgentBindings(id: string | null | undefined) {
-  return useQuery({
-    queryKey: [...qk.bindings, "agent", id ?? ""] as const,
-    enabled: !!id,
-    queryFn: async () => must(await api.GET("/api/bindings", { params: { query: { agent_id: id! } } })),
-    staleTime: 60_000,
-  });
-}
-
-/** How full a conversation's last model call was; refetched as its status moves. */
-export function useSessionContext(id: string | null | undefined, status?: string) {
-  return useQuery({
-    queryKey: [...qk.sessionContext(id ?? ""), status ?? ""] as const,
-    enabled: !!id,
-    queryFn: async () =>
-      must(await api.GET("/api/sessions/{sessionId}/context", { params: { path: { sessionId: id! } } })),
-  });
-}
-
-export function useAgentFiles(id: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.agentFiles(id ?? ""),
-    enabled: !!id,
-    queryFn: async () =>
-      must(await api.GET("/api/agents/{agentId}/files", { params: { path: { agentId: id! } } })),
-  });
-}
-
-export function useAgentFile(id: string | null | undefined, fileId: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.agentFile(id ?? "", fileId ?? ""),
-    enabled: !!id && !!fileId,
-    queryFn: async () =>
-      must(
-        await api.GET("/api/agents/{agentId}/files/{fileId}", {
-          params: { path: { agentId: id!, fileId: fileId! } },
-        }),
-      ),
-  });
-}
-
-export function useAgentFileHistory(id: string | null | undefined, fileId: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.agentFileHistory(id ?? "", fileId ?? ""),
-    enabled: !!id && !!fileId,
-    queryFn: async () =>
-      must(
-        await api.GET("/api/agents/{agentId}/files/{fileId}/history", {
-          params: { path: { agentId: id!, fileId: fileId! } },
-        }),
-      ),
-  });
-}
-
-export function useAgentFileCommit(id: string, fileId: string, commitId: string) {
-  return useQuery({
-    queryKey: [...qk.agentFileHistory(id, fileId), commitId] as const,
-    staleTime: Infinity,
-    queryFn: async () =>
-      must(
-        await api.GET("/api/agents/{agentId}/files/{fileId}/history/{commitId}", {
-          params: { path: { agentId: id, fileId, commitId } },
-        }),
-      ),
   });
 }
 
@@ -708,23 +534,6 @@ export function useUpdateSession() {
   });
 }
 
-const targetQuery = (text: string) => ({
-  queryKey: ["sessionTarget", text] as const,
-  queryFn: async () => must(await api.POST("/api/sessions/target", { body: { text } })),
-  staleTime: Infinity,
-  retry: false,
-});
-
-/** Who should take a new conversation about `text`; the last suggestion stays while the next one is on its way. */
-export function useSessionTarget(text: string) {
-  return useQuery({ ...targetQuery(text), enabled: text.length > 0, placeholderData: keepPreviousData });
-}
-
-export function useFetchSessionTarget() {
-  const qc = useQueryClient();
-  return (text: string) => qc.fetchQuery(targetQuery(text));
-}
-
 export function useStopSession() {
   const qc = useQueryClient();
   return useMutation({
@@ -744,29 +553,6 @@ export function useMarkRead() {
   });
 }
 
-export function useCreateSession() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: SessionCreate) => must(await api.POST("/api/sessions", { body })),
-    onSuccess: (s) => {
-      putSession(qc, s);
-      void qc.invalidateQueries({ queryKey: qk.tree });
-      void qc.invalidateQueries({ queryKey: qk.overview });
-    },
-  });
-}
-
-export function useOpenTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: TaskCreate) => must(await api.POST("/api/tasks", { body })),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.tree });
-      void qc.invalidateQueries({ queryKey: qk.overview });
-    },
-  });
-}
-
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
@@ -776,21 +562,6 @@ export function useCreateProject() {
       void qc.invalidateQueries({ queryKey: qk.projects });
       void qc.invalidateQueries({ queryKey: ["repoScan"] });
     },
-  });
-}
-
-/** A new branch workspace (branch + worktree) with no run in it. */
-export function useCreateBranch() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ projectId, name }: { projectId: string; name: string }) =>
-      must(
-        await api.POST("/api/projects/{projectId}/branches", {
-          params: { path: { projectId } },
-          body: { name, worktree: true },
-        }),
-      ),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.tree }),
   });
 }
 
@@ -840,43 +611,12 @@ export function usePlugins() {
   });
 }
 
-/* ------------------------------ mutations ----------------------------- */
-
-/** Write any agent file (the close-tab save); `useSaveAgentFile` binds one file. */
-export function useWriteAgentFile() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ agentId, fileId, content }: { agentId: string; fileId: string; content: string }) =>
-      must(
-        await api.PUT("/api/agents/{agentId}/files/{fileId}", {
-          params: { path: { agentId, fileId } },
-          body: { content },
-        }),
-      ),
-    onSuccess: (file, { agentId, fileId }) => {
-      qc.setQueryData(qk.agentFile(agentId, fileId), file);
-      void qc.invalidateQueries({ queryKey: qk.agentFileHistory(agentId, fileId) });
-      void qc.invalidateQueries({ queryKey: qk.agentFiles(agentId) });
-      void qc.invalidateQueries({ queryKey: qk.agents });
-    },
-  });
-}
-
-export function useSaveAgentFile(agentId: string, fileId: string) {
-  const write = useWriteAgentFile();
-  return {
-    isPending: write.isPending,
-    mutateAsync: (content: string) => write.mutateAsync({ agentId, fileId, content }),
-  };
-}
-
-/** Schedule writes: an agent's own list and the schedules list refetch after each. */
+/** Schedule writes: the schedules list refetches after each. */
 function useScheduleWrite<V, R>(fn: (vars: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["agentThings"] });
       void qc.invalidateQueries({ queryKey: qk.schedules });
     },
   });
@@ -899,28 +639,19 @@ export function useDeleteSchedule() {
   });
 }
 
-export function useRevertAgentFile(agentId: string, fileId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (commitId: string) =>
-      must(
-        await api.POST("/api/agents/{agentId}/files/{fileId}/history/{commitId}/revert", {
-          params: { path: { agentId, fileId, commitId } },
-        }),
-      ),
-    onSuccess: (file) => {
-      qc.setQueryData(qk.agentFile(agentId, fileId), file);
-      void qc.invalidateQueries({ queryKey: qk.agentFileHistory(agentId, fileId) });
-      void qc.invalidateQueries({ queryKey: qk.agentFiles(agentId) });
-    },
-  });
-}
-
 export function useUpdateAgent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ agentId, body }: { agentId: string; body: Record<string, unknown> }) =>
-      must(await api.PATCH("/api/agents/{agentId}", { params: { path: { agentId } }, body: body as never })),
+    // One after the other: each write of the instructions holds all of them.
+    scope: { id: "agent" },
+    mutationFn: async ({ agentId, body }: { agentId: string; body: AgentUpdate }) =>
+      must(await api.PATCH("/api/agents/{agentId}", { params: { path: { agentId } }, body })),
+    onMutate: ({ agentId, body }) => {
+      const { persona } = body;
+      if (persona === undefined) return;
+      qc.setQueryData<AgentDetail>(qk.agent(agentId), (d) => (d?.soul ? { ...d, soul: { ...d.soul, body_md: persona } } : d));
+    },
+    onError: (_error, { agentId }) => void qc.invalidateQueries({ queryKey: qk.agent(agentId) }),
     onSuccess: (_data, { agentId }) => {
       void qc.invalidateQueries({ queryKey: qk.agents });
       void qc.invalidateQueries({ queryKey: qk.tree });
@@ -929,41 +660,11 @@ export function useUpdateAgent() {
   });
 }
 
-export function useSaveGeneralSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: Record<string, unknown>) => must(await api.PUT("/api/settings/general", { body: body as never })),
-    onSuccess: (d) => qc.setQueryData(qk.generalSettings, d),
-  });
-}
-
 export function useSaveAppearance() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: AppearanceUpdate) => must(await api.PUT("/api/settings/appearance", { body })),
     onSuccess: (d) => qc.setQueryData(qk.appearanceSettings, d),
-  });
-}
-
-export function useSetDefaultModel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (model: string) => must(await api.PUT("/api/models/default", { body: { model } })),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.models }),
-  });
-}
-
-export function useSaveSkillFile(skillId: string, path: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (content: string) =>
-      must(
-        await api.PUT("/api/skills/{skillId}/files/{path}", {
-          params: { path: { skillId, path } },
-          body: { content },
-        }),
-      ),
-    onSuccess: (file) => qc.setQueryData(qk.skillFile(skillId, path), file),
   });
 }
 
@@ -1125,9 +826,7 @@ export function useUpdateBinding() {
     mutationFn: async ({ bindingId, body }: { bindingId: string; body: Record<string, unknown> }) =>
       must(await api.PATCH("/api/bindings/{bindingId}", { params: { path: { bindingId } }, body: body as never })),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.bindings });
-      void qc.invalidateQueries({ queryKey: ["plugins"] });
-      void qc.invalidateQueries({ queryKey: qk.tree });
+      for (const queryKey of [qk.bindings, ["chats"], ["plugins"], qk.tree]) void qc.invalidateQueries({ queryKey });
     },
   });
 }
@@ -1152,7 +851,18 @@ export function useCreateBinding() {
     onSuccess: () => {
       // The prefix covers the unbound list too: a chat bound since leaves it.
       void qc.invalidateQueries({ queryKey: qk.bindings });
+      void qc.invalidateQueries({ queryKey: ["chats"] });
       void qc.invalidateQueries({ queryKey: ["plugins"] });
+    },
+  });
+}
+
+export function useDeleteBinding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (bindingId: string) => done(await api.DELETE("/api/bindings/{bindingId}", { params: { path: { bindingId } } })),
+    onSuccess: () => {
+      for (const queryKey of [qk.bindings, ["chats"], qk.tree]) void qc.invalidateQueries({ queryKey });
     },
   });
 }

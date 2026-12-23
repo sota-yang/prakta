@@ -54,10 +54,10 @@ CLI_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 #: The CLI's model aliases (each follows the newest model of its family),
 #: with the quick pick they serve; used until the CLI listed its own.
 ALIASES = (
-    ("fable", "Fable", ""),
-    ("opus", "Opus", "deep"),
-    ("sonnet", "Sonnet", "balanced"),
-    ("haiku", "Haiku", "fast"),
+    ("fable", "Fable"),
+    ("opus", "Opus"),
+    ("sonnet", "Sonnet"),
+    ("haiku", "Haiku"),
 )
 
 #: Prakta's private files on the worker machine: the server's secrets and
@@ -184,10 +184,7 @@ class ClaudeCodeWorker(Worker):
 
     def models(self) -> Sequence[ModelInfo]:
         return self._with_configured(
-            [
-                ModelInfo(alias, name, CLI_EFFORTS, provider="anthropic", tier=tier)
-                for alias, name, tier in ALIASES
-            ]
+            [ModelInfo(alias, name, CLI_EFFORTS, provider="anthropic") for alias, name in ALIASES]
         )
 
     def _with_configured(self, listed: Sequence[ModelInfo]) -> tuple[ModelInfo, ...]:
@@ -472,7 +469,6 @@ def _model_info(listed: Mapping[str, Any]) -> ModelInfo | None:
         effort=efforts if listed.get("supportsEffort", bool(efforts)) else (),
         provider="anthropic",
         description=" · ".join(parts[1:]) if named else parts[0],
-        tier=next((tier for known, _name, tier in ALIASES if known == alias), ""),
     )
 
 

@@ -1,5 +1,0 @@
-{
-  "model": "deepseek-v4.1-flash",
-  "input_tokens": 43520,
-  "context_window": 128000
-}

@@ -3,7 +3,7 @@ name: telegram-history
 description: 读取、搜索 Prakta 机器人能到达的 Telegram 聊天里更早的消息。需要这段对话之前在 Telegram 里说过什么，或要搜某个聊天时用。
 ---
 
-# Telegram history through the bot
+# Telegram 聊天里更早的消息
 
 The Telegram bot cannot read a chat's earlier messages or search it: Telegram
 only gives a bot the messages that arrive while it runs. Do not try the Bot

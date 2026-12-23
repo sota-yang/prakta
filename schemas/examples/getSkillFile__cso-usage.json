@@ -1,7 +1,0 @@
-{
-  "path": "scripts/usage.py",
-  "content": "import sys\nfrom relaydesk import client\n\nname, days = sys.argv[1], 7\nfor day, tokens in client.usage(name, days=days):\n    print(day, tokens)",
-  "frontmatter": {},
-  "editable": true,
-  "language": "python"
-}

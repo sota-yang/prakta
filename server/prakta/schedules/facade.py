@@ -134,7 +134,8 @@ class Schedules(Facade):
         self.live = live
         self._clock = clock or (lambda: datetime.now(UTC))
         self._tick_seconds = tick_seconds
-        self._timezone = timezone or cron.local_timezone()
+        #: Where a time without a zone is meant; the owner's once they said so.
+        self.timezone = timezone or cron.local_timezone()
         self._default_agent = default_agent
         self._job_timeout = job_timeout
         self._ticker: asyncio.Task[None] | None = None
@@ -242,7 +243,7 @@ class Schedules(Facade):
         job = _text(spec, "job") or ""
         event = _text(spec, "event") or ""
         expr = self._cron(spec) or ""
-        timezone = _text(spec, "timezone") or self._timezone
+        timezone = _text(spec, "timezone") or self.timezone
         cron.zone(timezone)
         enabled = bool(spec.get("enabled", True))
         if bool(event) == bool(expr):
@@ -327,6 +328,16 @@ class Schedules(Facade):
             await self._publish(conn, "upsert", view)
             return view
 
+    async def move_timezone(self, name: str) -> None:
+        """The owner's zone is ``name`` now (``""``: this machine's). What ran
+        by their old one follows: 09:00 stays 09:00 to them."""
+        old, self.timezone = self.timezone, name or cron.local_timezone()
+        if old == self.timezone:
+            return
+        for row in await self.list_schedules():
+            if row["timezone"] == old:
+                await self.update(row["id"], {"timezone": self.timezone})
+
     async def set_enabled(self, schedule_id: str, enabled: bool) -> dict[str, Any]:
         """Enable (next run computed from now) or disable a schedule."""
         return await self.update(schedule_id, {"enabled": enabled})
@@ -349,12 +360,10 @@ class Schedules(Facade):
             else:
                 await self.delete(row["id"])
 
-    async def seed_builtin(
-        self, agent_ids: Collection[str], *, timezone: str | None = None
-    ) -> list[str]:
-        """Create each built-in schedule this instance never had, in
-        ``timezone`` (the owner's); one whose agent is not among
-        ``agent_ids`` waits for a later start. Returns the ids created."""
+    async def seed_builtin(self, agent_ids: Collection[str]) -> list[str]:
+        """Create each built-in schedule this instance never had; one whose
+        agent is not among ``agent_ids`` waits for a later start. Returns the
+        ids created."""
         async with self.db.transaction() as conn:
             rows = await _rows(
                 conn, "SELECT value FROM prakta.settings WHERE key = %s", (SEEDED_KEY,)
@@ -369,8 +378,7 @@ class Schedules(Facade):
                     conn, "SELECT 1 FROM prakta.schedules WHERE id = %s", (schedule_id,)
                 )
             if not exists:
-                zone = timezone or self._timezone
-                await self.create({**spec, "timezone": zone}, schedule_id=schedule_id)
+                await self.create(spec, schedule_id=schedule_id)
                 created.append(schedule_id)
             seeded.append(schedule_id)
             async with self.db.transaction() as conn:
@@ -406,9 +414,9 @@ class Schedules(Facade):
                         job.plugin,
                         job.name,
                         expr,
-                        self._timezone,
+                        self.timezone,
                         bool(expr),
-                        self._next(expr, self._timezone, bool(expr)),
+                        self._next(expr, self.timezone, bool(expr)),
                     ),
                 )
             plugins = await _rows(

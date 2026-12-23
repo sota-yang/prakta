@@ -1,0 +1,39 @@
+@font-face{font-family:"Geist";src:url(./fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(./fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+/* Two colours carry meaning and nothing else is coloured: green = the Bot's side (doing it, did it), orange = your turn. */
+:root{
+  --sans:"Geist","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,"PingFang SC","Noto Sans Mono CJK SC",monospace;
+  --sw:276px; --pw:400px; --ease:cubic-bezier(.22,1,.36,1);
+  --r1:8px; --r2:12px; --r3:18px;
+}
+:root,[data-theme=light]{
+  --shell:oklch(.955 .007 165); --sheet:#fff; --raise:#fff; --sunk:oklch(.977 .004 165);
+  --hover:oklch(.3 .03 165/.05); --press:oklch(.3 .03 165/.09);
+  --line:oklch(.3 .03 165/.09); --line2:oklch(.3 .03 165/.17);
+  --fg:oklch(.24 .014 170); --fg2:oklch(.42 .015 170); --fg3:oklch(.52 .014 170);
+  --acc:oklch(.49 .1 167); --on-acc:#fff; --accbg:oklch(.49 .1 167/.1); --acchi:oklch(.44 .1 167);
+  --wait:oklch(.68 .17 48); --waitfg:oklch(.5 .13 45); --waitbg:oklch(.955 .035 62);
+  --ok:var(--acc); --okbg:oklch(.49 .1 167/.12); --err:oklch(.54 .18 25); --errbg:oklch(.54 .18 25/.09);
+  --bub:oklch(.95 .016 165);
+  --tL:.92; --tC:.055; --mL:.45; --mC:.12;
+  --hl-kw:oklch(.5 .13 300); --hl-str:oklch(.48 .1 150); --hl-num:oklch(.52 .13 50); --hl-com:var(--fg3);
+  --sh1:0 1px 2px oklch(.25 .03 165/.06),0 2px 8px oklch(.25 .03 165/.04);
+  --sh2:0 1px 2px oklch(.25 .03 165/.06),0 10px 28px oklch(.25 .03 165/.09);
+  --sh3:0 4px 12px oklch(.25 .03 165/.08),0 24px 64px oklch(.25 .03 165/.2);
+  color-scheme:light;
+}
+[data-theme=dark]{
+  --shell:oklch(.172 .009 170); --sheet:oklch(.212 .01 170); --raise:oklch(.262 .012 170); --sunk:oklch(.236 .01 170);
+  --hover:oklch(.95 .02 165/.06); --press:oklch(.95 .02 165/.11);
+  --line:oklch(.95 .02 165/.08); --line2:oklch(.95 .02 165/.17);
+  --fg:oklch(.935 .006 165); --fg2:oklch(.78 .012 165); --fg3:oklch(.70 .014 165);
+  --acc:oklch(.78 .115 165); --on-acc:oklch(.2 .03 167); --accbg:oklch(.78 .115 165/.13); --acchi:oklch(.83 .11 165);
+  --wait:oklch(.77 .145 58); --waitfg:oklch(.83 .11 65); --waitbg:oklch(.33 .045 58);
+  --okbg:oklch(.78 .115 165/.16); --err:oklch(.72 .15 25); --errbg:oklch(.72 .15 25/.13);
+  --bub:oklch(.3 .025 167);
+  --tL:.34; --tC:.055; --mL:.85; --mC:.09;
+  --hl-kw:oklch(.8 .1 300); --hl-str:oklch(.82 .1 150); --hl-num:oklch(.82 .1 60); --hl-com:var(--fg3);
+  --sh1:0 1px 3px rgba(0,0,0,.3); --sh2:0 2px 6px rgba(0,0,0,.25),0 12px 32px rgba(0,0,0,.32); --sh3:0 4px 12px rgba(0,0,0,.35),0 24px 64px rgba(0,0,0,.55);
+  color-scheme:dark;
+}

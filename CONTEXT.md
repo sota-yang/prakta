@@ -17,15 +17,14 @@ branch/merge bases; the base row diffs against live HEAD. Read-only workers may
 run there `in_place`; merge/delete never touch it, and deleted incarnations are
 not rebound by name.
 
-## Routes name the workspace, not the session
+## An address names a page and what is open beside it
 
-Views are hash keys parsed in `web/shell/src/app/router.ts`. Workspace
-files/diffs are branch-scoped: `w:<p>:<b>` (workspace), `wf:<p>:<b>:<path>`
-(file), `wd:<p>:<b>[:<path>]` (diff). Legacy `s:<id>` / `file:<sid>:…` links
-redirect to the canonical workspace key so one file in a shared worktree is one
-tab. The right pane targets `{kind:"ws"}` for workspace routes. A deleted
-incarnation keeps its route as `w:<p>:@gone/<name>`. A workspace picks its run
-once on entry; only the owner changes `?session=`.
+`web/shell/src/frame/route.ts` parses the hash: the path is the page, `?open=`
+what stands in the right column (an output, a Worker, the trace, a memory).
+Files, changes and terminals are addressed by project and branch, never by the
+session that made them, so one file in a shared worktree is one place. Where the
+right column covers the page, opening it is a history step, so that going back
+closes it.
 
 ## Workspace operations
 
@@ -41,38 +40,52 @@ comments go to one chosen run as a single message; there is no review store.
 Changed-file and line counts sit on the branch row; the workers block refreshes
 them while a run works and when it ends.
 
-## Simple and pro mode
+## Plugins are the extension point
 
-`mode` in the appearance settings only decides what the shell shows: `simple`
-(default) has one view at a time and hides branches, tabs, terminals and ids;
-`pro` adds them. Never gate behaviour or an API on it.
+`schemas/plugin.schema.json` (`api` 2) and `prakta_sdk` are the whole contract:
+views, actions and events at the top level; workers, channels, jobs, skills,
+openers, model sources and MCP servers under `brings`. A view returns a shape
+and the shell draws it, so a new kind of plugin needs no shell change; server
+and shell code outside `plugins/` may not name a plugin (`tests/arch`). A plugin
+writes its actions' short names; everywhere else an id is `<plugin>.<name>`.
+What each Bot may use is a grant only the owner changes. How to write one:
+`docs/plugins.md`.
 
-## Models and efforts come from the engine
+## Models come from plugins, strengths are five
 
-A worker's `check` reports the engine's own models, each with its efforts; the
-last report per machine wins over the plugin's built-in `models()`. Never
-hard-code a model or effort list in the shell or API. The effort order is one
-list in the SDK; a coding conversation's change applies from its next message.
+A Bot's models come from the model sources of active plugins, a coding engine's
+from its `check` (the last report per machine wins over the plugin's built-in
+`models()`). Never hard-code a model list in the shell or API. The same five
+strengths are offered for every model and sent unchanged; when an upstream
+refuses one, the server retries with the next lower one and remembers that for a
+while (`prakta.models`). A change applies from the next message.
 
-## Conversations vs workers
+## Bots, tasks and Workers
 
-`owner_dm` is the permanent cross-channel thread with an agent; `web_task`
-place kinds are independent web task conversations. A group chat with forum
-topics has one conversation per topic (topic id in the id digest);
-untopiced chats keep their old id and merged history is not split. A worker session is an
-engine run in a worktree and reports back into its parent conversation; it does
-not own the files. File saves use sha256 optimistic concurrency
-(`base_sha`/`force`, 409 on mismatch).
-UI words for code terms: 助手 = agent or worker, 对话 = conversation or worker session, 主对话 = `owner_dm`, 本地 = `@base`, 过程 = trace.
-Agents ("Bots" in code and CLI) are created (`POST /api/agents`, `prakta agent create`) but never deleted.
-Read state lives in `prakta.session_reads` (NULL = marked unread; `*` row = upgrade cutoff).
+A **Bot** is an `agent` in code and API. Each has one main chat (place kind
+`owner_dm`, id `dm-<bot>`), the same thread in every channel. A piece of work is
+a **task**: a conversation of its own whose id is also the task's and its
+thing's. A Bot decides by itself when to open one; what it is told about that is
+`server/prakta/tasks/extension.py`. A **Worker** session is an engine run in a
+worktree; it belongs to the task that started it, reports back there and does
+not own the files. A group chat with forum topics has one conversation per topic.
+File saves use sha256 optimistic concurrency (`base_sha`/`force`, 409).
+UI words: 说明 = `SOUL.md`, 过程 = trace, 产物 = output, 等你定 = open asks.
+
+## Outputs are handed over, not found
+
+A file counts as the result of a task once `prakta output add` hands it over;
+each change is a new version and comments go to the Bot as one message. A page
+is served from a signed path under `/files/` with a `sandbox` policy in the
+response itself, so it cannot use the shell's session even when opened on its
+own. An opener plugin for a file's extension goes before the built-in viewers.
+`changes-<worker session>` is computed from its branch and never stored.
 
 ## Agent control plane is the CLI
 
-Coding agents drive workers/projects/schedules via `prakta` verbs and the
-`prakta-cli` skill; `app.py` registers no worker/schedule noeta tools. The
-shell has no Bot form: 新建/编辑助手 and 新建/编辑定时任务 open a 我的助理
-conversation whose first-message prefix (`新建 Bot：` …) the `prakta-bots` skill keys on. `worker answer` resolves
+Coding agents drive tasks, outputs, workers, projects, schedules and plugins via
+`prakta` verbs and the seed skills. A Bot in a chat with others has no command
+line and gets tools instead. `worker answer` resolves
 blocking asks; `tell` steers/continues; `wait`/`collect` return terminal state
 and the full result while `read` pages events. Shell commands inherit
 `PRAKTA_CONVERSATION_ID` (or `--conversation`) for hand-back; it is metadata,
@@ -96,7 +109,17 @@ servers. A failed market update restores the previous version.
 The `prakta.service` systemd **user** unit runs the repo venv `prakta serve`
 (editable install → `server/prakta`); `prakta-machine.service` runs the
 machine/PTY daemon separately. Restart `prakta.service` to load server changes;
-worker engines outlive that restart. The shell is built to
-`web/shell/dist` (not committed). Gates and workflow live in `AGENTS.md`;
-decisions and progress are in `docs/specs/`; install, upgrade, backup, restore
-and status in `docs/operations.md`.
+worker engines outlive that restart. The shell is built to `web/shell/dist` (not
+committed), which the running service reads: a build there changes the page the
+owner is using. Gates and workflow live in `AGENTS.md`; decisions and progress
+are in `docs/specs/`; install, upgrade, backup, restore and status in
+`docs/operations.md`.
+
+## One demo world for every test of the shell
+
+`examples/demo-world/world.json` is seeded into a real server (`prakta-demo`),
+which the real-backend e2e drives. What such a server answers is recorded into
+`web/shell/src/mock/world.json` (`prakta-demo record`) for the unit tests and
+the mock e2e. Never edit the recording: change the world and record again;
+`tests/spec` checks it against `schemas/api.yaml`.
+

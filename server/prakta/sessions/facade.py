@@ -15,7 +15,7 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from typing import Any
 
 import prakta_sdk
@@ -1210,9 +1210,8 @@ class Sessions(Facade):
     # -- overview --------------------------------------------------------------
 
     async def overview(self, day: date | None = None) -> dict[str, Any]:
-        """The overview (``Overview``): five numbers, waiting asks, running
-        sessions with their thing, today's (and yesterday's) done things and
-        conversations per agent/worker. ``cards`` stay empty here."""
+        """The overview (``Overview``): waiting asks, running sessions with
+        their thing, and the day's conversations per agent/worker."""
         day = day or self.usage.local_day()
         ctx = await self._context()
         sessions = await self._list(ctx)
@@ -1233,22 +1232,6 @@ class Sessions(Facade):
             # kind and stay after Prakta-started work.
             (terminal if session.get("own_terminal") else running).append(row)
         running.extend(terminal)
-        start = self.usage.day_start(day)
-        done_today, done_yesterday = [], []
-        for thing in await self.things.done_since(start - timedelta(days=1)):
-            ended = _dt(thing.get("ended_at"))
-            entry = {
-                "id": thing["id"],
-                "title": thing["title"],
-                "actor": thing.get("actor") or dict(OWNER),
-                "result": thing.get("result") or "",
-                "at": thing.get("ended_at"),
-                "day": "today" if ended and ended >= start else "yesterday",
-                "session_id": thing["root_session_id"],
-            }
-            if ended is None or ended >= start + timedelta(days=1):
-                continue
-            (done_today if entry["day"] == "today" else done_yesterday).append(entry)
         today: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for session in sessions:
             updated = _dt(session["updated_at"])
@@ -1258,33 +1241,20 @@ class Sessions(Facade):
             today.setdefault((actor["kind"], actor["id"]), []).append(session)
         conversations = []
         for group in sorted(today.values(), key=lambda g: -len(g)):
-            row = {"actor": group[0]["actor"], "count": len(group)}
+            row = {
+                "actor": group[0]["actor"],
+                "count": len(group),
+                "with_others": sum(1 for s in group if s.get("outsider")),
+            }
             summary = _today_summary(group)
             if summary:
                 row["sub"] = summary
             conversations.append(row)
-        tokens = await self.usage.day_tokens(day)
-        figures = [
-            {"key": "wait", "label": "等你", "value": len(ctx.open_asks)},
-            {"key": "run", "label": "在干", "value": len(running)},
-            {"key": "done", "label": "今天做完", "value": len(done_today)},
-            {"key": "conv", "label": "今天对话", "value": sum(c["count"] for c in conversations)},
-            {
-                "key": "tokens",
-                "label": "今天 token",
-                "value": round(tokens / 10_000),
-                "unit": "万",
-            },
-        ]
         return {
             "day": day.isoformat(),
-            "figures": figures,
             "open_asks": ctx.open_asks,
             "running": running,
-            "done_today": done_today,
-            "done_yesterday": done_yesterday,
             "conversations_today": conversations,
-            "cards": [],
         }
 
     # -- preview ---------------------------------------------------------------

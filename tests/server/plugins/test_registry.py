@@ -82,7 +82,6 @@ async def test_directory_plugin_is_discovered_and_its_view_validates(
     assert item["bundled"] is False
     assert item["loaded"] and not item["error"]
     assert item["brings"] == {"views": ["hello"]}
-    assert item["overview_card_id"] == "hello.hello"
 
     assert await plugins.views("home") == [
         {
@@ -356,11 +355,8 @@ async def test_secrets_never_reach_settings_descriptors_or_logs(
     assert await plugins.context("hello").secret("API_TOKEN") == secret
 
     shown = await plugins.view_data("hello.hello", HOME)
-    assert shown["data"] == {
-        "type": "markdown",
-        "text": "view hello failed: RuntimeError: bad token ***",
-        "actions": [],
-    }
+    assert shown["data"] == {"type": "markdown", "text": "", "actions": []}
+    assert shown["error"] == "bad token ***"
     listed = await plugins.list_installed()
     for value in (saved, detail, listed, shown, repr(plugins.context("hello"))):
         assert secret not in json.dumps(value, default=str)

@@ -80,6 +80,7 @@ async def test_bad_times_say_what_is_wrong(
         ("30 9 * * 1-5", "工作日 09:30"),
         ("0 11 * * 3", "每周三 11:00"),
         ("0 4 * * *", "每天 04:00"),
+        ("0 9 1 * *", "每月 1 日 09:00"),
     ],
 )
 async def test_when_text_round_trips(schedules: Schedules, expr: str, text: str) -> None:
@@ -92,7 +93,6 @@ async def test_when_text_round_trips(schedules: Schedules, expr: str, text: str)
     [
         ("*/5 * * * *", "每 5 分钟"),
         ("0 * * * *", "每小时"),
-        ("0 9 1 * *", "每月 1 日 09:00"),
         ("5 4 * 6 *", "5 4 * 6 *"),
     ],
 )

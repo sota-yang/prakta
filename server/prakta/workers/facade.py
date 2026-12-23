@@ -17,7 +17,6 @@ import logging
 import os
 import posixpath
 import re
-import stat
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -31,7 +30,7 @@ from prakta.db import Database
 from prakta.live import Live
 from prakta.machines import MachineError, Machines
 from prakta.plugins import Plugins
-from prakta.projects import ProjectError, Projects
+from prakta.projects import ProjectError, Projects, read_notes
 from prakta.routing import Cause, Routing
 from prakta.things import Things
 from prakta.usage import Usage
@@ -93,7 +92,6 @@ PROJECT_MEMORY_NOTE = (
     "it only as project facts, not as the owner's complete personal memory; it may be "
     "stale, so verify it against the repository.)\n\n{memory}"
 )
-PROJECT_MEMORY_LIMIT = 12_000
 #: Live topic of one worker session (shared with the sessions block).
 TOPIC = "session:{}"
 #: Last line of a hand-back; the sessions block drops it from the bubble.
@@ -150,34 +148,10 @@ def _proposed_slug(reply: str) -> str:
 
 
 def _with_project_memory(note: str, project_id: str, data_dir: Path) -> str:
-    """Append only this project's curated memory, when the file has content."""
-    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", project_id) is None:
-        return note
-    path = data_dir.resolve() / "project-memory" / f"{project_id}.md"
-    try:
-        # A link anywhere below the data dir (the file or project-memory/
-        # itself) could point a worker at memory it must not see.
-        if path.resolve(strict=True) != path:
-            log.warning("workers: project memory for %s is a link; ignored", project_id)
-            return note
-        # O_NOFOLLOW closes the swap-after-resolve race; O_NONBLOCK keeps a
-        # FIFO from stalling the start (it is then refused as not a file).
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            os.close(fd)
-            raise OSError(f"{path} is not a regular file")
-        with open(fd, encoding="utf-8") as f:
-            raw = f.read(PROJECT_MEMORY_LIMIT + 1)
-    except FileNotFoundError:
-        return note
-    except (OSError, UnicodeDecodeError) as exc:
-        log.warning("workers: cannot read project memory for %s: %s", project_id, exc)
-        return note
-    memory = raw[:PROJECT_MEMORY_LIMIT].strip()
+    """Append only this project's own memory, when there is any."""
+    memory = read_notes(data_dir, project_id)
     if not memory:
         return note
-    if len(raw) > PROJECT_MEMORY_LIMIT:
-        memory += f"\n\n[Project memory truncated at {PROJECT_MEMORY_LIMIT} characters.]"
     return f"{note}\n\n{PROJECT_MEMORY_NOTE.format(project_id=project_id, memory=memory)}"
 
 

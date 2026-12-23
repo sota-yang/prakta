@@ -580,23 +580,6 @@ class Things(Facade):
                 out.append(view)
         return out
 
-    async def done_since(self, since: datetime, limit: int = 100) -> list[dict[str, Any]]:
-        """Things that finished at or after ``since``, latest first, each
-        with ``actor`` (who said the result) besides the ``Thing`` fields."""
-        await self.list_open()
-        async with self.db.transaction() as conn:
-            rows = await store.list_things(conn, status=("done",), done_since=since, limit=limit)
-        out = []
-        for row in rows:
-            view, items, parts = await self._compute(row["id"])
-            if view["status"] != "done":
-                continue
-            said = _last_said(items)
-            actor = said.entry.entry.get("speaker") if said else None
-            out.append({**view, "actor": actor or _root_actor(parts, view)})
-        out.sort(key=lambda v: v.get("ended_at") or "", reverse=True)
-        return out
-
     async def trace(self, thing_id: str) -> dict[str, Any]:
         """The ``ThingTrace``: lanes per participant and ordered steps."""
         _, items, parts = await self._compute(thing_id)
@@ -815,13 +798,6 @@ def _said(item: TimelineEntry) -> bool:
     )
 
 
-def _last_said(items: Sequence[trace.Item]) -> trace.Item | None:
-    for item in reversed(items):
-        if _said(item.entry):
-            return item
-    return None
-
-
 def _result_text(timeline: Sequence[TimelineEntry]) -> str | None:
     """The last words an agent or worker said; when none (a worker that
     stopped on an error), the last note explaining why."""
@@ -840,8 +816,3 @@ def _first_text(items: Sequence[trace.Item]) -> str:
         if entry.get("kind") == "message" and entry.get("text"):
             return str(entry["text"])
     return ""
-
-
-def _root_actor(parts: dict[str, Participant], view: dict[str, Any]) -> dict[str, Any]:
-    part = parts.get(view["root_session_id"])
-    return part.actor if part is not None else trace.OWNER_ACTOR

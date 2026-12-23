@@ -24,7 +24,8 @@ async def send(ctx, input):
     if input["to"] == "nobody":
         raise RuntimeError("no such chat " + await ctx.secret("TOKEN"))
     return prakta_sdk.ActionResult(
-        text=f"sent to {input['to']}", shape=prakta_sdk.Markdown(text=input["text"])
+        text=f"sent to {input['to']}",
+        shape=prakta_sdk.Markdown(text=input["text"], actions=(prakta_sdk.Button("peek"),)),
     )
 
 
@@ -49,7 +50,9 @@ async def relay(ctx):
 
 async def lines(ctx, file):
     with open(file.path) as handle:
-        return prakta_sdk.Rows(rows=tuple(prakta_sdk.Row(line.strip()) for line in handle))
+        again = (prakta_sdk.Button("send", {"to": "ada"}),)
+        rows = tuple(prakta_sdk.Row(line.strip(), actions=again) for line in handle)
+        return prakta_sdk.Rows(rows=rows)
 """
 
 MANIFEST = {
@@ -101,7 +104,9 @@ async def test_an_action_runs_with_checked_input_and_is_recorded(plugins: Plugin
         "post.send", {"to": "telegram:7"}, caller="bot", bot_id="main", task_id="c1", run_id="r1"
     )
     assert (run["status"], run["text"], run["title"]) == ("done", "sent to telegram:7", "Send")
-    assert run["shape"] == {"type": "markdown", "text": "hi", "actions": []}
+    # A plugin names its own actions; whoever draws the button needs the id.
+    button = {"action": "post.peek", "input": {}, "label": ""}
+    assert run["shape"] == {"type": "markdown", "text": "hi", "actions": [button]}
     # The same run id is one run, also when its answer got lost and it is asked for again.
     again = await plugins.run_action("post.send", {"to": "other"}, caller="bot", run_id="r1")
     assert again == run
@@ -234,7 +239,10 @@ async def test_model_sources_and_openers(plugins: Plugins, tmp_path: Path) -> No
     path.write_text("one\ntwo\n")
     file = prakta_sdk.OpenedFile(path=str(path), name="build.log", work_dir=str(tmp_path))
     shape = await plugins.open_file(opener["id"], file)
-    assert [r["text"] for r in shape["rows"]] == ["one", "two"]
+    assert [(r["text"], r["actions"][0]["action"]) for r in shape["rows"]] == [
+        ("one", "post.send"),
+        ("two", "post.send"),
+    ]
 
 
 async def test_disabling_the_plugin_takes_everything_it_declares(plugins: Plugins) -> None:
@@ -251,3 +259,5 @@ def test_a_name_declared_twice_or_a_function_that_is_not_one_is_a_problem() -> N
     action = {"name": "a", "title": "A", "run": "just_a_module"}
     (problem,) = manifest_problems({**manifest, "actions": [action]})
     assert problem.startswith("manifest actions/0/run: 'just_a_module' does not match")
+    misplaced = {**manifest, "openers": [{**action, "extensions": ["x"]}]}
+    assert manifest_problems(misplaced) == ['openers: write it inside "brings"']

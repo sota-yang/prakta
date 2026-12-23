@@ -1,0 +1,135 @@
+import { screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, test } from "vitest";
+import type { Session, Task } from "../api/types";
+import { renderApp } from "../test/renderApp";
+import { beside, choose, click, dialog, left, page, send, type, visit } from "../test/user";
+
+let cleanup: (() => void) | undefined;
+afterEach(() => cleanup?.());
+
+const open = async (hash: string, opts?: Parameters<typeof renderApp>[1]) => {
+  const r = await renderApp(hash, opts);
+  cleanup = r.cleanup;
+  return r;
+};
+
+describe("a task's page", () => {
+  test("beside it stand what is wanted, what came of it with the code changes, and its Workers", async () => {
+    await open("#/t/k-quota");
+    expect(await beside().findByText("额度页上写清楚每天几点重置，问的人太多了")).toBeInTheDocument();
+    expect(await beside().findByRole("button", { name: /代码改动.*\+12 −3/ })).toBeInTheDocument();
+    await click(beside().getByRole("button", { name: /额度页加一行重置时间/ }));
+    expect(await beside().findByRole("heading", { name: "额度页加一行重置时间" })).toBeInTheDocument();
+    expect(await beside().findByRole("textbox", { name: "直接跟这个 Worker 说" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/t/k-quota?open=w%3Awquota");
+  });
+
+  test("its question is answered where the owner types", async () => {
+    const r = await open("#/t/k-quota");
+    await send(await page().findByRole("textbox", { name: "或者直接说你的想法" }), "先不合，字太小");
+    expect(await page().findByText("先不合，字太小")).toBeInTheDocument();
+    expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/asks/ask-k-quota/answer", body: { text: "先不合，字太小" } });
+    expect(await page().findByText("记下了，我这就去办。")).toBeInTheDocument();
+    expect(await page().findByRole("textbox", { name: "还要改什么，或者接着做什么" })).toBeInTheDocument();
+  });
+
+  test("a finished one counts as seen once it is open, and leaves the left column", async () => {
+    const r = await open("#/t/k-traffic");
+    await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PATCH", path: "/api/tasks/k-traffic", body: { seen: true } }));
+    // Not from under the owner's eyes: it goes when they go elsewhere.
+    expect(left().getByRole("button", { name: /^做一页一周请求量/ })).toBeInTheDocument();
+    await click(left().getByRole("button", { name: "新任务" }));
+    await waitFor(() => expect(left().queryByRole("button", { name: /^做一页一周请求量/ })).not.toBeInTheDocument());
+  });
+
+  test("a single result is shown beside it at once, and the answer streams in while it works", async () => {
+    await open("#/t/k-feedback");
+    expect(await beside().findByRole("heading", { name: "上周用户反馈" })).toBeInTheDocument();
+    await send(await page().findByRole("textbox", { name: "还要改什么，或者接着做什么" }), "按天排");
+    expect(await page().findByText("记下了，我这就去办。")).toBeInTheDocument();
+    expect(page().getAllByText("记下了，我这就去办。")).toHaveLength(1);
+  });
+
+  test("while it runs an empty box stops it; words typed go in instead", async () => {
+    const r = await open("#/t/k-feedback", {
+      prepare: (world) => {
+        world.changeSession("k-feedback", { status: "running" });
+        world.changeTask("k-feedback", { state: "running" });
+      },
+    });
+    const box = await page().findByRole("textbox", { name: "补充一句，它马上能看到" });
+    type(box, "快点");
+    expect(page().getByRole("button", { name: "发送" })).toBeEnabled();
+    type(box, "");
+    await click(page().getByRole("button", { name: "停下" }));
+    await waitFor(() => expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/sessions/k-feedback/stop", body: {} }));
+    expect(await page().findByRole("textbox", { name: "补充一句" })).toBeInTheDocument();
+  });
+
+  test("a Worker that failed is not reported as done", async () => {
+    await open("#/t/k-quota", {
+      prepare: (world) => {
+        const entries = world.get<{ items: Array<{ handoff?: Record<string, unknown>; text?: string }> }>("/api/sessions/k-quota/entries");
+        const ended = entries.items.find((e) => e.handoff?.direction === "child_ended")!;
+        ended.text = "Claude Code 在 quota-reset-hint 上失败了。\n\n磁盘满了";
+        world.changeSession("wquota", { status: "failed" } as Partial<Session>);
+        const task = world.get<Task>("/api/tasks/k-quota");
+        world.changeTask("k-quota", { workers: task.workers.map((w) => ({ ...w, status: "failed" })) });
+      },
+    });
+    expect(await page().findByRole("button", { name: /失败了：磁盘满了/ })).toBeInTheDocument();
+    expect(page().queryByText(/做完了/)).not.toBeInTheDocument();
+  });
+
+  test("strength and model picked one after the other are both kept", async () => {
+    const r = await open("#/t/k-feedback", {
+      prepare: (world) => {
+        const models = ["fast-1", "deep-2"].map((id) => ({ id, title: id, source: "demo", usual: true, context_window: null }));
+        world.change("/api/models", { models, default_model: "fast-1" });
+      },
+    });
+    await click(page().findByRole("button", { name: /^模型 / }));
+    await click(screen.getByRole("button", { name: "最高" }));
+    await click(screen.getByRole("menuitem", { name: "deep-2" }));
+    const picked = r.world.writes.filter((w) => w.path === "/api/sessions/k-feedback" && w.method === "PATCH").map((w) => w.body);
+    expect(picked).toEqual([{ effort: "max" }, { model: "deep-2" }]);
+  });
+
+  test("its menu renames it, hands it to another Bot and puts it away", async () => {
+    const r = await open("#/t/k-feedback");
+    const more = () => page().findByRole("button", { name: "更多操作" });
+    await choose(more(), "改名");
+    const box = await dialog();
+    type(box.getByRole("textbox", { name: "名字" }), "用户反馈周报");
+    await click(box.getByRole("button", { name: "好" }));
+    expect(await page().findByText("用户反馈周报")).toBeInTheDocument();
+    await choose(more(), "交给别的 Bot");
+    await click(screen.getByRole("menuitem", { name: "评审" }));
+    await choose(more(), "归档");
+    await waitFor(() => expect(r.world.writes.filter((w) => w.method === "PATCH").map((w) => w.body)).toEqual([{ title: "用户反馈周报" }, { bot_id: "review" }, { archived: true }]));
+    expect(window.location.hash).toBe("#/");
+  });
+});
+
+describe("the list of tasks", () => {
+  test("is grouped by what needs the owner, and filtered by the server", async () => {
+    await open("#/tasks");
+    expect(await page().findByRole("heading", { name: "等你定" })).toBeInTheDocument();
+    expect(page().getByRole("heading", { name: "做完了，你还没看" })).toBeInTheDocument();
+    await click(page().getByRole("button", { name: "做完的" }));
+    expect(await page().findByRole("button", { name: /^整理上周的用户反馈/ })).toBeInTheDocument();
+    await choose(page().getByRole("button", { name: "谁做的" }), "主 Bot");
+    await waitFor(() => expect(page().queryByRole("button", { name: /^整理上周的用户反馈/ })).not.toBeInTheDocument());
+    type(page().getByRole("searchbox", { name: "搜任务和结果" }), "没有这样的");
+    expect(await page().findByText(/没有/)).toBeInTheDocument();
+  });
+
+  test("a list that cannot be read says so instead of being empty", async () => {
+    const r = await open("#/new");
+    r.server.use(http.get("*/api/tasks", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));
+    await visit("#/tasks/done");
+    expect(await screen.findByText("有内容没取到")).toBeInTheDocument();
+    r.server.resetHandlers();
+  });
+});

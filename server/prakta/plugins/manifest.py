@@ -155,6 +155,11 @@ def problems(manifest: dict[str, Any]) -> list[str]:
     ]
     found += _target_problems(manifest)
     found += _repeated_names(manifest)
+    found += [
+        f'{kind}: write it inside "brings"'
+        for kind in (*KINDS, *(k for k, inside in DECLARED.items() if inside))
+        if kind in manifest
+    ]
     api = manifest.get("api")
     if _integer(api) and api != prakta_sdk.API:
         what = _API_CHANGES if api == 1 else ""
@@ -192,14 +197,21 @@ def plugin_kind(manifest: dict[str, Any], brings: dict[str, list[str]]) -> str:
     return "capability"
 
 
-def page_copy(manifest: dict[str, Any], name: str) -> dict[str, Any]:
+def page_copy(manifest: dict[str, Any]) -> dict[str, Any]:
     """What the plugin's page says in the author's words. A market listing is
     not validated, so anything malformed reads as absent."""
-    service = manifest.get("service")
-    out: dict[str, Any] = {"service": service if isinstance(service, str) and service else name}
+    out: dict[str, Any] = {}
     for key in ("examples", "abilities", "limits"):
         items = manifest.get(key)
         out[key] = [t for t in items if isinstance(t, str)] if isinstance(items, list) else []
+    out["opens"] = sorted(
+        {
+            ext
+            for opener in entries(manifest, "openers")
+            for ext in (opener.get("extensions") or [])
+            if isinstance(ext, str)
+        }
+    )
     return out
 
 

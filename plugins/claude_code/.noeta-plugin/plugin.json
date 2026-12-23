@@ -4,7 +4,6 @@
   "icon": "cc",
   "version": "0.0.0",
   "description": "在你的项目里写代码，用 Claude 系列模型",
-  "service": "claude",
   "examples": ["修一下登录页在手机上错位的问题", "给最近改过的代码补上缺的测试"],
   "abilities": [
     "读写你添加的项目",
@@ -17,6 +16,7 @@
   "settings": [
     {
       "key": "command",
+      "advanced": true,
       "title": "命令",
       "description": "那台机器上的 claude 命令。",
       "type": "string",
@@ -24,6 +24,7 @@
     },
     {
       "key": "config_dir",
+      "advanced": true,
       "title": "配置目录",
       "description": "Worker 运行时用的 CLAUDE_CONFIG_DIR，和你自己的分开。",
       "type": "string",
@@ -51,6 +52,7 @@
     },
     {
       "key": "plugin_dirs",
+      "advanced": true,
       "title": "技能插件目录",
       "description": "每行一个路径，各自作为 --plugin-dir 传入。",
       "type": "text",

@@ -210,9 +210,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     r = await http.get("/api/agents")
     assert "scribe" in {a["id"] for a in r.json()["items"]}
 
-    r = await http.get("/api/agents/main/things")
-    assert_matches("getAgentThings", 200, r.json())
-
     r = await http.get("/api/agents/main/files")
     assert_matches("listAgentFiles", 200, r.json())
 
@@ -250,9 +247,9 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.status_code == 200, r.text
     r = await http.get("/api/agents/helper/files/agent/history")
     summaries = [c.get("summary") for c in r.json()["items"]]
-    assert summaries[:2] == ["改了颜色", "改了 SOUL.md"] and summaries[-1] == "建了 helper"
+    assert summaries[:2] == ["改了颜色", "改了说明"] and summaries[-1] == "建了这个 Bot"
     r = await http.get(f"/api/agents/helper/files/{file_path}/history")
-    assert r.json()["items"][0]["summary"] == f"退回了 {commit_id[:7]} 的改动"
+    assert r.json()["items"][0]["summary"] == "退回了一次改动"
 
     r = await http.get("/api/owner/profile")
     assert_matches("getOwnerProfile", 200, r.json())
@@ -269,12 +266,10 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert_matches("listSkills", 200, r.json())
     listed = {s["id"]: s for s in r.json()["items"]}
     assert {"shared:write-docs", "helper:guide"} <= set(listed)
-    assert (
-        listed["shared:write-docs"]["scope"] == "all"
-        and not listed["shared:write-docs"]["read_only"]
-    )
-    assert listed["shared:write-docs"]["description"] == "写文档"
-    assert listed["plugin:demo_card:demo-guide"]["scope"] == "plugin"
+    shared = listed["shared:write-docs"]
+    assert (shared["author"], shared["read_only"]) == ("owner", False)
+    assert (shared["title"], shared["description"]) == ("Write", "写文档")
+    assert listed["plugin:demo_card:demo-guide"]["author"] == "plugin"
     assert listed["plugin:demo_card:demo-guide"]["read_only"] is True
     r = await http.get("/api/skills/plugin:demo_card:demo-guide/files/SKILL.md")
     assert_matches("getSkillFile", 200, r.json())
@@ -282,10 +277,8 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
         "/api/skills/plugin:demo_card:demo-guide/files/SKILL.md", json={"content": "x"}
     )
     assert r.status_code == 409
-    assert (
-        listed["helper:guide"]["scope"] == "agent"
-        and listed["helper:guide"]["dir"] == "agents/helper/skills/"
-    )
+    assert listed["helper:guide"]["author"] == "bot"
+    assert listed["helper:guide"]["path"] == "agents/helper/skills/guide/SKILL.md"
     skill_id = "helper:guide"
     r = await http.get(f"/api/skills/{skill_id}")
     assert_matches("getSkill", 200, r.json())
@@ -364,6 +357,15 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
 
     r = await http.get(f"/api/projects/{project_id}")
     assert_matches("getProject", 200, r.json())
+    notes = f"/api/projects/{project_id}/notes"
+    r = await http.get(notes)
+    assert_matches("getProjectNotes", 200, r.json())
+    assert r.json() == {"text": ""}
+    r = await http.put(notes, json={"text": "改完要跑测试。\n"})
+    assert_matches("saveProjectNotes", 200, r.json())
+    assert (await http.get(notes)).json() == {"text": "改完要跑测试。"}
+    assert (await http.put(notes, json={"text": "长" * 12_001})).status_code == 422
+    assert (await http.put(notes, json={"text": ""})).json() == {"text": ""}
     r = await http.get(f"/api/projects/{project_id}/branches")
     assert_matches("listBranches", 200, r.json())
     r = await http.post(f"/api/projects/{project_id}/branches", json={"name": "feat-x"})
@@ -477,31 +479,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     r = await http.get(f"/api/sessions/{worker_run}/trace")
     assert r.status_code == 200, r.text
     assert_matches("getSessionTrace", 200, r.json())
-    r = await http.get(f"/api/sessions/{worker_run}/panels")
-    assert r.status_code == 200, r.text
-    assert_matches("listSessionPanels", 200, r.json())
-    listed = {p["id"]: p["plugin_id"] for p in r.json()["items"]}
-    assert listed == {
-        "changes": "branch_panels",
-        "files": "branch_panels",
-        "branch_pr": "github_prs",
-        "demo_panel": "demo_card",
-    }
-    r = await http.get(f"/api/sessions/{worker_run}/panels/demo_panel")
-    assert r.status_code == 200, r.text
-    assert_matches("getSessionPanel", 200, r.json())
-    # The branch panels read the worktree on the daemon: the edited file shows.
-    r = await http.get(f"/api/sessions/{worker_run}/panels/changes")
-    assert_matches("getSessionPanel", 200, r.json())
-    changed = {f["path"]: f for f in r.json()["data"]["files"]}
-    assert changed["src/app.py"]["additions"] == 1, r.json()
-    assert "-print('hi')" in changed["src/app.py"]["patch"]
-    r = await http.get(f"/api/sessions/{worker_run}/panels/files")
-    assert_matches("getSessionPanel", 200, r.json())
-    nodes = {n["path"]: n for n in r.json()["data"]["nodes"]}
-    assert {c["path"]: c["mark"] for c in nodes["src"]["children"]} == {"src/app.py": "modified"}
-    r = await http.get(f"/api/sessions/{worker_run}/panels/nope")
-    assert r.status_code == 404
     r = await http.get(f"/api/sessions/{worker_run}/views")
     assert_matches("listSessionViews", 200, r.json())
     assert "demo_card.demo_panel" in [v["id"] for v in r.json()["items"]]
@@ -510,8 +487,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.json()["data"]["text"].startswith("on ")
     r = await http.get("/api/sessions/dm-main/views/demo_card.demo_panel")
     assert r.status_code == 404
-    r = await http.get("/api/sessions/dm-main/panels")
-    assert r.status_code == 200 and r.json() == {"items": []}
     # The seeded usage record is main's last model call in its DM.
     r = await http.get("/api/sessions/dm-main/context")
     assert r.status_code == 200, r.text
@@ -597,8 +572,8 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     )
     assert_matches("updateSchedule", 200, r.json())
     assert r.json() | {"title": "周报", "when": "工作日 09:30", "message": "写周报"} == r.json()
-    r = await http.get("/api/agents/main/things")
-    assert [s["message"] for s in r.json()["schedules"] if s["id"] == schedule_id] == ["写周报"]
+    r = await http.get("/api/schedules")
+    assert [s["message"] for s in r.json()["items"] if s["id"] == schedule_id] == ["写周报"]
     r = await http.patch(f"/api/schedules/{schedule_id}", json={"when": "明天早上"})
     assert r.status_code == 422, r.text
     r = await http.delete(f"/api/schedules/{schedule_id}")
@@ -632,7 +607,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert (await http.get("/api/views?place=side")).status_code == 400
     r = await http.get("/api/views/demo_card.summary")
     assert_matches("getView", 200, r.json())
-    assert r.json()["data"]["rows"][1]["actions"][0]["action"] == "greet"
+    assert r.json()["data"]["rows"][1]["actions"][0]["action"] == "demo_card.greet"
     assert (await http.get("/api/views/demo_card.demo_panel")).status_code == 404
     r = await http.get("/api/actions")
     assert_matches("listActions", 200, r.json())
@@ -715,10 +690,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.status_code in (201, 409), r.text
     if r.status_code == 201:
         assert_matches("installMarketEntry", 201, r.json())
-
-    r = await http.get("/api/cards")
-    assert_matches("listCards", 200, r.json())
-    assert [c["descriptor"]["id"] for c in r.json()["items"]][:2] == ["usage", "conv"]
 
     # ------------------------------------------------------------ settings/usage
     r = await http.get("/api/settings/general")

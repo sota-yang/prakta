@@ -22,10 +22,10 @@ SHAPE = jsonschema.Draft202012Validator(
     registry=Registry().with_resource(EVENTS["$id"], Resource.from_contents(EVENTS)),
 )
 BUILT_INS = {
-    "branch_panels": "capability",
     "github_prs": "connection",
     "memory_tidy": "capability",
     "news": "connection",
+    "slides": "capability",
 }
 
 
@@ -60,7 +60,7 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     assert home == {"github_prs.prs": "PR", "news.news": "值得你看"}
     on_a_branch = prakta_sdk.ViewTarget(path="/work/repo", branch="fix")
     side = [v["id"] for v in await plugins.views("side", target=on_a_branch)]
-    assert side == ["branch_panels.changes", "branch_panels.files", "github_prs.branch_pr"]
+    assert side == ["github_prs.branch_pr"]
     asked = {a.id: a.ask for a in plugins.actions()}
     assert asked["github_prs.merge"] is True and asked["github_prs.rerun"] is False
     jobs = [(j.plugin, j.name, j.default_schedule) for j in await plugins.jobs()]
@@ -71,9 +71,7 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     assert news["data"] == {"type": "rows", "rows": [], "title": "", "actions": []}
     no_machine = await plugins.view_data("github_prs.prs", HOME)
     SHAPE.validate(no_machine["data"])
-    assert no_machine["data"]["text"] == (
-        "view prs failed: RuntimeError: no machine is connected to run gh on"
-    )
+    assert no_machine["error"] == "没有连上的机器"
     settings = await plugins.settings("memory_tidy")
     assert "USER.md" in settings["values"]["prompt"]
     assert "不要加 `--include-outsider`" in settings["values"]["prompt"]

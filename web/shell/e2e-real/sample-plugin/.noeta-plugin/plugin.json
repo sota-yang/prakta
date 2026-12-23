@@ -1,0 +1,20 @@
+{
+  "name": "sample",
+  "title": "借书单",
+  "version": "0.1.0",
+  "description": "记下借了哪些书",
+  "icon": "doc",
+  "api": 2,
+  "views": [{ "name": "borrowed", "title": "借着的书", "places": ["home", "page", "side"], "run": "sample_parts:borrowed" }],
+  "actions": [
+    {
+      "name": "borrow",
+      "title": "借一本",
+      "description": "Write down a book the owner borrowed.",
+      "input": [{ "key": "title", "title": "书名", "type": "string", "required": true }],
+      "run": "sample_parts:borrow"
+    }
+  ],
+  "events": [{ "name": "borrowed", "title": "借了一本书", "data": { "title": "书名" } }],
+  "brings": { "openers": [{ "name": "book", "title": "书目", "extensions": ["book"], "run": "sample_parts:book" }] }
+}
