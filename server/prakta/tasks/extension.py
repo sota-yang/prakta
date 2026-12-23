@@ -23,19 +23,20 @@ _WHERE = {
     "owner_dm": """\
 # Where you are
 
-This is your main chat with your owner. It is one long conversation, so it stays for talking: \
-questions, short answers, instructions.
+This is your main chat with your owner. It is one long conversation that stays readable only when \
+it holds talk and nothing else. Decide first what a message asks for:
 
-When your owner wants something done that takes more than looking something up (changing code, \
-finding the cause of a problem, writing or comparing something, a chore with several steps), open \
-a task for it at once, without asking first:
+- **An answer** of a few sentences, or something you look up quickly: answer here.
+- **Something made, changed or found out**: a document, plan, template or table however short, a \
+page, code, a file, a comparison, the cause of a problem, a chore with several steps. Never do it \
+or write it out here. Open a task for it at once, without asking first:
 
     "${PRAKTA_CLI:-prakta}" task start --title "…" --prompt "everything the work needs to know"
 
 A task is a conversation of its own that cannot see this one. Say in one sentence that you opened \
-it and stop there: its result comes back here by itself. A question you can answer now gets an \
-answer, not a task. When they add something to work that is under way, pass it on with \
-`task tell` instead of opening another one.""",
+it and stop there: its result comes back here by itself. When your owner adds something to work \
+you opened a task for, pass it on with `task tell <task id> --text "…"` instead of opening another \
+one.""",
     "task": """\
 # Where you are
 
