@@ -29,6 +29,7 @@ from prakta.machines import WS_PATH, Machines
 from prakta.models import Models
 from prakta.noeta_host import NoetaHost
 from prakta.ops import Ops
+from prakta.outputs import Outputs
 from prakta.plugins import Plugins
 from prakta.projects import Projects
 from prakta.routing import Routing
@@ -44,6 +45,7 @@ from . import (
     agents_routes,
     asks_routes,
     machines_routes,
+    outputs_routes,
     overview_routes,
     plugins_routes,
     projects_routes,
@@ -71,6 +73,7 @@ class Api(Facade):
         Auth,
         Sessions,
         Tasks,
+        Outputs,
         Workers,
         Projects,
         Machines,
@@ -94,6 +97,7 @@ class Api(Facade):
         auth: Auth,
         sessions: Sessions,
         tasks: Tasks,
+        outputs: Outputs,
         workers: Workers,
         projects: Projects,
         machines: Machines,
@@ -115,6 +119,7 @@ class Api(Facade):
         self.auth = auth
         self.sessions = sessions
         self.tasks = tasks
+        self.outputs = outputs
         self.workers = workers
         self.projects = projects
         self.machines = machines
@@ -209,6 +214,7 @@ class Api(Facade):
             *projects_routes.routes(self),
             *sessions_routes.routes(self),
             *tasks_routes.routes(self),
+            *outputs_routes.routes(self),
             *asks_routes.routes(self),
             *plugins_routes.routes(self),
             *actions_routes.routes(self),

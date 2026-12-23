@@ -42,6 +42,7 @@ tags:
 - name: usage
 - name: live
 - name: tasks
+- name: outputs
 security:
 - cookieAuth: []
 - bearerAuth: []
@@ -2722,7 +2723,7 @@ paths:
       operationId: liveStream
       summary: 'One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`;
         server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`,
-        `tasks`, `thing:<id>`, `terminal:<id>`.
+        `tasks`, `outputs`, `thing:<id>`, `terminal:<id>`.
 
         Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}`
         → `{"op":"pong"}`.
@@ -3191,6 +3192,265 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/sessions/{sessionId}/outputs:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - outputs
+      operationId: listOutputs
+      summary: What a session produced, the latest changed first; code changes last.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Output'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - outputs
+      operationId: addOutput
+      summary: Hand a file over. The body is the file; a tar with `folder=true`; empty with `from_worker=true`.
+      parameters:
+      - name: name
+        in: query
+        required: true
+        schema:
+          type: string
+          description: The file name; with `from_worker` a path in the Worker's directory.
+      - name: title
+        in: query
+        schema:
+          type: string
+      - name: replaces
+        in: query
+        schema:
+          type: string
+          description: The output this is a new version of.
+      - name: folder
+        in: query
+        schema:
+          type: boolean
+      - name: from_worker
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Output'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+  /api/outputs/{outputId}:
+    parameters:
+    - name: outputId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - outputs
+      operationId: getOutput
+      summary: One output with its versions.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutputDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - outputs
+      operationId: updateOutput
+      summary: Rename it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              properties:
+                title:
+                  type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Output'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags:
+      - outputs
+      operationId: deleteOutput
+      summary: Remove it with every version.
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/outputs/{outputId}/versions:
+    parameters:
+    - name: outputId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - outputs
+      operationId: addOutputVersion
+      summary: Correct a text in place, or go back to an older version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutputVersionCreate'
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Output'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/outputs/{outputId}/comments:
+    parameters:
+    - name: outputId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - outputs
+      operationId: commentOutput
+      summary: Send comments to whoever made it, as one message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutputComments'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Output'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/outputs/{outputId}/opened:
+    parameters:
+    - name: outputId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - outputs
+      operationId: openOutput
+      summary: What the plugin that opens this kind of file shows.
+      parameters:
+      - name: version
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenedOutput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/outputs/{outputId}/download:
+    parameters:
+    - name: outputId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - outputs
+      operationId: downloadOutput
+      summary: A version as one file; a page with its files as a zip.
+      parameters:
+      - name: version
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     cookieAuth:
@@ -3990,8 +4250,9 @@ components:
           - divider
           - task
           - brief
+          - output
           description: '`thought`: the model''s reasoning (`text`), shown folded. `task`: a task opened here (`task_id`, its
-            title as `text`). `brief`: what a Bot opened this task with.'
+            title as `text`). `brief`: what a Bot opened this task with. `output`: a file handed over (`output`).'
         session_id:
           type:
           - string
@@ -4043,6 +4304,8 @@ components:
           - string
           - 'null'
           description: The task a `task` entry stands for, or a note tells about.
+        output:
+          $ref: '#/components/schemas/SessionOutput'
         quote:
           anyOf:
           - allOf:
@@ -7372,8 +7635,8 @@ components:
       properties:
         topic:
           type: string
-          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `tasks`,
-            `plugins`, `machines`, `projects`.'
+          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `tasks`, `plugins`,
+            `machines`, `projects`.'
         op:
           type: string
           enum:
@@ -7405,6 +7668,7 @@ components:
       - $ref: '#/components/schemas/Thing'
       - $ref: '#/components/schemas/Task'
       - $ref: '#/components/schemas/LiveTasksSnapshot'
+      - $ref: '#/components/schemas/Output'
       - type: object
         required:
         - items
@@ -7851,6 +8115,7 @@ components:
       - workers
       - created_at
       - updated_at
+      - outputs
       properties:
         id:
           type: string
@@ -7905,6 +8170,10 @@ components:
           - string
           - 'null'
           format: date-time
+        outputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutputBrief'
       description: 'One piece of work: a conversation of its own, the Workers it started and what came out of it.'
     TaskCreate:
       type: object
@@ -7969,3 +8238,242 @@ components:
           type:
           - string
           - 'null'
+    OutputKind:
+      type: string
+      enum:
+      - text
+      - page
+      - image
+      - file
+      - changes
+      description: '`text`: read and corrected in place. `page`: a web page, one file or a folder. `file`: to download, or
+        opened by the plugin named in `opener`. `changes`: a branch, computed.'
+    OutputMaker:
+      type: object
+      required:
+      - kind
+      - id
+      properties:
+        kind:
+          type: string
+          enum:
+          - agent
+          - worker
+          - owner
+        id:
+          type: string
+    OutputChanges:
+      type: object
+      required:
+      - worker_session_id
+      - project_id
+      - branch
+      - added
+      - removed
+      properties:
+        worker_session_id:
+          type: string
+          description: 'Its diff: `getSessionDiff`.'
+        project_id:
+          type: string
+        branch:
+          type: string
+        added:
+          type: integer
+        removed:
+          type: integer
+    Output:
+      type: object
+      required:
+      - id
+      - session_id
+      - title
+      - kind
+      - name
+      - size
+      - version
+      - made_by
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+        session_id:
+          type: string
+          description: The conversation it belongs to, or the Worker session the owner started.
+        title:
+          type: string
+        kind:
+          $ref: '#/components/schemas/OutputKind'
+        name:
+          type: string
+          description: The file, folder or branch.
+        size:
+          type: integer
+          description: Bytes.
+        version:
+          type: integer
+          description: The latest; 0 for code changes.
+        made_by:
+          $ref: '#/components/schemas/OutputMaker'
+        opener:
+          type:
+          - string
+          - 'null'
+          description: The plugin opener that shows this kind of file (`openOutput`).
+        changes:
+          $ref: '#/components/schemas/OutputChanges'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      description: Something a task produced for the owner to look at.
+    OutputVersion:
+      type: object
+      required:
+      - version
+      - kind
+      - name
+      - folder
+      - size
+      - made_by
+      - url
+      - created_at
+      properties:
+        version:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/OutputKind'
+        name:
+          type: string
+        folder:
+          type: boolean
+          description: A page with its files; downloaded as a zip.
+        size:
+          type: integer
+        made_by:
+          $ref: '#/components/schemas/OutputMaker'
+        from_version:
+          type:
+          - integer
+          - 'null'
+          description: The older version the owner went back to.
+        url:
+          type: string
+          description: Works for an hour, without a cookie, and gives what it serves an origin of its own. With `?comment`
+            a page also reports which element the owner picks.
+        created_at:
+          type: string
+          format: date-time
+    OutputDetail:
+      allOf:
+      - $ref: '#/components/schemas/Output'
+      - type: object
+        required:
+        - versions
+        properties:
+          versions:
+            type: array
+            items:
+              $ref: '#/components/schemas/OutputVersion'
+            description: The latest first.
+    OutputBrief:
+      type: object
+      required:
+      - id
+      - title
+      - kind
+      - name
+      - version
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        kind:
+          $ref: '#/components/schemas/OutputKind'
+        name:
+          type: string
+        version:
+          type: integer
+    OutputVersionCreate:
+      type: object
+      properties:
+        text:
+          type:
+          - string
+          - 'null'
+          description: The owner's own wording of a `text`.
+        base:
+          type:
+          - integer
+          - 'null'
+          description: The version corrected; 409 when there is a newer one.
+        restore:
+          type:
+          - integer
+          - 'null'
+          description: 'Instead: the older version to go back to.'
+    OutputComment:
+      type: object
+      required:
+      - place
+      - text
+      properties:
+        place:
+          type: string
+          description: 'What was pointed at, in words the owner knows: the text selected, the name of an element, a file and
+            line.'
+        text:
+          type: string
+          minLength: 1
+        path:
+          type:
+          - string
+          - 'null'
+          description: 'Where that is, for the Bot: a CSS path in a page.'
+    OutputComments:
+      type: object
+      properties:
+        version:
+          type:
+          - integer
+          - 'null'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutputComment'
+        text:
+          type:
+          - string
+          - 'null'
+          description: Something about the whole.
+    OpenedOutput:
+      type: object
+      required:
+      - shape
+      - files_url
+      properties:
+        shape:
+          $ref: ./events.schema.json#/$defs/Shape
+        files_url:
+          type: string
+          description: Put before the file names in the shape.
+    SessionOutput:
+      type: object
+      required:
+      - id
+      - version
+      - kind
+      - name
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/OutputKind'
+        name:
+          type: string

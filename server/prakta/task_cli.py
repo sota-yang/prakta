@@ -13,7 +13,8 @@ import os
 import sys
 from typing import Any
 
-from .control_cli import CONVERSATION_ENV
+from prakta.config import CONVERSATION_ENV
+
 from .conversation_cli import Client, CliError
 
 STATES = ("waiting", "running", "done")

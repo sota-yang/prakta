@@ -29,6 +29,8 @@ from prakta.db import Database
 from prakta.live import Live
 from prakta.models import Models
 from prakta.noeta_host import AgentSpec, NoetaHost
+from prakta.outputs import Outputs
+from prakta.projects import ProjectError
 from prakta.routing import Cause, Routing
 from prakta.sessions import Sessions
 from prakta.tasks import OPEN_TASK, Tasks, TaskTools
@@ -79,6 +81,9 @@ class FakeAgents:
 
 
 class FakePlugins:
+    def openers(self) -> list[dict[str, Any]]:
+        return []
+
     async def list_installed(self, **kwargs: Any) -> list[dict[str, Any]]:
         return []
 
@@ -126,6 +131,12 @@ class FakeProjects:
                 "changes": {"added": "+3", "removed": "−1", "added_count": 3, "removed_count": 1},
             },
         ]
+
+    async def get_branch(self, branch_id: str) -> dict[str, Any]:
+        for branch in await self.list_branches(branch_id.partition("/")[0]):
+            if branch["id"] == branch_id:
+                return {"changes": None, **branch}
+        raise ProjectError("not_found", f"no branch {branch_id}")
 
     async def main_checkout_row(self, project: dict[str, Any]) -> dict[str, Any]:
         name = str(project.get("default_branch") or "main")
@@ -209,13 +220,18 @@ class FakeWorkers:
         self.sessions[session_id].update(fields)
 
     async def list_sessions(
-        self, *, project_id: str | None = None, state: str | None = None
+        self,
+        *,
+        project_id: str | None = None,
+        state: str | None = None,
+        conversation_id: str | None = None,
     ) -> list[dict[str, Any]]:
         return [
             dict(s)
             for s in self.sessions.values()
             if (project_id is None or s["project_id"] == project_id)
             and (state is None or s["state"] == state)
+            and (conversation_id is None or s["conversation_id"] == conversation_id)
         ]
 
     async def events(self, run_id: str, after_seq: int = 0) -> list[dict[str, Any]]:
@@ -307,6 +323,7 @@ class World:
     things: Things
     asks: Asks
     sessions: Sessions
+    outputs: Outputs
     tasks: Tasks
     usage: Usage
     workers: FakeWorkers
@@ -410,6 +427,15 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
     workers = FakeWorkers()
     asks = Asks(db, host, cast(Any, workers), routing, live, things)
     usage = Usage(db)
+    outputs = Outputs(
+        db,
+        live,
+        routing,
+        cast(Any, workers),
+        cast(Any, FakeProjects()),
+        cast(Any, FakePlugins()),
+        data_dir=data,
+    )
     sessions = Sessions(
         db,
         host,
@@ -422,9 +448,10 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
         usage,
         live,
         cast(Any, FakePlugins()),
+        outputs,
         poll_interval=0.05,
     )
-    tasks = Tasks(db, live, routing, things, sessions)
+    tasks = Tasks(db, live, routing, things, sessions, outputs)
     channel = FakeChannel("bot")
     await routing.register_channel("bot", channel)
     models = {agent: Model() for agent in AGENTS}
@@ -436,6 +463,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
         things,
         asks,
         sessions,
+        outputs,
         tasks,
         usage,
         workers,

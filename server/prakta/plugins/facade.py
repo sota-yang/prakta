@@ -60,6 +60,8 @@ log = logging.getLogger("prakta.plugins")
 
 #: How long one view may take to produce its data.
 DATA_TIMEOUT = 30.0
+#: Turning a file into something to look at can mean converting it first.
+OPEN_TIMEOUT = 180.0
 
 #: How long an action may work before its caller is told it failed.
 ACTION_TIMEOUT = 300.0
@@ -779,9 +781,11 @@ class Plugins(Facade):
                 out[key] = (plugin, item, obj)
         return out
 
-    async def _shape(self, plugin: str, what: str, run: Awaitable[Any]) -> Any:
+    async def _shape(
+        self, plugin: str, what: str, run: Awaitable[Any], timeout: float = DATA_TIMEOUT
+    ) -> Any:
         try:
-            shape = await asyncio.wait_for(run, DATA_TIMEOUT)
+            shape = await asyncio.wait_for(run, timeout)
             if not isinstance(shape, _SHAPES):
                 raise TypeError(f"returned {type(shape).__name__}, not a prakta_sdk shape")
             return prakta_sdk.to_json(shape)
@@ -1049,7 +1053,9 @@ class Plugins(Facade):
     async def open_file(self, opener_id: str, file: prakta_sdk.OpenedFile) -> Any:
         """The shape an opener makes of ``file``, as JSON."""
         plugin, entry, run = self._declared("openers")[opener_id]
-        return await self._shape(plugin, f"opener {entry['name']}", run(self.context(plugin), file))
+        return await self._shape(
+            plugin, f"opener {entry['name']}", run(self.context(plugin), file), OPEN_TIMEOUT
+        )
 
     # ------------------------------------------------------ a Bot's plugins
 

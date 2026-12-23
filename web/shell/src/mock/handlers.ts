@@ -296,6 +296,7 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
         pinned: false,
         archived: false,
         workers: [],
+        outputs: [],
         created_at: now,
         updated_at: now,
       };

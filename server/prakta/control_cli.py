@@ -17,6 +17,7 @@ import sys
 import time
 from typing import Any
 
+from prakta.config import CONVERSATION_ENV
 from prakta_sdk import EFFORTS
 
 from . import workspace_cli
@@ -32,7 +33,6 @@ TYPE_LABEL = {
 }
 
 MERGE_METHODS = ("squash", "merge", "rebase")
-CONVERSATION_ENV = "PRAKTA_CONVERSATION_ID"
 WAIT_STATES = frozenset({"done", "failed", "cancelled", "canceled", "interrupted", "waiting"})
 
 

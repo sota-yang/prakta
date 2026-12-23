@@ -92,7 +92,13 @@ class ReplayWorker(Worker):
         resume: str | None = None,
     ) -> Run:
         self.started.append(
-            {"where": where, "prompt": prompt, "model": model, "read_only": read_only}
+            {
+                "machine": machine,
+                "where": where,
+                "prompt": prompt,
+                "model": model,
+                "read_only": read_only,
+            }
         )
         client = StreamJsonClient(machine, stop_wait=1.0)
         await client.start(
@@ -112,6 +118,13 @@ class ReplayWorker(Worker):
         client._spec = self.spec("/")  # only used to relaunch on say()
         await client.attach(client._spec, state or {}, after_line)
         return client
+
+
+class ServerMachine(LocalMachine):
+    """With what a handle of the server's can do beyond the SDK's machine."""
+
+    async def read_bytes(self, path: str) -> bytes:
+        return Path(path).read_bytes()
 
 
 class FakeMachines:
@@ -318,7 +331,7 @@ async def db(database_url: str) -> AsyncIterator[Database]:
 
 @pytest.fixture
 async def world(db: Database, tmp_path: Path) -> AsyncIterator[World]:
-    machine = LocalMachine(tmp_path / "spool", home=str(tmp_path / "home"))
+    machine = ServerMachine(tmp_path / "spool", home=str(tmp_path / "home"))
     w = World(
         db=db,
         machine=machine,

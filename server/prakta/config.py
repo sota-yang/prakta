@@ -51,6 +51,13 @@ def home_dir() -> Path:
     return Path(value).expanduser() if value else Path.home() / ".prakta"
 
 
+#: What the commands a Bot or a Worker runs find in their environment: where
+#: this server answers, its own ``prakta``, and the session they run for.
+URL_ENV = "PRAKTA_URL"
+CLI_ENV = "PRAKTA_CLI"
+CONVERSATION_ENV = "PRAKTA_CONVERSATION_ID"
+
+
 def data_dir() -> Path:
     """``PRAKTA_DATA_DIR`` or ``<home>/data``."""
     value = os.environ.get("PRAKTA_DATA_DIR")

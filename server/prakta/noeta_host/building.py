@@ -46,6 +46,8 @@ from noeta.plugins.skills import Skills
 from noeta.plugins.skills.registry import SkillRegistry
 from noeta.toolkit.sandbox import SandboxSettings
 
+from prakta.config import CONVERSATION_ENV
+
 from .values import EVERYTHING, AgentSpec, ModelUse, Reach, TurnEnd
 
 log = logging.getLogger("prakta.noeta_host")
@@ -56,10 +58,6 @@ AGENT_KEY = "prakta_agent"
 #: Task config key set on the tasks of an outsider conversation; children
 #: inherit it, so a sub-agent stays as restricted as its root.
 OUTSIDER_KEY = "prakta_outsider"
-
-#: Per-command identity used by the CLI to attach a started worker to its
-#: owning conversation. It selects hand-back routing, not authorization.
-CONVERSATION_ENV = "PRAKTA_CONVERSATION_ID"
 
 #: Plugins no Prakta agent runs: Prakta's schedules block owns scheduling.
 DISABLED_PLUGINS = ("schedule",)

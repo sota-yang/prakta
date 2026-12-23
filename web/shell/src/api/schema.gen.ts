@@ -1692,7 +1692,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `thing:<id>`, `terminal:<id>`.
+         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `outputs`, `thing:<id>`, `terminal:<id>`.
          *     Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}` → `{"op":"pong"}`.
          *     Data frames: `{"topic":"asks","op":"snapshot|upsert|append|remove","data":...}`.
          *     Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch worktree on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client `{"op":"input","topic":...,"data":"..."}`, `{"op":"resize","topic":...,"cols":120,"rows":30}`; server `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`. Unsubscribing leaves the shell running; one nobody watches is closed after a while.
@@ -1967,6 +1967,123 @@ export interface paths {
         patch: operations["updateTask"];
         trace?: never;
     };
+    "/api/sessions/{sessionId}/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** What a session produced, the latest changed first; code changes last. */
+        get: operations["listOutputs"];
+        put?: never;
+        /** Hand a file over. The body is the file; a tar with `folder=true`; empty with `from_worker=true`. */
+        post: operations["addOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outputs/{outputId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        /** One output with its versions. */
+        get: operations["getOutput"];
+        put?: never;
+        post?: never;
+        /** Remove it with every version. */
+        delete: operations["deleteOutput"];
+        options?: never;
+        head?: never;
+        /** Rename it. */
+        patch: operations["updateOutput"];
+        trace?: never;
+    };
+    "/api/outputs/{outputId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct a text in place, or go back to an older version. */
+        post: operations["addOutputVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outputs/{outputId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send comments to whoever made it, as one message. */
+        post: operations["commentOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outputs/{outputId}/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        /** What the plugin that opens this kind of file shows. */
+        get: operations["openOutput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outputs/{outputId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        /** A version as one file; a page with its files as a zip. */
+        get: operations["downloadOutput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2209,10 +2326,10 @@ export interface components {
             at: string;
             speaker: components["schemas"]["ActorRef"];
             /**
-             * @description `thought`: the model's reasoning (`text`), shown folded. `task`: a task opened here (`task_id`, its title as `text`). `brief`: what a Bot opened this task with.
+             * @description `thought`: the model's reasoning (`text`), shown folded. `task`: a task opened here (`task_id`, its title as `text`). `brief`: what a Bot opened this task with. `output`: a file handed over (`output`).
              * @enum {string}
              */
-            kind: "message" | "tool" | "thought" | "ask" | "note" | "handoff" | "divider" | "task" | "brief";
+            kind: "message" | "tool" | "thought" | "ask" | "note" | "handoff" | "divider" | "task" | "brief" | "output";
             /** @description The session this entry belongs to; present on every entry returned through a session route or an answer result. */
             session_id?: string | null;
             /** @description True when the item is invisible to the external chat (the grey band). */
@@ -2233,6 +2350,7 @@ export interface components {
             ask_id?: string | null;
             /** @description The task a `task` entry stands for, or a note tells about. */
             task_id?: string | null;
+            output?: components["schemas"]["SessionOutput"];
             quote?: components["schemas"]["Quote"] | null;
             mentions?: string[];
             signature?: {
@@ -3478,7 +3596,7 @@ export interface components {
             data?: components["schemas"]["LiveFrameData"] | null;
         };
         /** @description The `data` payload of a `LiveDataFrame`, shaped by the frame's `topic` prefix and `op`. The union is intentionally loose: a frame validates when its data matches any topic shape. */
-        LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["ThingTrace"] | components["schemas"]["Thing"] | components["schemas"]["Task"] | components["schemas"]["LiveTasksSnapshot"] | {
+        LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["ThingTrace"] | components["schemas"]["Thing"] | components["schemas"]["Task"] | components["schemas"]["LiveTasksSnapshot"] | components["schemas"]["Output"] | {
             items: components["schemas"]["Plugin"][];
         } | components["schemas"]["Machine"][] | components["schemas"]["Project"][];
         LiveSessionUpsert: {
@@ -3678,6 +3796,7 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             done_at?: string | null;
+            outputs: components["schemas"]["OutputBrief"][];
         };
         TaskCreate: {
             prompt: string;
@@ -3702,6 +3821,104 @@ export interface components {
         TaskPage: {
             items: components["schemas"]["Task"][];
             next_cursor?: string | null;
+        };
+        /**
+         * @description `text`: read and corrected in place. `page`: a web page, one file or a folder. `file`: to download, or opened by the plugin named in `opener`. `changes`: a branch, computed.
+         * @enum {string}
+         */
+        OutputKind: "text" | "page" | "image" | "file" | "changes";
+        OutputMaker: {
+            /** @enum {string} */
+            kind: "agent" | "worker" | "owner";
+            id: string;
+        };
+        OutputChanges: {
+            /** @description Its diff: `getSessionDiff`. */
+            worker_session_id: string;
+            project_id: string;
+            branch: string;
+            added: number;
+            removed: number;
+        };
+        /** @description Something a task produced for the owner to look at. */
+        Output: {
+            id: string;
+            /** @description The conversation it belongs to, or the Worker session the owner started. */
+            session_id: string;
+            title: string;
+            kind: components["schemas"]["OutputKind"];
+            /** @description The file, folder or branch. */
+            name: string;
+            /** @description Bytes. */
+            size: number;
+            /** @description The latest; 0 for code changes. */
+            version: number;
+            made_by: components["schemas"]["OutputMaker"];
+            /** @description The plugin opener that shows this kind of file (`openOutput`). */
+            opener?: string | null;
+            changes?: components["schemas"]["OutputChanges"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        OutputVersion: {
+            version: number;
+            kind: components["schemas"]["OutputKind"];
+            name: string;
+            /** @description A page with its files; downloaded as a zip. */
+            folder: boolean;
+            size: number;
+            made_by: components["schemas"]["OutputMaker"];
+            /** @description The older version the owner went back to. */
+            from_version?: number | null;
+            /** @description Works for an hour, without a cookie, and gives what it serves an origin of its own. With `?comment` a page also reports which element the owner picks. */
+            url: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OutputDetail: components["schemas"]["Output"] & {
+            /** @description The latest first. */
+            versions: components["schemas"]["OutputVersion"][];
+        };
+        OutputBrief: {
+            id: string;
+            title: string;
+            kind: components["schemas"]["OutputKind"];
+            name: string;
+            version: number;
+        };
+        OutputVersionCreate: {
+            /** @description The owner's own wording of a `text`. */
+            text?: string | null;
+            /** @description The version corrected; 409 when there is a newer one. */
+            base?: number | null;
+            /** @description Instead: the older version to go back to. */
+            restore?: number | null;
+        };
+        OutputComment: {
+            /** @description What was pointed at, in words the owner knows: the text selected, the name of an element, a file and line. */
+            place: string;
+            text: string;
+            /** @description Where that is, for the Bot: a CSS path in a page. */
+            path?: string | null;
+        };
+        OutputComments: {
+            version?: number | null;
+            comments?: components["schemas"]["OutputComment"][];
+            /** @description Something about the whole. */
+            text?: string | null;
+        };
+        OpenedOutput: {
+            shape: components["schemas"]["Shape"];
+            /** @description Put before the file names in the shape. */
+            files_url: string;
+        };
+        SessionOutput: {
+            id: string;
+            version: number;
+            kind: components["schemas"]["OutputKind"];
+            name: string;
         };
         Said: {
             /**
@@ -7403,6 +7620,255 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    listOutputs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Output"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addOutput: {
+        parameters: {
+            query: {
+                name: string;
+                title?: string;
+                replaces?: string;
+                folder?: boolean;
+                from_worker?: boolean;
+            };
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Output"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Output"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    addOutputVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Output"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    commentOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputComments"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Output"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    openOutput: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedOutput"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    downloadOutput: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                outputId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

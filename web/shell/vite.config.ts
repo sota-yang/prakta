@@ -16,6 +16,7 @@ export default defineConfig({
       : {
           // `prakta serve`'s default address (server/prakta/cli.py).
           "/api": { target: "http://127.0.0.1:7820", ws: true },
+          "/files": { target: "http://127.0.0.1:7820" },
         },
   },
   build: {

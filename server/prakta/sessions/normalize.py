@@ -219,6 +219,8 @@ class Conversation:
     asks: Sequence[Mapping[str, Any]]
     workers: Mapping[str, Mapping[str, Any]]
     agent_conversations: Mapping[str, str]
+    #: Every version of an output handed over here, with ``actor`` who did.
+    outputs: Sequence[Mapping[str, Any]] = ()
 
     @property
     def chat(self) -> bool:
@@ -234,6 +236,22 @@ class _Turn:
         self.started: dict[str, float] = {}
 
 
+def output_entry(output: Mapping[str, Any]) -> dict[str, Any]:
+    """One version of an output, where it was handed over."""
+    return {
+        "speaker": output["actor"],
+        "kind": "output",
+        "text": output["title"],
+        "output": {
+            "id": output["output_id"],
+            "version": output["version"],
+            "kind": output["kind"],
+            "name": output["name"],
+        },
+        "side_talk": False,
+    }
+
+
 class ConversationTimeline:
     """Folds a conversation's segment logs into entries."""
 
@@ -243,8 +261,14 @@ class ConversationTimeline:
         #: Who speaks for the Bot in the log being folded.
         self.agent = conv.agent
         self.starts_by_call = {(s.task_id, s.call_id): s for s in conv.starts if s.call_id}
-        # Started from a shell command: placed by their time.
-        self.other_starts = deque(s for s in conv.starts if not s.call_id)
+        # Done with a shell command, so in no log: placed by their time.
+        self.unlogged: deque[tuple[datetime, Start | Mapping[str, Any]]] = deque(
+            sorted(
+                [(s.created_at, s) for s in conv.starts if not s.call_id]
+                + [(o["created_at"], o) for o in conv.outputs],
+                key=lambda placed: placed[0],
+            )
+        )
         self.placed_asks: set[str] = set()
 
     # -- helpers -------------------------------------------------------------
@@ -275,7 +299,7 @@ class ConversationTimeline:
         for event in events:
             at = _at(event.at)
             data = event.data
-            self._place_starts(turn, at)
+            self._place_unlogged(turn, at)
             if event.type == "InputTaken":
                 self._input(turn, task_id, at, data)
             elif event.type == "ModelReplied":
@@ -327,16 +351,20 @@ class ConversationTimeline:
         """Asks not raised in a log of this conversation (a sub-agent's,
         a model failure) go after the events they were raised at."""
         turn = _Turn()
-        self._place_starts(turn, None)
+        self._place_unlogged(turn, None)
         for ask in self.conv.asks:
             if ask["id"] not in self.placed_asks:
                 self.placed_asks.add(ask["id"])
                 self._ask(turn, _at(ask["created_at"]), ask["id"])
         return self.items
 
-    def _place_starts(self, turn: _Turn, until: datetime | None) -> None:
-        while self.other_starts and (until is None or self.other_starts[0].created_at <= until):
-            self._started(turn, self.other_starts[0].created_at, self.other_starts.popleft())
+    def _place_unlogged(self, turn: _Turn, until: datetime | None) -> None:
+        while self.unlogged and (until is None or self.unlogged[0][0] <= until):
+            at, what = self.unlogged.popleft()
+            if isinstance(what, Start):
+                self._started(turn, at, what)
+            else:
+                self._add(turn, at, output_entry(what))
 
     def _started(self, turn: _Turn, at: datetime, start: Start) -> None:
         if start.session_kind == "conversation":

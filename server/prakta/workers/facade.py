@@ -15,16 +15,18 @@ import contextlib
 import json
 import logging
 import os
+import posixpath
 import re
 import stat
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import prakta_sdk
 from prakta import Facade, config
+from prakta.config import CLI_ENV, CONVERSATION_ENV, URL_ENV
 from prakta.db import Database
 from prakta.live import Live
 from prakta.machines import MachineError, Machines
@@ -74,6 +76,14 @@ BASE_CHECKOUT_NOTE = (
     "(You are reviewing the owner's live main checkout {cwd} (Git branch `{branch}`) in "
     "read-only mode; it is not an isolated worktree. Do not modify files, commit, or "
     "create/switch branches; inspect and report.)"
+)
+#: For a Worker that can call Prakta: what the owner should look at does not
+#: belong in the repository.
+OUTPUT_NOTE = (
+    "(Something made for the owner to look at rather than for the repository, such as a "
+    "document, a web page, an image or a slide deck, is not committed: write it outside the "
+    'checkout and hand it over with `"$PRAKTA_CLI" output add <file, or folder with an '
+    'index.html> --title "<short title in the language of the task>"`.)'
 )
 #: Explicitly shareable, project-scoped memory. USER.md and agent MEMORY.md are
 #: deliberately never read here: a coding worker gets this one project file only.
@@ -194,6 +204,26 @@ class _Active:
     @property
     def id(self) -> str:
         return str(self.row["id"])
+
+
+class _Reaching:
+    """A machine whose processes get some variables besides their own."""
+
+    def __init__(self, machine: Any, env: Mapping[str, str]) -> None:
+        self._machine = machine
+        self._env = dict(env)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._machine, name)
+
+    async def spawn(
+        self,
+        argv: Sequence[str],
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        **options: Any,
+    ) -> Any:
+        return await self._machine.spawn(argv, cwd, {**self._env, **(env or {})}, **options)
 
 
 class Workers(Facade):
@@ -565,9 +595,12 @@ class Workers(Facade):
         else:
             note = BRANCH_NOTE.format(branch=branch_info["name"], cwd=cwd)
         note = _with_project_memory(note, project_id, self.data_dir)
+        reaching = await self._reaching(machine, machine_id, session_id)
+        if isinstance(reaching, _Reaching) and not read_only:
+            note = f"{note}\n\n{OUTPUT_NOTE}"
         try:
             run = await engine.start(
-                machine,
+                cast(Any, reaching),
                 cwd,
                 f"{prompt}\n\n{note}",
                 model=model,
@@ -650,7 +683,9 @@ class Workers(Facade):
                 row = await store.get_session(conn, session_id)
                 seq = await store.last_seq(conn, row["run_id"])
             engine = await self._worker(row["worker"])
-            machine = await self._machine(row["machine_id"])
+            machine = await self._reaching(
+                await self._machine(row["machine_id"]), row["machine_id"], session_id
+            )
             state = dict(row["engine_state"] or {})
             if after_line is None:
                 same = state.get("process_id", "") == row["last_process_id"]
@@ -666,6 +701,33 @@ class Workers(Facade):
             self._active[session_id] = active
             self._ensure_pump(active)
             return active
+
+    async def _reaching(self, machine: Any, machine_id: str, session_id: str) -> Any:
+        """The machine as a session's engine gets it: on the one the server
+        runs on, its commands can call `prakta` and are known by the session."""
+        command = os.environ.get(CLI_ENV)
+        machines = await self.machines.list_machines()
+        if not command or not any(m["is_main"] and m["id"] == machine_id for m in machines):
+            return machine
+        names = (CLI_ENV, URL_ENV, "PRAKTA_HOME", "PRAKTA_SECRETS_FILE")
+        env = {name: os.environ[name] for name in names if os.environ.get(name)}
+        return _Reaching(machine, {**env, CONVERSATION_ENV: session_id})
+
+    async def read_file(self, session_id: str, path: str, *, limit: int) -> bytes:
+        """A file on a session's machine, named from its directory; raises
+        ``ValueError`` when it is no file or larger than ``limit``."""
+        session = await self.get_session(session_id)
+        machine = await self._machine(session["machine_id"])
+        whole = posixpath.join(session["cwd"], path)
+        beside = []
+        with contextlib.suppress(OSError, MachineError):
+            beside = await machine.list_dir(posixpath.dirname(whole))
+        entry = next((e for e in beside if e.name == posixpath.basename(whole)), None)
+        if entry is None or entry.is_dir:
+            raise ValueError(f"no file {path!r} in {session['cwd']}")
+        if entry.size > limit:
+            raise ValueError(f"{path} is larger than {limit // 1024 // 1024} MB")
+        return await machine.read_bytes(whole)
 
     async def _machine(self, machine_id: str) -> Any:
         try:

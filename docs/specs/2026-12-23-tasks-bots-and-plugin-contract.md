@@ -137,7 +137,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [x] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
 - [x] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
 - [x] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
-- [ ] Outputs block, `prakta output`, signed serving, comments as one message
+- [x] Outputs block, `prakta output`, signed serving, comments as one message
 - [ ] Memory: folders, use records, contradictions, tidy
 - [ ] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
 - [ ] Seed instructions and skills: when to open a task, how to add outputs, how to write a plugin
@@ -195,3 +195,5 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Tasks done. A task is a conversation of place kind `task` (was `web_task`) and one thing of its own whose id is the task's. The tasks block keeps its own copy of the state, for listing, searching and paging. A Bot in a chat with others has no command line, so it gets a tool that asks the owner to open one.
 - 2026-12-23: Cron schedules keep their one conversation per schedule; only event rules open tasks. The Tasks page therefore shows scheduled runs from the schedules, as the demo does.
 - 2026-12-23: Found on the way: reading a thing stored its new state without telling anyone, so "done" could go unannounced; and a Worker between its end and its report left the work looking finished. Both fixed with tests.
+- 2026-12-23: Outputs done on the server. Signed paths live under `/files/`, outside the API, and carry a `sandbox` policy in the response itself, so a page opened on its own is as cut off as one in the frame. A folder with an `index.html` is one output. Workers on the server's machine get the `prakta` command; for one elsewhere its Bot takes the file with `--worker`.
+- 2026-12-23: What an owner corrects or restores reaches the Bot with their next message and wakes nobody; comments wake it. `branch_panels` stays until the shell that uses it is replaced.

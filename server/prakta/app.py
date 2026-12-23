@@ -46,6 +46,7 @@ from prakta.machines import Machines, TerminalPlace
 from prakta.models import Models, Source
 from prakta.noeta_host import NoetaHost, Reach
 from prakta.ops import Ops, OpsToolsExtension
+from prakta.outputs import Outputs
 from prakta.plugins import RUN_ACTION, PluginActions, Plugins
 from prakta.projects import Projects
 from prakta.routing import Routing
@@ -73,6 +74,7 @@ class Container:
     sessions: Sessions
     things: Things
     tasks: Tasks
+    outputs: Outputs
     asks: Asks
     routing: Routing
     schedules: Schedules
@@ -204,10 +206,22 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         db, machines, projects, plugins, things, live, routing, usage, data_dir=config.data_dir
     )
     asks = Asks(db, noeta_host, workers, routing, live, things)
+    outputs = Outputs(db, live, routing, workers, projects, plugins)
     sessions = Sessions(
-        db, noeta_host, workers, agents, projects, things, asks, routing, usage, live, plugins
+        db,
+        noeta_host,
+        workers,
+        agents,
+        projects,
+        things,
+        asks,
+        routing,
+        usage,
+        live,
+        plugins,
+        outputs,
     )
-    tasks = Tasks(db, live, routing, things, sessions)
+    tasks = Tasks(db, live, routing, things, sessions, outputs)
     schedules = Schedules(db, routing, plugins, tasks, live=live)
     ops = Ops(db, auth, config=config)
 
@@ -400,6 +414,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         auth=auth,
         sessions=sessions,
         tasks=tasks,
+        outputs=outputs,
         workers=workers,
         projects=projects,
         machines=machines,
@@ -428,6 +443,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         sessions=sessions,
         things=things,
         tasks=tasks,
+        outputs=outputs,
         asks=asks,
         routing=routing,
         schedules=schedules,

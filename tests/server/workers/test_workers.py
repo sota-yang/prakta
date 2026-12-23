@@ -596,3 +596,39 @@ async def test_a_bot_starts_only_the_engines_it_may_use(world: World) -> None:
     assert world.worker.started == []
     await started_prompt(world, workers)
     assert len(world.worker.started) == 1
+
+
+async def test_a_worker_beside_the_server_can_hand_files_over(
+    world: World, project_data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRAKTA_CLI", "/opt/prakta")
+    monkeypatch.setenv("PRAKTA_URL", "http://127.0.0.1:1")
+    workers = world.workers()
+    assert '"$PRAKTA_CLI" output add' in await started_prompt(world, workers)
+    [session] = await workers.list_sessions()
+    machine = world.worker.started[-1]["machine"]
+    seen = await machine.spawn(
+        ["sh", "-c", "echo $PRAKTA_CLI $PRAKTA_URL $PRAKTA_CONVERSATION_ID $MORE"],
+        env={"MORE": "x"},
+    )
+    said = [line.text async for line in seen.lines()]
+    assert said == [f"/opt/prakta http://127.0.0.1:1 {session['id']} x"]
+
+    world.worker.queue.append(transcript("cc-error-401"))
+    looking = await workers.start(
+        "replay", project_id="shop", branch="feature", prompt="Look", read_only=True
+    )
+    await workers.wait_idle(looking, timeout=20)
+    assert "output add" not in world.worker.started[-1]["prompt"]
+
+
+async def test_a_file_of_a_workers_directory(world: World, project_data_dir: Path) -> None:
+    workers = world.workers()
+    await started_prompt(world, workers)
+    [session] = await workers.list_sessions()
+    Path(session["cwd"], "out").mkdir()
+    Path(session["cwd"], "out", "a.md").write_text("hello")
+    assert await workers.read_file(session["id"], "out/a.md", limit=10) == b"hello"
+    for path, limit in (("out/a.md", 4), ("out", 10), ("b.md", 10)):
+        with pytest.raises(ValueError, match=r"larger|no file"):
+            await workers.read_file(session["id"], path, limit=limit)

@@ -28,9 +28,8 @@ from pathlib import Path
 from typing import Any
 
 from prakta import config
+from prakta.config import CLI_ENV, URL_ENV
 
-URL_ENV = "PRAKTA_URL"
-CLI_ENV = "PRAKTA_CLI"
 DEFAULT_URL = "http://127.0.0.1:7820"
 #: Entries the server returns per page (its maximum).
 PAGE = 200
@@ -112,6 +111,15 @@ class Client:
     def delete(self, path: str) -> Any:
         return self.request("DELETE", path)
 
+    def upload(
+        self, path: str, data: bytes, params: Mapping[str, Any], *, timeout: float = 60
+    ) -> Any:
+        raw = self._send("POST", path, params, data, "application/octet-stream", timeout)
+        return json.loads(raw)
+
+    def download(self, path: str, params: Mapping[str, Any], *, timeout: float = 60) -> bytes:
+        return self._send("GET", path, params, None, "", timeout)
+
     def request(
         self,
         method: str,
@@ -121,20 +129,30 @@ class Client:
         body: Mapping[str, Any] | None = None,
         timeout: float = 60,
     ) -> Any:
-        query = {k: str(v) for k, v in (params or {}).items() if v is not None}
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        raw = self._send(method, path, params or {}, data, "application/json", timeout)
+        return json.loads(raw) if raw.strip() else None
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        params: Mapping[str, Any],
+        data: bytes | None,
+        content_type: str,
+        timeout: float,
+    ) -> bytes:
+        query = {k: str(v) for k, v in params.items() if v is not None}
         target = f"{self.url}{path}"
         if query:
             target += "?" + urllib.parse.urlencode(query)
-        data = None
         headers = {"Authorization": f"Bearer {self._token}"}
-        if body is not None:
-            data = json.dumps(body).encode("utf-8")
-            headers["Content-Type"] = "application/json"
+        if data is not None:
+            headers["Content-Type"] = content_type
         request = urllib.request.Request(target, data=data, headers=headers, method=method)
         try:
             with self._opener.open(request, timeout=timeout) as response:
-                raw = response.read().decode("utf-8")
-                return json.loads(raw) if raw.strip() else None
+                return response.read()
         except urllib.error.HTTPError as exc:
             detail = _error_message(exc)
             if exc.code == 404:

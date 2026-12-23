@@ -12,6 +12,7 @@ from typing import Any
 from prakta import Facade
 from prakta.db import Database
 from prakta.live import Live
+from prakta.outputs import Outputs
 from prakta.routing import Cause, Routing, task_brief, task_done, task_done_note
 from prakta.sessions import Sessions
 from prakta.things import Things
@@ -56,20 +57,28 @@ class Tasks(Facade):
       line stands in until the default model named it.
     """
 
-    dependencies = (Database, Live, Routing, Things, Sessions)
+    dependencies = (Database, Live, Routing, Things, Sessions, Outputs)
 
     def __init__(
-        self, db: Database, live: Live | None, routing: Routing, things: Things, sessions: Sessions
+        self,
+        db: Database,
+        live: Live | None,
+        routing: Routing,
+        things: Things,
+        sessions: Sessions,
+        outputs: Outputs,
     ) -> None:
         self.db = db
         self.live = live
         self.routing = routing
         self.things = things
         self.sessions = sessions
+        self.outputs = outputs
         self._background: set[asyncio.Task[None]] = set()
         #: Tasks between two Bots: the first one has stopped, but not at an end.
         self._changing_hands: set[str] = set()
         things.add_view_listener(self._on_thing)
+        outputs.add_listener(self._on_outputs)
         if live is not None:
             live.register_snapshot(TOPIC, self._snapshot)
 
@@ -231,7 +240,9 @@ class Tasks(Facade):
         }
 
     async def _views(self, rows: Sequence[store.Row]) -> list[dict[str, Any]]:
-        workers = await self.sessions.workers_of([str(row["id"]) for row in rows])
+        ids = [str(row["id"]) for row in rows]
+        workers = await self.sessions.workers_of(ids)
+        outputs = await self.outputs.of_sessions(ids)
         return [
             {
                 "id": row["id"],
@@ -247,6 +258,10 @@ class Tasks(Facade):
                 "rule_id": row["rule_id"] or None,
                 "result": _clip(row["result"], RESULT_LINE) or None,
                 "workers": workers.get(row["id"], []),
+                "outputs": [
+                    {key: made[key] for key in ("id", "title", "kind", "name", "version")}
+                    for made in outputs.get(row["id"], [])
+                ],
                 "created_at": row["created_at"].isoformat(),
                 "updated_at": row["changed_at"].isoformat(),
                 "done_at": row["done_at"].isoformat() if row["done_at"] else None,
@@ -316,6 +331,10 @@ class Tasks(Facade):
             await self._publish(task_id)
         if done:
             self._later(self._report(task_id))
+
+    async def _on_outputs(self, session_id: str) -> None:
+        with contextlib.suppress(KeyError):
+            await self._publish(session_id)
 
     async def _report(self, task_id: str) -> None:
         async with self.db.transaction() as conn:

@@ -25,6 +25,7 @@ from prakta.asks import Asks
 from prakta.db import Database
 from prakta.live import Live
 from prakta.noeta_host import NoetaHost, TurnEnd
+from prakta.outputs import Outputs
 from prakta.plugins import Plugins
 from prakta.projects import ProjectError, Projects
 from prakta.routing import Routing
@@ -41,6 +42,7 @@ from .normalize import (
     as_dict,
     main_arg,
     number,
+    output_entry,
     worker_timeline,
 )
 from .partials import PartialRelay
@@ -132,6 +134,7 @@ class Sessions(Facade):
         Usage,
         Live,
         Plugins,
+        Outputs,
     )
 
     def __init__(
@@ -147,6 +150,7 @@ class Sessions(Facade):
         usage: Usage,
         live: Live | None,
         plugins: Plugins,
+        outputs: Outputs,
         *,
         poll_interval: float = 1.0,
     ) -> None:
@@ -161,6 +165,7 @@ class Sessions(Facade):
         self.usage = usage
         self.live = live
         self.plugins = plugins
+        self.outputs = outputs
         self.poll_interval = poll_interval
         self._published: dict[str, list[dict[str, Any]]] = {}
         self._published_session: dict[str, dict[str, Any]] = {}
@@ -174,6 +179,7 @@ class Sessions(Facade):
         self._unsubscribe_deltas: Any = None
         things.register_source(self)
         things.add_listener(self._on_edge)
+        outputs.add_listener(self._on_outputs)
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -743,6 +749,9 @@ class Sessions(Facade):
                 ),
                 records,
             )
+            if handed_over := await self._handed_over(ctx, session_id):
+                items += [Item(output_entry(o), o["created_at"]) for o in handed_over]
+                items.sort(key=lambda item: item.at)
             return number(session_id, items)
         conv = ctx.conversations.get(session_id)
         if conv is None:
@@ -773,6 +782,7 @@ class Sessions(Facade):
                     and c.get("peer_agent_id") == agent_id
                     and bool(c.get("outsider")) == bool(conv.get("outsider"))
                 },
+                outputs=await self._handed_over(ctx, str(conv["id"])),
             )
         )
         for task_id in self._segments(conv):
@@ -812,6 +822,22 @@ class Sessions(Facade):
         page = rest[:limit] if limit else rest
         more = len(page) < len(rest)
         return {"items": page, "next_cursor": str(page[-1]["seq"]) if more and page else None}
+
+    async def _handed_over(self, ctx: _Context, session_id: str) -> list[dict[str, Any]]:
+        return [
+            {**row, "actor": self._maker(ctx, row["made_by"])}
+            for row in await self.outputs.handed_over(session_id)
+        ]
+
+    def _maker(self, ctx: _Context, made_by: dict[str, Any]) -> dict[str, Any]:
+        if made_by["kind"] == "agent":
+            return self._agent_actor(ctx, str(made_by["id"]))
+        if made_by["kind"] == "worker":
+            return self._worker_actor(ctx, str(made_by["id"]))
+        return dict(OWNER)
+
+    async def _on_outputs(self, session_id: str) -> None:
+        self._mark(session_id)
 
     async def tool_call(self, session_id: str, seq: int, index: int) -> dict[str, Any]:
         """Step ``index`` of the tool card at ``seq``, its input and result

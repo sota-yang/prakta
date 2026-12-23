@@ -12,6 +12,7 @@ from prakta import (
     agent_cli,
     control_cli,
     conversation_cli,
+    output_cli,
     schedule_cli,
     task_cli,
     workspace_cli,
@@ -182,6 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     agent_cli.add_parser(commands)
     workspace_cli.add_parser(commands)
     task_cli.add_parser(commands)
+    output_cli.add_parser(commands)
     return parser
 
 
@@ -204,6 +206,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         workspace_cli.run(args)
     elif args.command == "task":
         task_cli.run(args)
+    elif args.command == "output":
+        output_cli.run(args)
     elif args.command == "local-join":
         print(asyncio.run(local_join(args.server)))
     elif args.command == "install":
