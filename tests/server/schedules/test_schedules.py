@@ -283,6 +283,33 @@ async def test_an_event_rule_stops_at_twenty_an_hour(
     assert (await schedules.get(made["id"]))["last_status"] == "ok"
 
 
+async def test_a_paused_bot_does_nothing_on_its_own_and_a_deleted_one_leaves_its_jobs(
+    schedules: Schedules, plugins: Any, routing: Any, clock: Any
+) -> None:
+    plugins.add("memory_tidy", Tidy())
+    clock.set("2026-12-16T08:59:00+08:00")
+    await schedules.sync_jobs()
+    job = "job:memory_tidy:tidy"
+    await schedules.update(job, {"agent_id": "cs"})
+    event = await rule(schedules, plugins, agent_id="cs")
+    daily = await schedules.create(
+        {"title": "t", "agent_id": "cs", "message": "ping", "cron": "0 9 * * *"}
+    )
+    routing.on_hold.add("cs")
+    clock.set("2026-12-16T09:00:00+08:00")
+    assert await schedules.run_due() == 0
+    await plugins.report("github.checks_failed", "pr1")
+    assert routing.sent == []
+    after = await schedules.get(daily["id"])
+    assert after["last_result"] == "skipped: the Bot is paused"
+    assert after["next_run_at"] == "2026-12-17T01:00:00+00:00"
+
+    await schedules.give_up_agent("cs")
+    assert [(s["id"], s["agent_id"]) for s in await schedules.list_schedules()] == [(job, "main")]
+    with pytest.raises(KeyError):
+        await schedules.get(event["id"])
+
+
 async def test_what_an_event_rule_needs(schedules: Schedules, plugins: Any) -> None:
     made = await rule(schedules, plugins)
     for wrong in (

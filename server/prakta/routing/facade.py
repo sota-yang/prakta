@@ -726,10 +726,29 @@ class Routing(Facade):
                 speaker=_owner(),
             )
 
-    async def _end_segment(self, task_id: str) -> None:
+    def paused(self, agent_id: str) -> bool:
+        """Whether the owner has a Bot take no new work: messages of others
+        wait as background for its next turn, and nothing scheduled runs."""
+        return self.agents.paused(agent_id)
+
+    async def give_up_agent(self, agent_id: str) -> None:
+        """An agent is about to be deleted: the fallback agent answers in its
+        chats from now on, and what it is in the middle of ends. Its
+        conversations stay as they are, to be read."""
+        async with self.db.transaction() as conn:
+            bindings = await store.list_bindings(conn, agent_id=agent_id)
+            conversations = await store.list_conversations(conn, agent_id=agent_id)
+        for binding in bindings:
+            await self.update_binding(binding["id"], {"agent_id": self.fallback_agent})
+        for conv in conversations:
+            async with self._lock(conv["id"]):
+                if await self._mid_turn(conv):
+                    await self._end_segment(conv["current_task_id"], "the Bot was deleted")
+
+    async def _end_segment(self, task_id: str, reason: str = "handed over") -> None:
         if (await self.noeta_host.task_row(task_id)).status == "ended":
             return
-        await self.noeta_host.cancel(task_id, "handed over")
+        await self.noeta_host.cancel(task_id, reason)
         async with asyncio.timeout(END_TIMEOUT):
             while (await self.noeta_host.task_row(task_id)).status != "ended":
                 await asyncio.sleep(0.05)
@@ -835,6 +854,8 @@ class Routing(Facade):
             if to_agent == from_agent:
                 raise ValueError("an agent cannot tell itself")
             await self._check_agent(to_agent)
+            if self.paused(to_agent):
+                raise ValueError(f"the owner has paused {to_agent}")
             outsider = outsider or store.is_outsider(source)
             conv = await store.ensure_conversation(
                 conn, agent_id=to_agent, place_kind="agent", peer=from_agent, outsider=outsider
@@ -1077,7 +1098,8 @@ class Routing(Facade):
             if owner_account and msg.is_owner:
                 wakes = slash_ai  # the owner's own words are context unless /ai
             else:
-                wakes = await self._wakes(conn, binding, msg)
+                paused = not msg.is_owner and self.paused(binding["agent_id"])
+                wakes = not paused and await self._wakes(conn, binding, msg)
             return _Route(binding["agent_id"], "chat", binding, wakes, text)
         if owner_account:
             if not slash_ai:
@@ -1333,6 +1355,11 @@ class Routing(Facade):
     async def _current_task(self, conv: store.Row) -> str:
         """The conversation's live noeta task, creating the first segment or
         a continuation (``<id>.<n>``) once the current one ended."""
+        try:
+            await self.agents.get_agent(conv["agent_id"])
+        except KeyError:
+            gone = f"the Bot of this conversation is gone: {conv['agent_id']}"
+            raise ValueError(gone) from None
         config = {CONVERSATION_KEY: conv["id"]}
         config.update({k: conv[k] for k in ("model", "effort") if conv[k]})
         if not conv["current_task_id"]:

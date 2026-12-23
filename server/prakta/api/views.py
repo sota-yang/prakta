@@ -43,7 +43,9 @@ async def main_machine(api: Api) -> MachineHandle | None:
 
 
 async def agent_infos(api: Api) -> dict[str, AgentInfo]:
-    return {info.id: info for info in await api.agents.list_agents()}
+    """Every agent by id, deleted ones too: they are still named."""
+    known = (*api.agents.deleted_agents(), *await api.agents.list_agents())
+    return {info.id: info for info in known}
 
 
 def agent_actor(info: AgentInfo | None, agent_id: str) -> dict[str, Any]:

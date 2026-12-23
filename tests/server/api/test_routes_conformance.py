@@ -250,7 +250,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.status_code == 200, r.text
     r = await http.get("/api/agents/helper/files/agent/history")
     summaries = [c.get("summary") for c in r.json()["items"]]
-    assert summaries[:2] == ["改了颜色", "改了 SOUL.md"] and summaries[-1] == "建了助手 helper"
+    assert summaries[:2] == ["改了颜色", "改了 SOUL.md"] and summaries[-1] == "建了 helper"
     r = await http.get(f"/api/agents/helper/files/{file_path}/history")
     assert r.json()["items"][0]["summary"] == f"退回了 {commit_id[:7]} 的改动"
 

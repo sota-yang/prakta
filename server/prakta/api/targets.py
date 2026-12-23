@@ -41,7 +41,7 @@ async def default_coder(api: Api, workers: list[dict[str, Any]]) -> str:
 async def pick(api: Api, text: str) -> dict[str, Any]:
     """``SessionTarget``: never fails for want of a model or a usable answer —
     the owner's assistant takes those."""
-    agents = list((await views.agent_infos(api)).values())
+    agents = await api.agents.list_agents()
     assistant = next((a.id for a in agents if a.is_owner_assistant), agents[0].id if agents else "")
     workers = [w for w in await views.workers(api) if w.get("enabled")]
     projects = await api.projects.list_projects() if workers else []

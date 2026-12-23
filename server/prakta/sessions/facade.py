@@ -215,7 +215,9 @@ class Sessions(Facade):
     # -- loading -------------------------------------------------------------
 
     async def _context(self) -> _Context:
-        agents = {a.id: a for a in await self.agents.list_agents()}
+        agents = {
+            a.id: a for a in (*self.agents.deleted_agents(), *await self.agents.list_agents())
+        }
         conversations = {c["id"]: c for c in await self.routing.conversations()}
         try:
             branch_bases = await self.projects.branch_bases()
@@ -916,7 +918,8 @@ class Sessions(Facade):
         open_ask_things = {a.get("thing_id") for a in ctx.open_asks if a.get("thing_id")}
         agents_out = []
         ordered_agents = sorted(
-            ctx.agents.values(), key=lambda a: (not a.is_owner_assistant, a.name.casefold())
+            (a for a in ctx.agents.values() if not a.deleted),
+            key=lambda a: (not a.is_owner_assistant, a.name.casefold()),
         )
         for order, info in enumerate(ordered_agents):
             own = [
@@ -974,6 +977,7 @@ class Sessions(Facade):
                         "model": info.model or "",
                         "order": order,
                         "is_owner_assistant": info.is_owner_assistant,
+                        "paused": info.paused,
                         "description": info.description or None,
                         "dm_session_id": dm_id,
                         "skills": list(info.skills),

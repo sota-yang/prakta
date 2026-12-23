@@ -57,8 +57,10 @@ async def of_session(conn: Conn, session_id: str) -> list[Row]:
         return await cur.fetchall()
 
 
-async def forget(conn: Conn, agent_id: str, files: Sequence[str]) -> None:
+async def forget(conn: Conn, agent_id: str, files: Sequence[str] | None = None) -> None:
+    """Forget the uses of some files, or of all an agent's."""
     await conn.execute(
-        "DELETE FROM prakta.memory_uses WHERE agent_id = %s AND file = ANY(%s)",
-        (agent_id, list(files)),
+        "DELETE FROM prakta.memory_uses WHERE agent_id = %(agent)s"
+        " AND (%(files)s::text[] IS NULL OR file = ANY(%(files)s))",
+        {"agent": agent_id, "files": None if files is None else list(files)},
     )

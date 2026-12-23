@@ -15,7 +15,7 @@ from starlette.routing import BaseRoute
 from prakta.agents import AgentInfo, TreeNode
 
 from . import views
-from .http import ApiError, body, created, not_found, ok, path, route, text
+from .http import ApiError, body, created, no_content, not_found, ok, path, route, text
 
 if TYPE_CHECKING:
     from .facade import Api
@@ -79,8 +79,10 @@ HEADER_NAMES = {
 }
 #: The subjects the agents block commits with, newest pattern first.
 _SUBJECTS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"^Create USER\.md and agent (\S+)$"), "建了 USER.md 和助手 {0}"),
-    (re.compile(r"^Create agent (\S+): .+$"), "建了助手 {0}"),
+    (re.compile(r"^Create USER\.md and agent (\S+)$"), "建了 USER.md 和 {0}"),
+    (re.compile(r"^Create agent (\S+): .+$"), "建了 {0}"),
+    (re.compile(r"^Remember (.+)$"), "记下了 {0}"),
+    (re.compile(r"^Forget (.+)$"), "忘掉了 {0}"),
     (re.compile(r"^Set (\w+) in (.+)$"), "改了{key}"),
     (re.compile(r"^Revert ([0-9a-f]{7})[0-9a-f]* on (.+)$"), "退回了 {0} 的改动"),
     (re.compile(r"^Apply approved change (.+)$"), "按你批准的改了 {file}"),
@@ -468,9 +470,10 @@ def routes(api: Api) -> list[BaseRoute]:
 
     async def create_agent(request: Request) -> Response:
         data = await body(request)
+        name = text(data, "name", required=True) or ""
         info = await api.agents.create_agent(
-            text(data, "id", required=True) or "",
-            name=text(data, "name", required=True) or "",
+            text(data, "id") or api.agents.unused_id(name),
+            name=name,
             description=text(data, "description") or "",
             model=text(data, "model") or None,
             color=text(data, "color") or None,
@@ -490,7 +493,20 @@ def routes(api: Api) -> list[BaseRoute]:
                 await api.agents.set_header(agent_id, header, text(data, field) or None)
         if persona is not None:
             await api.agents.write_soul_body(agent_id, persona)
+        if "paused" in data:
+            if not isinstance(data["paused"], bool):
+                raise ApiError(422, "invalid", "paused must be true or false")
+            await api.agents.set_paused(agent_id, data["paused"])
         return ok(await agent_view(api, agent_id))
+
+    async def copy_agent(request: Request) -> Response:
+        data = await body(request)
+        info = await api.agents.copy_agent(path(request, "agentId"), name=text(data, "name") or "")
+        return created(await agent_view(api, info.id))
+
+    async def delete_agent(request: Request) -> Response:
+        await api.agents.delete_agent(path(request, "agentId"))
+        return no_content()
 
     async def agent_things(request: Request) -> Response:
         return ok(await things_view(api, path(request, "agentId")))
@@ -643,6 +659,8 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/agents", create_agent, "POST"),
         route("/api/agents/{agentId}", get_agent, "GET"),
         route("/api/agents/{agentId}", update_agent, "PATCH"),
+        route("/api/agents/{agentId}", delete_agent, "DELETE"),
+        route("/api/agents/{agentId}/copy", copy_agent, "POST"),
         route("/api/agents/{agentId}/things", agent_things, "GET"),
         route(files, list_files, "GET"),
         route(files + "/{fileId:lazy}/history/{commitId}/revert", revert_file, "POST"),

@@ -35,9 +35,12 @@ async def world(database_url: str, tmp_path: Path) -> AsyncIterator[World]:
         yield world
 
 
-async def finished(world: World, task_id: str) -> dict[str, Any]:
+async def finished(world: World, task_id: str, *, going_on: bool = False) -> dict[str, Any]:
     """The task once every conversation is idle and reports are made."""
     await world.settle()
+    async with asyncio.timeout(20):
+        while not going_on and (await world.tasks.get(task_id))["state"] == "running":
+            await asyncio.sleep(0.01)
     while world.tasks._background:
         await asyncio.sleep(0.01)
     await world.settle()
@@ -72,7 +75,7 @@ async def test_a_task_is_one_thing_whatever_is_said_in_it(world: World) -> None:
     assert (opened["bot_id"], opened["state"], opened["asked_in"]) == ("cs", "running", None)
 
     # Its Bot is idle, but the Worker is not.
-    task = await finished(world, task_id)
+    task = await finished(world, task_id, going_on=True)
     [worker] = world.started
     assert (task["state"], [w["id"] for w in task["workers"]]) == ("running", [worker])
     # Ended, and its report still on the way: not done.
@@ -284,6 +287,27 @@ async def test_another_bot_goes_on_with_the_history(world: World) -> None:
         await world.tasks.hand_over(task_id, "main")
     with pytest.raises(ValueError, match="unknown agent"):
         await world.tasks.hand_over(task_id, "nobody")
+
+
+async def test_the_main_bot_goes_on_with_what_a_deleted_one_left(world: World) -> None:
+    world.script(
+        "cs", reply("做完了。"), reply("", ("start_worker", {"brief": "改登录页"})), reply("派了。")
+    )
+    done = (await world.tasks.open("写周报", agent_id="cs"))["id"]
+    await finished(world, done)
+    going_on = (await world.tasks.open("改登录页", agent_id="cs"))["id"]
+    await finished(world, going_on, going_on=True)
+    [worker] = world.started
+    world.script("main", reply("接手了。"), reply("合并好了。"))
+
+    await world.tasks.give_up_agent("cs")
+    task = await finished(world, going_on, going_on=True)
+    assert (task["bot_id"], task["state"]) == ("main", "running")
+    assert (await world.tasks.get(done))["bot_id"] == "cs"
+    world.workers.emit(worker, {"type": "ended", "final_text": "done"})
+    await world.hand_back(worker, "改好了")
+    task = await finished(world, going_on)
+    assert (task["bot_id"], task["result"]) == ("main", "合并好了。")
 
 
 async def test_a_task_that_waits(world: World) -> None:

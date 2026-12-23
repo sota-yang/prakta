@@ -28,6 +28,12 @@ AGENTS = ("main", "cs", "work", "review")
 
 
 class FakeAgents:
+    def __init__(self) -> None:
+        self.on_hold: set[str] = set()
+
+    def paused(self, agent_id: str) -> bool:
+        return agent_id in self.on_hold
+
     async def get_agent(self, agent_id: str) -> dict[str, Any]:
         if agent_id not in AGENTS:
             raise KeyError(agent_id)

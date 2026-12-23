@@ -282,6 +282,20 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags:
+      - agents
+      operationId: deleteAgent
+      summary: Delete a Bot. Its conversations stay to be read; the main Bot takes over its chats and unfinished tasks.
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/agents/{agentId}/things:
     parameters:
     - $ref: '#/components/parameters/AgentId'
@@ -3665,6 +3679,36 @@ paths:
                       $ref: '#/components/schemas/SessionMemory'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/agents/{agentId}/copy:
+    parameters:
+    - $ref: '#/components/parameters/AgentId'
+    post:
+      tags:
+      - agents
+      operationId: copyAgent
+      summary: A new Bot with the files and the reach of another.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
 components:
   securitySchemes:
     cookieAuth:
@@ -5054,6 +5098,9 @@ components:
           type: integer
         busy:
           type: boolean
+        paused:
+          type: boolean
+          description: 'Takes no new work: messages of others, schedules and events wait. The owner still reaches it.'
     AgentDetail:
       allOf:
       - $ref: '#/components/schemas/Agent'
@@ -5066,12 +5113,12 @@ components:
     AgentCreate:
       type: object
       required:
-      - id
       - name
       properties:
         id:
           type: string
           pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+          description: Made from the name when left out.
         name:
           type: string
         description:
@@ -5106,6 +5153,8 @@ components:
         persona:
           type: string
           description: Replaces the SOUL.md body; the header stays as is.
+        paused:
+          type: boolean
     MemoryEntry:
       type: object
       required:

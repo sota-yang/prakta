@@ -157,7 +157,8 @@ export interface paths {
         get: operations["getAgent"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete a Bot. Its conversations stay to be read; the main Bot takes over its chats and unfinished tasks. */
+        delete: operations["deleteAgent"];
         options?: never;
         head?: never;
         /** Update agent settings. Colour/model rewrites the SOUL.md frontmatter (Decision 8). */
@@ -2184,6 +2185,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agentId}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new Bot with the files and the reach of another. */
+        post: operations["copyAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2631,13 +2651,16 @@ export interface components {
             skills?: string[];
             open_asks?: number;
             busy?: boolean;
+            /** @description Takes no new work: messages of others, schedules and events wait. The owner still reaches it. */
+            paused?: boolean;
         };
         AgentDetail: components["schemas"]["Agent"] & {
             soul?: components["schemas"]["AgentFile"];
             memory?: components["schemas"]["MemorySummary"];
         };
         AgentCreate: {
-            id: string;
+            /** @description Made from the name when left out. */
+            id?: string;
             name: string;
             description?: string;
             model?: string;
@@ -2654,6 +2677,7 @@ export interface components {
             description?: string;
             /** @description Replaces the SOUL.md body; the header stays as is. */
             persona?: string;
+            paused?: boolean;
         };
         MemoryEntry: {
             id: string;
@@ -4671,6 +4695,29 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     updateAgent: {
@@ -8236,6 +8283,37 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    copyAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
 }

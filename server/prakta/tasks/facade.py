@@ -311,6 +311,14 @@ class Tasks(Facade):
             await store.update(conn, task_id, agent_id=agent_id)
         return await self._publish(task_id)
 
+    async def give_up_agent(self, agent_id: str) -> None:
+        """An agent is about to be deleted: the main one goes on with the
+        tasks it has not finished."""
+        async with self.db.transaction() as conn:
+            unfinished = await store.unfinished(conn, agent_id=agent_id)
+        for task_id in unfinished:
+            await self.hand_over(task_id, self.routing.fallback_agent)
+
     # -- following ---------------------------------------------------------------
 
     async def _on_thing(self, view: dict[str, Any]) -> None:

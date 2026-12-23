@@ -139,6 +139,21 @@ async def test_at_mode_buffers_until_woken_and_delivers_each_message_once(world:
     assert "Group background: 1 message " in second
 
 
+async def test_a_paused_bot_keeps_what_others_say_for_later(world: World) -> None:
+    await _bind_group(world)
+    await world.routing.owner_dm("main")
+    world.routing.agents.on_hold.add("cs")
+    await world.routing.inbound(world.msg("@bot help?", "m1", mentions_bot=True))
+    assert world.noeta.sends == []
+    with pytest.raises(ValueError, match="paused"):
+        await world.routing.agent_message(from_conversation="dm-main", to_agent="cs", text="hi")
+    world.routing.agents.on_hold.clear()
+    await world.routing.inbound(world.msg("@bot still there?", "m2", mentions_bot=True))
+    await world.settle()
+    [(_, text, _)] = world.noeta.sends
+    assert text.index("help?") < text.index("The message that called you:")
+
+
 async def test_background_is_capped_with_a_note(world: World) -> None:
     await _bind_group(world)
     total = BACKGROUND_CAP + 5

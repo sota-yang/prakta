@@ -115,6 +115,7 @@ class Container:
         # The shared skills directories are part of the first agent build.
         self.noeta_host.set_plugin_skill_dirs(self.plugins.plugin_skill_dirs())
         self.noeta_host.set_plugin_mcp_servers(await self.plugins.mcp_servers())
+        await self.agents.load_records()
         await self.agents.initialize()
         await self.agents.seed_builtin()
         specs = await self.agents.specs()
@@ -236,6 +237,15 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     noeta_host.register_extension(routing.agent_tools_extension)
     noeta_host.register_extension(asks.agent_tools_extension)
     noeta_host.register_turn_end(agents.on_turn_end)
+    for give_up in (
+        tasks.give_up_agent,
+        routing.give_up_agent,
+        schedules.give_up_agent,
+        memories.give_up_agent,
+        plugins.grants.forget,
+    ):
+        agents.register_delete(give_up)
+    agents.register_copy(plugins.grants.copy)
     noeta_host.register_reach(Reach(uses=plugins.grants.uses, skills_off=plugins.grants.skills_off))
 
     # Approval asks, a cycle break: agents and workers ask the asks block to

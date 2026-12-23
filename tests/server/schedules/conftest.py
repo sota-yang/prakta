@@ -43,6 +43,10 @@ class FakeRouting:
     gets one session per schedule. Tasks opened land in the same record."""
 
     sent: list[dict[str, Any]] = field(default_factory=list)
+    on_hold: set[str] = field(default_factory=set)
+
+    def paused(self, agent_id: str) -> bool:
+        return agent_id in self.on_hold
 
     async def deliver_scheduled(self, **kwargs: Any) -> dict[str, Any]:
         self.sent.append(kwargs)

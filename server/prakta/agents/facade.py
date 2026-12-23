@@ -16,6 +16,7 @@ import logging
 import os
 import posixpath
 import re
+import shutil
 import tempfile
 from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
@@ -115,6 +116,10 @@ class Agents(Facade):
         self.repo = GitRepo(self.data_dir)
         self._lock = asyncio.Lock()
         self._main_machine: Callable[[], Awaitable[Collection[str]]] | None = None
+        self._paused: set[str] = set()
+        self._deleted: dict[str, AgentInfo] = {}
+        self._on_copy: list[Callable[[str, str], Awaitable[None]]] = []
+        self._on_delete: list[Callable[[str], Awaitable[None]]] = []
         #: The Bots built with a model picking their memories.
         self._recalling: frozenset[str] = frozenset()
 
@@ -172,6 +177,21 @@ class Agents(Facade):
                 author=OWNER,
                 message=f"Create USER.md and agent {MAIN_AGENT}",
             )
+
+    async def load_records(self) -> None:
+        """Read which agents are paused or deleted; before anything asks."""
+        async with self.db.transaction() as conn:
+            cursor = await conn.execute(
+                "SELECT id, paused, deleted_at IS NOT NULL, name, color, icon"
+                " FROM prakta.agent_records"
+            )
+            rows = await cursor.fetchall()
+        self._paused = {row[0] for row in rows if row[1] and not row[2]}
+        self._deleted = {
+            row[0]: _former(row[0], name=row[3], color=row[4], icon=row[5])
+            for row in rows
+            if row[2]
+        }
 
     async def seed_builtin(self) -> list[str]:
         """Create each built-in agent this instance never had (an agent of
@@ -323,7 +343,16 @@ class Agents(Facade):
             skills=skills,
             is_owner_assistant=agent_id == MAIN_AGENT,
             path=f"agents/{agent_id}",
+            paused=agent_id in self._paused,
         )
+
+    def deleted_agents(self) -> list[AgentInfo]:
+        """The agents the owner deleted, for naming who spoke in the
+        conversations they left."""
+        return list(self._deleted.values())
+
+    def paused(self, agent_id: str) -> bool:
+        return agent_id in self._paused
 
     async def read_soul(self, agent_id: str) -> SoulFile:
         """The agent's ``SOUL.md`` and its parts."""
@@ -396,7 +425,7 @@ class Agents(Facade):
             raise ValueError("an agent needs a name")
         if color is not None and color not in soul.PALETTE:
             raise ValueError(f"unknown colour {color!r} ({', '.join(soul.PALETTE)})")
-        if self.agent_dir(agent_id).exists():
+        if self.agent_dir(agent_id).exists() or agent_id in self._deleted:
             raise AgentExists(f"agent {agent_id!r} already exists")
         text = "---\n---\n" + body
         for key, value in (
@@ -414,6 +443,107 @@ class Agents(Facade):
         )
         (self.agent_dir(agent_id) / "skills").mkdir(exist_ok=True)
         return await self.get_agent(agent_id)
+
+    def unused_id(self, name: str) -> str:
+        """An id for a new agent called ``name``. One a deleted agent had is
+        never given again: its conversations are named by it."""
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-") or "bot"
+        agent_id, count = base, 1
+        while self.agent_dir(agent_id).exists() or agent_id in self._deleted:
+            count += 1
+            agent_id = f"{base}-{count}"
+        return agent_id
+
+    def register_copy(self, callback: Callable[[str, str], Awaitable[None]]) -> None:
+        """Call ``callback(source, target)`` before a copied agent exists."""
+        self._on_copy.append(callback)
+
+    def register_delete(self, callback: Callable[[str], Awaitable[None]]) -> None:
+        """Call ``callback(agent id)`` before an agent's files go. It may run
+        again for the same agent, when a deletion failed half way."""
+        self._on_delete.append(callback)
+
+    async def copy_agent(self, agent_id: str, *, name: str = "") -> AgentInfo:
+        """A new agent with the files of another: what it is told, its skills
+        and its memories. It answers in no chat and has no schedule."""
+        source = await self.get_agent(agent_id)
+        name = name.strip() or self._copy_name(source.name, await self.list_agents())
+        target = self.unused_id(re.sub(r"-\d+$", "", agent_id))
+        for callback in self._on_copy:
+            await callback(agent_id, target)
+        async with self._lock:
+            home = self.agent_dir(target)
+            shutil.copytree(
+                self.agent_dir(agent_id), home, ignore=lambda at, names: _symlinks(Path(at), names)
+            )
+            try:
+                text = _read(home / "SOUL.md")
+                for key, value in (("name", name), ("color", await self._unused_color())):
+                    text = soul.set_header(text, key, value)
+                await self._validate({f"agents/{target}/SOUL.md": text})
+                _write(home / "SOUL.md", text)
+                await self.repo.commit(
+                    [f"agents/{target}"], author=OWNER, message=f"Create agent {target}: copy"
+                )
+            except BaseException:
+                shutil.rmtree(home)
+                raise
+            await self._publish()
+        return await self.get_agent(target)
+
+    @staticmethod
+    def _copy_name(name: str, agents: Sequence[AgentInfo]) -> str:
+        base = re.sub(r"\s+\d+$", "", name)
+        taken, count = {a.name for a in agents}, 2
+        while f"{base} {count}" in taken:
+            count += 1
+        return f"{base} {count}"
+
+    async def set_paused(self, agent_id: str, paused: bool) -> AgentInfo:
+        """A paused agent takes no new work from others, schedules or events;
+        the owner still reaches it and what it is doing goes on."""
+        self._not_main(await self.get_agent(agent_id))
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO prakta.agent_records (id, paused) VALUES (%s, %s)"
+                " ON CONFLICT (id) DO UPDATE SET paused = excluded.paused",
+                (agent_id, paused),
+            )
+        (self._paused.add if paused else self._paused.discard)(agent_id)
+        return await self.get_agent(agent_id)
+
+    async def delete_agent(self, agent_id: str) -> None:
+        """Delete an agent's files, in a commit that history keeps. Its
+        conversations stay; the registered callbacks give away the rest."""
+        info = await self.get_agent(agent_id)
+        self._not_main(info)
+        for callback in self._on_delete:
+            await callback(agent_id)
+        async with self._lock:
+            home = self.agent_dir(agent_id)
+            await self.repo.commit([f"agents/{agent_id}"], author=OWNER, message="Save files")
+            shutil.rmtree(home)
+            await self.repo.commit(
+                [f"agents/{agent_id}"], author=OWNER, message=f"Delete agent {agent_id}"
+            )
+            async with self.db.transaction() as conn:
+                await conn.execute(
+                    "INSERT INTO prakta.agent_records (id, deleted_at, name, color, icon)"
+                    " VALUES (%s, now(), %s, %s, %s) ON CONFLICT (id) DO UPDATE SET"
+                    " paused = FALSE, deleted_at = excluded.deleted_at, name = excluded.name,"
+                    " color = excluded.color, icon = excluded.icon",
+                    (agent_id, info.name, info.color, info.icon),
+                )
+            self._paused.discard(agent_id)
+            self._deleted[agent_id] = _former(
+                agent_id, name=info.name, color=info.color, icon=info.icon
+            )
+            await self._publish()
+
+    @staticmethod
+    def _not_main(info: AgentInfo) -> None:
+        if info.is_owner_assistant:
+            raise ValueError("the main agent can be neither paused nor deleted")
 
     async def _unused_color(self) -> str:
         used = Counter(a.color for a in await self.list_agents() if a.color)
@@ -754,6 +884,28 @@ def _sync_message(paths: Sequence[str]) -> str:
         return f"Sync {paths[0]}"
     shown = ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
     return f"Sync {len(paths)} files: {shown}"
+
+
+def _symlinks(directory: Path, names: Sequence[str]) -> list[str]:
+    return [name for name in names if (directory / name).is_symlink()]
+
+
+def _former(agent_id: str, *, name: str, color: str | None, icon: str | None) -> AgentInfo:
+    return AgentInfo(
+        id=agent_id,
+        name=name or agent_id,
+        description="",
+        color=color,
+        icon=icon,
+        model=None,
+        effort=None,
+        machine=None,
+        mcp_servers=(),
+        skills=(),
+        is_owner_assistant=False,
+        path="",
+        deleted=True,
+    )
 
 
 def _str_or_none(value: object) -> str | None:

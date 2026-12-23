@@ -76,6 +76,12 @@ class FakeAgents:
             raise KeyError(agent_id)
         return self.info(agent_id)
 
+    def deleted_agents(self) -> list[AgentInfo]:
+        return []
+
+    def paused(self, agent_id: str) -> bool:
+        return False
+
     async def list_agents(self) -> list[AgentInfo]:
         return [self.info(a) for a in AGENTS]
 

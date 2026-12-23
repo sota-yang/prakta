@@ -340,6 +340,15 @@ class Schedules(Facade):
                 raise KeyError(f"no schedule {schedule_id!r}")
             await self._publish(conn, "remove", {"id": schedule_id})
 
+    async def give_up_agent(self, agent_id: str) -> None:
+        """An agent is about to be deleted: what it does on its own goes with
+        it, and the plugins' jobs it did go to the main one."""
+        for row in await self.list_schedules(agent_id=agent_id):
+            if row["kind"] == "job":
+                await self.update(row["id"], {"agent_id": self._default_agent})
+            else:
+                await self.delete(row["id"])
+
     async def seed_builtin(
         self, agent_ids: Collection[str], *, timezone: str | None = None
     ) -> list[str]:
@@ -433,7 +442,8 @@ class Schedules(Facade):
 
     async def run_due(self) -> int:
         """Fire every due schedule; returns how many fired. A plugin job
-        whose plugin is disabled is skipped (its next run still moves on)."""
+        whose plugin is disabled and what a paused agent would do are skipped
+        (the next run still moves on)."""
         now = self._clock()
         claimed: list[dict[str, Any]] = []
         async with self.db.transaction() as conn:
@@ -445,14 +455,17 @@ class Schedules(Facade):
             )
             for row in rows:
                 upcoming = self._next(row["cron"], row["timezone"], True)
-                skipped = row["kind"] == "job" and (
-                    self.plugins.job(row["plugin_name"], row["job_name"]) is None
-                )
+                skipped = ""
+                if row["kind"] == "job":
+                    if self.plugins.job(row["plugin_name"], row["job_name"]) is None:
+                        skipped = f"skipped: plugin {row['plugin_name']} is off"
+                elif self.routing.paused(row["agent_id"]):
+                    skipped = "skipped: the Bot is paused"
                 if skipped:
                     await conn.execute(
                         "UPDATE prakta.schedules SET next_run_at = %s, last_result = %s "
                         "WHERE id = %s",
-                        (upcoming, f"skipped: plugin {row['plugin_name']} is off", row["id"]),
+                        (upcoming, skipped, row["id"]),
                     )
                     continue
                 await conn.execute(
@@ -491,6 +504,8 @@ class Schedules(Facade):
                 (event_id,),
             )
             for row in rows:
+                if self.routing.paused(row["agent_id"]):
+                    continue
                 recent = [at for at in row["fired_at"] if at > now - timedelta(hours=1)]
                 if len(recent) >= EVENTS_PER_HOUR:
                     await conn.execute(

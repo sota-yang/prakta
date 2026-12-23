@@ -40,6 +40,10 @@ class AgentInfo:
     skills: tuple[str, ...]
     is_owner_assistant: bool
     path: str
+    #: Takes no new work: no message of others, no schedule, no event.
+    paused: bool = False
+    #: Only its conversations are left.
+    deleted: bool = False
 
 
 @dataclass(frozen=True, slots=True)

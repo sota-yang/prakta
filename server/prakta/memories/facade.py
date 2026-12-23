@@ -120,9 +120,11 @@ class Memories(Facade):
         return out
 
     async def bots(self) -> list[prakta_sdk.BotInfo]:
-        """The Bots as a plugin's job sees them."""
+        """The Bots a plugin's job may message: not the paused ones."""
         out = []
         for agent in await self.agents.list_agents():
+            if agent.paused:
+                continue
             found = await self._read(agent.id)
             out.append(
                 prakta_sdk.BotInfo(
@@ -255,6 +257,10 @@ class Memories(Facade):
         async with self.db.transaction() as conn:
             await store.note(conn, use.agent_id, names, session_id, use.how, at)
         await self._changed(use.agent_id, session_id)
+
+    async def give_up_agent(self, agent_id: str) -> None:
+        async with self.db.transaction() as conn:
+            await store.forget(conn, agent_id)
 
     async def _changed(self, agent_id: str, session_id: str = "") -> None:
         await self.live.publish_now(

@@ -87,8 +87,12 @@ async def claim_report(conn: Conn, task_id: str) -> bool:
     return bool(rows)
 
 
-async def unfinished(conn: Conn) -> list[str]:
-    rows = await _rows(conn, f"{_TASKS} WHERE state <> 'done'")
+async def unfinished(conn: Conn, *, agent_id: str = "") -> list[str]:
+    rows = await _rows(
+        conn,
+        f"{_TASKS} WHERE state <> 'done' AND (%(agent)s = '' OR agent_id = %(agent)s)",
+        {"agent": agent_id},
+    )
     return [str(row["id"]) for row in rows]
 
 
