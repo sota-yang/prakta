@@ -12,6 +12,7 @@ import type {
   ScheduleCreate,
   ScheduleUpdate,
   SessionCreate,
+  TaskCreate,
   SessionEntry,
   WorkerUpdate,
 } from "./types";
@@ -749,6 +750,17 @@ export function useCreateSession() {
     mutationFn: async (body: SessionCreate) => must(await api.POST("/api/sessions", { body })),
     onSuccess: (s) => {
       putSession(qc, s);
+      void qc.invalidateQueries({ queryKey: qk.tree });
+      void qc.invalidateQueries({ queryKey: qk.overview });
+    },
+  });
+}
+
+export function useOpenTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: TaskCreate) => must(await api.POST("/api/tasks", { body })),
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.tree });
       void qc.invalidateQueries({ queryKey: qk.overview });
     },

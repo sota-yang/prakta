@@ -295,7 +295,7 @@ def conversation_id(
         return f"{'outside' if outsider else 'agent'}-{agent}-{_slug(peer)}"
     if place_kind == "job":
         return f"job-{agent}-{_slug(chat_id)}"
-    if place_kind == "web_task":
+    if place_kind == "task":
         # chat_id is a short random hex; one agent has many tasks.
         return f"task-{agent}-{_slug(chat_id)}"
     identity = f"{channel}\0{chat_id}"
@@ -536,6 +536,38 @@ async def deliveries(conn: AsyncConnection[Any], conv_id: str) -> list[Row]:
         "SELECT * FROM prakta.routing_deliveries WHERE conversation_id = %s ORDER BY id",
         (conv_id,),
     )
+
+
+async def last_asked(conn: AsyncConnection[Any], conv_id: str) -> Row | None:
+    """The delivery of the last message a person or another Bot wrote there."""
+    return await _row(
+        conn,
+        "SELECT * FROM prakta.routing_deliveries WHERE conversation_id = %s"
+        " AND cause_kind IN ('owner', 'channel_message', 'agent_message')"
+        " ORDER BY id DESC LIMIT 1",
+        (conv_id,),
+    )
+
+
+# -- notes ---------------------------------------------------------------
+
+
+async def add_note(conn: AsyncConnection[Any], conv_id: str, text: str) -> None:
+    await conn.execute(
+        "INSERT INTO prakta.routing_notes (conversation_id, text) VALUES (%s, %s)", (conv_id, text)
+    )
+
+
+async def notes(conn: AsyncConnection[Any], conv_id: str) -> list[Row]:
+    return await _rows(
+        conn,
+        "SELECT id, text FROM prakta.routing_notes WHERE conversation_id = %s ORDER BY id",
+        (conv_id,),
+    )
+
+
+async def drop_notes(conn: AsyncConnection[Any], ids: Sequence[int]) -> None:
+    await conn.execute("DELETE FROM prakta.routing_notes WHERE id = ANY(%s)", (list(ids),))
 
 
 # -- sends ---------------------------------------------------------------

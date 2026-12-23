@@ -41,6 +41,7 @@ tags:
 - name: settings
 - name: usage
 - name: live
+- name: tasks
 security:
 - cookieAuth: []
 - bearerAuth: []
@@ -2721,7 +2722,7 @@ paths:
       operationId: liveStream
       summary: 'One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`;
         server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`,
-        `thing:<id>`, `terminal:<id>`.
+        `tasks`, `thing:<id>`, `terminal:<id>`.
 
         Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}`
         → `{"op":"pong"}`.
@@ -3067,6 +3068,129 @@ paths:
                 $ref: '#/components/schemas/ModelsConfig'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/tasks:
+    get:
+      tags:
+      - tasks
+      operationId: listTasks
+      summary: Tasks, the latest changed first.
+      description: '`following=true`: what waits, runs, is done and not seen, or is pinned. Archived ones only with `archived=true`.'
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: string
+          description: One or more of the states, comma separated.
+      - name: following
+        in: query
+        schema:
+          type: boolean
+      - name: archived
+        in: query
+        schema:
+          type: boolean
+      - name: bot_id
+        in: query
+        schema:
+          type: string
+      - name: project_id
+        in: query
+        schema:
+          type: string
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    post:
+      tags:
+      - tasks
+      operationId: openTask
+      summary: Open a task and set its Bot to work.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/tasks/{taskId}:
+    parameters:
+    - name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - tasks
+      operationId: getTask
+      summary: One task with its whole result.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - tasks
+      operationId: updateTask
+      summary: Rename, pin, archive, mark seen or hand over.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
 components:
   securitySchemes:
     cookieAuth:
@@ -3692,11 +3816,8 @@ components:
           description: The model's configured context window; null when unknown.
     SessionCreate:
       type: object
-      description: 'Discriminated by `kind`. For `conversation`, `agent_id` is required and `prompt` is the first owner message.
-        Set `task: true` to open a fresh web task conversation with its own context instead of the agent permanent owner DM.
-        For `worker`, provide `worker` and the project/branch target.
-
-        '
+      description: Discriminated by `kind`. For `conversation`, `prompt` is a message of the owner in the main chat with `agent_id`;
+        work of its own is a task (`POST /api/tasks`). For `worker`, provide `worker` and the project/branch target.
       required:
       - kind
       - prompt
@@ -3710,10 +3831,6 @@ components:
           type:
           - string
           - 'null'
-        task:
-          type: boolean
-          default: false
-          description: For conversation kind, start an independent titled web task.
         worker:
           type:
           - string
@@ -3871,7 +3988,10 @@ components:
           - note
           - handoff
           - divider
-          description: '`thought`: the model''s reasoning (`text`), shown folded.'
+          - task
+          - brief
+          description: '`thought`: the model''s reasoning (`text`), shown folded. `task`: a task opened here (`task_id`, its
+            title as `text`). `brief`: what a Bot opened this task with.'
         session_id:
           type:
           - string
@@ -3918,6 +4038,11 @@ components:
           - 'null'
           description: The ask an `ask` entry shows, or that an owner `message` answers (an agent's question gets its answer
             as a message).
+        task_id:
+          type:
+          - string
+          - 'null'
+          description: The task a `task` entry stands for, or a note tells about.
         quote:
           anyOf:
           - allOf:
@@ -7247,8 +7372,8 @@ components:
       properties:
         topic:
           type: string
-          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `plugins`,
-            `machines`, `projects`.'
+          description: '`tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `tasks`,
+            `plugins`, `machines`, `projects`.'
         op:
           type: string
           enum:
@@ -7278,6 +7403,8 @@ components:
       - $ref: '#/components/schemas/LivePartial'
       - $ref: '#/components/schemas/ThingTrace'
       - $ref: '#/components/schemas/Thing'
+      - $ref: '#/components/schemas/Task'
+      - $ref: '#/components/schemas/LiveTasksSnapshot'
       - type: object
         required:
         - items
@@ -7310,6 +7437,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Session'
+    LiveTasksSnapshot:
+      type: object
+      description: The `snapshot` of `tasks`, what `listTasks` returns with `following=true`. Every changed task follows as
+        an `upsert`, finished and archived ones included.
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
     LiveSessionSnapshot:
       type: object
       description: The `snapshot` of `session:<id>`, the whole timeline in `items` (as `SessionEntryPage`).
@@ -7676,3 +7814,158 @@ components:
           description: Why the source has nothing right now; it keeps the models it had.
         model_count:
           type: integer
+    TaskState:
+      type: string
+      enum:
+      - waiting
+      - running
+      - done
+      description: '`waiting`: something in it waits for the owner. `running`: its Bot or a Worker is at work.'
+    TaskWorker:
+      type: object
+      required:
+      - id
+      - title
+      - actor
+      - status
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        status:
+          type: string
+    Task:
+      type: object
+      required:
+      - id
+      - title
+      - goal
+      - bot_id
+      - state
+      - seen
+      - pinned
+      - archived
+      - workers
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          description: Also the id of its conversation (a session).
+        title:
+          type: string
+        goal:
+          type: string
+          description: What was asked, whole.
+        bot_id:
+          type: string
+        state:
+          $ref: '#/components/schemas/TaskState'
+        seen:
+          type: boolean
+          description: False when it is done and the owner has not looked since.
+        pinned:
+          type: boolean
+        archived:
+          type: boolean
+        project_id:
+          type:
+          - string
+          - 'null'
+        asked_in:
+          type:
+          - string
+          - 'null'
+          description: The conversation a Bot opened it from; null when the owner or a rule did.
+        rule_id:
+          type:
+          - string
+          - 'null'
+          description: The rule that opened it.
+        result:
+          type:
+          - string
+          - 'null'
+          description: The last thing said in it; cut in lists and live updates.
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskWorker'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        done_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      description: 'One piece of work: a conversation of its own, the Workers it started and what came out of it.'
+    TaskCreate:
+      type: object
+      required:
+      - prompt
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+        bot_id:
+          type:
+          - string
+          - 'null'
+          description: 'Left out: the Bot asked, or the main one.'
+        title:
+          type:
+          - string
+          - 'null'
+          description: 'Left out: named from the prompt.'
+        project_id:
+          type:
+          - string
+          - 'null'
+        asked_in:
+          type:
+          - string
+          - 'null'
+          description: The conversation a Bot opens it from; the result is reported there.
+        model:
+          type:
+          - string
+          - 'null'
+        effort:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/Effort'
+          - type: 'null'
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        pinned:
+          type: boolean
+        archived:
+          type: boolean
+        seen:
+          type: boolean
+        bot_id:
+          type: string
+          description: Hand it to another Bot, which goes on at once.
+    TaskPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        next_cursor:
+          type:
+          - string
+          - 'null'

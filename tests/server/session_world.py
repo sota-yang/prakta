@@ -31,6 +31,7 @@ from prakta.models import Models
 from prakta.noeta_host import AgentSpec, NoetaHost
 from prakta.routing import Cause, Routing
 from prakta.sessions import Sessions
+from prakta.tasks import OPEN_TASK, Tasks, TaskTools
 from prakta.things import Things
 from prakta.usage import Usage
 
@@ -175,6 +176,7 @@ class FakeWorkers:
             "thing_id": None,
             "report": [],
             "final_text": "",
+            "handed_back": False,
             "failure": None,
             "message": "",
             "started_at": now,
@@ -305,6 +307,7 @@ class World:
     things: Things
     asks: Asks
     sessions: Sessions
+    tasks: Tasks
     usage: Usage
     workers: FakeWorkers
     agents: FakeAgents
@@ -359,6 +362,7 @@ class World:
         await self.routing.deliver_report(
             session["conversation_id"], report, Cause("worker_session", ref=session_id)
         )
+        session["handed_back"] = True
 
 
 def make_spec(data: Path, agent_id: str) -> AgentSpec:
@@ -420,6 +424,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
         cast(Any, FakePlugins()),
         poll_interval=0.05,
     )
+    tasks = Tasks(db, live, routing, things, sessions)
     channel = FakeChannel("bot")
     await routing.register_channel("bot", channel)
     models = {agent: Model() for agent in AGENTS}
@@ -431,6 +436,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
         things,
         asks,
         sessions,
+        tasks,
         usage,
         workers,
         agents,
@@ -441,6 +447,15 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
     host.register_extension(routing.agent_tools_extension)
     host.register_extension(asks.agent_tools_extension)
     host.register_extension(lambda: WorldTools(world))
+
+    async def session_of(task_id: str) -> str:
+        return str((await routing.conversation(task_id))["id"])
+
+    task_tools = TaskTools(
+        asks.create_action_ask, is_outsider=host.is_outsider, session_of=session_of
+    )
+    host.register_extension(lambda: task_tools)
+    asks.register_action_applier(OPEN_TASK, tasks.open_approved)
     await routing.create_binding(
         {
             "channel": "bot",
@@ -453,6 +468,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
     try:
         yield world
     finally:
+        await tasks.stop()
         await sessions.stop()
         await host.stop()
         await live.stop()

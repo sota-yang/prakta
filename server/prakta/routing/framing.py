@@ -8,6 +8,8 @@ close a frame early or open a fake one.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from html import escape
 
@@ -128,3 +130,52 @@ def agent_answer(*, from_agent: str, text: str) -> str:
     """The answer to an earlier "tell agent" message."""
     line = ChatLine(message_id="", sender_id=from_agent, sender_name=from_agent, text=text)
     return f"Agent {from_agent} answers your message:\n{frame(line, source='agent')}"
+
+
+def task_brief(text: str, *, opened_in: str) -> str:
+    """What a task a Bot opened starts with."""
+    return (
+        f"{text.strip()}\n\n<task-info>You opened this task from {opened_in}; it is a "
+        "conversation of its own. Do the work here. Your last answer when it is done is what gets "
+        "reported there, so make it complete on its own.</task-info>"
+    )
+
+
+def task_done(*, title: str, task_id: str, result: str) -> str:
+    """The report that wakes the conversation a task was asked for in."""
+    return (
+        f'The task "{title}" ({task_id}) you opened from here is done. Its result:\n\n'
+        f"{result or '(it said nothing)'}\n\n"
+        "Tell the people here what came out of it, in your own words and as short as it allows. "
+        "Do not redo the work."
+    )
+
+
+def task_done_note(*, title: str, task_id: str, result: str) -> str:
+    """The same as a note: the owner already sees the result."""
+    return f'The task "{title}" ({task_id}) is done. Its result: {result or "(it said nothing)"}'
+
+
+def task_handed_over(*, from_agent: str) -> str:
+    return (
+        f"Your owner handed this task over to you from the Bot {from_agent}. What was said and "
+        "done so far is above. Take it from here."
+    )
+
+
+_NOTES = re.compile(r"\n\n<since-last-time>.*</since-last-time>\s*$", re.DOTALL)
+
+
+def with_notes(text: str, notes: Sequence[str]) -> str:
+    """``text`` followed by what happened elsewhere since the last message."""
+    if not notes:
+        return text
+    listed = "\n".join(f"- {_body(note)}" for note in notes)
+    return (
+        f"{text}\n\n<since-last-time>\nWhat happened outside this conversation, for your "
+        f"information only:\n{listed}\n</since-last-time>"
+    )
+
+
+def without_notes(text: str) -> str:
+    return _NOTES.sub("", text)

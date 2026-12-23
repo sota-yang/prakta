@@ -29,6 +29,7 @@ from prakta.db import Database
 from prakta.live import Live
 from prakta.plugins import PluginEvent, Plugins
 from prakta.routing import Routing
+from prakta.tasks import Tasks
 
 from . import cron
 
@@ -110,13 +111,14 @@ class Schedules(Facade):
       :meth:`Routing.deliver_scheduled`, which records the turn cause.
     """
 
-    dependencies = (Database, Routing, Plugins, Live)
+    dependencies = (Database, Routing, Plugins, Tasks, Live)
 
     def __init__(
         self,
         db: Database,
         routing: Routing,
         plugins: Plugins,
+        tasks: Tasks,
         *,
         live: Live | None = None,
         clock: Callable[[], datetime] | None = None,
@@ -128,6 +130,7 @@ class Schedules(Facade):
         self.db = db
         self.routing = routing
         self.plugins = plugins
+        self.tasks = tasks
         self.live = live
         self._clock = clock or (lambda: datetime.now(UTC))
         self._tick_seconds = tick_seconds
@@ -507,7 +510,7 @@ class Schedules(Facade):
             *(
                 self._recorded(
                     row,
-                    self._deliver(row, event_message(row["message"], title, happened), task=True),
+                    self._open_task(row, event_message(row["message"], title, happened), happened),
                 )
                 for row in fire
             )
@@ -520,16 +523,24 @@ class Schedules(Facade):
             log.warning("event rule %s failed: %s", row["id"], exc)
             await self._finish(row["id"], "error", f"{type(exc).__name__}: {exc}", "", [])
 
-    async def _deliver(
-        self, row: dict[str, Any], text: str, agent_id: str = "", *, task: bool = False
-    ) -> str:
+    async def _open_task(self, row: dict[str, Any], text: str, happened: PluginEvent) -> str:
+        if row["target_session_id"]:
+            return await self._deliver(row, text)
+        task = await self.tasks.open(
+            text,
+            agent_id=row["agent_id"],
+            title=happened.text or str(row.get("title") or ""),
+            rule_id=row["id"],
+        )
+        return str(task["id"])
+
+    async def _deliver(self, row: dict[str, Any], text: str, agent_id: str = "") -> str:
         result = await self.routing.deliver_scheduled(
             schedule_id=row["id"],
             agent_id=agent_id or row["agent_id"],
             text=text,
             session_id=row["target_session_id"],
             title=str(row.get("title") or ""),
-            new_task=task,
         )
         return str(result.get("session_id") or "")
 

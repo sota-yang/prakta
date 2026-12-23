@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import re
+import weakref
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -35,6 +36,7 @@ _CONTINUATION = re.compile(r"^(.*)\.\d+$")
 TITLE_CHARS = 80
 
 Listener = Callable[[str, str], Awaitable[None]]
+ViewListener = Callable[[dict[str, Any]], Awaitable[None]]
 #: ``complete(system, text, schema=...) -> reply text``: one cheap model call.
 Completion = Callable[..., Awaitable[str]]
 
@@ -97,7 +99,8 @@ class Things(Facade):
     run, or a worker session the owner started); its thing exists once
     something was started, told or asked from it, so a plain exchange is no
     thing. A worker the owner started is started work: its thing exists from
-    the start.
+    the start. A task is one root whatever is said in it: everything there
+    belongs to one thing, which has the task's id and title.
 
     Status is derived on read: an open ask -> ``waiting``; a member busy in
     one of the thing's turns -> ``running``; else ``done``. Session facts and
@@ -114,6 +117,8 @@ class Things(Facade):
         self.live = live
         self._source: ThingSource | None = None
         self._listeners: list[Listener] = []
+        self._view_listeners: list[ViewListener] = []
+        self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
         self._complete: Completion | None = None
         self._naming: set[asyncio.Task[None]] = set()
         if live is not None:
@@ -151,6 +156,12 @@ class Things(Facade):
             task.cancel()
         await asyncio.gather(*naming, return_exceptions=True)
 
+    def add_view_listener(self, listener: ViewListener) -> None:
+        """Call ``listener(view)`` with a thing that may have changed. The
+        views of one thing come one after another, the latest last; a failure
+        is logged."""
+        self._view_listeners.append(listener)
+
     def add_listener(self, listener: Listener) -> None:
         """Call ``listener(session_id, session_kind)`` after an edge for that
         session was recorded (a delivery, a start, an ask)."""
@@ -178,8 +189,10 @@ class Things(Facade):
         metadata: dict[str, Any] | None = None,
         text: str = "",
         speaker: dict[str, Any] | None = None,
+        task: bool = False,
     ) -> str:
         """Record why a message went into a conversation; returns the cause id.
+        ``task`` says the conversation is a task.
 
         ``task_id``/``turn_seq`` are the noeta task and the inbox seq the
         message landed at (``metadata["inbox_seq"]`` is read when
@@ -202,9 +215,12 @@ class Things(Facade):
         attached = ""
         created = None
         async with self.db.transaction() as conn:
-            parent_root = (
-                "" if cause_kind in ROOT_KINDS else await self._parent_root(conn, cause_kind, ref)
-            )
+            if task:
+                parent_root = f"c:{session_id}"
+            elif cause_kind in ROOT_KINDS:
+                parent_root = ""
+            else:
+                parent_root = await self._parent_root(conn, cause_kind, ref)
             cause = await store.insert_cause(
                 conn,
                 {
@@ -264,6 +280,7 @@ class Things(Facade):
         self, session_id: str, started_by: dict[str, Any], *, kind: str = "worker"
     ) -> str:
         """Record what started a session; returns the thing it joined ('').
+        A started conversation is a task: a thing of its own.
 
         ``started_by["kind"]`` is ``channel_message`` | ``owner`` |
         ``conversation_turn`` | ``terminal`` | ``schedule``. A
@@ -292,9 +309,11 @@ class Things(Facade):
                 parent = await store.current_cause(conn, from_session or task_id)
                 if parent is not None:
                     from_session = from_session or parent.session_id
-                    root_id = parent.root_id
+                    root_id = parent.root_id if kind == "worker" else ""
             elif kind == "worker" and start_kind in ("owner", "terminal"):
                 root_id = f"w:{session_id}"
+            if kind == "conversation":
+                root_id = f"c:{session_id}"
             await store.insert_start(
                 conn,
                 {
@@ -316,7 +335,7 @@ class Things(Facade):
                     },
                 },
             )
-            if root_id and (parent is not None or start_kind == "owner"):
+            if root_id and (parent is not None or start_kind == "owner" or kind == "conversation"):
                 created = await self._attach(conn, root_id, session_id, kind, "started")
                 thing_id = store.thing_id_for(root_id)
         self._name_later(created)
@@ -414,6 +433,9 @@ class Things(Facade):
             title = started.text if started is not None else ""
             created = started.created_at if started is not None else None
             root_cause = started.ref if started is not None else ""
+        elif root_id.startswith("c:"):
+            root_session, root_kind = root_id[2:], "conversation"
+            title, created, root_cause = "", None, ""
         else:
             root = await store.cause(conn, int(root_id))
             if root is None:
@@ -442,8 +464,11 @@ class Things(Facade):
         self._naming.add(task)
         task.add_done_callback(self._naming.discard)
 
-    async def _name(self, thing_id: str, cut: str, text: str) -> None:
-        assert self._complete is not None
+    async def short_name(self, text: str) -> str:
+        """A few words naming what ``text`` asks for, from the default model;
+        '' when it gives none."""
+        if self._complete is None or not text.strip():
+            return ""
         try:
             reply = await self._complete(
                 NAME_PROMPT,
@@ -451,11 +476,13 @@ class Things(Facade):
                 schema=NAME_SCHEMA,
             )
         except Exception as exc:  # noqa: BLE001 -- the cut message stays the title
-            log.warning("things: naming %s failed: %r", thing_id, exc)
-            return
-        name = _name_of(reply)
+            log.warning("things: naming failed: %r", exc)
+            return ""
+        return _name_of(reply)
+
+    async def _name(self, thing_id: str, cut: str, text: str) -> None:
+        name = await self.short_name(text)
         if not name:
-            log.warning("things: naming %s gave no name", thing_id)
             return
         async with self.db.transaction() as conn:
             renamed = await store.rename_from(conn, thing_id, cut, name)
@@ -631,7 +658,11 @@ class Things(Facade):
         (a turn or run ended, an ask closed); publishes the changed ones."""
         changed = []
         for thing_id in await self.things_of(session_id, kind):
-            view, did_change = await self._derive_and_save(thing_id)
+            async with self._lock(thing_id):
+                view, did_change = await self._derive_and_save(thing_id)
+                # Reading a thing saves what it derives, so a listener may not
+                # have heard of a state that is stored already.
+                await self._tell(view)
             if did_change:
                 changed.append(view)
                 await self._publish_view(view)
@@ -688,11 +719,16 @@ class Things(Facade):
         ordered = [t[3] for t in items]
         if any(a["open"] for a in asks):
             status = "waiting"
-        elif busy:
+        elif busy or (thing_id == row["root_session_id"] and not causes):
+            # A task nobody has said anything in yet is about to start.
             status = "running"
         else:
             status = "done"
-        title = row["title"] or _title(_first_text(ordered))
+        root = parts.get(row["root_session_id"])
+        if thing_id == row["root_session_id"] and root is not None:
+            title = root.title
+        else:
+            title = row["title"] or _title(_first_text(ordered))
         ended = ordered[-1].entry.at if ordered and status == "done" else None
         if status == "done" and ended is None:
             ended = row["done_at"] or row["updated_at"]
@@ -738,11 +774,27 @@ class Things(Facade):
         return view, changed
 
     async def _publish(self, thing_id: str) -> None:
-        try:
-            view, _ = await self._derive_and_save(thing_id)
-        except KeyError:
-            return
+        async with self._lock(thing_id):
+            try:
+                view, _ = await self._derive_and_save(thing_id)
+            except KeyError:
+                return
+            await self._tell(view)
         await self._publish_view(view)
+
+    def _lock(self, thing_id: str) -> asyncio.Lock:
+        # Weakly held, as routing's: a lock lives while someone uses it.
+        lock = self._locks.get(thing_id)
+        if lock is None:
+            lock = self._locks[thing_id] = asyncio.Lock()
+        return lock
+
+    async def _tell(self, view: dict[str, Any]) -> None:
+        for listener in list(self._view_listeners):
+            try:
+                await listener(view)
+            except Exception:
+                log.exception("things: a view listener failed for %s", view["id"])
 
     async def _publish_view(self, view: dict[str, Any]) -> None:
         if self.live is None:

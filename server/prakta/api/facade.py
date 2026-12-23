@@ -34,6 +34,7 @@ from prakta.projects import Projects
 from prakta.routing import Routing
 from prakta.schedules import Schedules
 from prakta.sessions import Sessions
+from prakta.tasks import Tasks
 from prakta.things import Things
 from prakta.usage import Usage
 from prakta.workers import Workers
@@ -49,6 +50,7 @@ from . import (
     sessions_routes,
     settings_routes,
     store,
+    tasks_routes,
     web,
 )
 
@@ -68,6 +70,7 @@ class Api(Facade):
         Database,
         Auth,
         Sessions,
+        Tasks,
         Workers,
         Projects,
         Machines,
@@ -90,6 +93,7 @@ class Api(Facade):
         database: Database,
         auth: Auth,
         sessions: Sessions,
+        tasks: Tasks,
         workers: Workers,
         projects: Projects,
         machines: Machines,
@@ -110,6 +114,7 @@ class Api(Facade):
         self.config = config or Config.from_env()
         self.auth = auth
         self.sessions = sessions
+        self.tasks = tasks
         self.workers = workers
         self.projects = projects
         self.machines = machines
@@ -203,6 +208,7 @@ class Api(Facade):
             *machines_routes.routes(self),
             *projects_routes.routes(self),
             *sessions_routes.routes(self),
+            *tasks_routes.routes(self),
             *asks_routes.routes(self),
             *plugins_routes.routes(self),
             *actions_routes.routes(self),

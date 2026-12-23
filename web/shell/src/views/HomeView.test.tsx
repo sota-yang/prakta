@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { SessionCreate } from "../api/types";
+import type { SessionCreate, TaskCreate } from "../api/types";
 import { renderApp } from "../test/renderApp";
 
 let cleanup: (() => void) | undefined;
@@ -23,10 +23,10 @@ const model = () => within(main()).getByRole("button", { name: /^模型：/ });
 async function open(hash = "#/") {
   const r = renderApp(hash);
   cleanup = r.cleanup;
-  const posted: SessionCreate[] = [];
+  const posted: Array<SessionCreate | TaskCreate> = [];
   r.server.events.on("request:start", ({ request }) => {
-    if (request.method === "POST" && new URL(request.url).pathname === "/api/sessions") {
-      void request.clone().json().then((b) => posted.push(b as SessionCreate));
+    if (request.method === "POST" && ["/api/sessions", "/api/tasks"].includes(new URL(request.url).pathname)) {
+      void request.clone().json().then((b) => posted.push(b as SessionCreate | TaskCreate));
     }
   });
   await screen.findByRole("heading", { name: "今天要做什么？" });
@@ -70,7 +70,7 @@ describe("starting a conversation from the home page", () => {
     const { posted } = await open();
     send("明天下午提醒我开会");
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toMatchObject({ kind: "conversation", agent_id: "main", task: true });
+    expect(posted[0]).toMatchObject({ bot_id: "main" });
   });
 
   test("when it cannot be worked out, the owner's assistant takes it", async () => {
@@ -78,7 +78,7 @@ describe("starting a conversation from the home page", () => {
     r.server.use(http.post("*/api/sessions/target", () => HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 })));
     send("修一下超时");
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toMatchObject({ kind: "conversation", agent_id: "main" });
+    expect(posted[0]).toMatchObject({ bot_id: "main" });
   });
 
   test("a coding agent without a project asks for one and keeps the text", async () => {
@@ -100,7 +100,7 @@ describe("starting a conversation from the home page", () => {
 
   test("a failed start keeps what was typed", async () => {
     const { r } = await open("#/?who=main");
-    r.server.use(http.post("*/api/sessions", () => HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 })));
+    r.server.use(http.post("*/api/tasks", () => HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 })));
     send("记一下");
     expect(await screen.findByText("没能开始，写的内容还在")).toBeInTheDocument();
     expect(box()).toHaveValue("记一下");
@@ -168,7 +168,7 @@ describe("what simple and pro mode offer", () => {
     expect(branch()).toHaveTextContent("quota-hint");
     send("额度页加一行");
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]!.branch).toEqual({ mode: "new", name: "quota-hint" });
+    expect(posted[0]).toMatchObject({ branch: { mode: "new", name: "quota-hint" } });
   });
 
   test("another coding agent's model hands the work to that agent", async () => {

@@ -24,6 +24,8 @@ import type {
   ScheduleCreate,
   ScheduleUpdate,
   SessionCreate,
+  Task,
+  TaskCreate,
   SessionEntry,
   SessionTarget,
   SessionUpdate,
@@ -278,6 +280,26 @@ export function createMockWorld(opts: MockOptions = {}): MockWorld {
       if (!signedIn) return unauthorized();
       const body = (await request.json()) as SessionCreate;
       return HttpResponse.json(story.create(body), { status: 201 });
+    }),
+    http.post("*/api/tasks", async ({ request }) => {
+      if (!signedIn) return unauthorized();
+      const { prompt, bot_id } = (await request.json()) as TaskCreate;
+      const s = story.create({ kind: "conversation", agent_id: bot_id ?? "main", prompt, read_only: false });
+      const now = new Date().toISOString();
+      const task: Task = {
+        id: s.id,
+        title: s.title,
+        goal: prompt,
+        bot_id: bot_id ?? "main",
+        state: "running",
+        seen: true,
+        pinned: false,
+        archived: false,
+        workers: [],
+        created_at: now,
+        updated_at: now,
+      };
+      return HttpResponse.json(task, { status: 201 });
     }),
     http.get("*/api/sessions/:sessionId", ({ params }) => guard(() => json(db.sessions.get(String(params.sessionId))))),
     http.post("*/api/sessions/target", async ({ request }) => {

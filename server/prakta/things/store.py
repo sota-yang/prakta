@@ -30,9 +30,12 @@ async def _row(conn: Conn, sql: str, params: Sequence[Any] = ()) -> Row | None:
 
 def thing_id_for(root_id: str) -> str:
     """The thing a root opens: a cause root is its numeric id, a worker
-    session root is ``w:<session id>``."""
+    session root is ``w:<session id>`` and a task's is ``c:<conversation
+    id>``, whose thing has the conversation's own id."""
     if not root_id:
         return ""
+    if root_id.startswith("c:"):
+        return root_id[2:]
     if root_id.startswith("w:"):
         return f"tw-{root_id[2:]}"
     return f"t{root_id}"

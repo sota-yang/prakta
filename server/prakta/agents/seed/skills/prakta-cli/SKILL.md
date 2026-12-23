@@ -1,6 +1,6 @@
 ---
 name: prakta-cli
-description: 用 prakta 命令行驱动编码 Agent（CLI 里的 worker）和项目：开 Agent、续跑、停下、合并、加项目、管日程。能自己读代码回答的问题先自己读，不要为问答开 Agent。
+description: 用 prakta 命令行开任务、驱动编码 Agent（CLI 里的 worker）和项目：开任务、开 Agent、续跑、停下、合并、加项目、管日程。能自己读代码回答的问题先自己读，不要为问答开 Agent。
 ---
 # 用 prakta CLI 派活
 
@@ -16,6 +16,21 @@ P="${PRAKTA_CLI:-prakta}"
 
 所有写命令都支持 `--json`，给你稳定的字段去解析；默认输出是人看的一行。
 报错会打到 stderr 并非零退出，先读错误信息，不要换个说法重试同一动作。
+
+## 任务
+
+主对话只用来问答和吩咐。主人在那里要你**做**一件事（改代码、查问题、写一份东西），直接开一个
+任务，不用先问；问一句就能答的不开。
+
+```sh
+"$P" task start --title "额度页改版" --prompt "把主人要什么、相关背景、做到什么算完写全" --project prakta
+"$P" task list --state running            # 还在做的；--query 按字搜
+"$P" task show task-main-xxxx             # 要求、它的工人、最后说的话
+"$P" task tell task-main-xxxx --text "顺带把测试也补上"
+```
+
+任务是另一段对话，看不到主对话里说过的话，所以 `--prompt` 要自己说得清楚。做完后结果会自动回到
+开它的地方，不要等、不要轮询。工人只能在任务里起，在主对话里 `worker start` 会被拒绝。
 
 ## 先自己读，再决定要不要起工人
 
@@ -62,7 +77,7 @@ P="${PRAKTA_CLI:-prakta}"
 看它的进展和事件流（可加 `--after <seq>` 增量读）；也可以 `worker list --state running`
 看是否还在跑。不要重复起同一个任务。
 
-在对话的 shell 里，`PRAKTA_CONVERSATION_ID` 已指向当前根对话（子代理和续跑段也一样），
+在任务的 shell 里，`PRAKTA_CONVERSATION_ID` 已指向当前根对话（子代理和续跑段也一样），
 `worker start` 会自动带上它，完成后按既有 hand-back 路径把报告送回这里，通常不用再传。
 需要明确指定归属时用 `--conversation <conversation-id>`（显式参数优先于环境变量）；
 它只决定报告送到哪，不是权限边界。没有该环境变量、也没传参数时，工人是无父会话的

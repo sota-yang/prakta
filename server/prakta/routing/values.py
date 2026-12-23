@@ -6,7 +6,13 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 CauseKind = Literal[
-    "channel_message", "owner", "worker_session", "ask_answer", "agent_message", "schedule"
+    "channel_message",
+    "owner",
+    "worker_session",
+    "ask_answer",
+    "agent_message",
+    "schedule",
+    "task",
 ]
 WakeMode = Literal["at", "all"]
 

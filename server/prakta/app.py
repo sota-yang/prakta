@@ -51,6 +51,7 @@ from prakta.projects import Projects
 from prakta.routing import Routing
 from prakta.schedules import Schedules
 from prakta.sessions import Sessions
+from prakta.tasks import OPEN_TASK, Tasks, TaskTools
 from prakta.things import Things
 from prakta.usage import Usage
 from prakta.workers import MERGE_ACTION, START_ACTION, Workers
@@ -71,6 +72,7 @@ class Container:
     projects: Projects
     sessions: Sessions
     things: Things
+    tasks: Tasks
     asks: Asks
     routing: Routing
     schedules: Schedules
@@ -133,6 +135,7 @@ class Container:
         await self.workers.open()
         await self.asks.start()
         await self.sessions.start()
+        await self.tasks.start()
         await self.api.start()
 
     async def stop(self) -> None:
@@ -140,6 +143,7 @@ class Container:
         so the pool and the SDK seam are always released."""
         try:
             for step in (
+                self.tasks.stop,
                 self.sessions.stop,
                 self.workers.shutdown,
                 self.schedules.stop,
@@ -203,7 +207,8 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     sessions = Sessions(
         db, noeta_host, workers, agents, projects, things, asks, routing, usage, live, plugins
     )
-    schedules = Schedules(db, routing, plugins, live=live)
+    tasks = Tasks(db, live, routing, things, sessions)
+    schedules = Schedules(db, routing, plugins, tasks, live=live)
     ops = Ops(db, auth, config=config)
 
     # Runtime seams: noeta loads the agent-tool extensions owned by blocks
@@ -261,6 +266,11 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     )
     noeta_host.register_extension(lambda: plugin_actions)
     asks.register_action_applier(RUN_ACTION, plugin_actions.apply)
+    task_tools = TaskTools(
+        asks.create_action_ask, is_outsider=noeta_host.is_outsider, session_of=_session_of_task
+    )
+    noeta_host.register_extension(lambda: task_tools)
+    asks.register_action_applier(OPEN_TASK, tasks.open_approved)
     # Decision 15: the self-upgrade agent tool appears only once enabled.
     noeta_host.register_extension(lambda: OpsToolsExtension(ops, routing.is_outsider))
 
@@ -389,6 +399,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         database=db,
         auth=auth,
         sessions=sessions,
+        tasks=tasks,
         workers=workers,
         projects=projects,
         machines=machines,
@@ -416,6 +427,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         projects=projects,
         sessions=sessions,
         things=things,
+        tasks=tasks,
         asks=asks,
         routing=routing,
         schedules=schedules,

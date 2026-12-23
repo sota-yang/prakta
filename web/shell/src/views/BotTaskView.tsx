@@ -1,4 +1,4 @@
-import { useAgents, useCreateSession, useSchedules } from "../api/queries";
+import { useAgents, useOpenTask, useSchedules } from "../api/queries";
 import { Aic } from "../components/Avatar";
 import { Composer } from "../components/Composer";
 import { agentRef } from "../app/lookups";
@@ -45,7 +45,7 @@ export function BotTaskView({ task }: { task: BotTask }) {
   const shell = useShell();
   const { data: agents } = useAgents();
   const { data: schedules } = useSchedules();
-  const create = useCreateSession();
+  const create = useOpenTask();
   const tabKey = botTaskKey(task);
   const [text, setText] = useDraft(shell.drafts, `${tabKey}:text`);
   const list = agents?.items ?? [];
@@ -77,11 +77,8 @@ export function BotTaskView({ task }: { task: BotTask }) {
     });
     try {
       const s = await create.mutateAsync({
-        kind: "conversation",
-        agent_id: assistant.id,
+        bot_id: assistant.id,
         prompt: `${prefix}${body}`,
-        task: true,
-        read_only: false,
       });
       shell.closeTab(tabKey);
       shell.openSession(s.id);

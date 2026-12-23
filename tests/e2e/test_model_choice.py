@@ -95,10 +95,7 @@ async def test_setting_then_bot_then_task(web: Web) -> None:
     [bot] = [a for a in (await web.http.get("/api/agents")).json()["items"] if a["id"] == "main"]
     assert (bot["model"], bot["effort"], bot["model_picked"]) == ("other", "max", True)
     count = len(web.model.sent)
-    r = await web.http.post(
-        "/api/sessions",
-        json={"kind": "conversation", "task": True, "agent_id": "main", "prompt": "do it"},
-    )
+    r = await web.http.post("/api/tasks", json={"bot_id": "main", "title": "it", "prompt": "do it"})
     follows = r.json()["id"]
     assert await web.sent(count) == ("other", "max")
     assert await web.shown(follows) == ("other", "max", False)
@@ -107,14 +104,7 @@ async def test_setting_then_bot_then_task(web: Web) -> None:
     count = len(web.model.sent)
     small = {"model": "small", "effort": "low"}
     r = await web.http.post(
-        "/api/sessions",
-        json={
-            "kind": "conversation",
-            "task": True,
-            "agent_id": "main",
-            "prompt": "and this",
-            **small,
-        },
+        "/api/tasks", json={"bot_id": "main", "title": "this", "prompt": "and this", **small}
     )
     own = r.json()["id"]
     assert await web.sent(count) == ("small", "low")
@@ -135,14 +125,7 @@ async def test_a_sub_agent_runs_on_the_choice_of_its_task(web: Web) -> None:
     delegate = {"description": "look", "prompt": "go", "subagent_type": "general-purpose"}
     web.model.steps.append(reply("", ("Agent", delegate)))
     r = await web.http.post(
-        "/api/sessions",
-        json={
-            "kind": "conversation",
-            "task": True,
-            "prompt": "do it",
-            "model": "big",
-            "effort": "max",
-        },
+        "/api/tasks", json={"title": "it", "prompt": "do it", "model": "big", "effort": "max"}
     )
     assert r.status_code < 300, r.text
     assert [await web.sent(i) for i in range(3)] == [("big", "max")] * 3
@@ -156,7 +139,10 @@ async def test_an_unknown_model_or_strength_is_refused(web: Web) -> None:
     for choice in ({"model": "nowhere"}, {"effort": "turbo"}, {"effort": "ultra"}):
         r = await web.http.patch(f"/api/sessions/{chat}", json=choice)
         assert r.status_code == 422, r.text
+        r = await web.http.post("/api/tasks", json={"prompt": "x", **choice})
+        assert r.status_code == 422, r.text
+        # A message to a main chat brings no choice of its own.
         r = await web.http.post(
-            "/api/sessions", json={"kind": "conversation", "task": True, "prompt": "x", **choice}
+            "/api/sessions", json={"kind": "conversation", "prompt": "x", **choice}
         )
         assert r.status_code == 422, r.text

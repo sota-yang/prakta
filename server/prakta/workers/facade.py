@@ -864,6 +864,7 @@ class Workers(Facade):
                 stop_requested=False,
                 engine_state=active.run.state(),
                 last_activity_at="now()",
+                handback_at=None,
             )
             await self.live.publish(conn, TOPIC.format(active.id), "upsert", self._view(active.row))
         active.state_json = json.dumps(active.run.state(), sort_keys=True)
@@ -1529,6 +1530,7 @@ class Workers(Facade):
             "open_asks": list((row.get("open_asks") or {}).values()),
             "started_at": iso(row["started_at"]),
             "ended_at": iso(row["ended_at"]),
+            "handed_back": row.get("handback_at") is not None,
             "last_activity_at": iso(row["last_activity_at"]),
         }
 

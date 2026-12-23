@@ -17,7 +17,7 @@ import re
 import time
 import uuid
 import weakref
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
@@ -46,6 +46,9 @@ log = logging.getLogger("prakta.routing")
 
 #: Live topic of binding changes (``upsert`` a binding, ``remove`` ``{id}``).
 BINDINGS_TOPIC = "bindings"
+
+#: How long handing a conversation over waits for its running turn to stop.
+END_TIMEOUT = 20.0
 
 _SLASH_AI = re.compile(r"(?<!\S)/ai(?!\S)")
 _CONTINUATION = re.compile(r"^(.*)\.(\d+)$")
@@ -76,16 +79,6 @@ class _Route:
 
 def _owner() -> dict[str, Any]:
     return {"kind": "owner", "id": "owner"}
-
-
-def short_task_title(text: str, limit: int = 40) -> str:
-    """A web task's initial title: its first non-empty line, whitespace
-    collapsed and cut at ``limit`` code points."""
-    for line in text.splitlines():
-        line = re.sub(r"\s+", " ", line).strip()
-        if line:
-            return line if len(line) <= limit else line[:limit].rstrip() + "…"
-    return "新任务"
 
 
 def _speaker_for(msg: InboundMessage) -> dict[str, Any]:
@@ -669,27 +662,6 @@ class Routing(Facade):
                 message_seqs=[stored["seq"]],
             )
 
-    async def start_web_task(
-        self,
-        text: str,
-        *,
-        agent_id: str | None = None,
-        title: str = "",
-        model: str = "",
-        effort: str = "",
-    ) -> Delivery:
-        """Open a fresh owner web task: its own conversation and noeta task
-        tree, titled from the first line, on ``model`` and ``effort`` when
-        given. The permanent ``owner_dm`` shared with
-        the channels is untouched."""
-        conv = await self._new_task(
-            agent_id or self.fallback_agent,
-            title.strip() or short_task_title(text),
-            model=model,
-            effort=effort,
-        )
-        return await self.owner_message(text, agent_id=conv["agent_id"], conversation_id=conv["id"])
-
     async def pick_model(
         self, conversation_id: str, *, model: str | None = None, effort: str | None = None
     ) -> None:
@@ -707,16 +679,17 @@ class Routing(Facade):
             if row.status != "ended":
                 await self.noeta_host.pick_model(conv["current_task_id"], **picked)
 
-    async def _new_task(
+    async def open_task(
         self, agent_id: str, title: str, *, model: str = "", effort: str = ""
     ) -> dict[str, Any]:
-        """A task's own conversation, empty."""
+        """A task's own conversation, empty; the first message goes in with
+        :meth:`owner_message` or :meth:`deliver`."""
         await self._check_agent(agent_id)
         async with self.db.transaction() as conn:
             conv = await store.ensure_conversation(
                 conn,
                 agent_id=agent_id,
-                place_kind="web_task",
+                place_kind="task",
                 channel=WEB_CHANNEL,
                 chat_id=uuid.uuid4().hex[:12],
                 chat_title=title,
@@ -724,7 +697,59 @@ class Routing(Facade):
             )
             if model or effort:
                 await store.set_conversation(conn, conv["id"], model=model, effort=effort)
-            return conv
+        return await self.conversation(conv["id"])
+
+    async def rename(self, conversation_id: str, title: str) -> None:
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+            await store.set_conversation(conn, conv["id"], chat_title=title)
+
+    async def hand_over(self, conversation_id: str, agent_id: str) -> Delivery:
+        """Give a conversation to another agent, which goes on at once with
+        everything said so far; a turn still running is stopped."""
+        await self._check_agent(agent_id)
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+        before = str(conv["agent_id"])
+        if before == agent_id:
+            raise ValueError(f"{agent_id} already has this conversation")
+        async with self._lock(conv["id"]):
+            if conv["current_task_id"]:
+                await self._end_segment(conv["current_task_id"])
+            async with self.db.transaction() as conn:
+                await store.set_conversation(conn, conv["id"], agent_id=agent_id)
+                conv = await self._conversation(conn, conversation_id)
+            return await self._put(
+                conv,
+                framing.task_handed_over(from_agent=before),
+                Cause("task", ref=before, metadata={"what": "handed_over"}),
+                speaker=_owner(),
+            )
+
+    async def _end_segment(self, task_id: str) -> None:
+        if (await self.noeta_host.task_row(task_id)).status == "ended":
+            return
+        await self.noeta_host.cancel(task_id, "handed over")
+        async with asyncio.timeout(END_TIMEOUT):
+            while (await self.noeta_host.task_row(task_id)).status != "ended":
+                await asyncio.sleep(0.05)
+
+    async def asked_from(self, conversation_id: str) -> dict[str, Any]:
+        """How to answer whoever wrote last in a conversation; passed to
+        :meth:`deliver` later, the turn it wakes answers there."""
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+            asked = await store.last_asked(conn, conv["id"])
+        if asked is None:
+            return {}
+        return {key: asked[key] for key in ("reply_target", "answer_to", "hop") if asked[key]}
+
+    async def note(self, conversation_id: str, text: str) -> None:
+        """Tell a conversation something with its next message, without
+        waking it."""
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+            await store.add_note(conn, conv["id"], text)
 
     # -- deliveries for other blocks ------------------------------------
 
@@ -735,15 +760,17 @@ class Routing(Facade):
         cause: Cause,
         *,
         speaker: dict[str, Any] | None = None,
+        answer: Mapping[str, Any] | None = None,
     ) -> Delivery:
         """Put ``text`` into a conversation (a session id or one of its noeta
         task ids) and record ``cause``; mid-turn it joins the running turn.
-        Nothing is posted outside for a turn this wakes."""
+        Nothing is posted outside for a turn this wakes, unless ``answer``
+        (from :meth:`asked_from`) says where."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
         async with self._lock(conv["id"]):
             return await self._put(
-                conv, text, cause, speaker=speaker or self._default_speaker(cause)
+                conv, text, cause, speaker=speaker or self._default_speaker(cause), **(answer or {})
             )
 
     async def deliver_report(self, conversation_id: str, text: str, cause: Cause) -> Delivery:
@@ -773,20 +800,14 @@ class Routing(Facade):
         text: str,
         session_id: str = "",
         title: str = "",
-        new_task: bool = False,
     ) -> dict[str, Any]:
         """A schedule's message to ``agent_id``: into ``session_id`` when
-        given, into a task of its own with ``new_task``, else into the
-        schedule's own job conversation; the turn cause is
-        ``schedule`` with the schedule id. An owner DM target (``dm-<agent>``)
+        given, else into the schedule's own job conversation; the turn cause
+        is ``schedule`` with the schedule id. An owner DM target (``dm-<agent>``)
         is created when the owner has not written there yet."""
         if session_id:
             await self._ensure_owner_dm(session_id)
             conversation_id = session_id
-        elif new_task:
-            conversation_id = (await self._new_task(agent_id, title or short_task_title(text)))[
-                "id"
-            ]
         else:
             job = await self.job_conversation(agent_id, f"schedule-{schedule_id}", title=title)
             conversation_id = job["id"]
@@ -1163,6 +1184,7 @@ class Routing(Facade):
             "worker_session": "worker",
             "agent_message": "agent",
             "schedule": "system",
+            "task": "system",
             "channel_message": "person",
         }
         kind = kinds.get(cause.kind)
@@ -1362,9 +1384,16 @@ class Routing(Facade):
                 if previous is not None:
                     await store.mark_messages(conn, message_seqs, "delivered", previous["id"])
                     return await self._delivery_by_id(conn, previous["id"])
+        async with self.db.transaction() as conn:
+            notes = await store.notes(conn, conv["id"])
         while True:
             task_id = await self._current_task(conv)
-            seq = await self.noeta_host.send(task_id, text, when="now", dedupe_key=dedupe_key)
+            seq = await self.noeta_host.send(
+                task_id,
+                framing.with_notes(text, [n["text"] for n in notes]),
+                when="now",
+                dedupe_key=dedupe_key,
+            )
             row = await self.noeta_host.task_row(task_id)
             # A message that landed after its task ended goes to the next segment.
             if row.status != "ended" or row.inbox_read_seq >= seq:
@@ -1395,6 +1424,7 @@ class Routing(Facade):
                     "metadata": cause.metadata,
                 },
             )
+            await store.drop_notes(conn, [n["id"] for n in notes])
             await store.mark_messages(conn, message_seqs, "delivered", delivery_id)
             await store.mark_messages(conn, skipped_seqs, "skipped", None)
             if sets:
@@ -1405,6 +1435,7 @@ class Routing(Facade):
                 cause_kind=cause.kind,
                 ref=cause.ref,
                 task_id=task_id,
+                task=conv["place_kind"] == "task",
                 metadata={
                     **cause.metadata,
                     "inbox_seq": seq,

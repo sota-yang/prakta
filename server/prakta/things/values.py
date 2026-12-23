@@ -5,17 +5,21 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, get_args
 
 CauseKind = Literal[
-    "channel_message", "owner", "worker_session", "ask_answer", "agent_message", "schedule"
+    "channel_message",
+    "owner",
+    "worker_session",
+    "ask_answer",
+    "agent_message",
+    "schedule",
+    "task",
 ]
 StartKind = Literal["channel_message", "owner", "conversation_turn", "terminal", "schedule"]
 SessionKind = Literal["conversation", "worker"]
 
-CAUSE_KINDS: frozenset[str] = frozenset(
-    {"channel_message", "owner", "worker_session", "ask_answer", "agent_message", "schedule"}
-)
+CAUSE_KINDS: frozenset[str] = frozenset(get_args(CauseKind))
 START_KINDS: frozenset[str] = frozenset(
     {"channel_message", "owner", "conversation_turn", "terminal", "schedule"}
 )

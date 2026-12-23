@@ -165,7 +165,7 @@ class Sessions(Facade):
         self._published: dict[str, list[dict[str, Any]]] = {}
         self._published_session: dict[str, dict[str, Any]] = {}
         self._watchers: dict[str, asyncio.Task[None]] = {}
-        self._worker_seen: dict[str, tuple[int, str]] = {}
+        self._worker_seen: dict[str, tuple[int, str, bool]] = {}
         self._dirty: set[str] = set()
         self._global_dirty = False
         self._wake = asyncio.Event()
@@ -310,7 +310,7 @@ class Sessions(Facade):
             )
         if place_kind == "job":
             return chat_title, {"kind": "job", "channel": None}, False
-        if place_kind == "web_task":
+        if place_kind == "task":
             return chat_title or "新任务", {"kind": "web"}, False
         if place_kind == "agent":
             peer = str(conv.get("peer_agent_id") or "")
@@ -652,6 +652,31 @@ class Sessions(Facade):
         out.sort(key=lambda v: v["updated_at"] or "", reverse=True)
         return out
 
+    async def workers_of(self, conversation_ids: Sequence[str]) -> dict[str, list[dict[str, Any]]]:
+        """The Workers each conversation started, oldest first:
+        ``{id, title, actor, status}``."""
+        out: dict[str, list[dict[str, Any]]] = {}
+        if not conversation_ids:
+            return out
+        wanted = set(conversation_ids)
+        names = await self._worker_names()
+        started = [
+            ws
+            for ws in (await self._worker_sessions()).values()
+            if ws.get("conversation_id") in wanted
+        ]
+        for ws in sorted(started, key=lambda ws: str(ws.get("started_at") or "")):
+            name, icon = names.get(str(ws["worker"]), (str(ws["worker"]), str(ws["worker"])))
+            out.setdefault(str(ws["conversation_id"]), []).append(
+                {
+                    "id": str(ws["id"]),
+                    "title": str(ws.get("title") or ws.get("branch") or ws["id"]),
+                    "actor": {"kind": "worker", "id": ws["worker"], "name": name, "icon": icon},
+                    "status": ws["state"],
+                }
+            )
+        return out
+
     async def workspace_sessions(
         self,
         project_id: str,
@@ -753,8 +778,11 @@ class Sessions(Facade):
         for task_id in self._segments(conv):
             try:
                 events = await self.noeta_host.events(task_id)
+                spoke = (await self.noeta_host.task_row(task_id)).agent
             except (KeyError, RuntimeError):
                 continue
+            # A conversation handed over keeps showing who said what.
+            timeline.agent = self._agent_actor(ctx, spoke)
             timeline.fold(task_id, events)
         return number(conv["id"], timeline.finish())
 
@@ -810,7 +838,9 @@ class Sessions(Facade):
                 actor=self._worker_actor(ctx, str(ws.get("worker") or "")),
                 title=str(ws.get("title") or ws.get("branch") or session_id),
                 subtitle=where or None,
-                busy=ws.get("state") in ("running", "waiting"),
+                # Its report still has to reach the conversation that waits for it.
+                busy=ws.get("state") in ("running", "waiting")
+                or bool(ws.get("conversation_id") and not ws.get("handed_back")),
                 last_at=_dt(ws.get("last_activity_at")),
                 parent_session_id=ws.get("conversation_id") or None,
                 read_only=bool(ws.get("read_only")),
@@ -1343,13 +1373,18 @@ class Sessions(Facade):
         for session_id, ws in (await self._worker_sessions()).items():
             run_id = str(ws.get("run_id") or "")
             state = str(ws.get("state") or "")
+            handed_back = bool(ws.get("handed_back"))
             seen = self._worker_seen.get(run_id)
-            if seen is not None and seen[1] not in ("running", "waiting") and seen[1] == state:
+            if (
+                seen is not None
+                and state not in ("running", "waiting")
+                and seen[1:] == (state, handed_back)
+            ):
                 continue
             count = len(await self.workers.events(run_id))
-            if seen == (count, state):
+            if seen == (count, state, handed_back):
                 continue
-            self._worker_seen[run_id] = (count, state)
+            self._worker_seen[run_id] = (count, state, handed_back)
             await self.asks.sync_worker(ws)
             await self.things.refresh(session_id, "worker")
             self._dirty.add(session_id)

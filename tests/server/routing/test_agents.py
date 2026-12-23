@@ -260,7 +260,7 @@ async def test_the_builtin_weekly_review_lands_in_a_fresh_reviewer_dm(world: Wor
             pass
 
     world.script("review", reply("Reviewed the week."))
-    schedules = Schedules(world.routing.db, world.routing, cast(Any, NoPlugins()))
+    schedules = Schedules(world.routing.db, world.routing, cast(Any, NoPlugins()), cast(Any, None))
     assert await schedules.seed_builtin(["review"]) == [REVIEW_SCHEDULE_ID]
     assert "dm-review" not in {c["id"] for c in await world.routing.conversations()}
 

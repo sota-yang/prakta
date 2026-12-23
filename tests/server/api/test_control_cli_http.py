@@ -129,13 +129,20 @@ async def test_worker_create_validates_and_stores_conversation(
     )
     assert response.status_code == 422, response.text
 
+    # A main chat opens a task for work; Workers are started in there.
+    response = await http.post("/api/sessions", json={**payload, "conversation_id": "dm-main"})
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "needs_task"
+    assert "prakta task start" in response.json()["error"]["message"]
+
     # A continuation segment id is stored as its conversation's own id.
-    response = await http.post("/api/sessions", json={**payload, "conversation_id": "dm-main.2"})
+    task_id = (await container.routing.open_task("main", "attach"))["id"]
+    response = await http.post("/api/sessions", json={**payload, "conversation_id": f"{task_id}.2"})
     assert response.status_code == 201, response.text
     session = response.json()
-    assert session["parent_session_id"] == "dm-main"
+    assert session["parent_session_id"] == task_id
     raw = await container.workers.get_session(session["id"])
-    assert raw["conversation_id"] == "dm-main"
+    assert raw["conversation_id"] == task_id
     await http.post(f"/api/sessions/{session['id']}/stop")
 
 

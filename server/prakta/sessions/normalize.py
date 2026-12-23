@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -19,6 +20,7 @@ from typing import Any
 
 from prakta.asks import classify_failure, failure_wording, noeta_ask_id, worker_ask_id
 from prakta.noeta_host import TaskEvent
+from prakta.routing import without_notes
 from prakta.things import Cause, Start
 from prakta.workers import WORKER_TAIL
 
@@ -238,7 +240,11 @@ class ConversationTimeline:
     def __init__(self, conv: Conversation) -> None:
         self.conv = conv
         self.items: list[Item] = []
+        #: Who speaks for the Bot in the log being folded.
+        self.agent = conv.agent
         self.starts_by_call = {(s.task_id, s.call_id): s for s in conv.starts if s.call_id}
+        # Started from a shell command: placed by their time.
+        self.other_starts = deque(s for s in conv.starts if not s.call_id)
         self.placed_asks: set[str] = set()
 
     # -- helpers -------------------------------------------------------------
@@ -269,6 +275,7 @@ class ConversationTimeline:
         for event in events:
             at = _at(event.at)
             data = event.data
+            self._place_starts(turn, at)
             if event.type == "InputTaken":
                 self._input(turn, task_id, at, data)
             elif event.type == "ModelReplied":
@@ -320,11 +327,49 @@ class ConversationTimeline:
         """Asks not raised in a log of this conversation (a sub-agent's,
         a model failure) go after the events they were raised at."""
         turn = _Turn()
+        self._place_starts(turn, None)
         for ask in self.conv.asks:
             if ask["id"] not in self.placed_asks:
                 self.placed_asks.add(ask["id"])
                 self._ask(turn, _at(ask["created_at"]), ask["id"])
         return self.items
+
+    def _place_starts(self, turn: _Turn, until: datetime | None) -> None:
+        while self.other_starts and (until is None or self.other_starts[0].created_at <= until):
+            self._started(turn, self.other_starts[0].created_at, self.other_starts.popleft())
+
+    def _started(self, turn: _Turn, at: datetime, start: Start) -> None:
+        if start.session_kind == "conversation":
+            self._add(
+                turn,
+                at,
+                {
+                    "speaker": self.agent,
+                    "kind": "task",
+                    "text": start.text or None,
+                    "task_id": start.session_id,
+                    "side_talk": self.conv.chat,
+                },
+            )
+            return
+        worker = self.conv.workers.get(start.session_id) or {}
+        where = "/".join(x for x in (worker.get("project_id"), worker.get("branch")) if x)
+        self._add(
+            turn,
+            at,
+            {
+                "speaker": self.agent,
+                "kind": "handoff",
+                "text": start.text or None,
+                "handoff": {
+                    "direction": "spawn",
+                    "child_session_id": start.session_id,
+                    "child_worker": worker.get("worker"),
+                    "cwd": where or worker.get("cwd") or None,
+                },
+                "side_talk": True,
+            },
+        )
 
     def _place_asks(self, turn: _Turn, task_id: str, seq: int) -> None:
         for ask in self.conv.asks:
@@ -364,6 +409,7 @@ class ConversationTimeline:
         cause: Cause | None,
         delivery: Mapping[str, Any] | None,
     ) -> None:
+        text = without_notes(text)
         kind = cause.kind if cause else str((delivery or {}).get("cause_kind") or "")
         speaker = (delivery or {}).get("speaker") or (cause.speaker if cause else None)
         chat = self.conv.chat
@@ -402,7 +448,7 @@ class ConversationTimeline:
                 turn,
                 at,
                 {
-                    "speaker": self.conv.agent,
+                    "speaker": self.agent,
                     "kind": "handoff",
                     "text": body,
                     "handoff": {
@@ -426,7 +472,7 @@ class ConversationTimeline:
                 turn,
                 at,
                 {
-                    "speaker": self.conv.agent,
+                    "speaker": self.agent,
                     "kind": "handoff",
                     "text": hand_back_text(text),
                     "handoff": {
@@ -440,6 +486,8 @@ class ConversationTimeline:
             )
         elif kind == "schedule":
             self._note(turn, at, text, icon="clock")
+        elif kind == "task":
+            self._about_task(turn, at, cause)
         elif kind == "ask_answer" and (asked := self._asked(cause, delivery)) is not None:
             self._add(
                 turn,
@@ -473,6 +521,32 @@ class ConversationTimeline:
                 },
             )
 
+    def _about_task(self, turn: _Turn, at: datetime, cause: Cause | None) -> None:
+        """What a task was opened with, that one opened from here is done, or
+        that this one has another Bot now."""
+        told = cause.metadata if cause else {}
+        what, said = told.get("what"), str(told.get("text") or "")
+        if what == "opened":
+            self._add(
+                turn,
+                at,
+                {"speaker": self.agent, "kind": "brief", "text": said, "side_talk": False},
+            )
+        elif what == "done":
+            self._add(
+                turn,
+                at,
+                {
+                    "speaker": dict(SYSTEM),
+                    "kind": "note",
+                    "text": f"「{said}」做完了",
+                    "task_id": cause.ref if cause else None,
+                    "side_talk": self.conv.chat,
+                },
+            )
+        elif what == "handed_over":
+            self._note(turn, at, f"交给了 {self.agent['name']}")
+
     def _asked(
         self, cause: Cause | None, delivery: Mapping[str, Any] | None
     ) -> Mapping[str, Any] | None:
@@ -481,7 +555,7 @@ class ConversationTimeline:
         return next((a for a in self.conv.asks if a["id"] == ref), None)
 
     def _reply(self, turn: _Turn, at: datetime, text: str, *, posted: bool) -> None:
-        entry: dict[str, Any] = {"speaker": self.conv.agent, "kind": "message", "text": text}
+        entry: dict[str, Any] = {"speaker": self.agent, "kind": "message", "text": text}
         if self.conv.chat:
             entry["visible_in_chat"] = posted
             entry["side_talk"] = not posted
@@ -501,24 +575,7 @@ class ConversationTimeline:
         start = self.starts_by_call.get((task_id, call_id))
         if start is not None:
             self._close_card(turn)
-            worker = self.conv.workers.get(start.session_id) or {}
-            where = "/".join(x for x in (worker.get("project_id"), worker.get("branch")) if x)
-            self._add(
-                turn,
-                at,
-                {
-                    "speaker": self.conv.agent,
-                    "kind": "handoff",
-                    "text": start.text or None,
-                    "handoff": {
-                        "direction": "spawn",
-                        "child_session_id": start.session_id,
-                        "child_worker": worker.get("worker"),
-                        "cwd": where or worker.get("cwd") or None,
-                    },
-                    "side_talk": True,
-                },
-            )
+            self._started(turn, at, start)
             return
         if name == POST_TOOL:
             self._close_card(turn)
@@ -526,7 +583,7 @@ class ConversationTimeline:
                 turn,
                 at,
                 {
-                    "speaker": self.conv.agent,
+                    "speaker": self.agent,
                     "kind": "message",
                     "text": str(arg.get("text") or ""),
                     "visible_in_chat": True,
@@ -542,7 +599,7 @@ class ConversationTimeline:
                 turn,
                 at,
                 {
-                    "speaker": self.conv.agent,
+                    "speaker": self.agent,
                     "kind": "handoff",
                     "text": str(arg.get("message") or ""),
                     "handoff": {
@@ -570,7 +627,7 @@ class ConversationTimeline:
                 turn,
                 at,
                 {
-                    "speaker": self.conv.agent,
+                    "speaker": self.agent,
                     "kind": "tool",
                     "tool": tool,
                     "tools": [tool],
@@ -605,7 +662,7 @@ class ConversationTimeline:
             turn,
             at,
             {
-                "speaker": self.conv.agent,
+                "speaker": self.agent,
                 "kind": "ask",
                 "ask_id": ask_id,
                 "text": ask["question"] if ask else None,
@@ -625,7 +682,7 @@ class ConversationTimeline:
             turn,
             at,
             {
-                "speaker": self.conv.agent,
+                "speaker": self.agent,
                 "kind": "thought",
                 "text": text,
                 "side_talk": self.conv.chat or self._agent_side(),

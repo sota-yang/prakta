@@ -1692,7 +1692,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`.
+         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `thing:<id>`, `terminal:<id>`.
          *     Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}` → `{"op":"pong"}`.
          *     Data frames: `{"topic":"asks","op":"snapshot|upsert|append|remove","data":...}`.
          *     Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch worktree on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client `{"op":"input","topic":...,"data":"..."}`, `{"op":"resize","topic":...,"cols":120,"rows":30}`; server `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`. Unsubscribing leaves the shell running; one nobody watches is closed after a while.
@@ -1926,6 +1926,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tasks, the latest changed first.
+         * @description `following=true`: what waits, runs, is done and not seen, or is pinned. Archived ones only with `archived=true`.
+         */
+        get: operations["listTasks"];
+        put?: never;
+        /** Open a task and set its Bot to work. */
+        post: operations["openTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        /** One task with its whole result. */
+        get: operations["getTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename, pin, archive, mark seen or hand over. */
+        patch: operations["updateTask"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2102,16 +2143,11 @@ export interface components {
             /** @description The model's configured context window; null when unknown. */
             context_window: number | null;
         };
-        /** @description Discriminated by `kind`. For `conversation`, `agent_id` is required and `prompt` is the first owner message. Set `task: true` to open a fresh web task conversation with its own context instead of the agent permanent owner DM. For `worker`, provide `worker` and the project/branch target. */
+        /** @description Discriminated by `kind`. For `conversation`, `prompt` is a message of the owner in the main chat with `agent_id`; work of its own is a task (`POST /api/tasks`). For `worker`, provide `worker` and the project/branch target. */
         SessionCreate: {
             kind: components["schemas"]["SessionKind"];
             prompt: string;
             agent_id?: string | null;
-            /**
-             * @description For conversation kind, start an independent titled web task.
-             * @default false
-             */
-            task: boolean;
             /** @example cc */
             worker?: string | null;
             project_id?: string | null;
@@ -2173,10 +2209,10 @@ export interface components {
             at: string;
             speaker: components["schemas"]["ActorRef"];
             /**
-             * @description `thought`: the model's reasoning (`text`), shown folded.
+             * @description `thought`: the model's reasoning (`text`), shown folded. `task`: a task opened here (`task_id`, its title as `text`). `brief`: what a Bot opened this task with.
              * @enum {string}
              */
-            kind: "message" | "tool" | "thought" | "ask" | "note" | "handoff" | "divider";
+            kind: "message" | "tool" | "thought" | "ask" | "note" | "handoff" | "divider" | "task" | "brief";
             /** @description The session this entry belongs to; present on every entry returned through a session route or an answer result. */
             session_id?: string | null;
             /** @description True when the item is invisible to the external chat (the grey band). */
@@ -2195,6 +2231,8 @@ export interface components {
             live?: boolean;
             /** @description The ask an `ask` entry shows, or that an owner `message` answers (an agent's question gets its answer as a message). */
             ask_id?: string | null;
+            /** @description The task a `task` entry stands for, or a note tells about. */
+            task_id?: string | null;
             quote?: components["schemas"]["Quote"] | null;
             mentions?: string[];
             signature?: {
@@ -3433,14 +3471,14 @@ export interface components {
         LiveServerMessage: components["schemas"]["LiveDataFrame"] | components["schemas"]["LivePong"] | components["schemas"]["LiveTerminalOpen"] | components["schemas"]["LiveTerminalOutput"] | components["schemas"]["LiveTerminalExit"];
         /** @description A `snapshot` comes after each subscribe to a topic that has one. A `snapshot` with `data` null means changes may have been missed (the server's change feed reconnected); refetch the topic over HTTP. `data` is shaped per topic by `LiveFrameData`. */
         LiveDataFrame: {
-            /** @description `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `plugins`, `machines`, `projects`. */
+            /** @description `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `thing:<id>`, `terminal:<id>`, `tasks`, `plugins`, `machines`, `projects`. */
             topic: string;
             /** @enum {string} */
             op: "snapshot" | "upsert" | "append" | "remove";
             data?: components["schemas"]["LiveFrameData"] | null;
         };
         /** @description The `data` payload of a `LiveDataFrame`, shaped by the frame's `topic` prefix and `op`. The union is intentionally loose: a frame validates when its data matches any topic shape. */
-        LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["ThingTrace"] | components["schemas"]["Thing"] | {
+        LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["ThingTrace"] | components["schemas"]["Thing"] | components["schemas"]["Task"] | components["schemas"]["LiveTasksSnapshot"] | {
             items: components["schemas"]["Plugin"][];
         } | components["schemas"]["Machine"][] | components["schemas"]["Project"][];
         LiveSessionUpsert: {
@@ -3449,6 +3487,10 @@ export interface components {
         /** @description The `snapshot` of `sessions`, the index `listSessions` returns. Every session change follows as an `upsert` of `LiveSessionUpsert`, a session started anywhere included. */
         LiveSessionsSnapshot: {
             items: components["schemas"]["Session"][];
+        };
+        /** @description The `snapshot` of `tasks`, what `listTasks` returns with `following=true`. Every changed task follows as an `upsert`, finished and archived ones included. */
+        LiveTasksSnapshot: {
+            items: components["schemas"]["Task"][];
         };
         /** @description The `snapshot` of `session:<id>`, the whole timeline in `items` (as `SessionEntryPage`). */
         LiveSessionSnapshot: {
@@ -3597,6 +3639,69 @@ export interface components {
             /** @description Why the source has nothing right now; it keeps the models it had. */
             error?: string | null;
             model_count: number;
+        };
+        /**
+         * @description `waiting`: something in it waits for the owner. `running`: its Bot or a Worker is at work.
+         * @enum {string}
+         */
+        TaskState: "waiting" | "running" | "done";
+        TaskWorker: {
+            id: string;
+            title: string;
+            actor: components["schemas"]["ActorRef"];
+            status: string;
+        };
+        /** @description One piece of work: a conversation of its own, the Workers it started and what came out of it. */
+        Task: {
+            /** @description Also the id of its conversation (a session). */
+            id: string;
+            title: string;
+            /** @description What was asked, whole. */
+            goal: string;
+            bot_id: string;
+            state: components["schemas"]["TaskState"];
+            /** @description False when it is done and the owner has not looked since. */
+            seen: boolean;
+            pinned: boolean;
+            archived: boolean;
+            project_id?: string | null;
+            /** @description The conversation a Bot opened it from; null when the owner or a rule did. */
+            asked_in?: string | null;
+            /** @description The rule that opened it. */
+            rule_id?: string | null;
+            /** @description The last thing said in it; cut in lists and live updates. */
+            result?: string | null;
+            workers: components["schemas"]["TaskWorker"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            done_at?: string | null;
+        };
+        TaskCreate: {
+            prompt: string;
+            /** @description Left out: the Bot asked, or the main one. */
+            bot_id?: string | null;
+            /** @description Left out: named from the prompt. */
+            title?: string | null;
+            project_id?: string | null;
+            /** @description The conversation a Bot opens it from; the result is reported there. */
+            asked_in?: string | null;
+            model?: string | null;
+            effort?: components["schemas"]["Effort"] | null;
+        };
+        TaskUpdate: {
+            title?: string;
+            pinned?: boolean;
+            archived?: boolean;
+            seen?: boolean;
+            /** @description Hand it to another Bot, which goes on at once. */
+            bot_id?: string;
+        };
+        TaskPage: {
+            items: components["schemas"]["Task"][];
+            next_cursor?: string | null;
         };
         Said: {
             /**
@@ -7187,6 +7292,117 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listTasks: {
+        parameters: {
+            query?: {
+                state?: string;
+                following?: boolean;
+                archived?: boolean;
+                bot_id?: string;
+                project_id?: string;
+                q?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    openTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
 }

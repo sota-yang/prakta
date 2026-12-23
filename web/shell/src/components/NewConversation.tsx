@@ -2,6 +2,7 @@ import { useRef, useState, type Ref } from "react";
 import {
   useAgents,
   useCreateSession,
+  useOpenTask,
   useFetchSessionTarget,
   useGeneralSettings,
   useProjectBranches,
@@ -81,6 +82,7 @@ export function NewConversation({ params, composerRef }: { params: URLSearchPara
   const { data: general } = useGeneralSettings();
   const machines = useMachinesInfo();
   const create = useCreateSession();
+  const openTask = useOpenTask();
   const fetchTarget = useFetchSessionTarget();
   const [starting, setStarting] = useState(false);
   const projectRef = useRef<HTMLButtonElement>(null);
@@ -220,7 +222,7 @@ export function NewConversation({ params, composerRef }: { params: URLSearchPara
       if (!to.worker && !to.agent) to = { agent: assistant, project: null };
     }
     if (to.agent) {
-      const s = await create.mutateAsync({ kind: "conversation", agent_id: to.agent.id, prompt, task: true, read_only: false });
+      const s = await openTask.mutateAsync({ bot_id: to.agent.id, prompt });
       shell.openSession(s.id);
       return true;
     }
@@ -240,7 +242,6 @@ export function NewConversation({ params, composerRef }: { params: URLSearchPara
       kind: "worker",
       worker: to.worker.id,
       prompt,
-      task: false,
       project_id: to.project,
       branch: choice.branch ? { mode: "existing", name: choice.branch } : { mode: "new", name: choice.branchName || null },
       base: choice.branch ? undefined : (choice.from ?? undefined),

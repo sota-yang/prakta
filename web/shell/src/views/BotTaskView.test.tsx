@@ -13,7 +13,7 @@ const pane = () => document.getElementById("rp")!;
 function recordStarts(r: ReturnType<typeof renderApp>) {
   const posted: Array<Record<string, unknown>> = [];
   r.server.events.on("request:start", ({ request }) => {
-    if (request.method === "POST" && new URL(request.url).pathname === "/api/sessions") {
+    if (request.method === "POST" && new URL(request.url).pathname === "/api/tasks") {
       void request
         .clone()
         .json()
@@ -49,9 +49,7 @@ describe("新建助手", () => {
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/s\/n/));
     expect(posted).toEqual([
       expect.objectContaining({
-        kind: "conversation",
-        agent_id: "main",
-        task: true,
+        bot_id: "main",
         prompt: "新建 Bot：每天早上汇总群里的未读消息发给我",
       }),
     ]);
@@ -60,7 +58,7 @@ describe("新建助手", () => {
   test("a failed start keeps the text and says so", async () => {
     const r = await boot("#/newbot");
     await within(main()).findByRole("heading", { name: "新助手负责什么？" });
-    r.server.use(http.post("*/api/sessions", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));
+    r.server.use(http.post("*/api/tasks", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));
     send("每周五汇总");
     expect(await screen.findByText("没能开始，写的内容还在")).toBeInTheDocument();
     expect(within(main()).getByRole("textbox")).toHaveValue("每周五汇总");
@@ -76,7 +74,7 @@ describe("编辑助手", () => {
     send("回复更简短");
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/s\/n[^?]*$/));
     expect(posted[0]).toEqual(
-      expect.objectContaining({ agent_id: "main", prompt: "编辑 Bot「relaydesk 客服」（cs）：回复更简短" }),
+      expect.objectContaining({ bot_id: "main", prompt: "编辑 Bot「relaydesk 客服」（cs）：回复更简短" }),
     );
     await waitFor(() => expect(within(main()).getByRole("heading", { level: 1 })).toBeInTheDocument());
     expect(pane().childElementCount).toBe(0);
@@ -97,7 +95,7 @@ describe("定时任务", () => {
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/s\/n/));
     expect(posted[0]).toEqual(
       expect.objectContaining({
-        agent_id: "main",
+        bot_id: "main",
         prompt: "新建定时任务（Bot「relaydesk 客服」，cs）：每个工作日 9 点汇总昨天的群消息",
       }),
     );

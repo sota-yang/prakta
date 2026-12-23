@@ -40,7 +40,7 @@ The owner approved a clickable demo of this design (kept outside the repo, fake 
 
 ### Tasks
 
-- **A task is a conversation of its own** (place kind `web_task`). All work rooted in it belongs to it: `things` attributes a cause inside a task to the task, not to the single message.
+- **A task is a conversation of its own** (place kind `task`). All work rooted in it belongs to it: `things` attributes a cause inside a task to the task, not to the single message.
 - **Each Bot has one permanent main chat** (`owner_dm`), the same one in every channel. A question is answered there. Work asked for there opens a task at once, without asking first, and leaves a card that follows the task's state.
 - **Bots open tasks with the CLI**: `prakta task start --title … --prompt … [--project …]`. A Worker start from a main chat is refused with the hint to open a task. An approved start from a chat with outsiders opens a task too.
 - **The result goes back where it was asked.** Asked in the web, the card changes. Asked in another channel, the Bot also answers there.
@@ -136,7 +136,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - [ ] Move the bundled plugins to `API = 2`; GitHub gets merge and re-run actions, check and review events, its views
 - [x] Models: source plugin, strength per setting, Bot and task, retry with a lower strength, worker levels
 - [x] Send every strength unchanged on the OpenAI formats: a provider of our own over the runtime's, or a runtime release
-- [ ] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
+- [x] Tasks: attribution, `prakta task`, main-chat card, report back, states, hand over
 - [ ] Outputs block, `prakta output`, signed serving, comments as one message
 - [ ] Memory: folders, use records, contradictions, tidy
 - [ ] Bots: pause, copy, delete; chats page data (missed answers, topics); proposed edits
@@ -192,3 +192,6 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Every database test migrates from scratch, 0.3 s idle and over 1 s under load, mostly waiting for the disk. The test database no longer waits for it; an existing container keeps its old settings until it is made again.
 - 2026-12-23: Models come from sources only; the tables keep what the owner marked and the highest strength an upstream took (tried again after seven days). The bundled source is `plugins/model_relay`: from an address with or without `/v1` it finds the list and the format by itself. Tried against a real relay: 28 models listed, low and max answered on both OpenAI formats.
 - 2026-12-23: The strengths go out unchanged through two small adapters over the runtime's; no runtime release needed.
+- 2026-12-23: Tasks done. A task is a conversation of place kind `task` (was `web_task`) and one thing of its own whose id is the task's. The tasks block keeps its own copy of the state, for listing, searching and paging. A Bot in a chat with others has no command line, so it gets a tool that asks the owner to open one.
+- 2026-12-23: Cron schedules keep their one conversation per schedule; only event rules open tasks. The Tasks page therefore shows scheduled runs from the schedules, as the demo does.
+- 2026-12-23: Found on the way: reading a thing stored its new state without telling anyone, so "done" could go unannounced; and a Worker between its end and its report left the work looking finished. Both fixed with tests.

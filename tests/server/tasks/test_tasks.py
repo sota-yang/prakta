@@ -1,0 +1,364 @@
+# ruff: noqa: RUF001
+"""Tasks on real conversations: one thing per task, its states, where its
+result is told, and the owner's marks. Shapes are checked against the API."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from noeta.testing import reply
+
+import prakta_sdk as sdk
+from tests.server.session_world import World, running_world, start_host
+from tests.spec.contract import API_URI, assert_matches, validate
+
+BRIEF = "把重试改成退避"
+
+
+@pytest.fixture
+async def world(database_url: str, tmp_path: Path) -> AsyncIterator[World]:
+    async with running_world(database_url, tmp_path) as world:
+        await start_host(world)
+        await world.asks.start()
+        await world.sessions.start()
+        states: list[tuple[str, str]] = []
+        world.extra["states"] = states
+
+        async def heard(view: dict[str, Any]) -> None:
+            states.append((view["id"], view["status"]))
+
+        world.things.add_view_listener(heard)
+        yield world
+
+
+async def finished(world: World, task_id: str) -> dict[str, Any]:
+    """The task once every conversation is idle and reports are made."""
+    await world.settle()
+    while world.tasks._background:
+        await asyncio.sleep(0.01)
+    await world.settle()
+    task = await world.tasks.get(task_id)
+    assert_matches("getTask", 200, task)
+    return task
+
+
+def prompts(world: World, agent: str) -> list[str]:
+    """What the user side of the agent's last request says, in order."""
+    return [m.text for m in world.models[agent].requests[-1].messages if m.role == "user"]
+
+
+async def kinds(world: World, session_id: str) -> list[tuple[str, str | None, str | None]]:
+    page = await world.sessions.entry_page(session_id)
+    assert_matches("listSessionEntries", 200, page)
+    return [(e["kind"], e.get("text"), e.get("task_id")) for e in page["items"]]
+
+
+async def test_a_task_is_one_thing_whatever_is_said_in_it(world: World) -> None:
+    world.script(
+        "cs",
+        reply("", ("start_worker", {"brief": BRIEF})),
+        reply("在改了。"),
+        reply("改好了，已经上线。"),
+        reply("不用重启。"),
+    )
+    opened = await world.tasks.open("修一下 502\n从中午开始的", agent_id="cs")
+    assert_matches("openTask", 201, opened)
+    task_id = opened["id"]
+    assert (opened["title"], opened["goal"]) == ("修一下 502", "修一下 502\n从中午开始的")
+    assert (opened["bot_id"], opened["state"], opened["asked_in"]) == ("cs", "running", None)
+
+    # Its Bot is idle, but the Worker is not.
+    task = await finished(world, task_id)
+    [worker] = world.started
+    assert (task["state"], [w["id"] for w in task["workers"]]) == ("running", [worker])
+    # Ended, and its report still on the way: not done.
+    world.workers.emit(worker, {"type": "ended", "final_text": "改完了"})
+    await world.things.refresh(worker, "worker")
+    assert (await world.tasks.get(task_id))["state"] == "running"
+    await world.hand_back(worker, f"改完了。\n\n（工人会话 {worker}）")
+    task = await finished(world, task_id)
+    assert (task["state"], task["result"], task["seen"]) == ("done", "改好了，已经上线。", False)
+    states = [state for i, state in world.extra["states"] if i == task_id]
+    assert "running" not in states[states.index("done") :]
+
+    await world.routing.owner_message("要重启吗？", conversation_id=task_id)
+    task = await finished(world, task_id)
+    assert (task["state"], task["result"]) == ("done", "不用重启。")
+    assert [t["id"] for t in await world.things.list_things()] == [task_id]
+    assert (await world.things.get(task_id))["session_ids"] == [task_id, worker]
+
+
+async def test_a_main_chat_hears_of_the_result_with_its_next_message(world: World) -> None:
+    world.script("main", reply("好，开了一个任务。"), reply("改完了。"), reply("不客气。"))
+    await world.routing.owner_message("把登录页改了", agent_id="main")
+    await world.settle()
+    world.script("cs", reply("登录页改好了。"), reply("也看过了。"))
+    task = await world.tasks.open(
+        "改登录页：按钮太小", agent_id="cs", title="登录页改版", asked_in="dm-main"
+    )
+    assert (task["title"], task["asked_in"]) == ("登录页改版", "dm-main")
+    task = await finished(world, task["id"])
+    assert task["state"] == "done"
+    assert "opened this task from your chat with your owner" in prompts(world, "cs")[-1]
+    assert len(world.models["main"].requests) == 1  # nobody was woken
+
+    # More work in it is told nobody: the owner did that there.
+    await world.routing.owner_message("再看一遍", conversation_id=task["id"])
+    await finished(world, task["id"])
+    await world.routing.owner_message("怎么样了", agent_id="main")
+    await world.settle()
+    told = prompts(world, "main")[-1]
+    assert told.startswith("怎么样了")
+    assert f'"登录页改版" ({task["id"]}) is done' in told and "登录页改好了。" in told
+    await world.routing.owner_message("谢谢", agent_id="main")
+    await world.settle()
+    assert prompts(world, "main")[-1] == "谢谢"
+
+    said = await kinds(world, "dm-main")
+    assert ("task", "登录页改版", task["id"]) in said
+    assert ("message", "怎么样了", None) in said
+    assert (await kinds(world, task["id"]))[0] == ("brief", "改登录页：按钮太小", None)
+
+
+async def test_a_chat_with_others_asks_the_owner_and_is_answered(world: World) -> None:
+    ask_for = {"title": "查 502", "prompt": "user1 说从中午起一直报 502，查原因。"}
+    world.script("cs", reply("", ("ask_for_task", ask_for)), reply("已经转给负责人。"))
+    await world.group_message("一直报 502，帮看下", "m1")
+    await world.settle()
+    [ask] = await world.asks.list_asks()
+    [chat] = [c["id"] for c in await world.routing.conversations() if c["place_kind"] == "chat"]
+    assert (ask["title"], ask["session_id"]) == ("开任务：查 502", chat)
+    assert ask_for["prompt"] in ask["question"]
+    assert await world.tasks.list_tasks() == {"items": [], "next_cursor": None}
+
+    before = len(world.channel.sent)
+    await world.asks.answer(ask["id"], picked_index=0)
+    await world.settle()
+    [task] = (await world.tasks.list_tasks())["items"]
+    task = await finished(world, task["id"])
+    assert (task["title"], task["goal"]) == (ask_for["title"], ask_for["prompt"])
+    assert (task["state"], task["asked_in"]) == ("done", chat)
+    assert '"查 502"' in prompts(world, "cs")[-1] and "is done" in prompts(world, "cs")[-1]
+    # That the owner agreed is no message for the chat; the result is one.
+    said = world.channel.sent[before:]
+    assert [(m.chat_id, m.mention_ids) for m in said] == [("g1", world.channel.sent[0].mention_ids)]
+
+
+async def test_asked_for_on_a_channel_it_is_answered_there(world: World) -> None:
+    await world.routing.inbound(
+        sdk.InboundMessage(
+            channel="bot",
+            chat_id="owner-chat",
+            chat_kind="dm",
+            sender_id="me",
+            sender_name="me",
+            is_owner=True,
+            text="改登录页",
+            message_id="d1",
+        )
+    )
+    await world.settle()
+    [(chat, _)] = {(m.chat_id, m.channel) for m in world.channel.sent}
+    before = len(world.channel.sent)
+    task = await world.tasks.open("改登录页", asked_in="dm-main")
+    world.script("main", reply("改好了。"), reply("登录页好了。"))
+    await finished(world, task["id"])
+    assert [m.chat_id for m in world.channel.sent[before:]] == [chat] == ["owner-chat"]
+    note = (await kinds(world, "dm-main"))[-2:]
+    assert note[0] == ("note", "「改登录页」做完了", task["id"])
+    assert note[1][:2] == ("message", world.channel.sent[-1].text)
+
+
+async def test_only_chats_with_others_have_the_asking_tool(world: World) -> None:
+    await world.routing.owner_message("你好", agent_id="cs")
+    await world.settle()
+    assert "ask_for_task" not in tool_names(world, "cs")
+    await world.group_message("你好", "m1")
+    await world.settle()
+    assert "ask_for_task" in tool_names(world, "cs")
+
+
+def tool_names(world: World, agent: str) -> set[str]:
+    return {t.name for t in world.models[agent].requests[-1].tools}
+
+
+async def test_naming(world: World) -> None:
+    named: list[str] = []
+    may_name = asyncio.Event()
+
+    async def complete(system: str, text: str, **_: Any) -> str:
+        await may_name.wait()
+        named.append(text)
+        return '{"title": "修 502"}'
+
+    world.things.register_completion(complete)
+    long = "字" * 60
+    opened = await world.tasks.open(long, agent_id="cs")
+    assert opened["title"] == "字" * 39 + "…"
+    may_name.set()
+    task = await finished(world, opened["id"])
+    assert task["title"] == "修 502"
+    assert (await world.sessions.get(task["id"]))["title"] == "修 502"
+    # A title that was given stays, and a new one is known everywhere.
+    given = await finished(world, (await world.tasks.open(long, title="我的标题"))["id"])
+    assert given["title"] == "我的标题" and len(named) == 1
+    renamed = await world.tasks.update(given["id"], title=" 新标题 ")
+    assert renamed["title"] == "新标题"
+    assert (await world.things.get(given["id"]))["title"] == "新标题"
+    with pytest.raises(ValueError, match="title"):
+        await world.tasks.update(given["id"], title="  ")
+
+
+async def test_the_owners_marks_and_what_is_followed(world: World) -> None:
+    async def following() -> list[str]:
+        page = await world.tasks.list_tasks(following=True)
+        assert_matches("listTasks", 200, page)
+        return [t["id"] for t in page["items"]]
+
+    a = (await finished(world, (await world.tasks.open("甲"))["id"]))["id"]
+    b = (await finished(world, (await world.tasks.open("乙"))["id"]))["id"]
+    assert await following() == [b, a]
+    assert (await world.tasks.update(a, seen=True))["seen"] is True
+    assert await following() == [b]
+    await world.tasks.update(a, pinned=True)
+    assert await following() == [b, a]
+    # Something new in it is not seen; an archived one that goes on is back.
+    await world.tasks.update(b, archived=True, seen=True)
+    assert await following() == [a]
+    assert [t["id"] for t in (await world.tasks.list_tasks(archived=True))["items"]] == [b]
+    await world.routing.owner_message("接着做", conversation_id=b)
+    task = await finished(world, b)
+    assert (task["archived"], task["seen"]) == (False, False)
+    assert await following() == [b, a]
+
+
+async def test_finding_tasks(world: World) -> None:
+    ids = [
+        (await world.tasks.open(text, agent_id=bot, project_id=project))["id"]
+        for text, bot, project in (
+            ("修登录页", "cs", "relaydesk"),
+            ("写周报 100%", "main", ""),
+            ("登录慢", "main", "noeta"),
+        )
+    ]
+    for task_id in ids:
+        await finished(world, task_id)
+
+    async def found(**kw: Any) -> set[int]:
+        return {ids.index(t["id"]) for t in (await world.tasks.list_tasks(**kw))["items"]}
+
+    assert await found(query="登录") == {0, 2}
+    assert await found(query="登录 慢") == {2}
+    assert await found(query="100%") == {1}
+    assert await found(query="1_0") == set()
+    assert await found(agent_id="main") == {1, 2}
+    assert await found(project_id="relaydesk") == {0}
+    assert await found(states=("waiting", "running")) == set()
+    first = await world.tasks.list_tasks(limit=2)
+    rest = await world.tasks.list_tasks(limit=2, cursor=first["next_cursor"])
+    assert len(first["items"]) == 2 and rest["next_cursor"] is None
+    assert {t["id"] for t in first["items"] + rest["items"]} == set(ids)
+
+
+async def test_another_bot_goes_on_with_the_history(world: World) -> None:
+    world.script("cs", reply("查到是重试太密。"))
+    world.script("main", reply("接手了，改好了。"))
+    task_id = (await world.tasks.open("修 502", agent_id="cs"))["id"]
+    await finished(world, task_id)
+    handed = await world.tasks.hand_over(task_id, "main")
+    assert (handed["bot_id"], handed["id"]) == ("main", task_id)
+    task = await finished(world, task_id)
+    assert (task["bot_id"], task["result"]) == ("main", "接手了，改好了。")
+    request = world.models["main"].requests[-1]
+    assert "查到是重试太密。" in "\n".join(m.text for m in request.messages)
+    page = await world.sessions.entry_page(task_id)
+    speakers = [(e["speaker"].get("id"), e.get("text")) for e in page["items"]]
+    assert ("cs", "查到是重试太密。") in speakers and ("main", "接手了，改好了。") in speakers
+    assert any(text == "交给了 我的助理" for _, text in speakers)
+    assert (await world.things.get(task_id))["session_ids"] == [task_id]
+    with pytest.raises(ValueError, match="already"):
+        await world.tasks.hand_over(task_id, "main")
+    with pytest.raises(ValueError, match="unknown agent"):
+        await world.tasks.hand_over(task_id, "nobody")
+
+
+async def test_a_task_that_waits(world: World) -> None:
+    question = {
+        "questions": [
+            {
+                "question": "用哪个方案？",
+                "header": "方案",
+                "options": [{"label": "甲", "description": ""}, {"label": "乙", "description": ""}],
+                "multiSelect": False,
+            }
+        ]
+    }
+    world.script(
+        "cs", reply("", ("AskUserQuestion", question)), reply("等你定。"), reply("按甲做完了。")
+    )
+    task_id = (await world.tasks.open("改版", agent_id="cs"))["id"]
+    await world.settle()
+    [ask] = await world.asks.sync()
+    assert (await world.tasks.get(task_id))["state"] == "waiting"
+    await world.asks.answer(ask["id"], picked_index=0)
+    task = await finished(world, task_id)
+    assert (task["state"], task["result"]) == ("done", "按甲做完了。")
+
+
+async def test_reports_owed_from_before_a_restart(world: World) -> None:
+    async def nothing(_: str) -> None:
+        return None
+
+    report, world.tasks._report = world.tasks._report, nothing  # type: ignore[method-assign]
+    await world.routing.owner_dm("main")
+    task = await world.tasks.open("看一眼", agent_id="cs", asked_in="dm-main")
+    await finished(world, task["id"])
+    async with world.db.transaction() as conn:
+        await conn.execute("UPDATE prakta.tasks SET state = 'running'")  # stopped before it knew
+    world.tasks._report = report  # type: ignore[method-assign]
+    await world.tasks.start()
+    await world.tasks.start()
+    await finished(world, task["id"])
+    async with world.db.transaction() as conn:
+        rows = await (await conn.execute("SELECT text FROM prakta.routing_notes")).fetchall()
+    assert len(rows) == 1 and "看一眼" in rows[0][0]
+
+
+async def test_what_a_rule_opens(world: World) -> None:
+    world.script("cs", reply("是测试没更新。"))
+    opened = await world.tasks.open("看检查为什么没过", agent_id="cs", rule_id="sch-1")
+    task = await finished(world, opened["id"])
+    assert (task["rule_id"], task["state"], task["asked_in"]) == ("sch-1", "done", None)
+    assert (await world.things.get(task["id"]))["session_ids"] == [task["id"]]
+
+
+async def test_what_opening_needs(world: World) -> None:
+    with pytest.raises(ValueError, match="about"):
+        await world.tasks.open("  ")
+    with pytest.raises(ValueError, match="unknown agent"):
+        await world.tasks.open("x", agent_id="nobody")
+    with pytest.raises(KeyError):
+        await world.tasks.open("x", asked_in="dm-nobody")
+    assert (await world.tasks.list_tasks())["items"] == []
+
+
+async def test_changes_go_out_live(world: World) -> None:
+    frames: list[tuple[str, str, Any]] = []
+
+    async def publish(topic: str, op: str, data: Any) -> None:
+        frames.append((topic, op, data))
+
+    world.tasks.live = type("L", (), {"publish_now": staticmethod(publish)})()  # type: ignore[assignment]
+    task_id = (await world.tasks.open("甲", agent_id="cs"))["id"]
+    await finished(world, task_id)
+    await world.tasks.update(task_id, seen=True)
+    ours = [data for topic, op, data in frames if (topic, op) == ("tasks", "upsert")]
+    for data in ours:
+        validate(data, {"$ref": f"{API_URI}#/components/schemas/Task"})
+    assert [d["state"] for d in ours][-2:] == ["done", "done"] and ours[-1]["seen"] is True
+    snapshot = await world.tasks._snapshot("tasks")
+    validate(snapshot, {"$ref": f"{API_URI}#/components/schemas/LiveTasksSnapshot"})

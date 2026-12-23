@@ -10,7 +10,7 @@ test("the settings page: machines, models, skills and the look", async ({ page, 
   await page.goto("/#/set");
   await expect(main(page).getByRole("heading", { name: "设置" })).toBeVisible();
   await expect(main(page)).toContainText("Telegram 私聊");
-  await expect(main(page)).toContainText("relaydesk 中转站");
+  await expect(main(page)).toContainText("模型中转站");
 
   await main(page).getByRole("button", { name: /^更多设置/ }).click();
   await expect(main(page)).toContainText("9 个项目");

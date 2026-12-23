@@ -109,7 +109,6 @@ export function useConversationModel({
               kind: "worker",
               worker: next.source,
               prompt: text,
-              task: false,
               project_id: session.place.project_id,
               branch: { mode: "existing", name: workspace!.branch },
               model: next.model,

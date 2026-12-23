@@ -1,6 +1,7 @@
 """Public surface of the ``routing`` block."""
 
 from .facade import Routing
+from .framing import task_brief, task_done, task_done_note, without_notes
 from .store import conversation_id
 from .values import (
     BACKGROUND_CAP,
@@ -22,4 +23,8 @@ __all__ = [
     "Delivery",
     "Routing",
     "conversation_id",
+    "task_brief",
+    "task_done",
+    "task_done_note",
+    "without_notes",
 ]

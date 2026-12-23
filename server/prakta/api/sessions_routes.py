@@ -246,19 +246,21 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
                 f"conversation {conversation_id!r} includes people other than the owner; "
                 "it cannot receive a worker report started here",
             )
+        if conversation["place_kind"] == "owner_dm":
+            raise ApiError(
+                422,
+                "needs_task",
+                "work is done in a task of its own: open one with "
+                "`prakta task start --title ... --prompt ...` and start the Worker there",
+            )
         conversation_id = str(conversation["id"])
     if kind == "conversation":
-        agent_id = text(data, "agent_id")
-        model = check_model(api, text(data, "model")) or ""
-        effort = check_effort(text(data, "effort")) or ""
-        if bool(data.get("task")):
-            delivery = await api.routing.start_web_task(
-                prompt, agent_id=agent_id or None, model=model, effort=effort
+        if text(data, "model") or text(data, "effort"):
+            raise ApiError(
+                422, "invalid", "a main chat runs on its Bot's model; only a task has its own"
             )
-        elif model or effort:
-            raise ApiError(422, "invalid", "a main chat's model is changed on the chat")
-        else:
-            delivery = await api.routing.owner_message(prompt, agent_id=agent_id)
+        agent_id = text(data, "agent_id")
+        delivery = await api.routing.owner_message(prompt, agent_id=agent_id)
         return delivery.conversation_id
     worker = text(data, "worker") or await store.get(api.db, store.DEFAULT_CODER)
     project_id = text(data, "project_id")

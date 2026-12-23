@@ -40,15 +40,17 @@ class Clock:
 @dataclass
 class FakeRouting:
     """Records scheduled deliveries; a schedule without a target session
-    gets one session per schedule."""
+    gets one session per schedule. Tasks opened land in the same record."""
 
     sent: list[dict[str, Any]] = field(default_factory=list)
 
     async def deliver_scheduled(self, **kwargs: Any) -> dict[str, Any]:
         self.sent.append(kwargs)
-        if kwargs.pop("new_task"):
-            return {"session_id": f"task-{len(self.sent)}"}
         return {"session_id": kwargs["session_id"] or f"job-{kwargs['schedule_id']}"}
+
+    async def open(self, text: str, **kwargs: Any) -> dict[str, Any]:
+        self.sent.append({"text": text, **kwargs})
+        return {"id": f"task-{len(self.sent)}"}
 
 
 @dataclass
@@ -125,6 +127,7 @@ async def schedules(
         db,
         cast(Any, routing),
         cast(Any, plugins),
+        cast(Any, routing),
         clock=clock,
         timezone="Asia/Shanghai",
         tick_seconds=0.01,
