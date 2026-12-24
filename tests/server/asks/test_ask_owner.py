@@ -140,10 +140,12 @@ async def test_settings_of_a_plugin_are_filled_in_on_the_card(world: World) -> N
     await world.asks.set_notify_target("bot", "owner-dm")
     wanted = {"plugin_id": "mailbox", "keys": ["TOKEN"]}
     asked = {"question": "填写邮箱令牌", "fields": wanted}
+    either = [{"label": label, "description": ""} for label in ("填写", "不填")]
     world.script(
         "main",
         reply("", ("ask_owner", {**asked, "fields": {**wanted, "plugin_id": "mail"}})),
-        reply("", ("ask_owner", asked)),
+        # Options beside the fields would be two ways to say the same.
+        reply("", ("ask_owner", {**asked, "options": either})),
         reply("等你填好。"),
         reply("连上了。"),
     )

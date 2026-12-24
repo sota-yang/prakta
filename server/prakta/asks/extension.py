@@ -36,7 +36,13 @@ def input_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "properties": {
-            "question": {"type": "string", "description": "The question for the owner."},
+            "question": {
+                "type": "string",
+                "description": (
+                    "The question for the owner, in one or two short sentences: it is the card's "
+                    "headline. Steps and background go into `facts`."
+                ),
+            },
             "header": {
                 "type": "string",
                 "maxLength": _HEADER_MAX,
@@ -47,7 +53,7 @@ def input_schema() -> dict[str, Any]:
                 "type": "array",
                 "minItems": 2,
                 "maxItems": 4,
-                "description": "Give them unless `fields` is what you ask for.",
+                "description": "Not with `fields`: that card can be filled in or skipped.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -165,7 +171,9 @@ class AskOwnerTool:
                 call_id=ctx.call_id,
                 question=str(input.get("question") or ""),
                 header=str(input.get("header") or _DEFAULT_HEADER)[:_HEADER_MAX],
-                options=[o for o in input.get("options") or [] if isinstance(o, dict)],
+                options=[
+                    o for o in input.get("options") or [] if isinstance(o, dict) and not fields
+                ],
                 facts=[f for f in input.get("facts") or [] if isinstance(f, dict)],
                 draft=str(input.get("draft") or ""),
                 quote=input.get("quote") if isinstance(input.get("quote"), dict) else None,

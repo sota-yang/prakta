@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
@@ -37,13 +38,24 @@ FILE_BYTES = 400_000
 MAIN = "SKILL.md"
 
 
-def part(title: str, value: Any, shown: str = "", *, absent: str = "", long: bool = False) -> Any:
+def part(
+    title: str,
+    value: Any,
+    shown: str = "",
+    *,
+    absent: str = "",
+    long: bool = False,
+    others: bool = False,
+) -> Any:
+    """``others``: it belongs to another Bot. It counts only where this one
+    takes it over or gives it away."""
     return {
         "title": title,
         "value": value,
         "shown": shown or ("" if value is None else str(value)),
         "absent": absent,
         "long": long,
+        "others": others,
     }
 
 
@@ -68,21 +80,22 @@ def _files(folder: Path) -> dict[str, dict[str, Any]]:
     digest: that it changed is known, not what it said."""
     out: dict[str, dict[str, Any]] = {}
     for file in sorted(folder.rglob("*")) if folder.is_dir() else ():
-        if file.is_symlink() or not file.is_file():
+        # A cloned skill's history is not the skill.
+        name = file.relative_to(folder)
+        if ".git" in name.parts or file.is_symlink() or not file.is_file():
             continue
         try:
             data, mode = file.read_bytes(), file.stat().st_mode
         except OSError:
             continue
-        name = file.relative_to(folder).as_posix()
         text = None
         if len(data) <= FILE_BYTES and b"\0" not in data:
             with contextlib.suppress(UnicodeDecodeError):
                 text = data.decode("utf-8")
         if text is None:
-            out[name] = {"digest": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+            out[name.as_posix()] = {"digest": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
         else:
-            out[name] = {"text": text, "executable": bool(mode & 0o100)}
+            out[name.as_posix()] = {"text": text, "executable": bool(mode & 0o100)}
     return out
 
 
@@ -92,24 +105,25 @@ def _file_part(title: str, value: Mapping[str, Any]) -> Any:
     return part(title, value, f"{value['bytes']} 字节的文件")
 
 
-def _put_file(skill: Path, name: str, value: Mapping[str, Any] | None) -> None:
-    """A folder left with nothing in it goes too, the skill's own as well."""
-    file = skill / name
-    if value is None:
-        file.unlink(missing_ok=True)
-        for folder in (file.parent, *file.parent.parents):
-            if not folder.is_relative_to(skill) or not folder.is_dir() or any(folder.iterdir()):
-                break
-            folder.rmdir()
-    elif "text" in value:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(value["text"].encode())
+def _tidy(skills: Path, path: str, value: Mapping[str, Any] | None) -> None:
+    """After ``path`` below ``skills`` was written or deleted: may it be run,
+    and no folder stays that has nothing in it."""
+    file = skills / path
+    if value is not None:
         mode = file.stat().st_mode & 0o777
         file.chmod(mode | 0o111 if value["executable"] else mode & ~0o111)
+        return
+    for folder in file.parents:
+        if folder == skills or not folder.is_dir():
+            break
+        if any(entry.name != ".git" for entry in folder.iterdir()):
+            break
+        shutil.rmtree(folder)
 
 
 def _listed(state: State) -> list[str]:
     """The parts as the Bot reads them, the long texts last."""
+    state = {key: p for key, p in state.items() if not p["others"]}
     lines = [f"- {p['title']}: {p['shown']}" for p in state.values() if not p["long"]]
     for p in state.values():
         if p["long"]:
@@ -118,14 +132,15 @@ def _listed(state: State) -> list[str]:
 
 
 async def _put_bot_file(
-    agents: Agents, bot: str, skill: str, name: str, value: Mapping[str, Any] | None
+    agents: Agents, bot: str, path: str, value: Mapping[str, Any] | None
 ) -> None:
+    """``path`` is below the Bot's ``skills/``."""
     if value is not None and "text" not in value:
         return
-    path = f"agents/{bot}/skills/{skill}/{name}"
+    full = f"agents/{bot}/skills/{path}"
     text = value["text"] if value is not None else None
-    _put_file(agents.agent_dir(bot) / "skills" / skill, name, value)
-    await agents.write_files({path: text}, message=f"Restore {path}")
+    await agents.write_files({full: text}, message=f"Restore {full}")
+    _tidy(agents.agent_dir(bot) / "skills", path, value)
 
 
 class BotSubject:
@@ -168,15 +183,15 @@ class BotSubject:
         names = {a.id: a.name for a in await self.agents.list_agents()}
         for row in await self.schedules.list_schedules():
             title, spec = f"自动化「{row['title']}」", _schedule_spec(row)
-            if (bot := row["agent_id"]) != subject_id:
+            if others := (bot := row["agent_id"]) != subject_id:
                 shown, long = f"由「{names.get(bot, bot)}」执行", False
             else:
                 when = f"{row['when'] or '未设置时间'}{'' if row['enabled'] else '（停用）'}"
                 shown, long = f"{when}\n{row['message'] or ''}".strip(), True
-            out[f"automation/{row['id']}"] = part(title, spec, shown, long=long)
+            out[f"automation/{row['id']}"] = part(title, spec, shown, long=long, others=others)
         for row in await self.routing.list_bindings():
             spec = {k: row[k] for k in _BINDING if row[k] is not None}
-            if (bot := row["agent_id"]) != subject_id:
+            if others := (bot := row["agent_id"]) != subject_id:
                 said = [f"由「{names.get(bot, bot)}」回复"]
             else:
                 wake = {"mention": "被 @ 时回复", "every_message": "回复每条消息"}
@@ -184,7 +199,9 @@ class BotSubject:
                 said += [] if row["enabled"] else ["停用"]
                 said += [row["group_note"]] if row["group_note"] else []
             title = f"渠道「{row['match']}」"
-            out[f"chat/{_chat(row)}"] = part(title, spec, "，".join(said), absent="不回复")
+            out[f"chat/{_chat(row)}"] = part(
+                title, spec, "，".join(said), absent="不回复", others=others
+            )
         return out
 
     def _granted(self, bot: str) -> State:
@@ -207,6 +224,23 @@ class BotSubject:
                 out[f"value/{plugin}/{field['key']}"] = part(
                     f"{name}：{field['title']}", value, _shown(field, value), absent="默认"
                 )
+        # Of a plugin that is off as well, or turning it on would look as if
+        # all this had been chosen then.
+        for row in self.plugins.bot_choices(bot):
+            plugin, name = row["plugin_id"], row["name"]
+            if not row["on"]:
+                out.setdefault(
+                    f"plugin/{plugin}", part(f"插件「{name}」", "off", "禁用", absent="启用")
+                )
+            titles = self.plugins.bot_actions(plugin)
+            for key, mode in row["actions"].items():
+                title = f"{name}：{titles[key]}"
+                out.setdefault(
+                    f"action/{plugin}.{key}", part(title, mode, MODES[mode], absent="默认")
+                )
+            for key, value in row["values"].items():
+                title = f"{name}：{key}"
+                out.setdefault(f"value/{plugin}/{key}", part(title, value, absent="默认"))
         return out
 
     async def put(self, subject_id: str, key: str, value: Any) -> None:
@@ -228,8 +262,7 @@ class BotSubject:
         elif kind == "skill":
             await self.plugins.set_bot_skill(subject_id, rest, on=not value)
         elif kind == "file":
-            skill, _, name = rest.partition("/")
-            await _put_bot_file(self.agents, subject_id, skill, name, value)
+            await _put_bot_file(self.agents, subject_id, rest, value)
         elif kind == "automation":
             await self._put_schedule(rest, value)
         elif kind == "chat":
@@ -321,12 +354,10 @@ class PluginSubject:
         for info in await self.agents.list_agents():
             if not grants.uses(info.id, subject_id):
                 out[f"bot/{info.id}"] = part(f"Bot「{info.name}」", "off", "禁用", absent="启用")
-            for action in self.plugins.actions():
-                if action.plugin != subject_id or "bot" not in action.by:
-                    continue
-                if picked := grants.picked(info.id, subject_id, action.name):
-                    out[f"action/{info.id}/{action.name}"] = part(
-                        f"{info.name}：{action.title}", picked, MODES[picked], absent="默认"
+            for action, title in self.plugins.bot_actions(subject_id).items():
+                if picked := grants.picked(info.id, subject_id, action):
+                    out[f"action/{info.id}/{action}"] = part(
+                        f"{info.name}：{title}", picked, MODES[picked], absent="默认"
                     )
         # Last, so that what it needs is back before it is turned on again.
         on = bool(plugin["enabled"])
@@ -434,9 +465,16 @@ class SkillSubject:
         if kind == "bot":
             await self.plugins.set_bot_skill(rest, name, on=not value)
         elif owner != "shared":
-            await _put_bot_file(self.agents, owner, name, rest, value)
-        else:
-            _put_file(self.agents.data_dir / "skills" / name, rest, value)
+            await _put_bot_file(self.agents, owner, f"{name}/{rest}", value)
+        elif value is None or "text" in value:
+            skills = self.agents.data_dir / "skills"
+            file = skills / name / rest
+            if value is None:
+                file.unlink(missing_ok=True)
+            else:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(value["text"].encode())
+            _tidy(skills, f"{name}/{rest}", value)
 
     async def about(self, subject_id: str) -> str:
         owner, name, folder = self._folder(subject_id)

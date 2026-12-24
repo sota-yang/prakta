@@ -169,7 +169,10 @@ async def test_the_defaults(models: Models, db: Database) -> None:
         (["gemini-3-flash", "qwen3-max"], "qwen3-max"),
         (["gemini-3-flash"], "gemini-3-flash"),
         (["qwen3-max", "gemini-3-pro-latest", "gemini-3-flash"], "gemini-3-pro-latest"),
-        (["doubao-seedream-5", "glm-5-flash", "doubao-seed-2"], "doubao-seed-2"),
+        (
+            ["doubao-seedream-5", "doubao-seededit-3", "glm-5-flash", "doubao-seed-2"],
+            "doubao-seed-2",
+        ),
         (["my-own", "text-embedding-3"], "my-own"),
     ],
 )

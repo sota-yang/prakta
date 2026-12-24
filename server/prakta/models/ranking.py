@@ -14,8 +14,9 @@ def _words(*patterns: str) -> re.Pattern[str]:
 #: Not for talking and using tools, whatever family they are of.
 _OTHER_WORK = _words(
     "(?:load)?test", "bench(?:mark)?", "embed(?:ding)?s?", "rerank(?:er)?", "moderation",
-    "images?", "imagen", "dall", "videos?", "sora", "veo", "seedream", "seedance", "tts", "asr",
-    "audio", "speech", "voice", "whisper", "transcri(?:be|ption)", "realtime", "ocr", "guard",
+    "images?", "imagen", "dall", "videos?", "sora", "veo", "seedream", "seedance", "seededit",
+    "tts", "asr", "audio", "speech", "voice", "whisper", "transcri(?:be|ption)", "realtime",
+    "ocr", "guard",
 )  # fmt: skip
 #: The small one of a family: only when there is no larger.
 _SMALL = _words("mini", "nano", "lite", "flash", "haiku", "small", "tiny", "air", "turbo")

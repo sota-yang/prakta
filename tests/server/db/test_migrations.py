@@ -122,6 +122,36 @@ async def test_weekly_review_target_migration_preserves_owner_choice(
     }
 
 
+async def test_a_task_is_in_the_list_where_it_was_last_set_to_work(
+    db: Database, tmp_path: Path
+) -> None:
+    before = tmp_path / "migrations-through-0120"
+    before.mkdir()
+    for version, path in migration_files():
+        if version <= 120:
+            (before / path.name).symlink_to(path)
+    async with db.transaction() as conn:
+        await migrate(conn, directory=before)
+        await conn.execute(
+            "INSERT INTO prakta.routing_conversations (id, agent_id, place_kind, chat_id) VALUES"
+            " ('t-again', 'main', 'task', 'a'), ('t-once', 'main', 'task', 'b')"
+        )
+        await conn.execute(
+            "INSERT INTO prakta.tasks (id, agent_id, created_at) VALUES"
+            " ('t-again', 'main', '2026-01-01Z'), ('t-once', 'main', '2026-01-02Z')"
+        )
+        await conn.execute(
+            "INSERT INTO prakta.routing_deliveries (conversation_id, task_id, inbox_seq,"
+            " cause_kind, speaker, text, mid_turn, created_at) VALUES"
+            " ('t-again', 't-again', 1, 'owner', '{}', 'x', false, '2026-01-03Z'),"
+            " ('t-again', 't-again', 2, 'owner', '{}', 'y', true, '2026-01-04Z')"
+        )
+    await db.migrate()
+    async with db.connection() as conn:
+        rows = await conn.execute("SELECT id, started_at::date::text FROM prakta.tasks ORDER BY id")
+        assert await rows.fetchall() == [("t-again", "2026-01-03"), ("t-once", "2026-01-02")]
+
+
 async def test_workspace_gone_migration_marks_only_recognizable_named_worktrees(
     db: Database, tmp_path: Path
 ) -> None:

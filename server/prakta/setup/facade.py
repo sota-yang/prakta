@@ -224,16 +224,21 @@ class Setup(Facade):
                 for thread in threads
                 if thread["running"] or await self.routing.in_turn(thread["conversation_id"])
             ]
-            await self._put_back(self._subject(kind), subject_id, fields)
+            await self._put_back(kind, subject_id, fields)
             state = await self._state(kind, subject_id)
             for field in fields:
                 if _value(state, field["key"]) != field["was"]:
                     field["not_restored"] = True
             if all(field.get("not_restored") for field in fields):
                 titles = "、".join(field["title"] for field in fields)
-                raise CannotUndo(f"无法恢复：{titles}。Prakta 不保存旧的密钥")
+                raise CannotUndo(f"无法恢复：{titles}。修改前的内容没有保存")
+            undone = {field["key"] for field in fields}
             for thread, before in under_way:
                 after = await self._state(thread["kind"], thread["subject_id"])
+                if (thread["kind"], thread["subject_id"]) == (kind, subject_id):
+                    # What the turn changed while this was undone stays its own.
+                    before = {k: v for k, v in before.items() if k in undone}
+                    after = {k: v for k, v in after.items() if k in undone}
                 kept = _carried(thread["state"], before, after)
                 await self._set(thread["conversation_id"], state=kept)
             async with self.db.transaction() as conn:
@@ -243,15 +248,17 @@ class Setup(Facade):
         await self._publish(kind, subject_id)
         return _view(change)
 
-    async def _put_back(
-        self, subject: Subject, subject_id: str, fields: Sequence[dict[str, Any]]
-    ) -> None:
+    async def _put_back(self, kind: str, subject_id: str, fields: Sequence[dict[str, Any]]) -> None:
+        subject = self._subject(kind)
         done: list[dict[str, Any]] = []
         for field in fields:
             try:
                 await subject.put(subject_id, field["key"], field["was"])
             except Exception as exc:
-                for other in reversed(done):
+                state = await self._state(kind, subject_id)
+                for other in reversed([*done, field]):
+                    if _value(state, other["key"]) == other["now"]:
+                        continue
                     try:
                         await subject.put(subject_id, other["key"], other["now"])
                     except Exception:
@@ -287,7 +294,7 @@ def _difference(before: State, after: State) -> list[dict[str, Any]]:
     # In the order of ``after``: a state read back from its table has lost its own.
     for key in {**after, **before}:
         was, now = _value(before, key), _value(after, key)
-        if was == now:
+        if was == now or all(side[key]["others"] for side in (before, after) if key in side):
             continue
         known = after.get(key) or before[key]
         shown = [side[key]["shown"] if key in side else known["absent"] for side in (before, after)]

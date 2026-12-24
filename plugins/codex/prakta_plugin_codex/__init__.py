@@ -140,6 +140,9 @@ class CodexWorker(Worker):
             for key in (KEY_SECRET, AUTH_JSON_SECRET):
                 if (await self.context.secret(key)).strip():
                     home = OWN_HOME
+        return self._not_the_owners(machine, home)
+
+    def _not_the_owners(self, machine: Machine, home: str) -> str:
         home = home_path(machine, home).rstrip("/")
         return "" if home == home_path(machine, OWNER_HOME) else home
 
@@ -304,7 +307,7 @@ class CodexWorker(Worker):
         # before that was kept were in Prakta's own home.
         home = launch.get("home")
         if home is None:
-            home = home_path(machine, self.setting("home") or OWN_HOME).rstrip("/")
+            home = self._not_the_owners(machine, self.setting("home") or OWN_HOME)
         await self.prepare_home(machine, home)
         spec = CodexSpec(
             argv=self.command(),

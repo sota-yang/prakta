@@ -13,6 +13,7 @@ import pytest
 from noeta.testing import reply
 
 from prakta.routing import Cause
+from tests.server.api.conftest import git
 from tests.spec.contract import assert_matches
 
 pytestmark = pytest.mark.asyncio
@@ -246,7 +247,7 @@ async def test_a_key_is_taken_out_again_but_never_the_owners_own(world: dict[str
     [field] = got["changes"][0]["fields"]
     assert (field["before"], field["after"]) == ("已填写", "已填写（已更改）")
     refused = await undo(world, got["changes"][0])
-    assert refused.status_code == 409 and "不保存旧的密钥" in refused.text
+    assert refused.status_code == 409 and "没有保存" in refused.text
     assert await plugins.secret("codex", "OPENAI_API_KEY") == "sk-3"
 
     # What else there is goes back, and the card says what did not.
@@ -334,6 +335,92 @@ async def test_files_come_back_as_they_were(world: dict[str, Any]) -> None:
     assert (folder / "SKILL.md").read_bytes() == b"# Tea\r\nBoil.\r\n"
     assert (folder / "bin" / "run").stat().st_mode & 0o111
     assert not (folder / "new").exists()
+
+
+async def test_only_what_is_the_bots_own_is_its_change(world: dict[str, Any]) -> None:
+    http, container = world["http"], world["container"]
+    await http.post("/api/agents", json={"name": "评审", "id": "review", "persona": "评审。"})
+    rule = {"agent_id": "main", "cron": "0 9 * * *", "message": "吃药", "title": "吃药"}
+    chat = {"channel": "demo", "chat_id": "c1", "agent_id": "main"}
+
+    async def act() -> None:
+        # Elsewhere, meanwhile.
+        await container.schedules.create(rule)
+        await container.routing.create_binding(chat)
+
+    assert (await turn(world, "bot/review", act, "你好"))["changes"] == []
+    assert "吃药" not in told(world)
+    await turn(world, "bot/review", nothing, "好")
+    assert "This is about" not in told(world)
+
+
+async def test_turning_a_plugin_on_and_off_keeps_what_was_forbidden(world: dict[str, Any]) -> None:
+    http, grants = world["http"], world["container"].plugins.grants
+    off = {"on": False, "actions": {"greet": "off"}}
+    await http.patch("/api/agents/main/plugins/demo_card", json=off)
+    await http.post("/api/plugins/demo_card/disable")
+
+    async def act() -> None:
+        await http.post("/api/plugins/demo_card/enable")
+
+    for subject, titles in (("plugin/demo_card", ["状态"]), ("bot/main", [])):
+        changes = (await turn(world, subject, act, "启用"))["changes"]
+        assert [f["title"] for c in changes for f in c["fields"]] == titles
+        for change in changes:
+            assert (await undo(world, change)).status_code == 200
+        assert not grants.uses("main", "demo_card")
+        assert grants.picked("main", "demo_card", "greet") == "off"
+
+    # And what a turn did choose for one that is off is taken back.
+    await http.post("/api/plugins/demo_card/disable")
+
+    async def allow() -> None:
+        actions = {"on": True, "actions": {"greet": "allow"}}
+        await world["container"].plugins.set_bot_plugin("main", "demo_card", **actions)
+
+    [change] = (await turn(world, "bot/main", allow, "允许"))["changes"]
+    assert [f["after"] for f in change["fields"]] == ["自动执行", "启用"]
+    assert (await undo(world, change)).status_code == 200
+    assert not grants.uses("main", "demo_card")
+    assert grants.picked("main", "demo_card", "greet") == "off"
+
+
+async def test_a_bots_own_skill_files_go_and_come_back(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agents = world["container"].agents
+    skills = agents.agent_dir("main") / "skills"
+    origin = world["tmp"] / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    (origin / "SKILL.md").write_text("泡茶。\n")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-q", "-m", "tea")
+
+    async def act() -> None:
+        skills.mkdir(exist_ok=True)
+        git(skills, "clone", "-q", str(origin), "tea")
+        (skills / "stray.md").write_text("x")
+        (skills / "mine").mkdir()
+        (skills / "mine" / "SKILL.md").write_text("m")
+
+    [change] = (await turn(world, "bot/main", act, "装上"))["changes"]
+    assert len(change["fields"]) == 3
+    write_files = agents.write_files
+
+    async def refuses(changes: dict[str, Any], **kwargs: Any) -> Any:
+        if any("stray" in path for path in changes):
+            raise RuntimeError("git is locked")
+        return await write_files(changes, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(agents, "write_files", refuses)
+        assert (await undo(world, change)).status_code == 409
+    assert (skills / "tea" / "SKILL.md").read_text() == "泡茶。\n"
+    assert (skills / "mine" / "SKILL.md").is_file() and (skills / "stray.md").is_file()
+    undone = await undo(world, change)
+    assert undone.status_code == 200, undone.text
+    assert list(skills.iterdir()) == []
 
 
 # -- turns that overlap ---------------------------------------------------------

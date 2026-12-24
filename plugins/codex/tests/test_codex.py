@@ -258,6 +258,8 @@ async def test_the_owners_login_is_never_written_over(
         )
         await engine.check(machine)
         await engine.prepare_home(machine, await engine.own_home(machine))
+        # One from before runs kept their home.
+        await engine.attach(machine, "w-1", state={"idle": True, "launch": {}})
     assert login.read_text() == "mine"
     assert [p.name for p in login.parent.iterdir()] == ["auth.json"]
 

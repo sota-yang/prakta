@@ -1290,6 +1290,30 @@ class Plugins(Facade):
             )
         return out
 
+    def bot_actions(self, plugin: str) -> dict[str, str]:
+        """What a Bot can do with a plugin, on or off: action name -> title."""
+        return {
+            str(entry["name"]): str(entry["title"])
+            for entry in self._manifest(plugin).get("actions") or ()
+            if "bot" in (entry.get("by") or ("owner", "bot"))
+        }
+
+    def bot_choices(self, agent_id: str) -> list[dict[str, Any]]:
+        """What the owner chose for a Bot, of plugins that are off as well:
+        ``{plugin_id, name, on, actions: {name: mode}, values: {key: value}}``."""
+        out = []
+        for plugin in sorted(self._rows):
+            on = self.grants.uses(agent_id, plugin)
+            picked = {a: self.grants.picked(agent_id, plugin, a) for a in self.bot_actions(plugin)}
+            actions = {name: mode for name, mode in picked.items() if mode}
+            values = self.grants.values(agent_id, plugin)
+            if on and not actions and not values:
+                continue
+            name = str(self._manifest(plugin).get("title") or plugin)
+            row = {"plugin_id": plugin, "name": name, "on": on}
+            out.append({**row, "actions": actions, "values": values})
+        return out
+
     async def set_bot_plugin(
         self,
         agent_id: str,
@@ -1302,7 +1326,7 @@ class Plugins(Facade):
         """Change what a Bot may use of ``plugin``; only what is given
         changes. Takes effect from the Bot's next message."""
         self._require(plugin)
-        known = {a.name for a in self.actions() if a.plugin == plugin and "bot" in a.by}
+        known = self.bot_actions(plugin)
         for name in actions or {}:
             if name not in known:
                 raise KeyError(f"no action {plugin}.{name}")
