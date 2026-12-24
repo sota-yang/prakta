@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -411,6 +412,82 @@ async def test_nothing_is_put_back_through_a_link(world: dict[str, Any], subject
     (folder / "ref").mkdir()
     assert (await undo(world, change)).status_code == 200
     assert (folder / "ref" / "a.md").read_text() == "mine"
+
+
+@pytest.mark.parametrize("subject", ["skill/shared:tea", "skill/main:tea"])
+async def test_a_skill_that_is_a_link_is_changed_and_put_back(
+    world: dict[str, Any], subject: str
+) -> None:
+    agents = world["container"].agents
+    home = agents.data_dir if "shared" in subject else agents.agent_dir("main")
+    folder = home / "skills" / "tea"
+    own = world["tmp"] / "own"
+    own.mkdir()
+    (own / "SKILL.md").write_text("# Tea\n")
+    folder.parent.mkdir(exist_ok=True)
+    folder.symlink_to(own)
+
+    async def act() -> None:
+        (folder / "SKILL.md").write_text("# Coffee\n")
+        (folder / "new.md").write_text("new")
+
+    [change] = (await turn(world, subject, act, "改"))["changes"]
+    undone = await undo(world, change)
+    assert undone.status_code == 200, undone.text
+    assert (own / "SKILL.md").read_text() == "# Tea\n"
+    assert folder.is_symlink() and [f.name for f in own.iterdir()] == ["SKILL.md"]
+
+
+@pytest.mark.parametrize(
+    ("subject", "swapped"),
+    [("skill/shared:tea", "tea"), ("skill/main:tea", "tea"), ("bot/main", "")],
+)
+async def test_a_folder_a_turn_replaced_by_a_link_is_left_to_the_owner(
+    world: dict[str, Any], subject: str, swapped: str
+) -> None:
+    agents = world["container"].agents
+    home = agents.data_dir if "shared" in subject else agents.agent_dir("main")
+    folder = home / "skills" / swapped
+    file = "SKILL.md" if swapped else "tea/SKILL.md"
+    own = world["tmp"] / "own"
+    for place, text in ((folder, "# Tea\n"), (own, "the owner's")):
+        (place / file).parent.mkdir(parents=True, exist_ok=True)
+        (place / file).write_text(text)
+
+    async def act() -> None:
+        shutil.rmtree(folder)
+        folder.symlink_to(own)
+
+    [change] = (await turn(world, subject, act, "换"))["changes"]
+    refused = await undo(world, change)
+    assert refused.status_code == 409 and "链接" in refused.json()["error"]["message"]
+    assert (own / file).read_text() == "the owner's" and folder.is_symlink()
+
+
+@pytest.mark.parametrize("subject", ["skill/shared:tea", "skill/main:tea"])
+async def test_a_deleted_skill_comes_back(world: dict[str, Any], subject: str) -> None:
+    agents = world["container"].agents
+    home = agents.data_dir if "shared" in subject else agents.agent_dir("main")
+    folder = home / "skills" / "tea"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("# Tea\n")
+
+    async def act() -> None:
+        shutil.rmtree(folder)
+
+    does(world, act)
+    await send(world, subject, "删掉")
+    async with asyncio.timeout(20):
+        # It has no page any more, only its change is left.
+        change = None
+        while change is None:
+            await asyncio.sleep(0.02)
+            async with world["container"].db.transaction() as conn:
+                cursor = await conn.execute("SELECT id FROM prakta.setup_changes")
+                change = await cursor.fetchone()
+    assert not folder.exists()
+    assert (await undo(world, {"id": change[0]})).status_code == 200
+    assert (folder / "SKILL.md").read_text() == "# Tea\n"
 
 
 async def test_a_chat_rule_named_anew_gets_its_old_name_back(world: dict[str, Any]) -> None:

@@ -117,14 +117,15 @@ def _file_part(title: str, value: Mapping[str, Any]) -> Any:
     return part(title, value, f"{value['bytes']} 字节的文件")
 
 
-def _make_way(skills: Path, path: str) -> None:
-    """Before ``path`` is put or taken away. Nothing is done through a link, it
-    may lead to the owner's own files; and only an empty folder is no loss."""
-    file = skills / path
+def _make_way(base: Path, path: str) -> None:
+    """Before ``path`` below ``base`` is put or taken away. Nothing is done
+    through a link that came in between, it may lead to the owner's own files;
+    and only an empty folder is no loss."""
+    file = base / path
     for folder in file.parents:
-        if folder == skills:
+        if folder == base:
             break
-        name = folder.relative_to(skills)
+        name = folder.relative_to(base)
         if folder.is_symlink():
             raise ValueError(f"{name} 现在是一个链接")
         if folder.exists() and not folder.is_dir():
@@ -162,6 +163,8 @@ def _tidy(skills: Path, paths: Iterable[str]) -> None:
                 break
             if not folder.is_dir():
                 continue
+            if folder.is_symlink():
+                break
             if any(entry.name != ".git" for entry in folder.iterdir()):
                 break
             shutil.rmtree(folder)
@@ -180,15 +183,16 @@ def _listed(state: State) -> list[str]:
 async def _put_bot_file(
     agents: Agents, bot: str, path: str, value: Mapping[str, Any] | None
 ) -> None:
-    """``path`` is below the Bot's ``skills/``."""
+    """``path`` is below the Bot's ``skills/``, and :func:`_make_way` was called."""
     if value is not None and "digest" in value:
         return
     skills = agents.agent_dir(bot) / "skills"
     file = skills / path
-    _make_way(skills, path)
-    # What is in a repository of its own cannot be committed to the agents'.
-    cloned = any((folder / ".git").exists() for folder in file.parents if skills in folder.parents)
-    if cloned or file.is_symlink() or (value is not None and "link" in value):
+    above = [folder for folder in file.parents if skills in folder.parents]
+    # What is in a repository of its own, or behind a link, cannot be committed
+    # to the agents'.
+    elsewhere = any(folder.is_symlink() or (folder / ".git").exists() for folder in above)
+    if elsewhere or file.is_symlink() or (value is not None and "link" in value):
         _put_file(file, value)
         return
     full = f"agents/{bot}/skills/{path}"
@@ -317,6 +321,7 @@ class BotSubject:
         elif kind == "skill":
             await self.plugins.set_bot_skill(subject_id, rest, on=not value)
         elif kind == "file":
+            _make_way(self.agents.agent_dir(subject_id), f"skills/{rest}")
             await _put_bot_file(self.agents, subject_id, rest, value)
         elif kind == "automation":
             await self._put_schedule(rest, value)
@@ -487,6 +492,10 @@ class SkillSubject:
         self.agents = agents
         self.plugins = plugins
 
+    def _skills(self, owner: str) -> Path:
+        home = self.agents.data_dir if owner == "shared" else self.agents.agent_dir(owner)
+        return home / "skills"
+
     def _folder(self, subject_id: str) -> tuple[str, str, Path]:
         owner, _, name = subject_id.partition(":")
         if owner == "plugin":
@@ -494,10 +503,8 @@ class SkillSubject:
             dirs = self.plugins.plugin_skill_dirs()
             base = next((Path(d) for d, plugin in dirs.items() if plugin == owner), None)
             owner = f"plugin:{owner}"
-        elif owner == "shared":
-            base = self.agents.data_dir / "skills"
         else:
-            base = self.agents.agent_dir(owner) / "skills"
+            base = self._skills(owner)
         # A name is one folder, never a way out of ``base``.
         if base is None or not name or "/" in name or name.startswith("."):
             raise KeyError(f"no skill {subject_id!r}")
@@ -512,7 +519,12 @@ class SkillSubject:
         owner, name, folder = self._folder(subject_id)
         if owner.startswith("plugin:"):
             return {}
-        out = {
+        # What is behind a link is the skill as well. But when a turn puts one in
+        # the folder's place, the files seen after it are not what it changed.
+        link = os.readlink(folder) if folder.is_symlink() else None
+        shown = f"指向 {link} 的链接" if link else "普通文件夹"
+        out = {"link": part("文件夹", link, shown)}
+        out |= {
             f"file/{path}": _file_part("步骤" if path == MAIN else path, value)
             for path, value in _files(folder).items()
         }
@@ -526,18 +538,21 @@ class SkillSubject:
         kind, _, rest = key.partition("/")
         if kind == "bot":
             await self.plugins.set_bot_skill(rest, name, on=not value)
-        elif owner != "shared":
+            return
+        if kind == "link":
+            raise ValueError("文件夹和链接之间的替换需要手动恢复")
+        # Not ``_folder``: a turn may have deleted all of it.
+        folder = self._skills(owner) / name
+        _make_way(folder, rest)
+        if owner != "shared":
             await _put_bot_file(self.agents, owner, f"{name}/{rest}", value)
         elif value is None or "digest" not in value:
-            skills = self.agents.data_dir / "skills"
-            _make_way(skills, f"{name}/{rest}")
-            _put_file(skills / name / rest, value)
+            _put_file(folder / rest, value)
 
     def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
         owner, _, name = subject_id.partition(":")
-        shared = owner == "shared"
-        home = self.agents.data_dir if shared else self.agents.agent_dir(owner)
-        _tidy(home / "skills", [f"{name}/{key[5:]}" for key in keys if key.startswith("file/")])
+        paths = [f"{name}/{key[5:]}" for key in keys if key.startswith("file/")]
+        _tidy(self._skills(owner), paths)
 
     async def about(self, subject_id: str) -> str:
         owner, name, folder = self._folder(subject_id)

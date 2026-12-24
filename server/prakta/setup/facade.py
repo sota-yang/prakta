@@ -317,6 +317,8 @@ def _first(key: str) -> str:
 
 def _rank(field: dict[str, Any], side: str) -> int:
     """When a part is put as ``side`` has it, among the others."""
+    if field["key"] == "link":
+        return -1  # Refuses, so it comes before anything is done.
     if field[side] is not None:
         return 1
     # A file or chat that goes may be in the place of one that comes back.
