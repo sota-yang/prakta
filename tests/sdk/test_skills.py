@@ -15,10 +15,10 @@ def _skill(root: Path, name: str) -> None:
 
 def test_exclude_drops_server_only_skills(tmp_path: Path) -> None:
     src = tmp_path / "skills"
-    _skill(src, "prakta-conversations")
+    _skill(src, "prakta")
     _skill(src, "telegram-history")
 
-    assert set(skill_folders([src])) == {"prakta-conversations", "telegram-history"}
+    assert set(skill_folders([src])) == {"prakta", "telegram-history"}
     kept = skill_folders([src], exclude=SERVER_ONLY_SKILLS)
     assert set(kept) == {"telegram-history"}
 

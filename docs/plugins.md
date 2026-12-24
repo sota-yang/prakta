@@ -7,7 +7,7 @@ functions return.
 - **Contract:** `schemas/plugin.schema.json` (every field is described there)
   and `prakta_sdk` (contexts, shapes, results).
 - **Step by step, with the tables of fields and shapes:** the skill the Bots
-  themselves follow, `server/prakta/agents/seed/skills/prakta-plugins/SKILL.md`.
+  themselves follow, `server/prakta/agents/seed/skills/prakta/plugin-writing.md`.
 - **Examples:** `plugins/`. `news` is a view and a job, `github_prs` has views,
   actions and events, `model_relay` is a source of models, `slides` opens a
   kind of file, `claude_code` is a coding engine, `telegram` a channel.

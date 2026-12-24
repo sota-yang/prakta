@@ -559,11 +559,11 @@ async def test_a_bots_life(world: dict[str, Any], typed: Type) -> None:
         await typed("bot create scribe --name x")
 
     listed = await typed("skill list --bot scribe")
-    folder = next(s["folder"] for s in listed.data if s["id"] == "shared:prakta-bots")
+    folder = next(s["folder"] for s in listed.data if s["id"] == "shared:prakta")
     assert folder in listed.text and (Path(folder) / "SKILL.md").is_file()
-    off = await typed("skill allow shared:prakta-bots --bot scribe --off")
-    assert off.text == "scribe  shared:prakta-bots  off"
-    assert "shared:prakta-bots" not in (await typed("skill list --bot scribe")).text
+    off = await typed("skill allow shared:prakta --bot scribe --off")
+    assert off.text == "scribe  shared:prakta  off"
+    assert "shared:prakta" not in (await typed("skill list --bot scribe")).text
     assert "scripted-model" in (await typed("model list")).text
     assert (await typed("bot delete scribe")).text == "deleted scribe"
 

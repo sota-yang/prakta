@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -98,9 +99,14 @@ async def test_first_start_creates_the_assistant_and_the_repo(
 
 async def test_first_start_lays_out_the_shipped_skills(setup: tuple[Agents, SpyHost]) -> None:
     agents, _ = setup
-    shipped = resources.files("prakta.agents").joinpath("seed/skills/prakta-bots/SKILL.md")
-    installed = agents.data_dir / "skills/prakta-bots/SKILL.md"
-    assert installed.read_text() == shipped.read_text("utf-8")
+    shipped = resources.files("prakta.agents").joinpath("seed/skills")
+    installed = agents.data_dir / "skills"
+    assert [skill.name for skill in installed.iterdir()] == ["prakta"]
+    main = (installed / "prakta/SKILL.md").read_text()
+    assert main == shipped.joinpath("prakta/SKILL.md").read_text("utf-8")
+    # What it sends a Bot to read is there, and nothing lies there unnamed.
+    named = set(re.findall(r"\]\(([\w-]+\.md)\)", main))
+    assert named == {f.name for f in (installed / "prakta").iterdir()} - {"SKILL.md"}
     assert (agents.data_dir / "seeded-skills.json").exists()
 
 

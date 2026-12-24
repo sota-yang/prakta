@@ -67,7 +67,7 @@ async def test_each_bot_tidies_its_own_and_the_main_one_reads_the_day(tmp_path: 
 async def test_what_the_prompts_rely_on() -> None:
     # The job's conversation sees nothing else: the prompt has the Bot read the
     # day's conversations through the command the built-in skill teaches.
-    assert "USER.md" in DAY and "prakta-conversations" in DAY
+    assert "USER.md" in DAY and "技能 prakta " in DAY
     assert "prakta conversation list --since 1d" in DAY
     # The fields the memory page reads.
     assert "`folder`" in MEMORIES and "`contradicts: <" in MEMORIES

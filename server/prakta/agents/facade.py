@@ -63,7 +63,12 @@ BUILTIN_SKILLS = resources.files(__package__).joinpath("seed/skills")
 #: Data-dir file with the sha256 of each seed skill file as Prakta last wrote it.
 SEEDED_SKILLS_FILE = "seeded-skills.json"
 #: Of a skill Prakta no longer brings: removed unless the owner edited it.
-RETIRED_SKILLS = ("prakta-cli/SKILL.md",)
+RETIRED_SKILLS = (
+    "prakta-cli/SKILL.md",
+    "prakta-bots/SKILL.md",
+    "prakta-conversations/SKILL.md",
+    "prakta-plugins/SKILL.md",
+)
 #: sha256 of every seed skill file version shipped before installs kept
 #: :data:`SEEDED_SKILLS_FILE`; a file with no record is unedited only when it
 #: matches one. Frozen: later versions are always recorded when written.
@@ -88,6 +93,7 @@ FORMER_SOULS = frozenset(
         "89c981bd39ed9224fd3801ddfa41d048ccf9e302b188b33879aa02f5831cddc9",
         "e7beae4a70985b076d522ca45b8e52f960265ddd32152e93164c3f89e1c6b847",
         "3cc08fde9e54ba51e5653730c20456a7abfd12a1bc51e036e7dab9468a967358",
+        "d6069bccf58a169bcb060341614bc6a03de3fa0ae1bfe8ab10279572bfc259fb",
     }
 )
 

@@ -40,7 +40,6 @@ FIXED = (
     "/api/settings/about",
     "/api/usage",
     "/api/skills",
-    "/api/skills/cs%3Arelaydesk-ops/files/SKILL.md",
     "/api/schedules",
     "/api/bindings",
     "/api/bindings/unbound",
@@ -56,6 +55,8 @@ OF_SESSION = ("", "/entries", "/outputs", "/views", "/memories", "/action-runs",
 #: Conversations opened in tests, by world id; the others are only listed.
 CONVERSATIONS = ("dm-main", "cs-group", "cs-user1", "w502", "wquota")
 BRANCHES = ("fix-502", "quota-reset-hint")
+#: The skill whose files are opened in tests.
+SKILL = "cs:relaydesk-ops"
 #: Long enough to be replaced wherever they stand in a text.
 LONG_ID = re.compile(r"^(chat|task|job|sch|w|o|a)-[\w:.-]{6,}$")
 
@@ -83,6 +84,9 @@ def _paths(read: Callable[[str], Any], ids: dict[str, str]) -> Iterable[str]:
         yield from (f"/api/sessions/{main_chat}{rest}" for rest in ("", "/entries"))
         for memory in read(f"/api/agents/{agent['id']}/memories")["items"]:
             yield f"/api/agents/{agent['id']}/memories/{quote(memory['file'], safe='')}"
+    skill = next(s for s in read("/api/skills")["items"] if s["id"] == SKILL)
+    for file in skill["files"]:
+        yield f"/api/skills/{quote(SKILL)}/files/{quote(file['path'], safe='')}"
     for plugin in read("/api/plugins")["items"]:
         yield f"/api/plugins/{plugin['id']}"
         yield f"/api/plugins/{plugin['id']}/settings"

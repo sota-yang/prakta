@@ -1,12 +1,6 @@
----
-name: prakta-bots
-description: 创建或修改 Bot 和它的自动化。主人要你创建一个 Bot，或修改某个 Bot 的指令、模型、推理强度、颜色、技能、记忆、工具权限、渠道或自动化时用。
----
 # 创建和修改 Bot
 
-直接改，不用先给草稿等同意：主人能看到修改前后的内容，并可以撤销。能合理推断的不要问；确实要问的
-一次问完。命令用 `prakta bot`、`prakta skill`、`prakta plugin`、`prakta automation`、`prakta channel`，
-只写这一个词就能看到用法。
+用到的命令：`prakta bot`、`prakta skill`、`prakta plugin`、`prakta automation`、`prakta channel`。
 
 ## 写指令
 

@@ -21,6 +21,7 @@ not rebound by name.
 
 `web/shell/src/frame/route.ts` parses the hash: the path is the page, `?open=`
 what stands in the right column (an output, a Worker, the trace, a memory).
+`?from=` is where the way back of a plugin's or skill's page leads.
 Files, changes and terminals are addressed by project and branch, never by the
 session that made them, so one file in a shared worktree is one place. Where the
 right column covers the page, opening it is a history step, so that going back
@@ -105,7 +106,8 @@ the HTTP API with the owner's token. With others present it has neither:
 `ask_for_task` asks the owner. `PRAKTA_CONVERSATION_ID` in a shell says where
 results go and authorizes nothing. Skills, prompts and guides say how to judge
 and leave the syntax to the help; `tests/server/commands` checks what they name.
-Seed skills refresh through `seeded-skills.json`, never over an owner edit.
+The built-in skill is one, `prakta`, with a file per subject; it refreshes
+through `seeded-skills.json`, never over an owner edit.
 
 ## Trust boundaries
 

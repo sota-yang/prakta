@@ -109,17 +109,22 @@ async def test_weekly_review_target_migration_preserves_owner_choice(
             "('sch-owner-target', 'owner', '0 10 * * 1', 'dm-owner'), "
             "('sch-other', 'other', '0 10 * * 1', '')"
         )
+        await conn.execute("UPDATE prakta.schedules SET message = '用 prakta-conversations 读对话'")
 
     applied = await db.migrate()
     assert applied[:2] == [105, 106]
     async with db.connection() as conn:
         rows = await conn.execute("SELECT id, target_session_id FROM prakta.schedules ORDER BY id")
         targets = {row[0]: row[1] for row in await rows.fetchall()}
+        rows = await conn.execute("SELECT id, message FROM prakta.schedules")
+        messages = {row[0]: row[1] for row in await rows.fetchall()}
     assert targets == {
         "sch-weekly-review": "dm-review",
         "sch-owner-target": "dm-owner",
         "sch-other": "",
     }
+    assert messages["sch-weekly-review"] == "用技能 prakta 读对话"
+    assert "prakta-conversations" in messages["sch-owner-target"]
 
 
 async def test_a_task_is_in_the_list_where_it_was_last_set_to_work(

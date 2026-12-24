@@ -71,9 +71,9 @@ async def test_the_reviewer_and_its_schedule_are_seeded_once(
     agents, schedules = await started(config)
     assert agents == ["main", "review"]
     soul = (config.data_dir / "agents" / "review" / "SOUL.md").read_text()
-    assert "name: 评审" in soul and "prakta-conversations" in soul and "只读的 Worker" in soul
+    assert "name: 评审" in soul and "技能 prakta" in soul and "只读的 Worker" in soul
     # So are the skills of Prakta itself, into the shared folder.
-    assert (config.data_dir / "skills" / "prakta-bots" / "SKILL.md").exists()
+    assert (config.data_dir / "skills" / "prakta" / "SKILL.md").exists()
     # Edits grounded in conversations with outsiders go through the owner.
     assert "--include-outsiders" in soul and "ask_owner" in soul
     [weekly] = schedules
@@ -81,7 +81,7 @@ async def test_the_reviewer_and_its_schedule_are_seeded_once(
     assert (weekly["cron"], weekly["kind"], weekly["enabled"]) == ("0 10 * * 1", "message", True)
     assert weekly["timezone"] == "Asia/Tokyo"
     assert weekly["session_id"] == "dm-review"
-    assert "prakta-conversations" in str(weekly["message"])
+    assert "技能 prakta" in str(weekly["message"])
 
     # Instructions nobody changed follow Prakta's; the owner's own stay.
     file = config.data_dir / "agents" / "review" / "SOUL.md"

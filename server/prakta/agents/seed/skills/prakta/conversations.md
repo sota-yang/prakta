@@ -1,7 +1,3 @@
----
-name: prakta-conversations
-description: 读过去的对话并整理记忆：按时间和 Bot 列出 Prakta 里的对话，再读其中一个；回看、整理 USER.md、项目记忆、每周评审、查「之前说过什么」时用。
----
 # 读过去的对话
 
 Prakta 里的每段对话（主对话、任务、群聊、私聊、自动化、Bot 之间）都能用 `prakta conversation` 列出来、
