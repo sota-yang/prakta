@@ -101,7 +101,7 @@ async def run_all(run: Any, answers: dict[str, str] | None = None) -> list[Worke
 
 async def test_check_reports_the_installed_version(machine: LocalMachine) -> None:
     result = await worker().check(machine)
-    assert result.installed and result.version == "1.2.5"
+    assert result.installed and result.version == "1.2.6"
     assert not (await worker(command="/nonexistent/noeta").check(machine)).installed
 
 
@@ -421,7 +421,7 @@ async def test_the_shipped_command_goes_before_an_installed_one(
     installed.write_text("#!/bin/sh\necho 9.9.9\n")
     installed.chmod(0o755)
     machine.base_env["PATH"] = f"{installed.parent}:/usr/bin:/bin"
-    assert (await worker(command="").check(machine)).version == "1.2.5"
+    assert (await worker(command="").check(machine)).version == "1.2.6"
     # Another machine does not have the shipped one.
     monkeypatch.setattr("prakta_plugin_noeta_worker.SHIPPED", str(tmp_path / "gone"))
     assert (await worker(command="").check(machine)).version == "9.9.9"

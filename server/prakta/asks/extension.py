@@ -215,7 +215,7 @@ class AsksExtension(Extension):
 
     async def after_tool(self, view: Any, call: Any, output: ToolOutput) -> ToolOutput:
         # The resumed AskUserQuestion result renders only the chosen labels;
-        # noeta 1.2.5 drops answer notes in validation, so append the draft.
+        # noeta 1.2.6 drops answer notes in validation, so append the draft.
         if getattr(call, "name", None) != ASK_USER_TOOL or output.park is not None:
             return output
         notes = _answer_notes(view, getattr(call, "id", None))
