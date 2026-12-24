@@ -289,14 +289,15 @@ class Setup(Facade):
                 await subject.put(subject_id, field["key"], field["was"])
             except Exception as exc:
                 state = await self._state(kind, subject_id)
-                for other in sorted(reversed([*done, field]), key=lambda f: _rank(f, "now")):
+                tried = [*done, field]
+                for other in sorted(reversed(tried), key=lambda f: _rank(f, "now")):
                     if _value(state, other["key"]) == other["now"]:
                         continue
                     try:
                         await subject.put(subject_id, other["key"], other["now"])
                     except Exception:
                         log.exception("setup: %s of %s is half undone", other["key"], subject_id)
-                subject.tidy(subject_id, [f["key"] for f in fields if f["now"] is None])
+                subject.tidy(subject_id, [f["key"] for f in tried if f["now"] is None])
                 raise CannotUndo("refused", f"无法恢复「{field['title']}」：{exc}") from exc
             done.append(field)
         subject.tidy(subject_id, [f["key"] for f in fields if f["was"] is None])

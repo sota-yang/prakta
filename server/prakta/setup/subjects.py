@@ -154,17 +154,16 @@ def _set_mode(file: Path, value: Mapping[str, Any]) -> None:
     file.chmod(mode | 0o111 if value["executable"] else mode & ~0o111)
 
 
-def _tidy(skills: Path, paths: Iterable[str]) -> None:
-    """No folder that ``paths`` were in stays with nothing in it. The history
-    of a cloned skill goes with its last file, not with the first one."""
+def _tidy(base: Path, paths: Iterable[str]) -> None:
+    """No folder that ``paths`` below ``base`` were in stays with nothing in it.
+    The history of a cloned skill goes with its last file, not with the first."""
     for path in paths:
-        for folder in (skills / path).parents:
-            if folder == skills:
-                break
+        above = [folder for folder in (base / path).parents if base in folder.parents]
+        if any(folder.is_symlink() for folder in above):
+            continue
+        for folder in above:
             if not folder.is_dir():
                 continue
-            if folder.is_symlink():
-                break
             if any(entry.name != ".git" for entry in folder.iterdir()):
                 break
             shutil.rmtree(folder)
@@ -520,8 +519,11 @@ class SkillSubject:
         if owner.startswith("plugin:"):
             return {}
         # What is behind a link is the skill as well. But when a turn puts one in
-        # the folder's place, the files seen after it are not what it changed.
-        link = os.readlink(folder) if folder.is_symlink() else None
+        # the folder's place, or higher up, the files seen after it are not what
+        # it changed.
+        root, there = self.agents.data_dir, Path(os.path.realpath(folder))
+        at_home = there == Path(os.path.realpath(root)) / folder.relative_to(root)
+        link = None if at_home else str(there)
         shown = f"指向 {link} 的链接" if link else "普通文件夹"
         out = {"link": part("文件夹", link, shown)}
         out |= {
@@ -551,8 +553,12 @@ class SkillSubject:
 
     def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
         owner, _, name = subject_id.partition(":")
-        paths = [f"{name}/{key[5:]}" for key in keys if key.startswith("file/")]
-        _tidy(self._skills(owner), paths)
+        paths = [key[5:] for key in keys if key.startswith("file/")]
+        folder = self._skills(owner) / name
+        if folder.is_symlink():
+            _tidy(folder, paths)
+        else:
+            _tidy(folder.parent, [f"{name}/{path}" for path in paths])
 
     async def about(self, subject_id: str) -> str:
         owner, name, folder = self._folder(subject_id)

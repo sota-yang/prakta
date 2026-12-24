@@ -429,7 +429,8 @@ async def test_a_skill_that_is_a_link_is_changed_and_put_back(
 
     async def act() -> None:
         (folder / "SKILL.md").write_text("# Coffee\n")
-        (folder / "new.md").write_text("new")
+        (folder / "new").mkdir()
+        (folder / "new" / "a.md").write_text("new")
 
     [change] = (await turn(world, subject, act, "改"))["changes"]
     undone = await undo(world, change)
@@ -440,7 +441,12 @@ async def test_a_skill_that_is_a_link_is_changed_and_put_back(
 
 @pytest.mark.parametrize(
     ("subject", "swapped"),
-    [("skill/shared:tea", "tea"), ("skill/main:tea", "tea"), ("bot/main", "")],
+    [
+        ("skill/shared:tea", "tea"),
+        ("skill/shared:tea", ""),
+        ("skill/main:tea", "tea"),
+        ("bot/main", ""),
+    ],
 )
 async def test_a_folder_a_turn_replaced_by_a_link_is_left_to_the_owner(
     world: dict[str, Any], subject: str, swapped: str
@@ -453,6 +459,8 @@ async def test_a_folder_a_turn_replaced_by_a_link_is_left_to_the_owner(
     for place, text in ((folder, "# Tea\n"), (own, "the owner's")):
         (place / file).parent.mkdir(parents=True, exist_ok=True)
         (place / file).write_text(text)
+        (place / file).with_name("ref").mkdir()
+    (folder / file).with_name("ref").joinpath("a.md").write_text("a")
 
     async def act() -> None:
         shutil.rmtree(folder)
@@ -462,6 +470,7 @@ async def test_a_folder_a_turn_replaced_by_a_link_is_left_to_the_owner(
     refused = await undo(world, change)
     assert refused.status_code == 409 and "链接" in refused.json()["error"]["message"]
     assert (own / file).read_text() == "the owner's" and folder.is_symlink()
+    assert (own / file).with_name("ref").is_dir()
 
 
 @pytest.mark.parametrize("subject", ["skill/shared:tea", "skill/main:tea"])
