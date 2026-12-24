@@ -11,7 +11,7 @@ branch: feat/readable-tasks
 
 Whoever opens a finished task sees what was asked, that work was done, who did
 it, and the answer. A read-only Worker runs any command that reads, and nothing
-it runs can write. A task runs for as long as anything in it does.
+it runs can write. A task runs for as long as a Worker or sub-agent of it does.
 
 ## Non-goals
 
@@ -40,14 +40,15 @@ similar product"):
 ## Decisions
 
 1. **The server says which message is an answer** (`SessionEntry.answer`, on a
-   reply of the conversation's own Bot or Worker): the last one before somebody
-   else speaks, one followed by nothing but the Bot's notes to its memory, and
-   any at length (a heading, a table, or 400 characters). A report or notice
-   that wakes the Bot goes on with the same round and starts no new one.
-2. **A result is what the last round ended with**: its last reply, with those
-   before it when nothing but notes to memory lies between, or when all that
-   came after a reply at length is a report or notice that woke the Bot. It
-   goes into the overview, the lists and the conversation that asked.
+   reply of the conversation's own Bot or Worker): what a turn ended with while
+   nobody the Bot gave work to was still at it, what leads to a question, any
+   reply at length (a heading, a table, or 400 characters), and the round's
+   result. Notes to memory and handing a file over do not come after it. A
+   report or notice that wakes the Bot goes on with the same round.
+2. **A result is what was said once everybody was back**, with what later wakes
+   added. A reply at length counts for more than a short one: the result starts
+   with it, also when it did not wait for the last to be back. It goes into the
+   overview, the lists and the conversation that asked.
 3. **One round, one line of work.** Everything but answers, questions, outputs
    and the card of the Workers is in it, reports and remarks too. A chat with
    others keeps every message. What the owner or a Bot tells a Worker after its
@@ -87,9 +88,10 @@ similar product"):
 - The two real tasks, shown by the new code, have their answer in the thread, in
   the overview and in the lists; the second counts as running until its
   sub-agents reported.
-- A read-only noeta Worker runs the 57 refused commands without a refusal,
-  except what needs the owner's services, and cannot create a file in its
-  folder, the repository or the home directory.
+- With a noeta from 1.2.7 on, a read-only noeta Worker runs the 57 refused
+  commands without a refusal, except what needs the network or the owner's
+  services, and cannot create a file in its folder, the repository or the home
+  directory. The pin moves when that noeta is released.
 - Both columns can be dragged, and keep their width after a reload.
 - `scripts/check.sh` is green.
 
@@ -111,3 +113,7 @@ similar product"):
   in its time zone, or half of its day is yesterday. Recorded on a shifted clock.
 - 2026-12-24: friction: a comparison of permissions left endless commands
   running, filled the disk and broke one write of the owner's instance.
+- 2026-12-24: review: revise. What a Bot said after a notice belonged to no
+  task (older than this change, and the second real task's very case); a short
+  final answer was hidden by a later wake; a stop took a message sent meanwhile
+  with it. Decisions 1 and 2 rewritten, each finding has a test.

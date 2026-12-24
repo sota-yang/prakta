@@ -31,7 +31,7 @@ function nowOf(entries: readonly SessionEntry[]): string {
  */
 export function WorkFold({ entries, sessionId, live, span, onOpen }: Work) {
   const [open, setOpen] = useState(false);
-  const summary = workSummary(doneIn(entries));
+  const summary = workSummary(doneIn(entries)) || entries.findLast((e) => e.kind === "note")?.text;
   return (
     <div className="fold">
       <button type="button" className={cx("work", live && "live")} aria-expanded={open} onClick={() => setOpen(!open)}>

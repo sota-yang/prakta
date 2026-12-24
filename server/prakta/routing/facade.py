@@ -1315,6 +1315,7 @@ class Routing(Facade):
         anything was under way."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
+            before = await store.last_delivery(conn, conversation_id)
         task_id = conv["current_task_id"]
         if not task_id:
             return False
@@ -1334,7 +1335,11 @@ class Routing(Facade):
             if not await self.noeta_host.stop_sub_agents(task_id, why):
                 return in_turn
             # Their ends woke the Bot; a turn not open yet does not hear a stop.
+            # One that a message came for meanwhile is not theirs, and goes on.
             while await self._mid_turn(conv):
+                async with self.db.transaction() as conn:
+                    if await store.last_delivery(conn, conversation_id) != before:
+                        break
                 await self.noeta_host.cancel(task_id, why, turn_only=True)
                 await asyncio.sleep(0.1)
         return True

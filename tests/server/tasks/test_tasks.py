@@ -405,6 +405,67 @@ async def test_a_late_report_does_not_displace_what_was_said_at_length(world: Wo
     assert [answer for _, answer in await answers(world, task_id)] == [False, True, True]
 
 
+async def test_what_is_said_once_all_are_back_stays_the_answer(world: World) -> None:
+    world.script(
+        "cs",
+        reply("", ("start_worker", {"brief": BRIEF})),
+        reply("在等它。"),
+        reply("两边一致，用退避。"),
+        reply("", ("Bash", {"command": "echo 核对"})),
+        reply("它又补了一句，不影响。"),
+    )
+    task_id = (await world.tasks.open("比一比", agent_id="cs"))["id"]
+    await world.settle()
+    [worker] = world.started
+    world.workers.emit(worker, {"type": "ended", "final_text": ""})
+    await world.hand_back(worker, "看完了")
+    await world.settle()
+    await world.hand_back(worker, "再补一句")
+    task = await finished(world, task_id)
+    assert task["result"] == "两边一致，用退避。\n\n它又补了一句，不影响。"
+    assert [answer for _, answer in await answers(world, task_id)] == [False, True, True]
+
+
+async def test_what_a_notice_leads_to_is_part_of_the_task(world: World, tmp_path: Path) -> None:
+    done = tmp_path / "done"
+    wait = f"until [ -e {done} ]; do sleep 0.05; done"
+    command = {"command": wait, "description": "跑测试", "run_in_background": True}
+    report = "## 结论\n\n全部通过。"
+    world.script("cs", reply("", ("Bash", command)), reply("在跑测试。"), reply(report))
+    task_id = (await world.tasks.open("跑一遍", agent_id="cs"))["id"]
+    await finished(world, task_id)
+    done.touch()
+    async with asyncio.timeout(20):
+        while len(await answers(world, task_id)) < 2:
+            await asyncio.sleep(0.05)
+    # Woken by a notice, which nobody sent, the turn is still the task's.
+    assert (await finished(world, task_id))["result"] == report
+
+
+async def test_what_a_worker_is_told_is_not_the_result(world: World) -> None:
+    world.script("cs", reply("", ("start_worker", {"brief": BRIEF})), reply("改好了，等测试。"))
+    task_id = (await world.tasks.open("修 502", agent_id="cs"))["id"]
+    await world.settle()
+    [worker] = world.started
+    told = {"type": "told", "text": "再补一个测试"}
+    world.workers.emit(worker, told, speaker={"kind": "agent", "id": "cs"})
+    world.workers.emit(worker, {"type": "ended", "final_text": "", "failure": "interrupted"})
+    await world.things.refresh(worker, "worker")
+    assert (await world.tasks.get(task_id))["result"] == "改好了，等测试。"
+
+
+async def test_an_answer_stays_one_when_another_bot_goes_on(world: World) -> None:
+    memory = world.host.memory_dir("cs")
+    note = {"file_path": f"{memory}/retry.md", "content": "重试要退避"}
+    world.script("cs", reply("重试太密，改成退避即可。", ("Write", note)), reply("已记下。"))
+    world.script("main", reply("接手了。"))
+    task_id = (await world.tasks.open("查 502", agent_id="cs"))["id"]
+    await finished(world, task_id)
+    await world.tasks.hand_over(task_id, "main")
+    await world.settle()
+    assert [answer for _, answer in await answers(world, task_id)] == [True, True, True]
+
+
 async def test_what_leads_to_a_question_is_read_with_it(world: World) -> None:
     question = {
         "question": "用哪种？",

@@ -205,11 +205,15 @@ async def sent_entry(api: Api, session_id: str, sent: str, before: set[str]) -> 
     }
 
 
-async def _bot_of(api: Api, conversation_id: str) -> dict[str, Any]:
-    """The Bot a conversation is with, as whoever asks a Worker for something."""
+async def _speaker_in(api: Api, conversation_id: str) -> dict[str, Any]:
+    """Who asks a Worker for something: the Bot a conversation is with, or the
+    Worker whose own it is."""
     try:
         conversation = await api.routing.conversation(conversation_id)
     except KeyError:
+        with contextlib.suppress(KeyError):
+            worker = await api.workers.get_session(conversation_id)
+            return {"kind": "worker", "id": worker["id"], "session_id": worker["id"]}
         raise ApiError(422, "invalid", f"conversation {conversation_id!r} does not exist") from None
     return {
         "kind": "agent",
@@ -408,7 +412,10 @@ def routes(api: Api) -> list[BaseRoute]:
         else:
             if session["status"] not in ("running", "waiting"):
                 raise ApiError(409, "not_running", "the session is not running")
-            await api.routing.stop_turn(session_id)
+            try:
+                await api.routing.stop_turn(session_id)
+            except TimeoutError:
+                raise ApiError(409, "still_running", "it has not stopped yet; try again") from None
         return ok(await session_view(api, session_id))
 
     async def mark_read(request: Request) -> Response:
@@ -446,7 +453,7 @@ def routes(api: Api) -> list[BaseRoute]:
         before = {e["id"] for e in await timeline(api, session_id)}
         if session["kind"] == "worker":
             sender = text(data, "conversation_id")
-            speaker = await _bot_of(api, sender) if sender else None
+            speaker = await _speaker_in(api, sender) if sender else None
             await api.workers.send(session_id, message, speaker=speaker)
         else:
             await api.routing.owner_message(message, conversation_id=session_id)

@@ -599,6 +599,11 @@ async def test_a_worker_shows_what_it_was_told_and_which_replies_are_answers(
         ({"type": "ended", "final_text": "补上了。"}, None),
         ({"type": "told", "text": "谢谢"}, {"kind": "owner", "id": "owner"}),
         ({"type": "told", "text": "请继续"}, {"kind": "system"}),
+        # Its report, a last tidying up, and a word that came just before the end.
+        ({"type": "said", "text": "都好了。"}, None),
+        (call, None),
+        ({"type": "told", "text": "辛苦"}, {"kind": "worker", "id": "w-own"}),
+        ({"type": "ended", "final_text": "都好了。"}, None),
     ):
         world.workers.emit("w-own", event, speaker=speaker)
     page = await world.sessions.entry_page("w-own")
@@ -615,6 +620,8 @@ async def test_a_worker_shows_what_it_was_told_and_which_replies_are_answers(
         ("Claude Code", "补上了。", True),
         ("你", "谢谢", None),
         ("Prakta", "请继续", None),
+        ("Claude Code", "都好了。", True),
+        ("Claude Code", "辛苦", None),
     ]
 
 

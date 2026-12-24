@@ -112,6 +112,10 @@ export function doneIn(entries: readonly SessionEntry[]): ToolCall[] {
   return [...handedOver.map((name): ToolCall => ({ name })), ...calls];
 }
 
+/** `已完成` of `Codex「修额度页」（quota）已完成。`: a Worker's report opens with who it was, and the title may hold brackets too. */
+export const endedHow = (line: string): string =>
+  line.match(/^[^「（]*(?:「.*」)?（[^（）]*）(.+?)。?$/)?.[1] ?? line.replace(/。$/, "");
+
 interface WorkStep {
   id: string;
   /** What the agent said it was about to do, else the calls in words. */

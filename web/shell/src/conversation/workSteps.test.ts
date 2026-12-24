@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { SessionEntry, ToolCall } from "../api/types";
-import { doneIn, nowText, stepText, workKind, workSteps, workSummary } from "./workSteps";
+import { doneIn, endedHow, nowText, stepText, workKind, workSteps, workSummary } from "./workSteps";
 
 const call = (name: string, arg = "", over: Partial<ToolCall> = {}): ToolCall => ({ name, arg, ...over }) as ToolCall;
 const tool = (id: string, ...tools: ToolCall[]): SessionEntry => ({ id, kind: "tool", tools }) as unknown as SessionEntry;
@@ -55,4 +55,10 @@ test("a stretch counts what was handed over and back, and not what Prakta refuse
   const refused = call("start_worker", "", { status: "error" });
   const started = [tool("t", refused, call("start_worker"), call("send_message")), hand("h", "spawn")];
   expect(workSummary(doneIn(started))).toBe("派 1 个 Worker、发 1 条消息");
+});
+
+test("how a Worker ended, out of the line its report opens with", () => {
+  expect(endedHow("Codex「修额度页（重置时间）」（quota）已完成。")).toBe("已完成");
+  expect(endedHow("Claude Code（fix-502）已停止：超时（30 秒）。")).toBe("已停止：超时（30 秒）");
+  expect(endedHow("没有这样开头。")).toBe("没有这样开头");
 });

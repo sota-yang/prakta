@@ -26,7 +26,7 @@ from prakta.routing import without_notes
 from prakta.things import Cause, Start
 from prakta.workers import WORKER_TAIL
 
-from .answers import OPENS, REPLY, WAKES
+from .answers import ENDED, FINAL, OPENS, REPLY, WAKES
 
 OWNER: dict[str, Any] = {"kind": "owner", "id": "owner", "name": "你"}
 SYSTEM: dict[str, Any] = {"kind": "system", "id": "system", "name": "Prakta"}
@@ -426,7 +426,10 @@ class ConversationTimeline:
         self._close_card(turn)
         if not turn.open:
             turn.open = True
-            turn.cause = self.conv.causes.get((task_id, int(says[0].get("seq") or 0)))
+            cause = self.conv.causes.get((task_id, int(says[0].get("seq") or 0)))
+            # A notice comes from nobody: the turn it opens goes on with the last one's cause.
+            if cause is not None or not _is_notice(says[0]):
+                turn.cause = cause
         for item in says:
             seq = int(item.get("seq") or 0)
             message = (item.get("body") or {}).get("message") or {}
@@ -448,8 +451,10 @@ class ConversationTimeline:
     ) -> None:
         text = without_notes(text)
         if text.startswith(NOTICE_GUARD):
-            note = self._note(turn, at, _background_note(text), icon="clock")
+            said, ended = _background_note(text)
+            note = self._note(turn, at, said, icon="clock")
             note.entry["side_talk"] = note.extra[WAKES] = True
+            note.extra[ENDED] = ended
             return
         kind = cause.kind if cause else str((delivery or {}).get("cause_kind") or "")
         speaker = (delivery or {}).get("speaker") or (cause.speaker if cause else None)
@@ -741,17 +746,21 @@ class ConversationTimeline:
         )
 
 
-def _background_note(notice: str) -> str:
+def _is_notice(item: Mapping[str, Any]) -> bool:
+    message = (item.get("body") or {}).get("message") or {}
+    return without_notes(_text_of(message)).startswith(NOTICE_GUARD)
+
+
+def _background_note(notice: str) -> tuple[str, str]:
     """noeta's notice to the agent that what it left running ended or
-    has something to say, in a line for the owner."""
+    has something to say, in a line for the owner; and the title of what ended."""
     said = {tag: html.unescape(body) for tag, body in _NOTICE_FIELD.findall(notice)}
     summary = said.get("summary", "")
     named = re.search(r'"(.+)"', summary)
     what = f"后台任务「{named.group(1)}」" if named else "后台任务"
-    return {
-        "completed": f"{what}已完成",
-        "": f"{what}有新消息",
-    }.get(said.get("status", ""), f"{what}未完成")
+    status = said.get("status", "")
+    line = {"completed": f"{what}已完成", "": f"{what}有新消息"}.get(status, f"{what}未完成")
+    return line, named.group(1) if named and status else ""
 
 
 def ask_extra(ask: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -772,8 +781,12 @@ class WorkerContext:
     start: Start | None
     starter: dict[str, Any] | None
     asks: Sequence[Mapping[str, Any]]
-    #: Who a Bot is, by its id.
-    bot: Callable[[str], dict[str, Any]] = lambda agent_id: {"kind": "agent", "id": agent_id}
+    #: Who told it something, from what the log keeps of them.
+    who: Callable[[Mapping[str, Any]], dict[str, Any]] = dict
+
+
+def _repeats(item: Item, text: str) -> bool:
+    return bool(item.extra.get(REPLY)) and str(item.entry["text"]).strip() == text.strip()
 
 
 def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) -> list[Item]:
@@ -800,7 +813,6 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
     #: Where the runs after the first begin.
     runs: list[int] = []
     card: Item | None = None
-    said: Item | None = None
     calls: dict[str, dict[str, Any]] = {}
     for record in records:
         event = record.get("event")
@@ -811,25 +823,26 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
         kind = event.get("type")
         if kind == "said" and not event.get("partial") and str(event.get("text") or "").strip():
             card = None
-            said = Item(
-                {
-                    "speaker": ctx.actor,
-                    "kind": "message",
-                    "text": event["text"],
-                    "side_talk": False,
-                },
-                at,
-                extra={REPLY: True},
+            items.append(
+                Item(
+                    {
+                        "speaker": ctx.actor,
+                        "kind": "message",
+                        "text": event["text"],
+                        "side_talk": False,
+                    },
+                    at,
+                    extra={REPLY: True},
+                )
             )
-            items.append(said)
         elif kind == "told":
-            card = said = None
+            card = None
             by = as_dict(record.get("speaker"))
             entry = {"speaker": dict(OWNER), "kind": "message", "side_talk": False}
-            if by.get("kind") == "agent":
-                entry["speaker"] = ctx.bot(str(by.get("id") or ""))
-            elif by.get("kind") == "system":
+            if by.get("kind") == "system":
                 entry = {"speaker": dict(SYSTEM), "kind": "note"}
+            elif by.get("kind") in ("agent", "worker"):
+                entry["speaker"] = ctx.who(by)
             items.append(Item({**entry, "text": event["text"]}, at, extra={OPENS: True}))
         elif kind == "thought" and not event.get("partial"):
             text = str(event.get("text") or "").strip()
@@ -904,8 +917,11 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                 if isinstance(r, dict)
             ]
             text = str(event.get("final_text") or "") or "。".join(r["text"] for r in report)
-            # The engines' final text repeats the reply they last said.
-            if said is not None and text.strip() == str(said.entry["text"]).strip():
+            # The engines' final text repeats a reply, mostly the one they last said.
+            since = runs[-1] if runs else 0
+            said = next((i for i in reversed(items[since:]) if _repeats(i, text)), None)
+            if said is not None:
+                said.extra[FINAL] = True
                 if report:
                     said.entry["report"] = report
             elif text:
@@ -913,7 +929,6 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                 if report:
                     final["report"] = report
                 items.append(Item(final, at, extra={REPLY: True}))
-            said = None
             if event.get("failure"):
                 items.append(
                     Item(

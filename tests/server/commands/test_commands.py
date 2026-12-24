@@ -282,6 +282,8 @@ async def test_a_worker_is_answered(world: dict[str, Any], typed: Type) -> None:
     await until(lambda: asyncio.sleep(0, len(run.answers) == 3))
     assert "2" in run.answers[2][1] and "5 次" not in run.answers[2][1]
     assert "answered" not in (await typed(f"worker send {id} --text '再加个测试'")).text
+    # A Worker may type it as well.
+    assert f"sent to {id}" in (await typed(f"worker send {id} --text 好", conversation=id)).text
 
 
 async def test_several_questions_are_answered_one_by_one(

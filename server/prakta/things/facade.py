@@ -789,6 +789,8 @@ class Things(Facade):
 
 
 def _said(item: TimelineEntry) -> bool:
+    if item.extra.get("opens"):  # said to it, not by it
+        return False
     entry = item.entry
     speaker = entry.get("speaker") or {}
     return (

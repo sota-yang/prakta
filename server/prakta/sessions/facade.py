@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 import logging
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, tzinfo
 from typing import Any
@@ -33,7 +33,7 @@ from prakta.things import Participant, Things, TimelineEntry
 from prakta.usage import Usage
 from prakta.workers import Workers
 
-from .answers import mark_answers, only_touches
+from .answers import mark_answers, only_keeps
 from .normalize import (
     OWNER,
     Conversation,
@@ -296,6 +296,13 @@ class Sessions(Facade):
     def _worker_actor(self, ctx: _Context, worker: str) -> dict[str, Any]:
         name, icon = ctx.worker_names.get(worker, (worker, worker))
         return {"kind": "worker", "id": worker, "name": name, "icon": icon}
+
+    def _teller(self, ctx: _Context, by: Mapping[str, Any]) -> dict[str, Any]:
+        """Who told a Worker something: a Bot, or another Worker."""
+        who = str(by.get("id") or "")
+        if by.get("kind") == "agent":
+            return self._agent_actor(ctx, who)
+        return self._worker_actor(ctx, str((ctx.workers.get(who) or {}).get("worker") or who))
 
     async def _task(self, task_id: str) -> Any:
         if not task_id:
@@ -778,7 +785,7 @@ class Sessions(Facade):
                     start=start,
                     starter=starter,
                     asks=await self.asks.rows(session_id=session_id),
-                    bot=lambda agent_id: self._agent_actor(ctx, agent_id),
+                    who=lambda by: self._teller(ctx, by),
                 ),
                 records,
             )
@@ -819,6 +826,7 @@ class Sessions(Facade):
                 outputs=await self._handed_over(ctx, str(conv["id"])),
             )
         )
+        memories = []
         for task_id in self._segments(conv):
             try:
                 events = await self.noeta_host.events(task_id)
@@ -828,11 +836,12 @@ class Sessions(Facade):
             # A conversation handed over keeps showing who said what.
             timeline.agent = self._agent_actor(ctx, spoke)
             timeline.fold(task_id, events)
+            if (memory := self.noeta_host.memory_dir(spoke)) is not None:
+                memories.append(memory)
         items = timeline.finish()
-        memory = self.noeta_host.memory_dir(agent_id)
         mark_answers(
             items,
-            is_note=lambda item: memory is not None and only_touches(item, memory),
+            is_note=lambda item: only_keeps(item, memories),
             shown=conv.get("place_kind") not in SENT_PLACES,
         )
         return number(conv["id"], items)
