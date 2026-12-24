@@ -29,7 +29,6 @@ def _queue(seed: Seed, task: dict[str, Any]) -> None:
             s for s in seed.world["worker_sessions"] if s["id"] == task["worker_session"]
         )
         worker = seed.workers[str(session["worker"])]
-        worker.release(str(session["id"]))
         start = {
             "worker": worker.name,
             "project": seed.real(str(session["project_id"])),
@@ -59,6 +58,23 @@ async def _settled(seed: Seed, task_id: str) -> None:
         await asyncio.sleep(0.05)
 
 
+async def _report(seed: Seed, task_id: str, demo_id: str) -> None:
+    """Let the task's Worker report once its Bot has said what it says first;
+    else the report now and then came before that, and the task's result was
+    not the report."""
+    session = next(s for s in seed.world["worker_sessions"] if s["id"] == demo_id)
+    worker = seed.workers[str(session["worker"])]
+    deadline = time.monotonic() + SETTLE_TIMEOUT
+    while (
+        demo_id not in [run.session_id for run in worker.runs]
+        or (await seed.container.sessions.get(task_id))["status"] != "idle"
+    ):
+        if MODEL.errors or time.monotonic() > deadline:
+            raise RuntimeError(f"task {task_id} started no Worker: {MODEL.errors}")
+        await asyncio.sleep(0.05)
+    worker.release(demo_id)
+
+
 async def _bytes(text: str) -> AsyncIterator[bytes]:
     yield text.encode()
 
@@ -79,6 +95,8 @@ async def seed(seed: Seed) -> None:
             )
             task_id = str(opened["id"])
             seed.ids[str(task["id"])] = task_id
+            if task.get("worker_session"):
+                await _report(seed, task_id, str(task["worker_session"]))
             await _settled(seed, task_id)
             if output := task.get("output"):
                 await seed.container.outputs.add(

@@ -22,6 +22,8 @@ async def test_tasks_show_every_state_with_what_came_out(live_seed: Seed) -> Non
     assert (feedback["state"], feedback["seen"]) == ("done", True)
     assert (traffic["state"], traffic["seen"]) == ("done", False)
     assert quota["state"] == "waiting"
+    # The Worker's report, which came after what the Bot said on its own.
+    assert str(quota["result"]).startswith("**做了**")
 
     [report] = await container.outputs.of_session(live_seed.real("k-feedback"))
     [page] = await container.outputs.of_session(live_seed.real("k-traffic"))
