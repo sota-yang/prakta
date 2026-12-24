@@ -92,7 +92,7 @@ line says about itself.
 - [x] Second set of Worker tools and its approvals gone, demo moved over
 - [x] Prompts, skills, seeded texts, setup guides, plugin prompts; `prakta` on the PATH
 - [x] Old modules gone, tests moved, docs and `CONTEXT.md`
-- [ ] Gates, fresh-context review, trial instance
+- [x] Gates, fresh-context review, trial instance
 
 ## Acceptance criteria
 
