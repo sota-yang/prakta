@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-23
 owner: initxy
 branch: guided-setup
@@ -158,3 +158,6 @@ of terms.
   waiting, a message to a waiting Worker leaves it waiting, a stopped one no longer gives stderr as
   its reason, and the shipped noeta goes before an older installed one. The ring of the open
   conversation turns.
+- 2026-12-24: two more reviews of the answering ended in "mergeable". What they found: a refusal lost
+  while the machine was offline, two answers racing, and a read-only run that never ended after a
+  restart; all mended with a test. The owner agreed to merge and deploy.
