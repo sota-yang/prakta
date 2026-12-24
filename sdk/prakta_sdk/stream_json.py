@@ -60,6 +60,11 @@ Dialect = Literal["claude", "noeta"]
 
 #: Answers to a permission ask that deny it; anything else allows.
 DENY_WORDS = frozenset({"deny", "denied", "no", "reject", "decline", "cancel"})
+#: What a read-only run is told about a call it would need permission for.
+ONLY_READS = (
+    "This run only reads, and nobody is asked to allow more. Use Read, Grep or Glob, or a "
+    "command that only reads. If the work cannot be done that way, say so in your report."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -543,6 +548,10 @@ class StreamJsonClient(BufferedRun):
                 tool_name=tool,
                 arg=arg,
             )
+        elif self._spec is not None and self._spec.permission_mode == "plan":
+            with contextlib.suppress(RuntimeError):
+                await self.answer_control(request_id, ControlAnswer("deny", message=ONLY_READS))
+            return
         else:
             asked = Asked(
                 ask_id=request_id,
@@ -598,7 +607,8 @@ class StreamJsonClient(BufferedRun):
             return replace(ended, exit_code=code)
         failure: EndedFailure = "interrupted" if self._stopping else "error"
         detail = "\n".join(self._stderr).strip()
-        message = detail or ("stopped" if self._stopping else f"exited with code {code}")
+        # What it printed on the way is no reason when it was stopped.
+        message = "stopped" if self._stopping else detail or f"exited with code {code}"
         if failure == "error":
             failure = classify_text(detail) or "error"
         return Ended(failure=failure, message=message, exit_code=code)

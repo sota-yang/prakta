@@ -131,6 +131,22 @@ async def test_interrupt_while_streaming(machine: LocalMachine, tmp_path: Path) 
     assert ended.exit_code == 1
 
 
+async def test_a_stopped_run_does_not_give_its_warnings_as_the_reason(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    noisy = "echo 'unknown model: a window is assumed' >&2; sleep 30"
+    client = StreamJsonClient(machine)
+    await client.start(
+        StreamSpec(argv=("sh", "-c", noisy, "sh"), cwd=str(tmp_path), permission_mode="auto")
+    )
+    await asyncio.sleep(0.3)
+    client._stop_wait = 0.1
+    await asyncio.wait_for(client.stop(grace=1), 20)
+    ended = (await run_to_end(client))[-1]
+    assert isinstance(ended, Ended)
+    assert (ended.failure, ended.message) == ("interrupted", "stopped")
+
+
 async def test_stop_while_permission_prompt_open(machine: LocalMachine, tmp_path: Path) -> None:
     client = StreamJsonClient(machine)
     await client.start(spec("cc-interrupt-prompt", tmp_path, prompt="write hello"))

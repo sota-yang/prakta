@@ -215,6 +215,35 @@ async def test_read_only_uses_plan_mode(machine: LocalMachine, tmp_path: Path) -
     assert extra[extra.index("--disallowedTools") + 1].endswith("ExitPlanMode")
 
 
+async def test_a_read_only_run_is_told_no_instead_of_waiting(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    script(
+        tmp_path,
+        {"calls": [{"name": "Bash", "input": {"command": "python3 -c 1", "description": "x"}}]},
+        {"text": "Read what I could."},
+    )
+    run = await worker().start(
+        machine, str(tmp_path), "review", model="", effort=None, read_only=True
+    )
+    events = await run_all(run)
+    assert not any(isinstance(e, Asked) for e in events)
+    [refused] = [e for e in events if isinstance(e, Tool) and e.phase == "end"]
+    assert refused.is_error and "This run only reads" in refused.result
+    assert isinstance(events[-1], Ended) and events[-1].final_text == "Read what I could."
+
+
+async def test_its_home_is_closed_to_others(machine: LocalMachine, tmp_path: Path) -> None:
+    home = tmp_path / "noeta-home"
+    home.mkdir(mode=0o775)
+    script(tmp_path, {"text": "ok"})
+    run = await worker(home=str(home)).start(
+        machine, str(tmp_path), "hi", model="", effort=None, read_only=False
+    )
+    await run_all(run)
+    assert home.stat().st_mode & 0o777 == 0o700
+
+
 async def test_stop_interrupts_the_turn(machine: LocalMachine, tmp_path: Path) -> None:
     script(tmp_path, {"text": "slow", "sleep": 30})
     run = await worker().start(
@@ -384,14 +413,18 @@ async def test_a_source_in_the_plugins_settings_goes_first(machine: LocalMachine
     assert [m.id for m in (await engine.check(machine)).models] == ["mine", "relay:big"]
 
 
-async def test_the_shipped_command_serves_where_none_is_installed(
-    machine: LocalMachine, tmp_path: Path
+async def test_the_shipped_command_goes_before_an_installed_one(
+    machine: LocalMachine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    shipped = await worker(command="").check(machine)
-    assert shipped.installed and shipped.version == "1.2.5"
     installed = tmp_path / "bin" / "noeta"
     installed.parent.mkdir()
     installed.write_text("#!/bin/sh\necho 9.9.9\n")
     installed.chmod(0o755)
     machine.base_env["PATH"] = f"{installed.parent}:/usr/bin:/bin"
+    assert (await worker(command="").check(machine)).version == "1.2.5"
+    # Another machine does not have the shipped one.
+    monkeypatch.setattr("prakta_plugin_noeta_worker.SHIPPED", str(tmp_path / "gone"))
     assert (await worker(command="").check(machine)).version == "9.9.9"
+    machine.base_env["PATH"] = "/usr/bin:/bin"
+    missing = await worker(command="").check(machine)
+    assert not missing.installed and missing.detail == "没有找到 noeta 命令"

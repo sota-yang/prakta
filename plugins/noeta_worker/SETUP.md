@@ -4,8 +4,8 @@
 
 ## 需要什么
 
-什么都不用填。noeta 使用 Prakta 里已连接的模型：每次运行时取所选模型的地址、API Key 和接口协议。`noeta` 命令没有
-安装时，Prakta 所在的机器用自带的那一个。
+什么都不用填。noeta 使用 Prakta 里已连接的模型：每次运行时取所选模型的地址、API Key 和接口协议。Prakta 所在的
+机器用自带的 `noeta`，不管另外装没装。
 
 ## 先自己查
 
@@ -32,7 +32,7 @@ $P plugin connect noeta_worker
 - `model`：默认模型。留空时用 Prakta 的默认模型；也可以填已连接模型的 id 或名字。
 - `effort`：推理强度，`low` 到 `max`，留空由模型决定。
 - `permission_mode`：`auto`（默认）、`default`（修改前确认）、`acceptEdits`（自动接受编辑）。
-- `command`：指定某一个 noeta 时填，留空自动查找。
+- `command`：指定某一个 noeta 时填，留空用自带的。
 
 ## 怎样算成功
 

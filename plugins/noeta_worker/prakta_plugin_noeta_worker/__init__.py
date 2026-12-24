@@ -53,14 +53,13 @@ DEFAULTS: dict[str, str] = {
 SCRUB = (
     "for v in $(env | awk -F= '/^(CLAUDE|ANTHROPIC_)[A-Za-z0-9_]*=/{print $1}'); do "
     'case " $PRAKTA_KEEP " in *" $v "*) ;; *) unset "$v" ;; esac; done; '
+    # Its home holds conversations; a file written into it first left it open to others.
+    '[ -d "$NOETA_HOME" ] && chmod 700 "$NOETA_HOME"; '
     'unset PRAKTA_KEEP; exec "$@"'
 )
-#: Puts the noeta on the PATH in front of the arguments, else the one named
-#: first: the copy that ships with Prakta, for the machine Prakta runs on.
-FIND = (
-    "shipped=$1; shift; if command -v noeta >/dev/null 2>&1; "
-    'then set -- noeta "$@"; else set -- "$shipped" "$@"; fi; '
-)
+#: Puts a noeta in front of the arguments: the one named first, the copy that
+#: ships with Prakta and is only on its own machine, else the one on the PATH.
+FIND = 'shipped=$1; shift; [ -x "$shipped" ] || shipped=noeta; set -- "$shipped" "$@"; '
 SHIPPED = str(Path(sys.executable).with_name("noeta"))
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
