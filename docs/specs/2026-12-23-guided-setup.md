@@ -67,7 +67,7 @@ of terms.
 7. **noeta uses Prakta's models.** `PluginContext.models()` gives the connected
    model sources; the noeta engine offers those models and passes address, key
    and format of the one picked. On the server's machine it runs the command
-   that ships with Prakta when none is installed.
+   that ships with Prakta, elsewhere the installed one.
 8. **What needs no account is on from the start**: model relay, noeta, memory
    tidy, slides and PDF. Everything else ships off. The relay is
    set up under 设置 → 模型.

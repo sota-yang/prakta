@@ -915,7 +915,7 @@ class Workers(Facade):
             raise ValueError(NEVER_STARTED)
         await active.run.say(text)
         async with self.db.transaction() as conn:
-            current = await store.get_session(conn, active.id)
+            current = await store.get_session(conn, active.id, lock=True)
             active.row = await store.update_session(
                 conn,
                 active.id,
@@ -963,7 +963,7 @@ class Workers(Facade):
             raise KeyError(f"no open ask {ask_id!r} on {run_id}")
         await active.run.answer(ask_id, answer)
         async with self.db.transaction() as conn:
-            current = await store.get_session(conn, active.id)
+            current = await store.get_session(conn, active.id, lock=True)
             asks = {k: v for k, v in (current["open_asks"] or {}).items() if k != ask_id}
             active.row = await store.update_session(
                 conn,
@@ -1372,11 +1372,7 @@ class Workers(Facade):
             changes["engine_state"] = state
         if active.run.session_id and active.run.session_id != active.row["engine_session_id"]:
             changes["engine_session_id"] = active.run.session_id
-        if isinstance(event, Asked):
-            asks = dict(active.row.get("open_asks") or {})
-            asks[event.ask_id] = payload
-            changes.update(open_asks=asks, state="waiting")
-        elif isinstance(event, Ended):
+        if isinstance(event, Ended):
             changes.update(
                 state=_state_after(event, bool(active.row.get("stop_requested"))),
                 final_text=event.final_text,
@@ -1404,6 +1400,11 @@ class Workers(Facade):
                 # run side effects (asks, usage, hand-back) a second time.
                 return
             before = active.row["state"]
+            if isinstance(event, Asked):
+                # An answer to an earlier ask may be on its way.
+                current = await store.get_session(conn, active.id, lock=True)
+                asks = {**(current["open_asks"] or {}), event.ask_id: payload}
+                changes.update(open_asks=asks, state="waiting")
             active.row = await store.update_session(conn, active.id, **changes)
             await self.live.publish(
                 conn, topic, "append", {"seq": seq, "at": at.isoformat(), "event": payload}

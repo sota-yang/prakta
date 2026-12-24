@@ -228,6 +228,24 @@ async def test_a_message_does_not_answer_what_a_worker_waits_for(world: World) -
     await workers.stop(session_id)
 
 
+async def test_a_message_sees_an_answer_given_at_the_same_moment(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", branch="main", prompt="ask")
+    await wait_state(world, workers, session_id, "waiting")
+    async with workers.db.transaction() as conn:
+        await conn.execute(
+            "UPDATE prakta.worker_sessions SET open_asks = '{}', state = 'running' WHERE id = %s",
+            (session_id,),
+        )
+        sending = asyncio.create_task(workers.send(session_id, "quickly please"))
+        await asyncio.sleep(0.3)
+    await sending
+    session = await workers.get_session(session_id)
+    assert (session["state"], session["open_asks"]) == ("running", [])
+    await workers.stop(session_id)
+
+
 async def test_failure_is_recorded_and_reported(world: World) -> None:
     workers = world.workers()
     world.worker.queue.append(transcript("cc-error-429"))

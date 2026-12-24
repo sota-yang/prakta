@@ -60,7 +60,11 @@ Dialect = Literal["claude", "noeta"]
 
 #: Answers to a permission ask that deny it; anything else allows.
 DENY_WORDS = frozenset({"deny", "denied", "no", "reject", "decline", "cancel"})
-#: What a read-only run is told about a call it would need permission for.
+#: The code of a machine's error about a process that has ended (``schemas/machine.yaml``).
+PROCESS_GONE = "process_dead"
+#: Tools that only read. An engine asks before it uses them outside its directory.
+READS = frozenset({"Read", "Grep", "Glob", "LS", "NotebookRead"})
+#: What a read-only run is told about any other call it would need permission for.
 ONLY_READS = (
     "This run only reads, and nobody is asked to allow more. Use Read, Grep or Glob, or a "
     "command that only reads. If the work cannot be done that way, say so in your report."
@@ -325,20 +329,7 @@ class StreamJsonClient(BufferedRun):
     async def answer_control(self, request_id: str, answer: ControlAnswer) -> None:
         """Reply to a ``can_use_tool`` request."""
         ask = self._asks.pop(request_id, {})
-        if answer.behavior == "allow":
-            source = answer.updated_input if answer.updated_input is not None else ask.get("input")
-            updated = dict(source or {})
-            if answer.answers:
-                updated["answers"] = dict(answer.answers)
-            body: dict[str, Any] = {"behavior": "allow", "updatedInput": updated}
-        else:
-            body = {"behavior": "deny", "message": answer.message or "Denied."}
-        await self._write(
-            {
-                "type": "control_response",
-                "response": {"subtype": "success", "request_id": request_id, "response": body},
-            }
-        )
+        await self._write(_control_response(request_id, answer, ask.get("input")))
 
     async def interrupt(self) -> None:
         """Ask the engine to stop the current turn (it stays usable)."""
@@ -523,17 +514,16 @@ class StreamJsonClient(BufferedRun):
         request_id = str(msg.get("request_id") or "")
         request = msg.get("request") or {}
         if request.get("subtype") != "can_use_tool":
-            with contextlib.suppress(RuntimeError):
-                await self._write(
-                    {
-                        "type": "control_response",
-                        "response": {
-                            "subtype": "error",
-                            "request_id": request_id,
-                            "error": f"Unsupported control request: {request.get('subtype')}",
-                        },
-                    }
-                )
+            await self._reply_at_once(
+                {
+                    "type": "control_response",
+                    "response": {
+                        "subtype": "error",
+                        "request_id": request_id,
+                        "error": f"Unsupported control request: {request.get('subtype')}",
+                    },
+                }
+            )
             return
         tool = str(request.get("tool_name") or "")
         raw_input = request.get("input")
@@ -548,11 +538,14 @@ class StreamJsonClient(BufferedRun):
                 tool_name=tool,
                 arg=arg,
             )
-        elif self._spec is not None and self._spec.permission_mode == "plan":
-            with contextlib.suppress(RuntimeError):
-                await self.answer_control(request_id, ControlAnswer("deny", message=ONLY_READS))
-            return
         else:
+            if self._spec is not None and self._spec.permission_mode == "plan":
+                if tool in READS:
+                    decided = ControlAnswer("allow")
+                else:
+                    decided = ControlAnswer("deny", message=ONLY_READS)
+                if await self._reply_at_once(_control_response(request_id, decided, arg)):
+                    return
             asked = Asked(
                 ask_id=request_id,
                 kind="permission",
@@ -562,6 +555,21 @@ class StreamJsonClient(BufferedRun):
             )
         self._asks[request_id] = {"tool_name": tool, "input": arg, "kind": asked.kind}
         self._emit(asked)
+
+    async def _reply_at_once(self, payload: dict[str, Any]) -> bool:
+        """Answer the engine without asking anybody. False when it still waits
+        for an answer (its machine is away); one that is gone or takes no more
+        input waits for nothing, and what it printed is read on."""
+        if self._process is None or self._stdin_closed:
+            return True
+        try:
+            await self._write(payload)
+        except Exception as exc:  # noqa: BLE001 -- a machine raises errors of its own
+            if getattr(exc, "code", "") == PROCESS_GONE:
+                return True
+            log.warning("stream-json: answering %s failed: %s", self.process_id, exc)
+            return False
+        return True
 
     async def _on_result(self, msg: dict[str, Any]) -> None:
         self._flush_usage()
@@ -615,6 +623,23 @@ class StreamJsonClient(BufferedRun):
 
 
 # -- translation helpers -------------------------------------------------------
+
+
+def _control_response(
+    request_id: str, answer: ControlAnswer, asked: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """The reply to a ``can_use_tool`` request made with the input ``asked``."""
+    if answer.behavior == "allow":
+        updated = dict((asked if answer.updated_input is None else answer.updated_input) or {})
+        if answer.answers:
+            updated["answers"] = dict(answer.answers)
+        body: dict[str, Any] = {"behavior": "allow", "updatedInput": updated}
+    else:
+        body = {"behavior": "deny", "message": answer.message or "Denied."}
+    return {
+        "type": "control_response",
+        "response": {"subtype": "success", "request_id": request_id, "response": body},
+    }
 
 
 def classify_text(text: str) -> EndedFailure | None:

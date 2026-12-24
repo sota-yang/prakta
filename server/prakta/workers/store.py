@@ -48,12 +48,12 @@ async def update_session(conn: AsyncConnection[Any], session_id: str, **changes:
     return row
 
 
-async def get_session(conn: AsyncConnection[Any], session_id: str) -> Row:
+async def get_session(conn: AsyncConnection[Any], session_id: str, *, lock: bool = False) -> Row:
+    """The session; ``lock`` keeps others from changing it until the
+    transaction ends."""
+    query = "SELECT * FROM prakta.worker_sessions WHERE id = %s OR run_id = %s"
     cur = conn.cursor(row_factory=dict_row)
-    await cur.execute(
-        "SELECT * FROM prakta.worker_sessions WHERE id = %s OR run_id = %s",
-        (session_id, session_id),
-    )
+    await cur.execute(query + " FOR UPDATE" if lock else query, (session_id, session_id))
     row = await cur.fetchone()
     if row is None:
         raise KeyError(f"no worker session {session_id}")

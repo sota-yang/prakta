@@ -147,6 +147,81 @@ async def test_a_stopped_run_does_not_give_its_warnings_as_the_reason(
     assert (ended.failure, ended.message) == ("interrupted", "stopped")
 
 
+async def asking(tool: str, machine: LocalMachine, tmp_path: Path) -> StreamJsonClient:
+    """A read-only run whose engine asks to use ``tool``, keeps the reply in
+    ``reply`` and then reports."""
+    request = {"subtype": "can_use_tool", "tool_name": tool, "input": {"file_path": "/elsewhere"}}
+    asked = json.dumps({"type": "control_request", "request_id": "r1", "request": request})
+    result = json.dumps({"type": "result", "subtype": "success", "result": "the report"})
+    engine = (
+        f"read prompt; sleep 0.3; echo '{asked}'; read reply; "
+        f"echo \"$reply\" >reply; echo '{result}'"
+    )
+    client = StreamJsonClient(machine)
+    await client.start(
+        StreamSpec(
+            argv=("sh", "-c", engine, "sh"),
+            cwd=str(tmp_path),
+            prompt="look",
+            permission_mode="plan",
+        )
+    )
+    return client
+
+
+async def test_a_read_only_run_reads_wherever_it_likes(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    for tool, behavior in (("Read", "allow"), ("Write", "deny")):
+        client = await asking(tool, machine, tmp_path)
+        events = await run_to_end(client)
+        assert not any(isinstance(e, Asked) for e in events)
+        reply = json.loads((tmp_path / "reply").read_text())["response"]["response"]
+        assert reply["behavior"] == behavior
+        if behavior == "allow":
+            assert reply["updatedInput"] == {"file_path": "/elsewhere"}
+
+
+async def test_a_refusal_that_does_not_arrive_becomes_a_question(
+    machine: LocalMachine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = await asking("Write", machine, tmp_path)
+
+    async def away(data: bytes | str) -> None:
+        raise RuntimeError("the machine is offline")
+
+    assert client._process is not None
+    with monkeypatch.context() as offline:
+        offline.setattr(client._process, "write", away)
+        asked = (await asyncio.wait_for(collect(client, until=Asked), 20))[-1]
+    assert isinstance(asked, Asked)
+    await client.answer(asked.ask_id, "deny")
+    ended = (await run_to_end(client))[-1]
+    assert isinstance(ended, Ended) and ended.final_text == "the report"
+
+
+async def test_a_refusal_to_a_process_that_is_gone_keeps_its_report(
+    machine: LocalMachine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = await asking("Write", machine, tmp_path)
+    process = client._process
+    assert process is not None
+    write = process.write
+
+    class Gone(Exception):
+        code = "process_dead"
+
+    async def gone(data: bytes | str) -> None:
+        await write(data)
+        raise Gone("the process has exited")
+
+    monkeypatch.setattr(process, "write", gone)
+    events = await run_to_end(client)
+    assert not any(isinstance(e, Asked) for e in events)
+    ended = events[-1]
+    assert isinstance(ended, Ended) and ended.final_text == "the report"
+
+
 async def test_stop_while_permission_prompt_open(machine: LocalMachine, tmp_path: Path) -> None:
     client = StreamJsonClient(machine)
     await client.start(spec("cc-interrupt-prompt", tmp_path, prompt="write hello"))

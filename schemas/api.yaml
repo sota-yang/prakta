@@ -1663,6 +1663,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/sessions/{sessionId}/answer:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -1698,6 +1700,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
         '409':
           $ref: '#/components/responses/Conflict'
   /api/sessions/{sessionId}/worker-events:

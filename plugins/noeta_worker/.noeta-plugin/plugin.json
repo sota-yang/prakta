@@ -71,7 +71,7 @@
       "key": "command",
       "advanced": true,
       "title": "命令",
-      "description": "留空时使用已安装的 noeta，没有安装则使用 Prakta 自带的。",
+      "description": "留空时使用 Prakta 自带的 noeta，其他机器上使用已安装的。",
       "type": "string",
       "default": ""
     },
