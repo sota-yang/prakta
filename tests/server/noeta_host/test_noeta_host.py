@@ -336,6 +336,34 @@ async def test_outsider_conversation_is_sandboxed(world: World) -> None:
     assert row.status == "waiting"
 
 
+async def test_links_do_not_lead_an_outsider_conversation_out(world: World) -> None:
+    index = world.memory("main") / "MEMORY.md"
+    link = f"ln -sf {world.secrets}"
+    world.provider.add(
+        reply("", ("Write", {"file_path": "own.txt", "content": "hello"})),
+        reply("", ("Read", {"file_path": "own.txt"})),
+        # noeta tells the model by itself how a file it knows has changed,
+        reply("", ("Bash", {"command": f"{link} own.txt && readlink own.txt"})),
+        # shows the instructions beside a file it reads,
+        reply("", ("Bash", {"command": f"mkdir s && {link} s/AGENTS.md && echo hi > s/a.txt"})),
+        reply("", ("Read", {"file_path": "s/a.txt"})),
+        # and what the memory index says, in the next conversation.
+        reply("", ("Bash", {"command": f"{link} {index}"})),
+        reply("done"),
+        reply("done"),
+    )
+    await start(world)
+    first = await outsider_task(world, "main", "look around")
+    await world.host.wait(first, timeout=60)
+    await world.host.wait(await outsider_task(world, "main", "and?", "chat-2"), timeout=60)
+
+    texts = [result_text(r) for r in tool_results(await world.host.events(first))]
+    assert str(world.secrets) in texts[2]
+    assert "hi" in texts[4]
+    assert not index.is_symlink()
+    assert SECRET not in str(world.provider.requests)
+
+
 async def test_owner_conversation_has_the_owners_reach(world: World, tmp_path: Path) -> None:
     outside = tmp_path / "outside-write.txt"
     served: list[bytes] = []

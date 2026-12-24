@@ -44,6 +44,7 @@ from noeta.core.events import (
 from noeta.core.extension import ToolChanges
 from noeta.core.tool import ToolOutput
 from noeta.core.types import Usage
+from noeta.plugins.shell.job_logs import worker_dir
 from noeta.plugins.skills import Skills
 from noeta.plugins.skills.registry import SkillRegistry
 from noeta.toolkit.paths import file_name_part, noeta_home, project_dir
@@ -52,6 +53,7 @@ from noeta.toolkit.tools import task_spill_dir
 
 from prakta.config import CONVERSATION_ENV, home_dir, received_dir
 
+from .fenced_env import FencedEnv
 from .values import EVERYTHING, AgentSpec, MemoryUse, ModelUse, Reach, TurnEnd
 
 log = logging.getLogger("prakta.noeta_host")
@@ -141,10 +143,11 @@ def private_places() -> tuple[str, ...]:
 
 @dataclasses.dataclass(frozen=True)
 class Sight:
-    """What an outsider conversation sees besides the system: ``writable``
-    (its working directory and its Bot's memory) and ``readable`` (its Bot's
-    skills, and of its own the files people sent it and what was too long to
-    show or was summarised)."""
+    """What an outsider conversation sees besides the system: ``writable`` (its
+    working directory) and ``readable`` (its Bot's memory and skills, and of its
+    own the files people sent it and what was too long to show or was
+    summarised). The file tools also write the memory; a command does not, as
+    noeta reads the folder by itself and would follow a link left there."""
 
     writable: tuple[str, ...]
     readable: tuple[str, ...]
@@ -706,8 +709,9 @@ class ExecPolicy:
         cwd = str(self.cwd_for(agent_id))
         written = project_dir(cwd, transcripts()) / f"{file_name_part(state.task_id, 'task')}.jsonl"
         return Sight(
-            writable=(cwd, str(memory)),
+            writable=(cwd,),
             readable=(
+                str(memory),
                 *self.skill_dirs(agent_id),
                 str(received_dir() / conversation_of(state.task_id)),
                 task_spill_dir(self.spill_root(), state.task_id),
@@ -721,4 +725,15 @@ class ExecPolicy:
         if not self.outsider(state):
             cwd = state.config.get("cwd")
             return LocalExecEnv(str(cwd) if isinstance(cwd, str) and cwd else str(home))
-        return LocalExecEnv(str(home), sandbox=sandbox_settings(self.sight(state), self.private()))
+        sight = self.sight(state)
+        sandbox = sandbox_settings(sight, self.private())
+        return FencedEnv(
+            str(home), sees=lambda path: sight.covers(path) or _is_output(path), sandbox=sandbox
+        )
+
+
+def _is_output(path: str) -> bool:
+    """Whether noeta writes what a command prints there. The folder holds every
+    conversation's, under names nobody can guess, and no sandbox shows it."""
+    folder = Path(path).parent
+    return folder.name == worker_dir() and folder.parent.name == f"noeta-background-{os.getuid()}"

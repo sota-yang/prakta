@@ -1,0 +1,73 @@
+"""The files noeta reaches from the server process for a conversation with others."""
+
+from __future__ import annotations
+
+import os
+import pkgutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+FencedEnv: Any = pkgutil.resolve_name("prakta.noeta_host.fenced_env:FencedEnv")
+
+
+@pytest.fixture
+def places(tmp_path: Path) -> tuple[Path, Path, Any]:
+    own, home = tmp_path / "own", tmp_path / "home"
+    for folder in (own, home):
+        folder.mkdir()
+    (home / "login").write_text("s3cret")
+    env = FencedEnv(str(own), sees=lambda path: Path(path).is_relative_to(own), sandbox=None)
+    return own, home, env
+
+
+async def test_its_own_files_read_and_write_as_ever(places: tuple[Path, Path, Any]) -> None:
+    own, _home, env = places
+    await env.write_bytes("deep/a.txt", b"0123456789")
+    os.chmod(own / "deep" / "a.txt", 0o750)
+    await env.write_bytes("deep/a.txt", b"abcdefghij")
+    (own / "link").symlink_to(own / "deep" / "a.txt")
+    assert await env.read_bytes("link") == b"abcdefghij"
+    assert await env.read_range("deep/a.txt", 2, 3) == b"cde"
+    assert (own / "deep" / "a.txt").stat().st_mode & 0o777 == 0o750
+    assert (await env.stat("link")).size == 10
+    assert [bool(s) for s in await env.stat_many(["deep", "nothing"])] == [True, False]
+    assert os.listdir(own / "deep") == ["a.txt"]
+    with pytest.raises(FileNotFoundError):
+        await env.read_bytes("nothing")
+    os.mkfifo(own / "pipe")
+    with pytest.raises(OSError, match="not a regular file"):
+        await env.read_bytes("pipe")
+
+
+async def test_a_link_leads_nowhere_else(places: tuple[Path, Path, Any]) -> None:
+    own, home, env = places
+    (own / "file").symlink_to(home / "login")
+    (own / "folder").symlink_to(home)
+    (own / "new").symlink_to(home / "planted")
+    for path in ("file", "folder/login", str(home / "login"), "../home/login"):
+        with pytest.raises(FileNotFoundError):
+            await env.read_bytes(path)
+        with pytest.raises(FileNotFoundError):
+            await env.read_range(path, 0, 10)
+        with pytest.raises(FileNotFoundError):
+            await env.write_bytes(path, b"changed")
+        assert await env.stat(path) is None
+    assert await env.stat_many(["file", "folder"]) == [None, None]
+    with pytest.raises(FileNotFoundError):
+        await env.write_bytes("new", b"planted")
+    assert os.listdir(home) == ["login"] and (home / "login").read_text() == "s3cret"
+
+
+async def test_a_folder_swapped_after_the_look_is_noticed(
+    places: tuple[Path, Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own, home, env = places
+    (own / "folder").symlink_to(home)
+    monkeypatch.setattr("os.path.realpath", lambda path, **_: str(path))
+    with pytest.raises(FileNotFoundError):
+        await env.read_bytes("folder/login")
+    with pytest.raises(FileNotFoundError):
+        await env.write_bytes("folder/login", b"changed")
+    assert (home / "login").read_text() == "s3cret"
