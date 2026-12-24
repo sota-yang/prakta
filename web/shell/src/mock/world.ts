@@ -573,6 +573,8 @@ export class MockWorld {
   /** The Bot works for a moment, and its words stream in. */
   private goOn(sessionId: string, reply = REPLY, done?: () => string[] | void) {
     const { actor } = this.changeSession(sessionId, { status: "running" });
+    const looked = { name: "Read", arg: "README.md", status: "completed" as const };
+    this.say(sessionId, { kind: "tool", speaker: actor, text: null, tools: [looked] });
     const half = Math.ceil(reply.length / 2);
     [reply.slice(0, half), reply.slice(half)].forEach((piece, i) =>
       this.later(i + 1, () =>
