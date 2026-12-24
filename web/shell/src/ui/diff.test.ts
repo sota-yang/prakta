@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { changesOfPatch, changesOfText } from "./diff";
+import { describe, expect, test } from "vitest";
+import { changesOfPatch, changesOfText, textChanges } from "./diff";
 
 const TEXT = `commit 1
 diff --git a/SOUL.md b/SOUL.md
@@ -40,4 +40,19 @@ test("a plugin's patch reads the same way", () => {
     { kind: "hunk", text: "第 10 行起" },
     { kind: "add", text: "x = 1", line: 10, side: "new" },
   ]);
+});
+
+describe("two texts line by line", () => {
+  test("changed lines are told under the heading they stand under", () => {
+    expect(textChanges("## 怎么回\n- 先查\n- 说短话\n", "## 怎么回\n- 说短话\n- 先回一句\n\n## 不做\n- 退款\n")).toEqual([
+      { under: "怎么回", gone: ["- 先查"], added: [] },
+      { under: "怎么回", gone: [], added: ["- 先回一句", "## 不做", "- 退款"] },
+    ]);
+  });
+
+  test("a line written anew is one change, and an empty text a whole one", () => {
+    expect(textChanges("a\nb\nc", "a\nB\nc")).toEqual([{ under: "", gone: ["b"], added: ["B"] }]);
+    expect(textChanges("", "a\nb")).toEqual([{ under: "", gone: [], added: ["a", "b"] }]);
+    expect(textChanges("a\n", "a")).toEqual([]);
+  });
 });

@@ -21,6 +21,7 @@ export const LIVE_TOPICS = [
   "outputs",
   "memories",
   "plugins",
+  "setup",
   "schedules",
   "bindings",
   "machines",
@@ -77,6 +78,7 @@ export const qk = {
   events: ["events"] as const,
   agentPlugins: (agentId: string) => ["agentPlugins", agentId] as const,
   ownerProfile: ["ownerProfile"] as const,
+  setup: (kind: string, id: string) => ["setup", kind, id] as const,
 };
 
 type Items<T> = { items: T[] };
@@ -359,6 +361,11 @@ export function pluginsChanged(qc: QueryClient) {
   invalidate(qc, keysForTopic("plugins", ""));
 }
 
+/** The main Bot may have changed anything while it set something up. */
+export function setUpFurther(qc: QueryClient) {
+  invalidate(qc, keysForTopic("setup", ""));
+}
+
 /**
  * Applies one `/api/live` data frame to the query cache. A `snapshot` whose
  * `data` is null means what was read before may be out of date: the topic's
@@ -503,6 +510,7 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
       return;
     }
     case "plugins":
+    case "setup":
     case "schedules":
     case "bindings":
     case "machines":
@@ -573,6 +581,8 @@ function keysForTopic(kind: string, id: string): ReadonlyArray<readonly unknown[
     }
     case "plugins":
       return [["plugins"], ["plugin"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
+    case "setup":
+      return [["setup"], qk.agents, qk.tree, ["agent"], ["botHistory"], ["pluginSettings"], ["skillFile"], qk.bindings, qk.schedules, ...keysForTopic("plugins", "")];
     case "thing":
       return [qk.thing(id), ["trace"]];
     default:

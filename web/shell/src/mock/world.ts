@@ -12,9 +12,13 @@ import type {
   OutputComment,
   OutputDetail,
   Overview,
+  Plugin,
   PluginSettings,
   Session,
   SessionEntry,
+  Setup,
+  SetupChange,
+  SetupKind,
   Task,
   TaskCreate,
   Tree,
@@ -71,6 +75,7 @@ const nothing = () => new HttpResponse(null, { status: 204 });
 
 const OWNER: SessionEntry["speaker"] = { kind: "owner", id: "owner", name: "你" };
 const REPLY = "记下了，我这就去办。";
+const SET_UP = "已按要求修改。";
 
 export interface MockOptions {
   /** Start signed out, so the login page shows. */
@@ -94,6 +99,8 @@ export class MockWorld {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly tickMs: number;
   private signedIn: boolean;
+  /** How to take back a setup change, unless it was changed again since. */
+  private readonly undos = new Map<string, () => boolean>();
   private made = 0;
 
   constructor(opts: MockOptions = {}) {
@@ -206,6 +213,7 @@ export class MockWorld {
       return path === "/api/auth/session" ? json({ authenticated: false, owner: null }, 401) : refuse(401, "unauthorized", "log in first");
     }
     if (path === "/api/tasks") return json({ items: this.tasks(query), next_cursor: null });
+    if (path.startsWith("/api/setup/")) return json(this.answers[path] ?? { session_id: null, changes: [] });
     if (path === "/api/search") {
       const q = query.get("q") ?? "";
       const found = this.get<Items<Session>>("/api/sessions").items.filter((s) => s.title.includes(q));
@@ -242,6 +250,9 @@ export class MockWorld {
     }
     if (!this.signedIn) return refuse(401, "unauthorized", "log in first");
     const [, , kind = "", id = "", part = "", ...rest] = path.split("/").map(decodeURIComponent);
+    if (method === "POST" && kind === "setup") {
+      return id === "changes" ? this.undoSetup(part) : json(this.setUp(id as SetupKind, part, body.text as string | undefined));
+    }
     switch (`${method} ${kind}${part ? `/${part}` : ""}`) {
       case "POST asks/answer":
         return json(this.answer(id, body as AskAnswer));
@@ -375,18 +386,72 @@ export class MockWorld {
       updated_at: at,
       started_at: at,
     };
-    const main = this.get<Session>("/api/sessions/dm-main");
-    const actor = this.get<Items<Session>>("/api/sessions").items.find((s) => s.agent_id === bot)?.actor ?? main.actor;
-    const session = { ...main, id, title: task.title, actor, agent_id: bot, main_chat: false, thing_id: id, root_session_id: id, created_at: at, updated_at: at, unread: false };
-    for (const part of ["outputs", "views", "memories", "action-runs"]) this.set(`/api/sessions/${id}/${part}`, { items: [] });
-    this.set(`/api/sessions/${id}/entries`, { items: [], next_cursor: null, prev_cursor: null });
-    this.set(`/api/sessions/${id}`, session);
+    this.get<Items<Session>>("/api/sessions").items.unshift(this.openSession(id, bot, task.title));
     this.set(`/api/tasks/${id}`, task);
-    this.get<Items<Session>>("/api/sessions").items.unshift(session);
     this.get<Items<Task>>("/api/tasks").items.unshift(task);
     this.emit("tasks", "upsert", task);
     this.take(id, asked.prompt);
     return task;
+  }
+
+  private openSession(id: string, bot: string, title: string): Session {
+    const main = this.get<Session>("/api/sessions/dm-main");
+    const actor = this.get<Items<Session>>("/api/sessions").items.find((s) => s.agent_id === bot)?.actor ?? main.actor;
+    const at = this.now();
+    const session = { ...main, id, title, actor, agent_id: bot, main_chat: false, thing_id: id, root_session_id: id, created_at: at, updated_at: at, unread: false };
+    for (const part of ["outputs", "views", "memories", "action-runs"]) this.set(`/api/sessions/${id}/${part}`, { items: [] });
+    this.set(`/api/sessions/${id}/entries`, { items: [], next_cursor: null, prev_cursor: null });
+    this.set(`/api/sessions/${id}`, session);
+    return session;
+  }
+
+  /** The owner tells the main Bot what to set up; it writes that in, or turns the plugin on. */
+  private setUp(kind: SetupKind, id: string, text?: string): Setup {
+    const path = `/api/setup/${kind}/${encodeURIComponent(id)}`;
+    const sessionId = `setup-${kind}-${id}`;
+    const setup = (this.answers[path] ?? { session_id: sessionId, changes: [] }) as Setup;
+    if (!this.answers[path]) this.openSession(sessionId, "main", id);
+    this.set(path, setup);
+    this.say(sessionId, { speaker: OWNER, text: text ?? `配置「${id}」` });
+    this.goOn(sessionId, SET_UP, () => this.changeSubject(kind, id, text ?? ""));
+    return setup;
+  }
+
+  private changeSubject(kind: SetupKind, id: string, wish: string) {
+    const at = { bot: `/api/agents/${id}`, plugin: `/api/plugins/${id}`, skill: `/api/skills/${encodeURIComponent(id)}/files/SKILL.md` }[kind];
+    const state = (): SetupChange["fields"][number] => {
+      if (kind === "plugin") return { key: "enabled", title: "状态", before: "", after: this.get<Plugin>(at).enabled ? "已启用" : "已停用" };
+      const text = kind === "bot" ? (this.get<AgentDetail>(at).soul?.body_md ?? "") : this.get<{ content: string }>(at).content;
+      return { key: "text", title: kind === "bot" ? "指令" : "步骤", before: "", after: text, long: true };
+    };
+    const write = (value: string) => {
+      if (kind === "plugin") this.lay<Plugin>(at, { enabled: value === "已启用" });
+      else if (kind === "bot") this.changeBot(id, { persona: value });
+      else this.change<{ content: string }>(at, { content: value });
+    };
+    const before = state();
+    write(kind === "plugin" ? "已启用" : `${before.after.trimEnd()}\n- ${wish}\n`);
+    const after = { ...state(), before: before.after };
+    if (after.before === after.after) return;
+    const change: SetupChange = { id: `change-${++this.made}`, session_id: `setup-${kind}-${id}`, at: this.now(), undone: false, fields: [after] };
+    this.undos.set(change.id, () => {
+      if (state().after !== after.after) return false;
+      write(after.before);
+      return true;
+    });
+    const path = `/api/setup/${kind}/${encodeURIComponent(id)}`;
+    this.change<Setup>(path, { changes: [change, ...this.get<Setup>(path).changes] });
+    this.emit("setup", "upsert", { kind, subject_id: id });
+  }
+
+  private undoSetup(changeId: string): Response {
+    if (!this.undos.get(changeId)?.()) return refuse(409, "conflict", "changed again since");
+    const path = Object.keys(this.answers).find((p) => p.startsWith("/api/setup/") && this.get<Setup>(p).changes.some((c) => c.id === changeId))!;
+    const changes = this.get<Setup>(path).changes.map((c) => (c.id === changeId ? { ...c, undone: true } : c));
+    this.change<Setup>(path, { changes });
+    const [, , , kind, id = ""] = path.split("/").map(decodeURIComponent);
+    this.emit("setup", "upsert", { kind, subject_id: id });
+    return json(changes.find((c) => c.id === changeId));
   }
 
   /** The owner's message goes in, and the Bot goes on. */
@@ -397,18 +462,19 @@ export class MockWorld {
   }
 
   /** The Bot works for a moment, and its words stream in. */
-  private goOn(sessionId: string) {
+  private goOn(sessionId: string, reply = REPLY, done?: () => void) {
     const { actor } = this.changeSession(sessionId, { status: "running" });
-    const half = Math.ceil(REPLY.length / 2);
-    [REPLY.slice(0, half), REPLY.slice(half)].forEach((piece, i) =>
+    const half = Math.ceil(reply.length / 2);
+    [reply.slice(0, half), reply.slice(half)].forEach((piece, i) =>
       this.later(i + 1, () =>
         this.emit(`session:${sessionId}`, "upsert", { session_id: sessionId, partial: { type: "said", text: piece }, reset: i === 0 }),
       ),
     );
     this.later(3, () => {
-      this.say(sessionId, { speaker: actor, text: REPLY });
+      this.say(sessionId, { speaker: actor, text: reply });
+      done?.();
       this.changeSession(sessionId, { status: "idle" });
-      if (this.answers[`/api/tasks/${sessionId}`]) this.changeTask(sessionId, { state: "done", result: REPLY, seen: false, done_at: this.now() });
+      if (this.answers[`/api/tasks/${sessionId}`]) this.changeTask(sessionId, { state: "done", result: reply, seen: false, done_at: this.now() });
     });
   }
 

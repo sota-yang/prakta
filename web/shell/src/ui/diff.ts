@@ -97,3 +97,38 @@ export function changesOfText(diff: string): FileChanges[] {
     })
     .filter((f) => f.lines.length > 0);
 }
+
+/** A stretch of a text that was written anew. */
+export interface TextChange {
+  /** The `## ` heading it stands under. */
+  under: string;
+  gone: string[];
+  added: string[];
+}
+
+/** What changed between two texts, by whole lines; empty lines do not count. */
+export function textChanges(before: string, after: string): TextChange[] {
+  const linesOf = (text: string) => text.split(/\r?\n/).filter((l) => l.trim());
+  const [a, b] = [linesOf(before), linesOf(after)];
+  // same[i][j]: how many lines a[i..] and b[j..] have in common, in order.
+  const same = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) same[i]![j] = a[i] === b[j] ? same[i + 1]![j + 1]! + 1 : Math.max(same[i + 1]![j]!, same[i]![j + 1]!);
+  }
+  const changes: TextChange[] = [];
+  let [i, j, under, open] = [0, 0, "", null as TextChange | null];
+  const heading = (line: string) => /^#+ +(.+?)\s*$/.exec(line)?.[1];
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      under = heading(a[i]!) ?? under;
+      open = null;
+      i += 1;
+      j += 1;
+      continue;
+    }
+    if (!open) changes.push((open = { under, gone: [], added: [] }));
+    if (j >= b.length || (i < a.length && same[i + 1]![j]! >= same[i]![j + 1]!)) open.gone.push(a[i++]!);
+    else open.added.push(b[j++]!);
+  }
+  return changes;
+}

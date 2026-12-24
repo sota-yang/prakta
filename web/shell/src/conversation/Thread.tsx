@@ -27,6 +27,13 @@ export interface OpenBeside {
   overview?: () => void;
 }
 
+/** Something that came of a conversation and is no entry of it; it stands after what was there at its time. */
+export interface Placed {
+  id: string;
+  at: string;
+  body: ReactNode;
+}
+
 type Part =
   | { kind: "one"; entry: SessionEntry }
   | { kind: "work"; fold: TurnFold; entries: SessionEntry[] }
@@ -62,12 +69,14 @@ export function Thread({
   entries,
   open,
   taskId,
+  placed = [],
 }: {
   session: Session;
   entries: SessionEntry[];
   open: OpenBeside;
   /** The task it is the conversation of. */
   taskId?: string;
+  placed?: readonly Placed[];
 }) {
   const chat = session.place.kind === "chat";
   const running = session.status === "running";
@@ -81,10 +90,11 @@ export function Thread({
     [entries],
   );
   const firstSpawn = entries.find((e) => e.kind === "handoff" && e.handoff?.direction === "spawn")?.id;
-  const runs = (useActionRuns(session.id).data?.items ?? []).filter((r) => r.shape || r.caller === "owner");
-  // A run stands after what was there when it was made.
-  const runsAfter = (from: string | undefined, to: string | undefined) =>
-    runs.filter((r) => (from === undefined || r.created_at >= from) && (to === undefined || r.created_at < to));
+  const runs = (useActionRuns(session.id).data?.items ?? [])
+    .filter((r) => r.shape || r.caller === "owner")
+    .map((r) => ({ id: r.id, at: r.created_at, body: <RunCard run={r} sessionId={session.id} /> }));
+  const between = (from: string | undefined, to: string | undefined) =>
+    [...runs, ...placed].filter(({ at }) => (from === undefined || Date.parse(at) >= Date.parse(from)) && (to === undefined || Date.parse(at) < Date.parse(to)));
   const startOf = (part: Part | undefined) => (part ? (part.kind === "one" ? part.entry : part.entries[0]!).at : undefined);
 
   const one = (e: SessionEntry) => (
@@ -114,8 +124,8 @@ export function Thread({
                 {part.entries.map(one)}
               </div>
             )}
-            {runsAfter(i ? startOf(part) : undefined, startOf(parts[i + 1])).map((r) => (
-              <RunCard key={r.id} run={r} sessionId={session.id} />
+            {between(i ? startOf(part) : undefined, startOf(parts[i + 1])).map((p) => (
+              <Fragment key={p.id}>{p.body}</Fragment>
             ))}
           </Fragment>
         );

@@ -5,6 +5,7 @@ import { useOpenAsks } from "../api/queries";
 import type { Agent } from "../api/types";
 import { Page, PageWho, type PaneSpec } from "../frame/Page";
 import { go, path } from "../frame/route";
+import { setupPane } from "../setup/SetupPane";
 import { useShell } from "../frame/shell";
 import { Button, IconButton } from "../ui/controls";
 import { intoView } from "../ui/intoView";
@@ -37,6 +38,7 @@ export function BotFrame({
 }: {
   bot: Agent;
   tab: BotTab;
+  /** What was opened beside; else the main Bot stands there to change this one. */
   pane?: PaneSpec | null;
   scroll?: boolean;
   children: ReactNode;
@@ -65,7 +67,7 @@ export function BotFrame({
           <IconButton icon="more" label={`「${bot.name}」的更多操作`} aria-haspopup="menu" onClick={(e) => menu(bot, e.currentTarget)} />
         </>
       }
-      pane={pane}
+      pane={pane ?? (tab === "chat" ? null : setupPane("bot", bot.id))}
       scroll={false}
     >
       <nav className="btabs" aria-label="这个 Bot 的">

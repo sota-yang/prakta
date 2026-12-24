@@ -13,7 +13,7 @@ import { ActorMark } from "../ui/marks";
 import { Composer } from "./Composer";
 import { splitChanges } from "./changeNotes";
 import { EarlierEntries } from "./EarlierEntries";
-import { Thread, type OpenBeside } from "./Thread";
+import { Thread, type OpenBeside, type Placed } from "./Thread";
 import { turnFolds } from "./timelineModel";
 import { useReadOnScreen } from "./useReadOnScreen";
 
@@ -22,6 +22,8 @@ interface ConversationProps {
   open: OpenBeside;
   /** What the box to type in says. */
   label: string;
+  /** Left in the box, before the model: who is spoken to. */
+  left?: ReactNode;
   model?: ReactNode;
   /** Beside a page instead of in the middle of it. */
   beside?: boolean;
@@ -36,6 +38,8 @@ interface ConversationProps {
   /** Instead of the box. */
   foot?: ReactNode;
   onSend?: (text: string) => Promise<unknown>;
+  /** What came of it, shown where it happened. */
+  placed?: readonly Placed[];
 }
 
 /** Why nothing can be said in a conversation; null when it can. */
@@ -67,6 +71,7 @@ export function Conversation({
   sessionId,
   open,
   label,
+  left,
   model,
   beside,
   taskId,
@@ -75,6 +80,7 @@ export function Conversation({
   top,
   foot,
   onSend,
+  placed,
 }: ConversationProps) {
   useLiveTopics([`session:${sessionId}`]);
   const session = useSession(sessionId).data;
@@ -123,6 +129,7 @@ export function Conversation({
             label={ask?.allow_text ? "或者直接说你的想法" : running ? "补充一句，它马上能看到" : label}
             onSend={say}
             onStop={running && session ? () => void stop(session) : undefined}
+            left={left}
             model={model}
             botId={session?.agent_id ?? undefined}
             sessionId={sessionId}
@@ -138,7 +145,7 @@ export function Conversation({
         <div className="col" role="log" aria-label="对话">
           {top}
           <EarlierEntries sessionId={sessionId} oldestId={entries?.[0]?.id} />
-          {session && entries ? <Thread session={session} entries={entries} open={open} taskId={taskId} /> : null}
+          {session && entries ? <Thread session={session} entries={entries} open={open} taskId={taskId} placed={placed} /> : null}
           {said ? (
             <div className="say">
               <Markdown text={splitChanges(said).text} streaming />

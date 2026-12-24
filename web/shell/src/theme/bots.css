@@ -7,5 +7,5 @@
 .dirs section+section{border-top:1px solid var(--line)}.dir{min-height:50px}.dir>svg:first-child{width:13px;height:13px;transition:transform .2s var(--ease)}.dir[aria-expanded=true]>svg:first-child{transform:rotate(90deg)}.dir .x{font-weight:500}
 .mm{min-height:44px;padding-top:7px;padding-bottom:7px}.kids .mm{padding-left:62px}.mm .t{flex:none;max-width:52%}.mm .dd{flex:1;color:var(--fg3);font-size:13.5px}
 .topq{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.topq .tag{padding-right:12px}.topq .tag:hover{background:var(--press)}
-.paper footer{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}.cut{background:var(--errbg);border-radius:8px;padding:7px 12px;margin:8px 0 0;text-decoration:line-through;text-decoration-color:var(--fg3)}.chg1 .ins{margin:8px 0 0}.chg1>div+div{margin-top:12px}.chg1 .acts{margin-top:14px}
+.paper footer{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
 .as{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

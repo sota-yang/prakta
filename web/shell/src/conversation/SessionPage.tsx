@@ -3,6 +3,7 @@ import { useSession } from "../api/queries";
 import type { Session } from "../api/types";
 import { Page, PageWho } from "../frame/Page";
 import { go, path } from "../frame/route";
+import { setupHome } from "../setup/setupHome";
 import { SessionModel } from "../models/SessionModel";
 import { useOutputBeside } from "../outputs/useOutputBeside";
 import { ActorMark } from "../ui/marks";
@@ -10,6 +11,8 @@ import { Conversation } from "./Conversation";
 
 /** Where a conversation has its place; null when only its own page shows it. */
 function homeOf(session: Session): string | null {
+  const subject = setupHome(session.id);
+  if (subject) return subject;
   if (session.thing_id === session.id) return path("t", session.id);
   if (session.kind === "worker" && session.root_session_id && session.thing_id === session.root_session_id) {
     return `${path("t", session.root_session_id)}?${new URLSearchParams({ open: `w:${session.id}` })}`;
