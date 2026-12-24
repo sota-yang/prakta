@@ -2994,6 +2994,7 @@ export interface components {
             id: string;
             name: string;
             icon?: string;
+            /** @description Empty when the engine picks one itself. */
             default_model?: string;
             default_effort?: components["schemas"]["Effort"] | null;
             /** @description What the engine offers, as it last reported on a connected machine. */

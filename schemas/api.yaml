@@ -5821,6 +5821,7 @@ components:
           type: string
         default_model:
           type: string
+          description: Empty when the engine picks one itself.
         default_effort:
           anyOf:
           - allOf:

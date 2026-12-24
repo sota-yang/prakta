@@ -100,7 +100,8 @@ def worker_model(model: Mapping[str, Any]) -> dict[str, Any]:
 
 async def workers(api: Api) -> list[dict[str, Any]]:
     """Every loaded worker as the contract's ``Worker``: models from the
-    engine, defaults from its plugin's ``model``/``effort`` settings."""
+    engine, defaults from its plugin's ``model``/``effort`` settings; with no
+    default model the engine picks one itself."""
     plugins = {p["id"]: p for p in await api.plugins.list_installed()}
     owners = await worker_plugins(api)
     out = []
@@ -112,7 +113,7 @@ async def workers(api: Api) -> list[dict[str, Any]]:
             with contextlib.suppress(KeyError):
                 values = (await api.plugins.settings(plugin))["values"]
         models = [m for m in listed.get("models") or [] if isinstance(m, dict)]
-        flagged = next((m for m in models if m.get("default")), models[0] if models else {})
+        flagged = next((m for m in models if m.get("default")), {})
         default_model = str(values.get("model") or flagged.get("id") or "")
         chosen = next((m for m in models if m["id"] == default_model), {})
         effort = values.get("effort") or chosen.get("default_effort")

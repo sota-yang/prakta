@@ -29,6 +29,8 @@ from prakta_demo.world import load
 
 #: The channel names of the four chat plugins.
 CHANNELS = ("telegram", "telegram_own", "feishu", "feishu_own")
+#: Those the demo turns on; the others would reach the owner's own accounts.
+ENABLED_CHANNELS = ("telegram", "feishu")
 
 
 class Steps:
@@ -146,6 +148,9 @@ def prepare(container: Container, *, hold_ends: bool = False) -> dict[str, DemoW
 
 async def connect(container: Container) -> dict[str, RecordingSender]:
     """After start: recording senders in place of the chat plugins' own."""
+    # Turned on now: turned on later they would put their own senders back.
+    for name in ENABLED_CHANNELS:
+        await container.plugins.enable(name)
     senders = {name: RecordingSender(name) for name in CHANNELS}
     for name, sender in senders.items():
         await container.routing.register_channel(name, sender, plugin=name)
