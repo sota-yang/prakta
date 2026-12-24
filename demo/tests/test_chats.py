@@ -49,7 +49,7 @@ async def test_the_502_ask_carries_the_card(seeded: Seed) -> None:
     a502: dict[str, Any] = questions["合并 PR #41 并部署？"]
     assert [o["label"] for o in a502["options"]] == ["合并并部署", "先不合"]
     assert [f["label"] for f in a502["facts"]] == ["问题", "怎么改", "影响"]
-    assert a502["extra_actions"][0]["label"] == "看改动"
+    assert a502["extra_actions"][0]["label"] == "查看变更"
     jia = questions["这样回客户甲？"]
     assert jia["draft"].startswith("能来。")
     assert jia["quote"]["from"] == "客户甲"

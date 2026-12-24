@@ -332,7 +332,7 @@
      "model": "deepseek-v4.1-flash",
      "color": "pink"
     },
-    "body_md": "## 你是谁\n你看别的 Agent 干得怎么样：每周看一遍它们的对话。\n\n## 改说明\n- 只改有证据的。\n- 直接改别人的 SOUL.md，改完告诉主人；影响大的先问。"
+    "body_md": "## 你是谁\n你看别的 Agent 干得怎么样：每周看一遍它们的对话。\n\n## 改指令\n- 只改有证据的。\n- 直接改别人的 SOUL.md，改完告诉主人；影响大的先问。"
    },
    "memory": {
     "dir": "agents/review/memory/",
@@ -353,7 +353,7 @@
    "permissions_unrendered": [
     {
      "level": "自己就能做",
-     "text": "读所有对话记录，改别的 Agent 的说明（改完告诉你）"
+     "text": "读所有对话记录，修改其他 Bot 的指令（改完告诉你）"
     },
     {
      "level": "先问你",
@@ -1955,7 +1955,7 @@
      "seq": 5,
      "kind": "say",
      "agent": "review",
-     "text": "给 relaydesk 客服的 SOUL.md 加了一行：「客户报错，先查上游状态和最近 1 小时的错误日志，再回客户。」只动它的说明，随时能退回。"
+     "text": "给 relaydesk 客服的 SOUL.md 加了一行：「客户报错，先查上游状态和最近 1 小时的错误日志，再回客户。」只改它的指令，可以撤销。"
     }
    ]
   },
@@ -3031,7 +3031,7 @@
    "free_text_allowed": true,
    "extra_actions": [
     {
-     "label": "看改动",
+     "label": "查看变更",
      "open_pane": {
       "tab": "diff",
       "session_id": "w502"
@@ -3180,7 +3180,7 @@
   },
   {
    "id": "trule",
-   "title": "relaydesk 客服的说明加了一行",
+   "title": "relaydesk 客服的指令增加了一行",
    "sessions": [
     "rv-week"
    ],
@@ -3328,7 +3328,7 @@
  "done_log": [
   {
    "id": "done-1",
-   "title": "relaydesk 客服的说明加了一行",
+   "title": "relaydesk 客服的指令增加了一行",
    "agent_or_worker": "review",
    "result": "评审改的，能退回",
    "t": "11:05",
