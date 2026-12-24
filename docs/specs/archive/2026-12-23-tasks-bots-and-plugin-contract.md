@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-23
 owner: initxy
 branch: tasks-and-plugins
@@ -219,3 +219,4 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Reviewed by three fresh readers. Server: a Worker that could not start left its task running for ever; a plugin's grants and models outlived it; a report could be lost or made twice around a stop. Shell: a menu inside a box could not be clicked, a refused save or a slip of the pointer cost what was typed, one bad value from a plugin blanked the page. None of it shows in a DOM without layers or in tests where every request succeeds, so boxes now have tests in a browser and each kind of refusal has one.
 - 2026-12-23: Four more rounds of review. Server: an action that worked but whose answer could not be drawn counted as failed and could be run again; a note for the owner could be told twice. Shell: a slow save could overwrite newer words, a dialog could close over what was typed. Acceptance: a plugin's extension switched off for one Bot failed that Bot's running chats, because the runtime will not go on without an extension the chat began with; a silent stand-in now takes its place. The promise that a Bot cannot change its own grants was wider than the code, so the ordinary ways are refused and the text says what is left. A refused strength no longer keeps a higher one from the model. Notices held at night are shown in the morning. People in a group are listed each on their own row, and earlier ones also on a day nobody wrote.
 - 2026-12-23: Left as it was before: a chat that ran with a plugin's extension loses one message once that plugin is switched off for everyone, or removed, and the server has restarted; it goes on with the next. No bundled plugin brings an extension.
+- 2026-12-23: The owner clicked through it, found the login page out of line (fixed, now checked) and agreed to the merge, the narrower promise on grants included in what they were told. Verdict of all three reviews: mergeable. All gates green on 20ffe60.
