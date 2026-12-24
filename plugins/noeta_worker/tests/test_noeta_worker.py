@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from prakta_plugin_noeta_worker import DENY_RULES, NoetaWorker, with_deny_settings
+from prakta_plugin_noeta_worker import (
+    CONFINES,
+    DENY_RULES,
+    READ_ONLY_DISALLOWED,
+    READ_ONLY_PROMPT,
+    NoetaWorker,
+    with_settings,
+)
 from prakta_sdk import Asked, ConnectedModel, Ended, PluginContext, Said, Tool, Usage
 from prakta_sdk.events import WorkerEvent
 from prakta_sdk.testing import LocalMachine
@@ -193,17 +203,25 @@ async def test_ask_user_question_and_denied_permission(
     assert isinstance(ended, Ended) and ended.final_text == "Casual, and no file."
 
 
-async def test_read_only_uses_plan_mode(machine: LocalMachine, tmp_path: Path) -> None:
+@pytest.fixture
+def old_noeta(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("prakta_plugin_noeta_worker.CONFINES", (99, 0, 0))
+
+
+async def test_an_old_noeta_reads_in_plan_mode(
+    machine: LocalMachine, tmp_path: Path, old_noeta: None
+) -> None:
     script(tmp_path, {"text": "Looks fine."})
     run = await worker().start(
         machine, str(tmp_path), "review", model="", effort="low", read_only=True
     )
     events = await run_all(run)
-    argv = machine.spawned[0][0]
+    argv = machine.spawned[-1][0]
     assert argv[argv.index("--permission-mode") + 1] == "plan"
+    assert "sandbox" not in json.loads(argv[argv.index("--settings") + 1])
     assert argv[argv.index("--effort") + 1] == "low"
     denied = argv[argv.index("--disallowedTools") + 1].split(",")
-    assert denied == ["Edit", "Write", "MultiEdit", "NotebookEdit", "ExitPlanMode"]
+    assert denied == list(READ_ONLY_DISALLOWED)
     assert isinstance(events[-1], Ended) and events[-1].final_text == "Looks fine."
 
     state = {
@@ -215,8 +233,60 @@ async def test_read_only_uses_plan_mode(machine: LocalMachine, tmp_path: Path) -
     assert extra[extra.index("--disallowedTools") + 1].endswith("ExitPlanMode")
 
 
-async def test_a_read_only_run_is_told_no_instead_of_waiting(
+@pytest.fixture
+def confining_noeta(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("prakta_plugin_noeta_worker.CONFINES", (1, 0, 0))
+
+
+async def test_a_read_only_run_keeps_its_sandbox(
+    machine: LocalMachine, tmp_path: Path, confining_noeta: None
+) -> None:
+    script(tmp_path, {"text": "Looks fine."})
+    run = await worker().start(
+        machine, str(tmp_path), "review", model="", effort=None, read_only=True
+    )
+    await run_all(run)
+    argv = machine.spawned[-1][0]
+    assert argv[argv.index("--permission-mode") + 1] == "default"
+    launch = run.state()["launch"]
+    again = await worker().attach(machine, "w-1", state={"idle": True, "launch": launch})
+    for args in (argv, again.state()["launch"]["extra_args"]):
+        settings = json.loads(args[args.index("--settings") + 1])
+        assert settings["sandbox"]["filesystem"] == {"denyWrite": ["."]}
+        assert settings["permissions"]["deny"] == list(DENY_RULES)
+        assert args.count("--settings") == args.count("--disallowedTools") == 1
+        assert args[args.index("--append-system-prompt") + 1] == READ_ONLY_PROMPT
+    assert again.state()["launch"]["read_only"] is True
+
+
+@pytest.mark.skipif(
+    tuple(map(int, version("noeta").split(".")[:3])) < CONFINES or not shutil.which("bwrap"),
+    reason="needs a noeta that confines a whole run, and bubblewrap",
+)
+async def test_a_read_only_run_reads_with_any_command_and_writes_nothing(
     machine: LocalMachine, tmp_path: Path
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    reads = ("git for-each-ref | awk '{print $1}'", "find . -name '*.py' -printf '%f\\n' | sort")
+    writes = ("echo hi > made.txt", 'python3 -c \'open("made.txt", "w")\'', "git config a.b c")
+    calls = [
+        {"calls": [{"name": "Bash", "input": {"command": c, "description": "x"}}]}
+        for c in (*reads, *writes)
+    ]
+    script(tmp_path, *calls, {"text": "Read it."})
+    run = await worker().start(machine, str(repo), "look", model="", effort=None, read_only=True)
+    events = await run_all(run)
+    assert not any(isinstance(e, Asked) for e in events)
+    ended = [e for e in events if isinstance(e, Tool) and e.phase == "end"]
+    assert [e.is_error for e in ended] == [False, False, True, True, True]
+    assert sorted(p.name for p in repo.iterdir()) == [".git", "a.py"]
+
+
+async def test_a_read_only_run_is_told_no_instead_of_waiting(
+    machine: LocalMachine, tmp_path: Path, old_noeta: None
 ) -> None:
     script(
         tmp_path,
@@ -290,7 +360,7 @@ async def test_attach_refreshes_deny_settings(machine: LocalMachine, tmp_path: P
 
 
 def test_deny_settings_helper_replaces_an_old_pair() -> None:
-    args = with_deny_settings(["--settings", "old", "--effort", "low", "--settings", "older"])
+    args = with_settings(["--settings", "old", "--effort", "low", "--settings", "older"])
     assert args.count("--settings") == 1
     assert args[:2] == ["--effort", "low"]
     assert json.loads(args[args.index("--settings") + 1]) == {
@@ -341,7 +411,7 @@ async def test_a_run_goes_where_the_picked_model_is_reached(
             "model": "big",
             "effort": "low",
         }
-        argv, _cwd, env = machine.spawned[0]
+        argv, _cwd, env = machine.spawned[-1]
         assert env["NOETA_API_KEY"] == "sk-one"
         state = json.loads(json.dumps(run.state()))
         assert state["launch"]["model"] == "relay:big"

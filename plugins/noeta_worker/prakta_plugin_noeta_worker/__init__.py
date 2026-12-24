@@ -5,8 +5,9 @@ noeta's headless mode speaks Claude Code's stream-json protocol, so this
 worker drives it with the shared :class:`prakta_sdk.StreamJsonClient`
 (``dialect="noeta"``: queued mid-turn messages, 32-hex session ids). The
 permission mode is always explicit because noeta defaults to
-``bypassPermissions``; read-only runs use ``plan`` and are never offered the
-file-editing tools or ``ExitPlanMode``.
+``bypassPermissions``. A read-only run is never offered the file-editing tools,
+and its commands run in a sandbox that writes to their temporary directory only;
+a noeta too old for that runs them in ``plan`` mode.
 
 It runs on the models connected to Prakta: each launch looks up where the
 picked one is reached and hands noeta its address, format and key in the
@@ -19,6 +20,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import re
 import shlex
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -132,15 +134,38 @@ DENY_RULES: tuple[str, ...] = (
 
 #: Tools a read-only run is never offered. Plan mode alone is not enough: an
 #: approved ExitPlanMode leaves it, and the starting agent answers that ask.
-READ_ONLY_DISALLOWED = ("Edit", "Write", "MultiEdit", "NotebookEdit", "ExitPlanMode")
+READ_ONLY_DISALLOWED = (
+    "Edit",
+    "Write",
+    "MultiEdit",
+    "NotebookEdit",
+    "EnterPlanMode",
+    "ExitPlanMode",
+)
+#: The first noeta whose sandbox can close the working directory to writes. An
+#: older one reads in plan mode, which refuses every command it cannot prove to
+#: be reading and wants a plan instead of a report.
+CONFINES = (1, 2, 7)
+READ_ONLY_SANDBOX: Mapping[str, Any] = {
+    "enabled": True,
+    "autoAllowBashIfSandboxed": True,
+    "allowUnsandboxedCommands": False,
+    "filesystem": {"denyWrite": ["."]},
+    "network": {"allowedDomains": ["*"]},
+}
+READ_ONLY_PROMPT = (
+    "In this session you only read and report. Commands can write to $TMPDIR and nowhere else, "
+    "and nobody is asked to allow more. Your last message is the report."
+)
 
 
 def read_only_args() -> list[str]:
     return ["--disallowedTools", ",".join(READ_ONLY_DISALLOWED)]
 
 
-def with_deny_settings(extra_args: Sequence[str]) -> list[str]:
-    """Append the current inline deny-settings pair, replacing an older one.
+def with_settings(extra_args: Sequence[str], *, confined: bool = False) -> list[str]:
+    """Append the current inline settings pair, replacing an older one:
+    the deny rules, and the sandbox of a read-only run.
 
     Attach rebuilds args from persisted launch state, which may carry an
     outdated ``--settings``; the current rules always win.
@@ -158,7 +183,12 @@ def with_deny_settings(extra_args: Sequence[str]) -> list[str]:
     return [
         *kept,
         "--settings",
-        json.dumps({"permissions": {"deny": list(DENY_RULES)}}),
+        json.dumps(
+            {
+                "permissions": {"deny": list(DENY_RULES)},
+                **({"sandbox": READ_ONLY_SANDBOX} if confined else {}),
+            }
+        ),
     ]
 
 
@@ -305,6 +335,13 @@ class NoetaWorker(Worker):
                 args += ["--plugin-dir", path.strip()]
         return args
 
+    async def confines(self, machine: Machine) -> bool:
+        """Whether the machine's noeta can keep a whole run from writing."""
+        env = self.environment(machine, {})
+        said = await capture(machine, [*self.command(), "--version"], env=env)
+        version = re.match(r"(\d+)\.(\d+)\.(\d+)", said.stdout.strip())
+        return version is not None and tuple(map(int, version.groups())) >= CONFINES
+
     async def check(self, machine: Machine) -> CheckResult:
         env = self.environment(machine, {})
         version = await capture(machine, [*self.command(), "--version"], env=env)
@@ -342,8 +379,15 @@ class NoetaWorker(Worker):
         model: str,
         effort: str | None,
         read_only: bool,
+        confined: bool,
         resume: str | None,
     ) -> StreamSpec:
+        args = self.extra_args()
+        if read_only:
+            args += read_only_args()
+        if confined:
+            args += ["--append-system-prompt", READ_ONLY_PROMPT]
+        mode = "default" if confined else "plan"
         return StreamSpec(
             argv=self.command(),
             cwd=where,
@@ -352,10 +396,9 @@ class NoetaWorker(Worker):
             resume=bool(resume),
             model=model,
             effort=effort or self.setting("effort"),
-            permission_mode="plan" if read_only else self.setting("permission_mode"),
-            extra_args=with_deny_settings(
-                [*self.extra_args(), *(read_only_args() if read_only else [])]
-            ),
+            permission_mode=mode if read_only else self.setting("permission_mode"),
+            read_only=read_only,
+            extra_args=with_settings(args, confined=confined),
         )
 
     async def start(
@@ -376,6 +419,7 @@ class NoetaWorker(Worker):
             model=model,
             effort=effort,
             read_only=read_only,
+            confined=read_only and await self.confines(machine),
             resume=resume,
         )
         shared = await install_skill_plugin(
@@ -401,16 +445,18 @@ class NoetaWorker(Worker):
             raise ValueError("noeta has no owner terminal sessions to attach")
         launch = dict(state.get("launch") or {})
         replayed = [str(a) for a in launch.get("extra_args") or []]
-        if launch.get("permission_mode") == "plan" and "--disallowedTools" not in replayed:
+        planning = launch.get("permission_mode") == "plan"
+        read_only = planning or bool(launch.get("read_only"))
+        if read_only and "--disallowedTools" not in replayed:
             replayed += read_only_args()
-        extra = with_deny_settings(replayed)
         spec = StreamSpec(
             argv=self.command(),
             cwd=str(launch.get("cwd") or ""),
             model=str(launch.get("model") or ""),
             effort=str(launch.get("effort") or ""),
             permission_mode=str(launch.get("permission_mode") or self.setting("permission_mode")),
-            extra_args=extra,
+            read_only=read_only,
+            extra_args=with_settings(replayed, confined=read_only and not planning),
         )
         client = self.client(machine)
         await client.attach(spec, state, after_line)

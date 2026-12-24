@@ -63,7 +63,7 @@ DENY_WORDS = frozenset({"deny", "denied", "no", "reject", "decline", "cancel"})
 #: The code of a machine's error about a process that has ended (``schemas/machine.yaml``).
 PROCESS_GONE = "process_dead"
 #: Tools that only read. An engine asks before it uses them outside its directory.
-READS = frozenset({"Read", "Grep", "Glob", "LS", "NotebookRead"})
+READS = frozenset({"Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch"})
 #: What a read-only run is told about any other call it would need permission for.
 ONLY_READS = (
     "This run only reads, and nobody is asked to allow more. Open files with Read, wherever they "
@@ -93,6 +93,9 @@ class StreamSpec:
     effort: str = ""
     #: Required: noeta defaults to bypassPermissions when it is omitted.
     permission_mode: str = ""
+    #: The run only reads: whatever else needs a permission is refused without
+    #: asking anybody. Always so in ``plan`` mode.
+    read_only: bool = False
     #: Include ``--include-partial-messages`` (live text deltas).
     partial_messages: bool = True
     extra_args: Sequence[str] = ()
@@ -235,6 +238,7 @@ class StreamJsonClient(BufferedRun):
                 "model": spec.model,
                 "effort": spec.effort,
                 "permission_mode": spec.permission_mode,
+                "read_only": spec.read_only,
                 "extra_args": list(spec.extra_args),
                 "keep": dict(spec.keep),
             }
@@ -543,7 +547,8 @@ class StreamJsonClient(BufferedRun):
                 arg=arg,
             )
         else:
-            if self._spec is not None and self._spec.permission_mode == "plan":
+            spec = self._spec
+            if spec is not None and (spec.read_only or spec.permission_mode == "plan"):
                 if tool in READS:
                     decided = ControlAnswer("allow")
                 else:

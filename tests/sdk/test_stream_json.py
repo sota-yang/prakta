@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -147,7 +149,7 @@ async def test_a_stopped_run_does_not_give_its_warnings_as_the_reason(
     assert (ended.failure, ended.message) == ("interrupted", "stopped")
 
 
-async def asking(tool: str, machine: LocalMachine, tmp_path: Path) -> StreamJsonClient:
+async def asking(tool: str, machine: LocalMachine, tmp_path: Path, **how: Any) -> StreamJsonClient:
     """A read-only run whose engine asks to use ``tool``, keeps the reply in
     ``reply``, reports and stays until its input ends."""
     request = {"subtype": "can_use_tool", "tool_name": tool, "input": {"file_path": "/elsewhere"}}
@@ -163,7 +165,7 @@ async def asking(tool: str, machine: LocalMachine, tmp_path: Path) -> StreamJson
             argv=("sh", "-c", engine, "sh"),
             cwd=str(tmp_path),
             prompt="look",
-            permission_mode="plan",
+            **(how or {"permission_mode": "plan"}),
         )
     )
     return client
@@ -172,8 +174,10 @@ async def asking(tool: str, machine: LocalMachine, tmp_path: Path) -> StreamJson
 async def test_a_read_only_run_reads_wherever_it_likes(
     machine: LocalMachine, tmp_path: Path
 ) -> None:
-    for tool, behavior in (("Read", "allow"), ("Write", "deny")):
-        client = await asking(tool, machine, tmp_path)
+    sandboxed = {"permission_mode": "default", "read_only": True}
+    cases = (("Read", "allow"), ("WebFetch", "allow"), ("Write", "deny"))
+    for how, (tool, behavior) in itertools.product(({}, sandboxed), cases):
+        client = await asking(tool, machine, tmp_path, **how)
         events = await run_to_end(client)
         assert not any(isinstance(e, Asked) for e in events)
         reply = json.loads((tmp_path / "reply").read_text())["response"]["response"]

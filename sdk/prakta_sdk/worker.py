@@ -230,7 +230,7 @@ class Worker(ABC):
         """Start a run in ``where`` (an absolute worktree/project path).
 
         ``prompt`` is the first user message. ``read_only`` enforces review
-        mode (Claude Code ``plan``, Codex ``read-only``); noeta workers must
+        mode (Claude Code ``plan``, Codex and noeta a sandbox); noeta workers must
         always receive an explicit permission mode (Decision 18).
         ``resume`` continues an engine session id when given.
         """
