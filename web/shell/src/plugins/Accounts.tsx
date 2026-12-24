@@ -54,6 +54,7 @@ function AccountRow({ plugin, account }: { plugin: Plugin; account: PluginAccoun
     await signIn.mutateAsync(account.name).catch((error: unknown) => shell.failed(error, "未能开始登录，请重试"));
   };
   const link = last?.state === "waiting" ? last : null;
+  const starting = last?.state === "starting";
   const works = ok && !incomplete;
   // Why signing in failed goes before what the account itself lacks.
   const problem = link || works ? "" : (last?.state === "failed" && last.text) || text;
@@ -68,22 +69,22 @@ function AccountRow({ plugin, account }: { plugin: Plugin; account: PluginAccoun
           </>
         }
       >
-        {ok && !link ? <span className="v ok">{account.account || "已连接"}</span> : null}
-        {link ? (
+        {ok && !link && !starting ? <span className="v ok">{account.account || "已连接"}</span> : null}
+        {link || starting ? (
           <>
-            <span className="v">等待确认</span>
+            <span className="v">{link ? "等待确认" : "正在获取链接"}</span>
             <Button busy={cancel.isPending} onClick={() => void cancel.mutateAsync(account.name).catch((error: unknown) => shell.failed(error))}>
               取消
             </Button>
           </>
         ) : null}
-        {text && !works && !link ? (
+        {text && !works && !link && !starting ? (
           <Button busy={check.isPending} onClick={() => void check.mutateAsync(account.name).catch((error: unknown) => shell.failed(error))}>
             重新检查
           </Button>
         ) : null}
-        {!works && !link ? (
-          <Button kind={ok ? "plain" : "pri"} busy={signIn.isPending || last?.state === "starting"} onClick={() => void start()}>
+        {!works && !link && !starting ? (
+          <Button kind={ok ? "plain" : "pri"} busy={signIn.isPending} onClick={() => void start()}>
             {incomplete ? "补充授权" : text ? "重新登录" : account.action}
           </Button>
         ) : null}

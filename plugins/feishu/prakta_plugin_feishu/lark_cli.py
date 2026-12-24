@@ -7,8 +7,11 @@ Feishu, as the owner or as the bot.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
+import os
+import signal
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, Protocol
 
@@ -66,18 +69,24 @@ async def run_command(argv: list[str], stdin: str) -> tuple[int, str, str]:
             stdin=asyncio.subprocess.PIPE if stdin else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
     except FileNotFoundError:
         return NOT_FOUND, "", f"{argv[0]}: command not found"
     try:
         out, err = await process.communicate(stdin.encode() if stdin else None)
     except asyncio.CancelledError:
-        # communicate() cancellation leaves the child running; stop it so a
-        # shutdown cannot orphan a lark-cli process.
-        process.kill()
-        await process.wait()
+        # communicate() cancellation leaves the child running.
+        await _kill(process)
         raise
     return process.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
+
+
+async def _kill(process: asyncio.subprocess.Process) -> None:
+    """npm's lark-cli is a wrapper that starts the program: end both."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+    await process.wait()
 
 
 def command_of(settings: Mapping[str, Any]) -> str:
@@ -196,6 +205,7 @@ async def follow_command(argv: list[str], on_line: Callable[[str], None]) -> tup
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
+        start_new_session=True,
     )
     assert process.stdout is not None
     said = []
@@ -205,6 +215,5 @@ async def follow_command(argv: list[str], on_line: Callable[[str], None]) -> tup
             on_line(said[-1])
         return await process.wait(), "".join(said)
     except asyncio.CancelledError:
-        process.kill()
-        await process.wait()
+        await _kill(process)
         raise

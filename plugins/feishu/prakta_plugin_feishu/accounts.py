@@ -26,6 +26,8 @@ from .lark_cli import (
 from .scopes import needs
 
 SECONDS = 10.0
+#: For the address to sign in at.
+LINK_SECONDS = 30.0
 
 # -- the bot -----------------------------------------------------------------
 
@@ -203,7 +205,11 @@ async def me_sign_in(ctx: PluginContext, show: ShowLink, *, run: Runner = run_co
     asked = ["--domain", DOMAINS]
     if ctx.settings.get("own_channel"):
         asked += ["--scope", SEND_AS_OWNER]
-    code, out, err = await run([*base, *asked, "--no-wait", "--json"], "")
+    try:
+        async with asyncio.timeout(LINK_SECONDS):
+            code, out, err = await run([*base, *asked, "--no-wait", "--json"], "")
+    except TimeoutError:
+        raise RuntimeError("飞书没有响应，请检查网络") from None
     link = _json(out)
     if code or not link.get("verification_url"):
         raise RuntimeError(f"未能开始登录：{_said(out, err)}")

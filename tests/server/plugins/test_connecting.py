@@ -382,6 +382,27 @@ async def test_a_sign_in_can_be_given_up_and_is_told_of(post: Plugins) -> None:
     assert "post_accounts" not in sys.modules
 
 
+async def test_turning_a_plugin_off_gives_up_its_sign_in(post: Plugins) -> None:
+    await post.enable("post")
+    await post.sign_in("post", "bot")
+    confirmed = sys.modules["post_accounts"].CONFIRMED
+    await post.disable("post")
+    confirmed.set()
+    await asyncio.sleep(0.05)
+    assert (await post.get("post"))["enabled"] is False
+    assert (await post.account("post", "bot"))["sign_in"] is None
+
+
+async def test_settings_saved_at_once_are_all_there(post: Plugins) -> None:
+    for i in range(10):
+        await asyncio.gather(
+            post.update_settings("post", {"mode": f"a{i}"}),
+            post.update_settings("mailbox", {"mode": f"b{i}"}),
+        )
+        now = [(await post.settings(name))["values"]["mode"] for name in ("post", "mailbox")]
+        assert now == [f"a{i}", f"b{i}"]
+
+
 async def test_what_the_owner_confirmed_is_saved_whatever_comes(
     post: Plugins, monkeypatch: pytest.MonkeyPatch
 ) -> None:

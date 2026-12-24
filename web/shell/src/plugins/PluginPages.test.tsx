@@ -288,6 +288,17 @@ describe("a plugin's page is drawn from its manifest", () => {
     expect(link).toHaveAttribute("href", "https://example.com/second");
   });
 
+  test("one that gets no address can be given up", async () => {
+    const r = await open("#/plugins/feishu", (world) => {
+      withoutLogin(world);
+      world.accountsOf("feishu")[1]!.sign_in = { state: "starting", url: null, text: "", expires_at: null };
+    });
+    expect(await page().findByText("正在获取链接")).toBeInTheDocument();
+    await click(page().getByRole("button", { name: "取消" }));
+    expect(await page().findByRole("button", { name: "登录" })).toBeEnabled();
+    expect(r.world.writes.map((w) => w.method)).toEqual(["DELETE"]);
+  });
+
   test("without a clipboard the address is there to copy by hand", async () => {
     await open("#/plugins/feishu", withoutLogin);
     await click(page().findByRole("button", { name: "创建机器人" }));

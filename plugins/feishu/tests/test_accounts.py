@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -13,6 +14,7 @@ import pytest
 import prakta_sdk
 from prakta_plugin_feishu import FeishuOwnChannel, bot_check, bot_sign_in, me_check, me_sign_in
 from prakta_plugin_feishu.api import FeishuError
+from prakta_plugin_feishu.lark_cli import follow_command, run_command
 from prakta_plugin_feishu.scopes import ALL_MESSAGES, NEEDS
 from prakta_sdk import Check
 
@@ -297,6 +299,32 @@ async def test_what_keeps_the_owner_from_signing_in(
     for asked in (me_check(missing), me_sign_in(missing, Links())):
         with pytest.raises(RuntimeError, match="没有安装飞书的命令行工具"):
             await asked
+
+
+async def test_giving_up_ends_the_program_behind_a_wrapper(tmp_path: Path) -> None:
+    pid = tmp_path / "pid"
+    real = f"import os, time; open({str(pid)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
+    start = f"import subprocess; subprocess.run([{sys.executable!r}, '-c', {real!r}])"
+    wrapper = [sys.executable, "-c", start]
+    for run in (run_command(wrapper, ""), follow_command(wrapper, lambda _line: None)):
+        running = asyncio.create_task(cast(Any, run))
+        async with asyncio.timeout(10):
+            while not (pid.exists() and pid.read_text()):
+                await asyncio.sleep(0.02)
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+        async with asyncio.timeout(5):
+            while _runs(int(pid.read_text())):
+                await asyncio.sleep(0.02)
+        pid.unlink()
+
+
+def _runs(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 async def test_ai_in_chats_works_as_the_owner_and_never_as_the_bot(

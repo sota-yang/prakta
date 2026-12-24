@@ -650,7 +650,9 @@ class Plugins(Facade):
         return await self._set_enabled(name, True)
 
     async def disable(self, name: str) -> dict[str, Any]:
-        """Disable a plugin and deregister its contributions."""
+        """Disable a plugin and deregister its contributions. A sign-in the
+        owner has not confirmed is given up, or it would turn it on again."""
+        await self._sign_ins.cancel(name)
         return await self._set_enabled(name, False)
 
     async def _set_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
@@ -899,7 +901,7 @@ class Plugins(Facade):
         Raises :class:`InvalidSettings` (a ``ValueError``) naming bad keys."""
         self._require(name)
         new_settings, new_secrets = split(self._manifest(name), values)
-        async with self.db.transaction() as conn:
+        async with self._lock, self.db.transaction() as conn:
             for key, value in new_settings.items():
                 if value is None:
                     await conn.execute(
@@ -1821,6 +1823,7 @@ class Plugins(Facade):
         if entry["commit"] != row["source_commit"]:
             await self._sign_ins.cancel(name)
             async with self._lock:
+                row = self._require(name)
                 target = self.plugins_dir / name
                 if not target.is_dir():
                     raise PluginConflict(f"{name!r} has no installed directory to update")
