@@ -10,7 +10,7 @@ test("a plugin put into the plugins folder shows everything it brings", async ({
 
   await login(page, "plugins/sample");
   await expect(main(page).getByRole("heading", { name: "借书单" })).toBeVisible();
-  await main(page).getByRole("button", { name: "连接", exact: true }).click();
+  await main(page).getByRole("button", { name: "启用", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "启用" }).click();
   await expect(main(page).getByRole("button", { name: "停用" })).toBeVisible();
 

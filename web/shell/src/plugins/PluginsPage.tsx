@@ -82,7 +82,7 @@ export function PluginsPage() {
                     <span className="el">{p.name}</span>
                     <small className="el">{p.desc}</small>
                   </span>
-                  <span className="mut">{stateOf(p) === "on" ? "" : p.enabled ? "未配置" : "已停用"}</span>
+                  <span className="mut">{stateOf(p) === "on" ? "" : p.enabled ? "未配置" : "未启用"}</span>
                 </button>
               ))}
             </Card>

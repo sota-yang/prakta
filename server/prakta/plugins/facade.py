@@ -69,6 +69,8 @@ log = logging.getLogger("prakta.plugins")
 DATA_TIMEOUT = 30.0
 #: Signing in somewhere to see whether a plugin works.
 CHECK_TIMEOUT = 60.0
+#: Seconds until one that is looked at unasked counts as not there; somebody waits for the rest.
+LOOK_TIMEOUT = 10.0
 #: Turning a file into something to look at can mean converting it first.
 OPEN_TIMEOUT = 180.0
 
@@ -683,7 +685,7 @@ class Plugins(Facade):
         with Prakta: nobody has let the code of other folders run yet."""
 
         async def look(name: str) -> dict[str, Any] | None:
-            result = await self.check(name)
+            result = await asyncio.wait_for(self.check(name), LOOK_TIMEOUT)
             engine = name in self._found and self._found[name].brings().get("workers")
             if not (result["ok"] and (result["account"] or engine)):
                 return None
@@ -700,7 +702,7 @@ class Plugins(Facade):
         looked = await asyncio.gather(*(look(name) for name in off), return_exceptions=True)
         for name, result in zip(off, looked, strict=True):
             if isinstance(result, Exception):
-                log.warning("plugin %s could not be looked at: %s", name, result)
+                log.warning("plugin %s could not be looked at: %r", name, result)
         return [r for r in looked if isinstance(r, dict)]
 
     def guide(self, name: str) -> str:

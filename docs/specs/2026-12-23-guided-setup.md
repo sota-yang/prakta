@@ -48,9 +48,10 @@ of terms.
    refuses. How the Bot made the change does not matter, and no command has to
    report it. Of a secret only a keyed digest is kept, so undo takes out a key
    that was put in, but cannot bring one back, and the card says so.
-3. **Two ways to connect a plugin.** 连接 checks and turns it on without a Bot;
+3. **Two ways to connect a plugin.** 启用 checks and turns it on without a Bot;
    when the check fails or something is missing, the setup conversation opens
-   and starts. 让主 Bot 配置 opens it at any time, also to repair.
+   and starts. 让主 Bot 配置 opens it at any time, also to repair. On a Bot or a
+   skill it opens the box and waits for what the owner wants.
 4. **The contract gets `setup`**: `check`, an async function returning
    `prakta_sdk.Check(ok, text, account)`, and `guide`, a Markdown file for the
    Bot: what is needed, where to get it, how to tell that it works. Both are
@@ -70,11 +71,13 @@ of terms.
 8. **What needs no account is on from the start**: model relay, noeta, memory
    tidy, slides and PDF. Everything else ships off. The relay is
    set up under 设置 → 模型.
-9. **The way in covers the whole window** until a model is connected: address
-   and key, then what was found on this machine, all picked. The default model
+9. **The way in covers the whole window** until a default model was picked, and
+   never again: a service that is away later is a notice. Address and key, then
+   what was found on this machine, all picked. The default model
    is suggested by the server and can be changed there. No questions about the
    owner afterwards.
-10. **The task list is by last start.** Pinned, then waiting, then the rest by
+10. **The task list is by last start**, with a tab for the automations of all
+    Bots. Pinned, then waiting, then the rest by
     when the owner or an event last set them to work. Finishing or looking does
     not move a row; it leaves seven days after it was finished, or when
     archived.
@@ -117,7 +120,7 @@ of terms.
 2. A noeta Worker runs on a relay model without anything filled in for noeta.
 3. A wish typed beside a new Bot changes its instructions; what changed is shown
    and 撤销 brings the old text back.
-4. Every plugin page has both ways to connect; 连接 on one that cannot be
+4. Every plugin page has both ways to connect; 启用 on one that cannot be
    connected yet opens the conversation, which asks for what is missing and ends
    with a check.
 5. A secret given in a question's field is in no conversation, log or recording.
@@ -144,3 +147,5 @@ of terms.
 - 2026-12-23: tried with a real relay (28 models): a sentence beside a new Bot gave it instructions and a weekly automation in 11 s and undo took both back; a shared skill rewritten; news set up with a source that works in place of one that timed out; Telegram ends at a card for the token, Feishu at the page where the owner confirms the app. A noeta Worker failed with 404 on the relay's Responses endpoint, which the local stand-in had not shown; mended and it committed a file.
 - 2026-12-23: a first review of server and plugins sent undo back: it took out a key the owner had typed later, stopped half way, and called a part restored that was not. Also mended: a message sent during a turn lost that turn's changes; a chat or automation taken from another Bot was deleted instead of returned; filling in a key cut off Workers under way; a Codex home named `~/.codex` was written to; checks of a plugin that is off left its code loaded.
 - 2026-12-23: parallel test runs need a database each; two on one base collide over the `_gwN` names.
+- 2026-12-23: a review of the shell found the first run coming back whenever the relay was away, its second step skipped with a single model, a setup conversation started twice by two clicks, slow answers leading the owner off another page, and a fields card that said 已填写 for nothing. Mended with a test each. A second review of the server found another Bot's automations missing from what is compared and forbidden actions lost by an undo; both mended.
+- 2026-12-23: 连接 on a plugin became 启用: the dialog, the message, the switch and the state already said so.

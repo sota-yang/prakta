@@ -99,6 +99,19 @@ test("words kept as they were beside a new heading do not bring it back", async 
   expect(told().match(/^## 语气$/gm)).toHaveLength(1);
 });
 
+test("a part put before the one being corrected takes nothing from it", async () => {
+  const r = await open("#/b/cs/soul");
+  const told = () => r.world.get<{ soul: { body_md: string } }>("/api/agents/cs").soul.body_md;
+  const part = await page().findByRole("textbox", { name: "你是谁" });
+  type(part, "你只管退款。");
+  r.world.change<{ soul: object }>("/api/agents/cs", { soul: { ...r.world.get<{ soul: object }>("/api/agents/cs").soul, body_md: `## 语气\n短一点\n\n${told()}` } });
+  await act(() => r.client.refetchQueries({ queryKey: ["agent"] }));
+  expect(await page().findByRole("textbox", { name: "语气" })).toHaveValue("短一点");
+  expect(page().getByRole("textbox", { name: "你是谁" })).toHaveValue("你只管退款。");
+  fireEvent.blur(page().getByRole("textbox", { name: "你是谁" }));
+  await waitFor(() => expect(told()).toMatch(/^## 语气\n短一点\n\n## 你是谁\n你只管退款。\n\n## 怎么回\n/));
+});
+
 test("what is being sent is not cancelled, and leads nowhere once the owner went on", async () => {
   const r = await open("#/skills");
   let answer = () => {};

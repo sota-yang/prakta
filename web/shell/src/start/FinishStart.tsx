@@ -62,7 +62,7 @@ export function FinishStart({ config, onBack }: { config: ModelsConfig; onBack: 
       tell("connecting");
       const result = await check(plugin.id).then(
         (now) => (now.ok ? true : { problem: now.text }),
-        (error: unknown) => ({ problem: reasonOf(error, "连接失败") }),
+        (error: unknown) => ({ problem: reasonOf(error, "启用失败") }),
       );
       tell(result);
       failed ||= result !== true;
@@ -110,7 +110,7 @@ export function FinishStart({ config, onBack }: { config: ModelsConfig; onBack: 
                 取消
               </Button>
             )}
-            <Button kind="pri" size="lg" busy={state === "busy"} onClick={() => void finish()}>
+            <Button kind="pri" size="lg" busy={state === "busy"} disabled={looked.isPending} onClick={() => void finish()}>
               完成
             </Button>
           </>

@@ -37,8 +37,13 @@ TOPIC = "setup"
 
 
 class CannotUndo(Exception):
-    """A change stays: what it changed was changed again since, or a part of
-    it does not go back."""
+    """A change stays. ``code`` says why: ``changed_since``, ``refused`` (a
+    part does not go back now) or ``not_kept`` (there is no copy of what was
+    there before, so it never will)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class Setup(Facade):
@@ -109,7 +114,8 @@ class Setup(Facade):
 
     async def send(self, kind: str, subject_id: str, text: str = "") -> dict[str, Any]:
         """The owner says what to set up; without ``text`` the Bot looks for
-        itself. Raises :class:`KeyError` when there is no such thing."""
+        itself, unless it is at it already. Raises :class:`KeyError` when there
+        is no such thing."""
         subject = self._subject(kind)
         name = await subject.name(subject_id)
         conversation = await self.routing.setup_conversation(f"{kind}:{subject_id}", name)
@@ -121,11 +127,13 @@ class Setup(Facade):
         thread = await self._thread(conversation_id)
         assert thread is not None
         note = "" if thread["told"] == told else about
-        if not text.strip():
+        if not (said := bool(text.strip())):
             text = f"配置「{name}」"
             if kind == "plugin":
                 note = f"{note}\n\n{await self._checked(subject_id)}".strip()
         joins = await self.routing.in_turn(conversation_id)
+        if joins and not said:
+            return await self.get(kind, subject_id)
         began = await self._begin(conversation_id, joins=joins)
         self._sending.add(conversation_id)
         try:
@@ -217,7 +225,7 @@ class Setup(Facade):
             state = await self._state(kind, subject_id)
             again = [f["title"] for f in fields if _value(state, f["key"]) != f["now"]]
             if again:
-                raise CannotUndo(f"之后又改过：{'、'.join(again)}")
+                raise CannotUndo("changed_since", f"之后又改过：{'、'.join(again)}")
             # What is undone while a turn is under way is not what it changed.
             under_way = [
                 (thread, await self._state(thread["kind"], thread["subject_id"]))
@@ -231,7 +239,7 @@ class Setup(Facade):
                     field["not_restored"] = True
             if all(field.get("not_restored") for field in fields):
                 titles = "、".join(field["title"] for field in fields)
-                raise CannotUndo(f"无法恢复：{titles}。修改前的内容没有保存")
+                raise CannotUndo("not_kept", f"无法恢复：{titles}。修改前的内容没有保存")
             undone = {field["key"] for field in fields}
             for thread, before in under_way:
                 after = await self._state(thread["kind"], thread["subject_id"])
@@ -263,7 +271,7 @@ class Setup(Facade):
                         await subject.put(subject_id, other["key"], other["now"])
                     except Exception:
                         log.exception("setup: %s of %s is half undone", other["key"], subject_id)
-                raise CannotUndo(f"无法恢复「{field['title']}」：{exc}") from exc
+                raise CannotUndo("refused", f"无法恢复「{field['title']}」：{exc}") from exc
             done.append(field)
 
     async def _publish(self, kind: str, subject_id: str) -> None:

@@ -16,6 +16,8 @@ from prakta.plugins import Plugins
 from prakta_sdk import ConnectedModel
 
 CHECKED = """\
+import asyncio
+
 import prakta_sdk
 
 
@@ -25,6 +27,8 @@ async def check(ctx):
         return prakta_sdk.Check(ok=True, text="signed in", account="ada")
     if token == "bad":
         raise RuntimeError(f"refused {token}")
+    if ctx.settings["mode"] == "slow":
+        await asyncio.sleep(60)
     if ctx.settings["mode"] == "none":
         return prakta_sdk.Check(ok=False, text="nobody is signed in")
     return prakta_sdk.Check(ok=True, account=ctx.settings["mode"])
@@ -114,7 +118,9 @@ async def test_what_is_missing_is_named_before_anything_is_tried(plugins: Plugin
         await plugins.connect("nothing")
 
 
-async def test_what_this_machine_is_signed_in_to_is_found(plugins: Plugins, db: Database) -> None:
+async def test_what_this_machine_is_signed_in_to_is_found(
+    plugins: Plugins, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
     assert await plugins.found() == []
     assert (await plugins.check("engine"))["text"] == "主机器离线"
 
@@ -129,6 +135,11 @@ async def test_what_this_machine_is_signed_in_to_is_found(plugins: Plugins, db: 
     found = {f["plugin"]["id"]: f["account"] for f in await plugins.found()}
     # One that works for anybody is not something somebody is signed in to.
     assert found == {"engine": "ada", "mailbox": "ada@example.com"}
+    # One that does not answer keeps nobody waiting for the others.
+    monkeypatch.setattr("prakta.plugins.facade.LOOK_TIMEOUT", 0.2)
+    await plugins.update_settings("mailbox", {"mode": "slow"})
+    assert [f["plugin"]["id"] for f in await plugins.found()] == ["engine"]
+    await plugins.update_settings("mailbox", {"mode": "ada@example.com"})
     await plugins.connect("engine")
     assert [f["plugin"]["id"] for f in await plugins.found()] == ["mailbox"]
 

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { answerText, type Ask } from "../api/types";
 import { Icon } from "../icons";
-import { questionLine } from "../tasks/progress";
+import { isLong, questionLine } from "../tasks/progress";
 import { cx } from "../ui/controls";
 import { AskBody } from "./AskBody";
 import { useAnswer } from "./useAnswer";
@@ -13,7 +13,7 @@ export function AskCard({ ask, from, slim, say = "below" }: { ask: Ask; from?: R
   return (
     <article ref={card} className={cx("need", slim && "slim")} aria-label={`待确认：${questionLine(ask.question)}`}>
       {from}
-      <b>{questionLine(ask.question)}</b>
+      <b className={cx(isLong(ask.question) && "long")}>{questionLine(ask.question)}</b>
       <AskBody ask={ask} busy={pending} say={say} onAnswer={(how, draft) => choose(ask, how, { card: card.current, draft })} />
     </article>
   );

@@ -52,8 +52,9 @@ function Columns() {
       </div>
     );
   }
+  // Not seen until it is known that it is not the way in that has to show; it loads meanwhile.
   return (
-    <div id="app" className={cx(!shell.left.open && "noside")}>
+    <div id="app" className={cx(!shell.left.open && "noside", notStarted === undefined && "unsure")}>
       <LeftColumn />
       <ErrorBoundary of={route} instead={<BrokenPage />}>
         <PageAt route={route} />

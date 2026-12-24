@@ -2374,7 +2374,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put back what one change replaced. `conflict` (409) when it was changed again since. */
+        /** Put back what one change replaced. 409 says why not in its code, `changed_since`, `refused` (a part does not go back now) or `not_kept` (it never will). */
         post: operations["undoSetupChange"];
         delete?: never;
         options?: never;

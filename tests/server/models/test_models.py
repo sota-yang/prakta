@@ -134,6 +134,10 @@ async def test_the_defaults(models: Models, db: Database) -> None:
     assert (await models.config())["default_model"] == ""
     assert models.default_effort == "medium"
 
+    # One model is still not a choice of the owner's.
+    models.add_source(source("one", "a"))
+    await models.refresh()
+    assert (await models.config())["default_picked"] is False
     models.add_source(source("one", "a", "b"))
     await models.refresh()
     assert await models.default_model() == "a"

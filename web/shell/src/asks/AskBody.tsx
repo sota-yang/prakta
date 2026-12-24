@@ -55,7 +55,7 @@ export function AskBody({
       {ask.draft != null ? (
         <textarea className="in reply" rows={3} aria-label="回复内容" value={draft} onChange={(e) => setDraft(e.target.value)} />
       ) : null}
-      {ask.fields ? <AskFields asked={ask.fields} busy={busy} onSaved={() => send({ text: "已填写" })} /> : null}
+      {ask.fields ? <AskFields asked={ask.fields} busy={busy} onDone={(text) => send({ text })} /> : null}
       {say === "field" && ask.allow_text ? (
         <form
           onSubmit={(e) => {

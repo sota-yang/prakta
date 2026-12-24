@@ -252,7 +252,7 @@ class Models(Facade):
             default = ""
         return {
             "default_model": default,
-            "default_picked": bool(self._default[0]) or len(self._models) == 1,
+            "default_picked": bool(self._default[0]),
             "suggested_model": self._suggested or default,
             "default_effort": self.default_effort,
             "models": [

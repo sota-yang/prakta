@@ -89,6 +89,12 @@ export function namesPane(hash = window.location.hash): boolean {
   return params.has("open") || args.length > (PAGE_PARTS[page] ?? Infinity);
 }
 
+/** Remembers the page, and tells later whether the owner is still on it: an answer that took long leads nowhere else. */
+export function stillHere(): () => boolean {
+  const page = pageOf(window.location.hash);
+  return () => pageOf(window.location.hash) === page;
+}
+
 /** An address without what is open beside the page. */
 function pageOf(hash: string): string {
   const { page, args } = parseRoute(hash);

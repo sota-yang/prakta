@@ -3,6 +3,7 @@ import { useSession } from "../api/queries";
 import type { Session } from "../api/types";
 import { Page, PageWho } from "../frame/Page";
 import { go, path } from "../frame/route";
+import { useShell } from "../frame/shell";
 import { setupHome } from "../setup/setupHome";
 import { SessionModel } from "../models/SessionModel";
 import { useOutputBeside } from "../outputs/useOutputBeside";
@@ -27,11 +28,14 @@ function homeOf(session: Session): string | null {
  * Goes on to where it belongs; one that belongs nowhere is shown by itself.
  */
 export function SessionPage({ sessionId }: { sessionId: string }) {
+  const { pane } = useShell();
   const { data: session, isError } = useSession(sessionId);
   const home = session ? homeOf(session) : null;
   useEffect(() => {
-    if (home) go(home, { replace: true });
-  }, [home]);
+    if (!home) return;
+    go(home, { replace: true });
+    if (setupHome(sessionId)) pane.set(true);
+  }, [home, pane, sessionId]);
   const beside = useOutputBeside();
   if (!session || home) return <Page>{isError ? <p className="none pad">对话不存在</p> : null}</Page>;
   const open = (id: string) => go(path("c", id));

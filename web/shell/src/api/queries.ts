@@ -450,10 +450,12 @@ export function usePlugin(id: string | null | undefined) {
   });
 }
 
-export function usePluginSettings(id: string | null | undefined) {
+/** `fresh` reads them again also when they were read a moment ago. */
+export function usePluginSettings(id: string | null | undefined, { fresh = false } = {}) {
   return useQuery({
     queryKey: qk.pluginSettings(id ?? ""),
     enabled: !!id,
+    refetchOnMount: fresh ? "always" : true,
     queryFn: async () =>
       must(await api.GET("/api/plugins/{pluginId}/settings", { params: { path: { pluginId: id! } } })),
   });
@@ -722,6 +724,8 @@ export function useUninstallPlugin() {
 export function useSavePluginSettings(pluginId: string) {
   const qc = useQueryClient();
   return useMutation({
+    // Secrets may be among what was sent.
+    gcTime: 0,
     mutationFn: async (body: Record<string, unknown>) =>
       must(await api.PUT("/api/plugins/{pluginId}/settings", { params: { path: { pluginId } }, body })),
     onSuccess: (d) => {

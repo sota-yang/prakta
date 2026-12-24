@@ -4,6 +4,7 @@ import { Conversation } from "../conversation/Conversation";
 import { PaneHead } from "../frame/Page";
 import { TaskRow } from "../frame/LeftColumn";
 import { go, path } from "../frame/route";
+import { useShell } from "../frame/shell";
 import { BotModel } from "../models/SessionModel";
 import { useOutputBeside } from "../outputs/useOutputBeside";
 import { byStart, useTaskLine } from "../tasks/progress";
@@ -12,10 +13,12 @@ import { Button } from "../ui/controls";
 import { BotFrame } from "./BotFrame";
 
 const SHOWN = 12;
+const EXAMPLES = ["创建一个 Bot，每周五汇总项目进展", "连接飞书或 Telegram", "添加本机的代码项目"];
 
 /** The one long conversation with a Bot; what it was asked to do stands beside it. */
 export function BotChat({ bot }: { bot: Agent }) {
   const tasks = useTaskList({ bot: bot.id, limit: 30 }).data?.pages[0]?.items;
+  const { drafts } = useShell();
   const beside = useOutputBeside();
   const sessionId = bot.dm_session_id ?? `dm-${bot.id}`;
   return (
@@ -30,7 +33,19 @@ export function BotChat({ bot }: { bot: Agent }) {
         open={{ output: beside.show, worker: (id) => go(path("c", id)) }}
         label={cjkSpace(`给${bot.name}发消息`)}
         model={<BotModel bot={bot} />}
-        empty={<p className="none">暂无对话</p>}
+        empty={
+          bot.is_owner_assistant ? (
+            <div className="tries v">
+              {EXAMPLES.map((text) => (
+                <button key={text} type="button" onClick={() => drafts.set(sessionId, text)}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="none">暂无对话</p>
+          )
+        }
       />
     </BotFrame>
   );

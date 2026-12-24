@@ -52,7 +52,7 @@ describe("a plugin's page is drawn from its manifest", () => {
   test("one the shell never heard of is connected, set up, granted, shown and given to a Bot", async () => {
     const r = await open("#/plugins/weather", withWeather({ enabled: false }));
     // It cannot work yet: the main Bot takes over and asks for what is missing.
-    await click(page().findByRole("button", { name: "连接" }));
+    await click(page().findByRole("button", { name: "启用" }));
     expect(await beside().findByText("配置「天气」")).toBeInTheDocument();
     const asked = within(await beside().findByRole("article", { name: "待确认：填写「天气」的设置" }));
     type(await asked.findByRole("textbox", { name: "城市" }), "北京");
@@ -128,9 +128,65 @@ describe("a plugin's page is drawn from its manifest", () => {
     expect(r.world.writes).toEqual([]);
   });
 
+  /** Questions of the main Bot for both settings of 天气, which are now both optional. */
+  const asksFor = (world: MockWorld, ...ids: string[]) => {
+    const path = "/api/plugins/weather/settings";
+    const now = world.get<PluginSettings>(path);
+    const optional = (rows: unknown[] | undefined) => rows?.map((f) => ({ ...(f as object), required: false }));
+    world.set(path, { ...now, fields: optional(now.fields), secret_fields: optional(now.secret_fields) } as unknown as PluginSettings);
+    const ask = (id: string) => ({
+      id,
+      source: "conversation",
+      session_id: "dm-main",
+      thing_id: null,
+      question: `填写天气的设置 ${id}`,
+      options: [],
+      allow_text: true,
+      fields: { plugin_id: "weather", keys: ["city", "api_key"] },
+      state: "open",
+      created_at: new Date().toISOString(),
+    });
+    world.set("/api/asks", { items: ids.map(ask) });
+  };
+  const asked = async (id: string) => within(await page().findByRole("article", { name: `待确认：填写天气的设置 ${id}` }));
+
+  test("a question for settings takes no empty answer, says what was left out, and can be passed over", async () => {
+    const r = await open("#/", (world) => {
+      withWeather({ enabled: false })(world);
+      asksFor(world, "one", "two");
+    });
+    const answers = () => r.world.writes.filter((w) => w.path.endsWith("/answer")).map((w) => (w.body as { text: string }).text);
+    const one = await asked("one");
+    await click(one.findByRole("button", { name: "保存" }));
+    expect(await one.findByRole("alert")).toHaveTextContent("请至少填写一项");
+    type(one.getByRole("textbox", { name: "城市" }), "北京");
+    await click(one.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(answers()).toEqual(["已填写，留空：API Key"]));
+    // What was saved meanwhile stands in the next one, and is not written over by it.
+    const two = await asked("two");
+    await waitFor(() => expect(two.getByRole("textbox", { name: "城市" })).toHaveValue("北京"));
+    await click(two.getByRole("button", { name: "暂不填写" }));
+    await waitFor(() => expect(answers()).toHaveLength(2));
+    expect(answers()[1]).toBe("暂不填写");
+  });
+
+  test("settings a question could not read can be read again", async () => {
+    const r = await open("#/new", (world) => {
+      withWeather({ enabled: false })(world);
+      asksFor(world, "one");
+    });
+    r.server.use(http.get("*/api/plugins/weather/settings", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));
+    await visit("#/");
+    const one = await asked("one");
+    await one.findByRole("alert");
+    r.server.resetHandlers();
+    await click(one.getByRole("button", { name: "重试" }));
+    expect(await one.findByRole("textbox", { name: "城市" })).toBeInTheDocument();
+  });
+
   test("one that works is turned on without a word to anyone", async () => {
     const r = await open("#/plugins/feishu_own");
-    await click(page().findByRole("button", { name: "连接" }));
+    await click(page().findByRole("button", { name: "启用" }));
     expect(await screen.findByText("已启用 飞书本人号")).toBeInTheDocument();
     expect(r.world.writes).toEqual([{ method: "POST", path: "/api/plugins/feishu_own/connect", body: {} }]);
   });

@@ -179,7 +179,7 @@ function PersonRow({ person: p, current, onOpen }: { person: ChatPerson; current
       ) : p.state === "missed" ? (
         <span className="dot odd" title="回答存疑" />
       ) : p.state === "answering" ? (
-        <span className="spin" />
+        <span className="run" />
       ) : (
         <span className="okt">
           <Icon name="tick" />

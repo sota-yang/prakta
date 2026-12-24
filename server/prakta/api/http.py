@@ -114,8 +114,10 @@ def map_error(exc: Exception) -> JSONResponse:
     if isinstance(exc, MachineError):
         status = 404 if exc.code == "not_found" else 422
         return error_response(status, exc.code, exc.message, [exc.details] if exc.details else None)
-    if isinstance(exc, PluginConflict | RevertConflict | AgentExists | OpsError | CannotUndo):
+    if isinstance(exc, PluginConflict | RevertConflict | AgentExists | OpsError):
         return error_response(409, "conflict", _message(exc))
+    if isinstance(exc, CannotUndo):
+        return error_response(409, exc.code, _message(exc))
     if isinstance(exc, LookupError):
         return error_response(404, "not_found", _message(exc))
     if isinstance(exc, MarketError):

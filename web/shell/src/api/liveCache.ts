@@ -581,9 +581,9 @@ function keysForTopic(kind: string, id: string): ReadonlyArray<readonly unknown[
       return [qk.projects, ...["branches", "branchDiff", "branchStatus", "branchFiles", "branchFile"].map((read) => [read, ...project]), ["outputs"]];
     }
     case "plugins":
-      return [["plugins"], ["plugin"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
+      return [["plugins"], ["plugin"], ["pluginSettings"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
     case "setup":
-      return [["setup"], qk.agents, qk.tree, ["agent"], ["botHistory"], ["pluginSettings"], ["skillFile"], qk.bindings, qk.schedules, ...keysForTopic("plugins", "")];
+      return [["setup"], qk.agents, qk.tree, ["agent"], ["botHistory"], ["skillFile"], qk.bindings, qk.schedules, ...keysForTopic("plugins", "")];
     case "thing":
       return [qk.thing(id), ["trace"]];
     default:

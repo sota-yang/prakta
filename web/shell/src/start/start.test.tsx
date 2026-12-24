@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { ModelsConfig, Plugin } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
-import { choose, click, page, type } from "../test/user";
+import { choose, click, left, page, type } from "../test/user";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
@@ -37,6 +37,8 @@ test("a new instance takes an address and a key, turns on what the machine is si
   await click(page().getByRole("button", { name: "连接" }));
 
   expect(await page().findByRole("button", { name: /^模型 example-large/ })).toBeInTheDocument();
+  // The button that was pressed is gone.
+  expect(page().getByRole("heading", { name: "完成设置" })).toHaveFocus();
   await choose(page().getByRole("button", { name: /^模型 example-large/ }), "example-code");
   // What acts as the owner in their chats is only turned on by hand.
   expect(await page().findByRole("switch", { name: "启用 飞书本人号" })).toHaveAttribute("aria-checked", "false");
@@ -84,4 +86,30 @@ test("it is opened again from the settings, and left without a change", async ()
   expect(await page().findByRole("heading", { name: "更新与备份" })).toBeInTheDocument();
   expect(r.world.writes).toEqual([]);
   expect(within(screen.getByRole("main")).queryByText("完成设置")).not.toBeInTheDocument();
+});
+
+test("a service with a single model leads to the second step like any other", async () => {
+  await start({ prepare: (world) => world.change<ModelsConfig>("/api/models", { models: [{ id: "a-1", title: "a-1", source: "demo", usual: false, context_window: null }], default_model: "a-1" }) });
+  expect(await page().findByRole("heading", { name: "完成设置" })).toBeInTheDocument();
+});
+
+test("it cannot be finished while the accounts of this machine are still looked for", async () => {
+  await start({
+    prepare: (world) => {
+      withModels(world);
+      world.handlers.unshift(http.get("*/api/plugins/found", () => delay(300).then(() => undefined)));
+    },
+  });
+  expect(await page().findByText("正在检测已登录的账号")).toBeInTheDocument();
+  expect(page().getByRole("button", { name: "完成" })).toBeDisabled();
+  await page().findByRole("switch", { name: "启用 GitHub" });
+  expect(page().getByRole("button", { name: "完成" })).toBeEnabled();
+});
+
+test("once done it stays done: a service that is away is a notice, not the way in", async () => {
+  await start({ fresh: false, prepare: (world) => world.change<ModelsConfig>("/api/models", { models: [], default_model: "" }) });
+  expect(await left().findByRole("button", { name: /^今天/ })).toBeInTheDocument();
+  const notice = (await screen.findByText("没有可用的模型")).closest<HTMLElement>("[role=status]")!;
+  await click(within(notice).getByRole("button", { name: "查看设置" }));
+  expect(window.location.hash).toBe("#/set/model");
 });

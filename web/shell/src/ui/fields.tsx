@@ -71,13 +71,16 @@ export function initialValues(fields: readonly Field[], values: Record<string, u
   return Object.fromEntries(fields.map((f) => [f.key, values[f.key] ?? emptyOf(f)]));
 }
 
-/** Required fields without a value. */
-export function missingFields(fields: readonly Field[], values: Record<string, unknown>): Field[] {
+/** Fields without a value, a stored secret not among them. */
+export function blankFields(fields: readonly Field[], values: Record<string, unknown>): Field[] {
   return fields.filter((f) => {
     const v = values[f.key];
-    return f.required && (v == null || v === "" || (Array.isArray(v) && !v.length));
+    return !f.stored && (v == null || v === "" || (Array.isArray(v) && !v.length));
   });
 }
+
+/** Required fields without a value. */
+export const missingFields = (fields: readonly Field[], values: Record<string, unknown>) => blankFields(fields, values).filter((f) => f.required);
 
 /**
  * One field with its label. Text is handed over when the box is left or Enter

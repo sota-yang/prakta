@@ -9,6 +9,7 @@ import {
   useUninstallPlugin,
   useUpdatePlugin,
 } from "../api/queries";
+import { useSendingSetup } from "../api/setup";
 import { useOpenTask } from "../api/tasks";
 import { cjkSpace, type MarketEntry, type Plugin, type PluginDetail } from "../api/types";
 import { Page } from "../frame/Page";
@@ -59,6 +60,7 @@ function Installed({ plugin, known }: { plugin: PluginDetail; known: boolean }) 
   const shell = useShell();
   const { busy, connect } = useConnect();
   const setUp = useStartSetup();
+  const starting = useSendingSetup({ kind: "plugin", id: plugin.id });
   const toggle = useSetPluginEnabled();
   const state = stateOf(plugin);
   const disable = async () => {
@@ -73,11 +75,11 @@ function Installed({ plugin, known }: { plugin: PluginDetail; known: boolean }) 
     <>
       <Head icon={plugin.icon} id={plugin.id} name={plugin.name} about={plugin.desc} problem={state === "problem" ? problemOf(plugin) : null}>
         {state === "on" ? null : (
-          <Button size="md" kind="pri" busy={busy} onClick={() => void connect(plugin)}>
-            {state === "problem" ? "重试" : "连接"}
+          <Button size="md" kind="pri" busy={busy} disabled={starting} onClick={() => void connect(plugin)}>
+            {state === "problem" ? "重试" : "启用"}
           </Button>
         )}
-        <Button size="md" onClick={() => void setUp({ kind: "plugin", id: plugin.id })}>
+        <Button size="md" busy={starting} onClick={() => void setUp({ kind: "plugin", id: plugin.id })}>
           让主 Bot 配置
         </Button>
         {state === "off" || plugin.builtin ? null : (

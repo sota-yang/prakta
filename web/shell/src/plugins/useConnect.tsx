@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useConnectPlugin, useReloadPlugin } from "../api/plugins";
 import { useInstallMarketEntry } from "../api/queries";
 import { cjkSpace, type MarketEntry, type Plugin } from "../api/types";
+import { stillHere } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { useStartSetup } from "../setup/useStartSetup";
 import { isForeign, stateOf } from "./state";
@@ -28,7 +29,8 @@ export function TrustNote({ source, gives, note }: { source?: string | null; giv
 
 /**
  * Turns a plugin on, or installs one from a source, after saying what foreign
- * code can do. Where it does not work yet, the main Bot takes over beside it.
+ * code can do. Where it does not work yet, the main Bot takes over, beside it
+ * unless the owner went on meanwhile.
  */
 export function useConnect() {
   const shell = useShell();
@@ -40,14 +42,18 @@ export function useConnect() {
 
   const run = useCallback(
     async (work: () => Promise<string>) => {
+      const here = stillHere();
       setBusy(true);
       try {
         const id = await work();
         const { ok, plugin, account } = await check(id);
         if (ok) shell.toast(cjkSpace(account ? `已启用 ${plugin.name}，账号 ${account}` : `已启用 ${plugin.name}`));
-        else void setUp({ kind: "plugin", id });
+        else {
+          if (!here()) shell.toast(cjkSpace(`${plugin.name} 尚不可用，主 Bot 正在配置`));
+          void setUp({ kind: "plugin", id }, here());
+        }
       } catch (error) {
-        shell.failed(error, "连接失败，请重试");
+        shell.failed(error, "启用失败，请重试");
       } finally {
         setBusy(false);
       }

@@ -97,7 +97,7 @@ def input_schema() -> dict[str, Any]:
                 "description": (
                     "Settings and secrets of one plugin the owner should fill in. The card shows "
                     "those fields instead of options; what they type is saved with the plugin, "
-                    "and you only hear that it is there. The way to ask for a key."
+                    "and you only hear which are filled in. The way to ask for a key."
                 ),
                 "properties": {
                     "plugin_id": {"type": "string"},

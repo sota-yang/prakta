@@ -440,7 +440,8 @@ export class MockWorld {
     if (this.answers[`/api/sessions/${ask.session_id}/entries`]) {
       if (given.text !== undefined) this.say(ask.session_id, { speaker: OWNER, text: given.text, ask_id: askId });
       const { fields } = ask;
-      if (fields) this.goOn(ask.session_id, SET_UP, () => this.changeSubject("plugin", fields.plugin_id, ""));
+      const setUp = ask.session_id.startsWith("setup-") && fields && !this.missing(fields.plugin_id).length;
+      if (setUp) this.goOn(ask.session_id, SET_UP, () => this.changeSubject("plugin", fields.plugin_id, ""));
       else this.goOn(ask.session_id);
     }
     return { ask, sessions: [] };

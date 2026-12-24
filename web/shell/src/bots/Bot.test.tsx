@@ -182,3 +182,10 @@ test("a change to its files is taken back", async () => {
   await click((await page().findAllByRole("button", { name: "撤销" }))[0]!);
   await waitFor(() => expect(undone).toBe(r.world.get<{ items: Array<{ id: string }> }>("/api/agents/cs/history").items[0]!.id));
 });
+
+test("the main Bot's empty chat suggests what to begin with; a click fills the box", async () => {
+  const r = await open("#/b/main", (world) => world.set("/api/sessions/dm-main/entries", { items: [], next_cursor: null, prev_cursor: null }));
+  await click(page().findByRole("button", { name: "连接飞书或 Telegram" }));
+  expect(page().getByRole("textbox", { name: "给主 Bot 发消息" })).toHaveValue("连接飞书或 Telegram");
+  expect(r.world.writes.filter((w) => w.path.endsWith("/messages"))).toEqual([]);
+});

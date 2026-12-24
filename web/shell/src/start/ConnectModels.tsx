@@ -60,10 +60,7 @@ function Form({ pluginId, fields, values: given, onDone }: { pluginId: string; f
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const missing = missingFields(
-    fields.filter((f) => !f.stored),
-    values,
-  );
+  const missing = missingFields(fields, values);
 
   /** What is in the way of the models, or nothing. */
   const connect = async (): Promise<string> => {

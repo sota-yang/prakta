@@ -4033,7 +4033,7 @@ paths:
       tags:
       - setup
       operationId: undoSetupChange
-      summary: Put back what one change replaced. `conflict` (409) when it was changed again since.
+      summary: Put back what one change replaced. 409 says why not in its code, `changed_since`, `refused` (a part does not go back now) or `not_kept` (it never will).
       responses:
         '200':
           description: OK.

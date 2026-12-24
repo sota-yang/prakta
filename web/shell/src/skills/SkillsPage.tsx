@@ -65,7 +65,7 @@ export function SkillsPage() {
           value={kind}
           onChange={setKind}
         />
-        <Card empty={skills ? (q ? "没有匹配的技能" : "暂无技能") : ""}>
+        <Card empty={skills ? (q ? "无匹配结果" : "暂无技能") : ""}>
           {shown.map((s) => (
             <button key={s.id} type="button" className="line tr" onClick={() => go(path("skills", s.id))}>
               <SkillMark skill={s} bots={bots} plugins={plugins} />

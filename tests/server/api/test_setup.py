@@ -147,6 +147,7 @@ async def test_what_was_changed_again_cannot_be_taken_back(world: dict[str, Any]
     await http.patch("/api/agents/main", json={"persona": "二。"})
     refused = await undo(world, got["changes"][0])
     assert refused.status_code == 409 and "指令" in refused.json()["error"]["message"]
+    assert refused.json()["error"]["code"] == "changed_since"
     assert (await http.get("/api/agents/main")).json()["name"] == "小助"
     # What the owner changed between two turns is not the Bot's.
     assert len((await turn(world, "bot/main", nothing, "再看看"))["changes"]) == 1
@@ -194,7 +195,7 @@ async def test_a_skill_is_changed_and_put_back(world: dict[str, Any]) -> None:
     got = await turn(world, "skill/shared:refunds", act, "改成从不退")
     assert str(folder) in told(world) and "Ask first." in told(world)
     [change] = got["changes"]
-    assert [f["title"] for f in change["fields"]] == ["内容", "table.md"]
+    assert [f["title"] for f in change["fields"]] == ["步骤", "table.md"]
     assert (await http.post(f"/api/setup/changes/{change['id']}/undo")).status_code == 200
     assert "Ask first." in (folder / "SKILL.md").read_text()
     assert not (folder / "table.md").exists()
@@ -248,6 +249,7 @@ async def test_a_key_is_taken_out_again_but_never_the_owners_own(world: dict[str
     assert (field["before"], field["after"]) == ("已填写", "已填写（已更改）")
     refused = await undo(world, got["changes"][0])
     assert refused.status_code == 409 and "没有保存" in refused.text
+    assert refused.json()["error"]["code"] == "not_kept"
     assert await plugins.secret("codex", "OPENAI_API_KEY") == "sk-3"
 
     # What else there is goes back, and the card says what did not.
@@ -449,8 +451,28 @@ async def test_a_message_during_a_turn_loses_no_change(world: dict[str, Any]) ->
             got = await over(world, "bot/main")
             titles = [f["title"] for c in got["changes"] for f in c["fields"]]
             await asyncio.sleep(0.02)
-    assert sorted(titles) == ["推理强度", "描述"]
+    assert sorted(titles) == ["推理强度", "简介"]
     assert (await container.agents.get_agent("main")).effort == "low"
+
+
+async def test_a_click_without_words_starts_nothing_while_the_bot_is_at_it(
+    world: dict[str, Any],
+) -> None:
+    began, go = asyncio.Event(), asyncio.Event()
+
+    async def wait() -> None:
+        began.set()
+        await go.wait()
+
+    does(world, wait, nothing)
+    await send(world, "plugin/demo_card")
+    async with asyncio.timeout(20):
+        await began.wait()
+        again = await send(world, "plugin/demo_card")
+        go.set()
+    await over(world, "plugin/demo_card")
+    entries = (await world["http"].get(f"/api/sessions/{again['session_id']}/entries")).json()
+    assert [e["text"][:2] for e in entries["items"] if e["speaker"]["kind"] == "owner"] == ["配置"]
 
 
 async def test_an_answer_or_a_report_begins_a_turn_too(world: dict[str, Any]) -> None:
@@ -468,7 +490,7 @@ async def test_an_answer_or_a_report_begins_a_turn_too(world: dict[str, Any]) ->
         async with asyncio.timeout(20):
             while len(got := (await over(world, "bot/main"))["changes"]) < n:
                 await asyncio.sleep(0.02)
-        assert [f["title"] for f in got[0]["fields"]] == ["描述"]
+        assert [f["title"] for f in got[0]["fields"]] == ["简介"]
 
 
 async def test_an_undo_meanwhile_is_not_what_the_turn_changed(world: dict[str, Any]) -> None:
@@ -489,7 +511,7 @@ async def test_an_undo_meanwhile_is_not_what_the_turn_changed(world: dict[str, A
             assert (await undo(world, change)).status_code == 200
 
     got = await turn(world, "bot/main", act, "写个描述")
-    assert [f["title"] for f in got["changes"][0]["fields"]] == ["描述"]
+    assert [f["title"] for f in got["changes"][0]["fields"]] == ["简介"]
     assert [c["undone"] for c in got["changes"]] == [False, True]
 
 
@@ -507,7 +529,7 @@ async def test_a_message_that_does_not_go_in_ends_no_other_turn(
         await http.patch("/api/agents/main", json={"effort": "low"})
 
     [change] = (await turn(world, "bot/main", act, "改"))["changes"]
-    assert sorted(f["title"] for f in change["fields"]) == ["推理强度", "描述"]
+    assert sorted(f["title"] for f in change["fields"]) == ["推理强度", "简介"]
 
 
 async def test_its_conversation_is_not_sent_to_the_lists(

@@ -2,6 +2,7 @@
 #app{display:flex;height:100dvh;padding:10px 10px 10px 0}
 #side{width:var(--sw);flex:none;display:flex;flex-direction:column;min-height:0;padding:4px 12px 0;transition:margin .34s var(--ease)}
 .noside>#side{margin-left:calc(var(--sw) * -1);visibility:hidden}#app.noside{padding-left:10px}
+#app.unsure{opacity:0}
 #main,#panel>.pin{background:var(--sheet);border-radius:var(--r3);box-shadow:var(--sh1)}
 #main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;position:relative;container-type:inline-size}
 #panel{flex:none;width:0;overflow:hidden;transition:width .36s var(--ease)}

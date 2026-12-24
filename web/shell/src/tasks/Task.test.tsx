@@ -163,6 +163,18 @@ describe("the list of tasks", () => {
     expect(await page().findByText("无匹配结果")).toBeInTheDocument();
   });
 
+  test("what Bots do on their own stands in one list, whoever does it", async () => {
+    await open("#/tasks");
+    await click(page().findByRole("button", { name: "自动化" }));
+    expect(await page().findByRole("button", { name: /^早报/ })).toBeInTheDocument();
+    // A plugin's own chore is on the plugin's page.
+    expect(page().queryByRole("button", { name: /^检查 PR 更新/ })).not.toBeInTheDocument();
+    await choose(page().getByRole("button", { name: "Bot" }), /客服/);
+    expect(page().queryByRole("button", { name: /^早报/ })).not.toBeInTheDocument();
+    await click(page().getByRole("button", { name: /^relaydesk 日报/ }));
+    expect(window.location.hash).toBe("#/b/cs/auto");
+  });
+
   test("a list that cannot be read says so instead of being empty", async () => {
     const r = await open("#/new");
     r.server.use(http.get("*/api/tasks", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));

@@ -3,7 +3,7 @@ import { useAgents } from "../api/queries";
 import type { Ask } from "../api/types";
 import { go, path } from "../frame/route";
 import { Icon } from "../icons";
-import { questionLine } from "../tasks/progress";
+import { isLong, questionLine } from "../tasks/progress";
 import { cx, Button } from "../ui/controls";
 import { AskBody } from "./AskBody";
 import { useAnswer, type Answer } from "./useAnswer";
@@ -33,7 +33,7 @@ function StackedAsk({ ask, on, onOpen }: { ask: Ask; on: boolean; onOpen: () => 
     <article ref={card} className={cx("dec", on && "on")} data-row={ask.id} aria-label={`待确认：${line}`}>
       <button type="button" className="dh" aria-expanded={on} onClick={onOpen}>
         <span className="dot wait" />
-        <span className={cx("x", !on && "el")}>{line}</span>
+        <span className={cx("x", on ? isLong(ask.question) && "long" : "el")}>{line}</span>
         {from ? <span className="mut el">{from}</span> : null}
         <Icon name="down" />
       </button>

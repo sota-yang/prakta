@@ -35,6 +35,8 @@ export function TodayPage() {
     .filter((t) => t.state === "done" && !t.archived && t.done_at && daysAgo(t.done_at) === 0)
     .sort((a, b) => b.done_at!.localeCompare(a.done_at!));
 
+  const listed = [asks, running, chats, done].some((list) => list?.length);
+
   const choose = (at: HTMLElement) =>
     shell.menu(
       at,
@@ -72,7 +74,7 @@ export function TodayPage() {
           ) : null}
         </Hero>
         <NewTaskBox label="描述任务" rows={2} autoFocus={!shell.phone} />
-        <div className={widgets.length ? "cols" : undefined}>
+        <div className={widgets.length && listed ? "cols" : undefined}>
           <div>
             {asks?.length ? (
               <Section

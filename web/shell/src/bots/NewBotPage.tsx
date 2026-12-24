@@ -3,7 +3,7 @@ import { useAgents } from "../api/queries";
 import { useSendSetup } from "../api/setup";
 import { Composer } from "../conversation/Composer";
 import { Page } from "../frame/Page";
-import { go } from "../frame/route";
+import { go, stillHere } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { BotModel } from "../models/SessionModel";
 import { setupDraft, SpokenTo } from "../setup/SetupPane";
@@ -28,9 +28,12 @@ export function NewBotPage() {
   const send = useSendSetup().mutateAsync;
   const main = useAgents().data?.items.find((b) => b.is_owner_assistant);
   const make = async (wish: string) => {
+    const here = stillHere();
     const { id } = await create({ name: nameFrom(wish) });
-    go(botPath(id, "soul"));
-    shell.pane.set(true);
+    if (here()) {
+      go(botPath(id, "soul"));
+      shell.pane.set(true);
+    }
     try {
       await send({ kind: "bot", id, text: wish });
     } catch (error) {
@@ -41,7 +44,7 @@ export function NewBotPage() {
   return (
     <Page>
       <div className="page center">
-        <h1>新建 Bot</h1>
+        <h1>创建 Bot</h1>
         <Composer
           draft={DRAFT}
           label="描述职责，例如：回复用户群的问题"

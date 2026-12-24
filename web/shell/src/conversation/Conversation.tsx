@@ -25,6 +25,9 @@ interface ConversationProps {
   /** Left in the box, before the model: who is spoken to. */
   left?: ReactNode;
   model?: ReactNode;
+  /** Where what is typed waits; the conversation itself unless given. */
+  draft?: string;
+  autoFocus?: boolean;
   /** Beside a page instead of in the middle of it. */
   beside?: boolean;
   /** The task whose open questions show here, whoever asks. */
@@ -73,6 +76,8 @@ export function Conversation({
   label,
   left,
   model,
+  draft = sessionId,
+  autoFocus,
   beside,
   taskId,
   askedBeside,
@@ -125,7 +130,8 @@ export function Conversation({
           </p>
         ) : (
           <Composer
-            draft={sessionId}
+            draft={draft}
+            autoFocus={autoFocus}
             label={ask?.allow_text ? "输入回复" : running ? "输入补充说明" : label}
             onSend={say}
             onStop={running && session ? () => void stop(session) : undefined}

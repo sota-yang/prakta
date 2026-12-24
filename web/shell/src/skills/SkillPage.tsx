@@ -6,7 +6,7 @@ import { Page } from "../frame/Page";
 import { go } from "../frame/route";
 import { useSaving, useShell } from "../frame/shell";
 import { setupPane } from "../setup/SetupPane";
-import { useStartSetup } from "../setup/useStartSetup";
+import { useOpenSetup } from "../setup/useStartSetup";
 import { Button, Switch } from "../ui/controls";
 import { Markdown } from "../ui/Markdown";
 import { BotMark } from "../ui/marks";
@@ -37,7 +37,7 @@ export function SkillPage({ skillId }: { skillId: string }) {
 function OneSkill({ skill }: { skill: Skill }) {
   const shell = useShell();
   const saving = useSaving();
-  const setUp = useStartSetup();
+  const setUp = useOpenSetup();
   const bots = useAgents().data?.items;
   const plugins = usePlugins().data?.items;
   const { data: file, isError } = useSkillFile(skill.id, MAIN);
@@ -58,7 +58,7 @@ function OneSkill({ skill }: { skill: Skill }) {
     <>
       <Hero icon={<SkillMark skill={skill} bots={bots} plugins={plugins} />} title={skill.title} about={skill.description}>
         {skill.read_only ? null : (
-          <Button size="md" onClick={() => void setUp({ kind: "skill", id: skill.id })}>
+          <Button size="md" onClick={() => setUp({ kind: "skill", id: skill.id })}>
             让主 Bot 配置
           </Button>
         )}

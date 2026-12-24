@@ -4,39 +4,58 @@ import type { AskFields as Asked, PluginSettings } from "../api/types";
 import { useShell } from "../frame/shell";
 import { filledIn, settingFields } from "../plugins/settingFields";
 import { Button } from "../ui/controls";
-import { FieldRow, initialValues, missingFields, type Field } from "../ui/fields";
+import { blankFields, FieldRow, initialValues, missingFields, type Field } from "../ui/fields";
 import { Card } from "../ui/rows";
 
-/** Settings a question asks for. They go to the plugin; the answer only says that they are filled in. */
-export function AskFields({ asked, busy, onSaved }: { asked: Asked; busy: boolean; onSaved: () => void }) {
-  const settings = usePluginSettings(asked.plugin_id).data as PluginSettings | undefined;
-  const fields = settings && settingFields(settings).filter((f) => asked.keys.includes(f.key));
-  return fields ? <Form pluginId={asked.plugin_id} fields={fields} values={settings.values} busy={busy} onSaved={onSaved} /> : null;
+interface Asking {
+  asked: Asked;
+  busy: boolean;
+  /** What the Bot is told: never a value, only what was filled in. */
+  onDone: (answer: string) => void;
 }
 
-interface FormProps {
+/** Settings a question asks for. They go to the plugin, and none of them into the conversation. */
+export function AskFields({ asked, busy, onDone }: Asking) {
+  // The Bot may have filled some in just now.
+  const { data, isFetching, isError, refetch } = usePluginSettings(asked.plugin_id, { fresh: true });
+  const settings = data as PluginSettings | undefined;
+  if (settings) {
+    const fields = settingFields(settings).filter((f) => asked.keys.includes(f.key));
+    return <Form pluginId={asked.plugin_id} fields={fields} saved={settings.values} busy={busy} onDone={onDone} />;
+  }
+  if (!isError || isFetching) return null;
+  return (
+    <p className="none" role="alert">
+      加载失败
+      <button type="button" className="tx" onClick={() => void refetch()}>
+        重试
+      </button>
+    </p>
+  );
+}
+
+interface FormProps extends Pick<Asking, "busy" | "onDone"> {
   pluginId: string;
   fields: Field[];
-  values: Record<string, unknown>;
-  busy: boolean;
-  onSaved: () => void;
+  /** As they are now; what is typed here goes before it. */
+  saved: Record<string, unknown>;
 }
 
-function Form({ pluginId, fields, values: given, busy, onSaved }: FormProps) {
+function Form({ pluginId, fields, saved, busy, onDone }: FormProps) {
   const shell = useShell();
   const save = useSavePluginSettings(pluginId);
-  const [values, setValues] = useState(() => initialValues(fields, given));
-  const [asked, setAsked] = useState(false);
-  const missing = missingFields(
-    fields.filter((f) => !f.stored),
-    values,
-  );
+  const [typed, setTyped] = useState<Record<string, unknown>>({});
+  const values = { ...initialValues(fields, saved), ...typed };
+  const [tried, setTried] = useState(false);
+  const missing = missingFields(fields, values);
+  const blank = blankFields(fields, values);
+  const nothing = blank.length === fields.length;
   const submit = async () => {
-    setAsked(true);
-    if (missing.length) return;
+    setTried(true);
+    if (missing.length || nothing) return;
     try {
       await save.mutateAsync(filledIn(fields, values));
-      onSaved();
+      onDone(blank.length ? `已填写，留空：${blank.map((f) => f.title).join("、")}` : "已填写");
     } catch (error) {
       shell.failed(error, "保存失败，请重试");
     }
@@ -56,14 +75,22 @@ function Form({ pluginId, fields, values: given, busy, onSaved }: FormProps) {
             field={f}
             value={values[f.key]}
             live
-            problem={asked && missing.includes(f) ? "必填" : null}
-            onChange={(v) => setValues((all) => ({ ...all, [f.key]: v }))}
+            problem={tried && missing.includes(f) ? "必填" : null}
+            onChange={(v) => setTyped((all) => ({ ...all, [f.key]: v }))}
           />
         ))}
       </Card>
+      {tried && nothing && !missing.length ? (
+        <p className="none bad" role="alert">
+          请至少填写一项
+        </p>
+      ) : null}
       <div className="acts mt">
         <Button kind="pri" submit busy={busy || save.isPending}>
           保存
+        </Button>
+        <Button kind="quiet" disabled={busy || save.isPending} onClick={() => onDone("暂不填写")}>
+          暂不填写
         </Button>
       </div>
     </form>

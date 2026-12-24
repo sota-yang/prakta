@@ -6,6 +6,7 @@ import type { Agent } from "../api/types";
 import { Page, PageWho, type PaneSpec } from "../frame/Page";
 import { go, path } from "../frame/route";
 import { setupPane } from "../setup/SetupPane";
+import { useOpenSetup } from "../setup/useStartSetup";
 import { useShell } from "../frame/shell";
 import { Button, IconButton } from "../ui/controls";
 import { intoView } from "../ui/intoView";
@@ -45,6 +46,7 @@ export function BotFrame({
 }) {
   const shell = useShell();
   const menu = useBotMenu();
+  const openSetup = useOpenSetup();
   const update = useUpdateAgent().mutateAsync;
   const memories = useMemories(bot.id).data?.total;
   const look = useChats(bot.id).data?.look.filter((l) => l.kind === "ask").length;
@@ -64,6 +66,11 @@ export function BotFrame({
       actions={
         <>
           {bot.paused ? <Button onClick={() => void goOn()}>启用</Button> : null}
+          {pane || tab === "chat" || shell.pane.open ? null : (
+            <Button aria-label="让主 Bot 配置" onClick={() => openSetup({ kind: "bot", id: bot.id })}>
+              {shell.phone ? "配置" : "让主 Bot 配置"}
+            </Button>
+          )}
           <IconButton icon="more" label={`「${bot.name}」的更多操作`} aria-haspopup="menu" onClick={(e) => menu(bot, e.currentTarget)} />
         </>
       }

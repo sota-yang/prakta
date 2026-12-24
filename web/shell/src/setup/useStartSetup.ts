@@ -1,29 +1,41 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { qk } from "../api/liveCache";
-import { useSendSetup, type Subject } from "../api/setup";
-import type { Session, Setup } from "../api/types";
+import { isSendingSetup, isSettingUp, useSendSetup, type Subject } from "../api/setup";
 import { go } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { pageOfSubject } from "./setupHome";
 
-/** Opens the main Bot beside a thing and has it set the thing up, unless it is at that already. */
-export function useStartSetup(): (subject: Subject) => Promise<void> {
-  const shell = useShell();
+/** Opens the main Bot beside a thing, ready to be told what to do. */
+export function useOpenSetup(): (subject: Subject) => void {
+  const { pane } = useShell();
+  return useCallback(
+    (subject) => {
+      go(pageOfSubject(subject));
+      pane.set(true);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("#panel .comp textarea")?.focus({ preventScroll: true }));
+    },
+    [pane],
+  );
+}
+
+/** Has the main Bot set a thing up, unless it is at that already; `show` opens it beside the thing. */
+export function useStartSetup(): (subject: Subject, show?: boolean) => Promise<void> {
+  const { failed, pane } = useShell();
   const qc = useQueryClient();
   const send = useSendSetup().mutateAsync;
   return useCallback(
-    async (subject) => {
-      go(pageOfSubject(subject));
-      shell.pane.set(true);
-      const at = qc.getQueryData<Setup>(qk.setup(subject.kind, subject.id))?.session_id;
-      if (at && qc.getQueryData<Session>(qk.session(at))?.status === "running") return;
+    async (subject, show = true) => {
+      if (show) {
+        go(pageOfSubject(subject));
+        pane.set(true);
+      }
+      if (isSendingSetup(qc, subject) || isSettingUp(qc, subject)) return;
       try {
         await send(subject);
       } catch (error) {
-        shell.failed(error, "发送失败，请重试");
+        failed(error, "发送失败，请重试");
       }
     },
-    [qc, send, shell],
+    [failed, pane, qc, send],
   );
 }

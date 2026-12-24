@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAgents, useSession } from "../api/queries";
-import { useFollowSetup, useSendSetup, useSetup, type Subject } from "../api/setup";
+import { isSendingSetup, useFollowSetup, useSendingSetup, useSendSetup, useSetup, type Subject } from "../api/setup";
 import { cjkSpace, type Agent, type SetupKind } from "../api/types";
 import { Composer } from "../conversation/Composer";
 import { Conversation } from "../conversation/Conversation";
@@ -18,7 +19,7 @@ const EXAMPLES: Record<SetupKind, string[]> = {
   skill: ["精简步骤", "补充失败时的处理方法", "写明适用场景"],
 };
 
-/** Where words for it wait until there is a conversation. */
+/** Where words for it wait, also before there is a conversation. */
 export const setupDraft = (kind: SetupKind, id: string) => `setup:${kind}:${id}`;
 
 export const setupPane = (kind: SetupKind, id: string): PaneSpec => ({ id: `setup:${kind}:${id}`, body: <SetupPane kind={kind} id={id} /> });
@@ -35,11 +36,15 @@ export const SpokenTo = ({ bot }: { bot: Agent }) => (
 export function SetupPane({ kind, id }: Subject) {
   const shell = useShell();
   const { data: setup, isError } = useSetup({ kind, id });
+  const qc = useQueryClient();
   const send = useSendSetup().mutateAsync;
+  const starting = useSendingSetup({ kind, id });
   const main = useAgents().data?.items.find((b) => b.is_owner_assistant);
   const sessionId = setup?.session_id;
   const session = useSession(sessionId).data;
   useFollowSetup(sessionId);
+  // The box is another one once there is a conversation: what is typed goes on in it.
+  const [typing, setTyping] = useState(false);
   const [output, setOutput] = useState<string | null>(null);
   const [full, setFull] = useState(false);
   const changes = setup?.changes;
@@ -48,10 +53,17 @@ export function SetupPane({ kind, id }: Subject) {
   const say = (text: string) => send({ kind, id, text });
   const label = "输入配置要求";
   const who = main ? <SpokenTo bot={main} /> : null;
-  const examples = (
+  const sayExample = (text: string) => {
+    if (!isSendingSetup(qc, { kind, id })) say(text).catch((error: unknown) => shell.failed(error, "发送失败，请重试"));
+  };
+  const examples = starting ? (
+    <div className="work live" role="status">
+      <span className="shim">{kind === "plugin" ? "检查中" : "思考中"}</span>
+    </div>
+  ) : (
     <div className="tries v">
       {EXAMPLES[kind].map((text) => (
-        <button key={text} type="button" onClick={() => void say(text).catch((error: unknown) => shell.failed(error, "发送失败，请重试"))}>
+        <button key={text} type="button" onClick={() => sayExample(text)}>
           {text}
         </button>
       ))}
@@ -60,7 +72,7 @@ export function SetupPane({ kind, id }: Subject) {
   // Not on the conversation's own page: what is said there reaches the Bot without how the thing is now.
   if (output) return <OutputPane outputId={output} back={() => setOutput(null)} full={full} onFull={setFull} />;
   return (
-    <>
+    <div className="same" onFocus={(e) => setTyping(e.target instanceof HTMLTextAreaElement)} onBlur={() => setTyping(false)}>
       <PaneHead title={main ? cjkSpace(`由${main.name}配置`) : ""} />
       {sessionId ? (
         <Conversation
@@ -69,6 +81,8 @@ export function SetupPane({ kind, id }: Subject) {
           beside
           open={{ output: setOutput, worker: (worker) => go(path("c", worker)) }}
           label={label}
+          draft={setupDraft(kind, id)}
+          autoFocus={typing}
           left={who}
           model={session ? <SessionModel session={session} /> : null}
           empty={examples}
@@ -83,6 +97,6 @@ export function SetupPane({ kind, id }: Subject) {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

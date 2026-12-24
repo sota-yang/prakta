@@ -32,7 +32,7 @@ export function WorkFold({ entries, sessionId, live, span }: Work) {
   return (
     <div className="fold">
       <button type="button" className={cx("work", live && "live")} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {live ? <span className="spin" /> : <Icon name="tick" />}
+        {live ? <span className="run" /> : <Icon name="tick" />}
         <span className={cx("el", live && "shim")}>{live ? nowOf(entries) || "思考中" : summary || "已思考"}</span>
         {span && !live ? <span className="mut">{span}</span> : null}
         <Icon name="chev" />

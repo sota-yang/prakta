@@ -161,12 +161,12 @@ class BotSubject:
         out: State = {"persona": part("指令", soul.body, long=True)}
         for key, title, value, shown, absent in (
             ("name", "名称", info.name, "", ""),
-            ("description", "描述", info.description or None, "", ""),
+            ("description", "简介", info.description or None, "", ""),
             ("model", "模型", info.model, "", "默认模型"),
             ("effort", "推理强度", info.effort, EFFORTS.get(info.effort or "", ""), "默认"),
             ("color", "颜色", info.color, "", ""),
             ("icon", "图标", info.icon, "", ""),
-            ("paused", "状态", info.paused or None, "已暂停", "运行中"),
+            ("paused", "状态", info.paused or None, "已停用", "已启用"),
         ):
             if value is not None:
                 out[key] = part(title, value, shown, absent=absent)
@@ -194,7 +194,7 @@ class BotSubject:
             if others := (bot := row["agent_id"]) != subject_id:
                 said = [f"由「{names.get(bot, bot)}」回复"]
             else:
-                wake = {"mention": "被 @ 时回复", "every_message": "回复每条消息"}
+                wake = {"mention": "仅回复 @ 消息", "every_message": "回复所有消息"}
                 said = [wake.get(row["wake_mode"] or "", "回复")]
                 said += [] if row["enabled"] else ["停用"]
                 said += [row["group_note"]] if row["group_note"] else []
@@ -451,7 +451,7 @@ class SkillSubject:
         if owner.startswith("plugin:"):
             return {}
         out = {
-            f"file/{path}": _file_part("内容" if path == MAIN else path, value)
+            f"file/{path}": _file_part("步骤" if path == MAIN else path, value)
             for path, value in _files(folder).items()
         }
         for info in await self.agents.list_agents():

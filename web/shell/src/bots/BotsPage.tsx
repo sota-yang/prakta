@@ -16,7 +16,7 @@ export function BotsPage() {
       <div className="page">
         <Hero title="Bot">
           <Button icon="plus" onClick={() => go("bots/new")}>
-            新建 Bot
+            创建 Bot
           </Button>
         </Hero>
         <div className="cards">

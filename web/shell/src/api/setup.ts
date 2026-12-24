@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient, type Mutation, type QueryClient } from "@tanstack/react-query";
 import { stepsOf } from "../conversation/timelineModel";
 import { api, must } from "./client";
 import { qk, setUpFurther, upsertEntry } from "./liveCache";
 import { useSession, useSessionEntries } from "./queries";
-import type { SessionEntry, Setup, SetupKind } from "./types";
+import type { Session, SessionEntry, Setup, SetupKind } from "./types";
 
 /** What the main Bot sets up: one Bot, plugin or skill. */
 export interface Subject {
@@ -40,10 +40,31 @@ function showSent(qc: QueryClient, sessionId: string, text: string) {
   });
 }
 
+const SENDING = ["sendSetup"];
+const about = ({ kind, id }: Subject) => ({
+  mutationKey: SENDING,
+  predicate: (m: Mutation<unknown, Error, unknown>) => {
+    const to = m.state.variables as Subject | undefined;
+    return to?.kind === kind && to.id === id;
+  },
+});
+
+/** Whether something is on its way to the main Bot about it, from wherever it was sent. */
+export const useSendingSetup = (subject: Subject) => useIsMutating(about(subject)) > 0;
+export const isSendingSetup = (qc: QueryClient, subject: Subject) => qc.isMutating(about(subject)) > 0;
+
+/** Whether the main Bot is at it, or waits for an answer. */
+export function isSettingUp(qc: QueryClient, { kind, id }: Subject): boolean {
+  const at = qc.getQueryData<Setup>(qk.setup(kind, id))?.session_id;
+  const status = at && qc.getQueryData<Session>(qk.session(at))?.status;
+  return status === "running" || status === "waiting";
+}
+
 /** Tells the main Bot what to set up; without `text` it starts with what is missing. */
 export function useSendSetup() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: SENDING,
     mutationFn: async ({ text, ...subject }: Subject & { text?: string }) =>
       must(await api.POST("/api/setup/{kind}/{subjectId}/messages", { ...inPath(subject), body: text ? { text } : {} })),
     onMutate: ({ kind, id }) => qc.getQueryData<Setup>(qk.setup(kind, id))?.session_id,

@@ -47,7 +47,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
         on: bot.color === id,
         run: () => void change({ color: id }),
       })),
-      { heading: "图案" },
+      { heading: "图标" },
       ...FACES.map(([id, label]) => ({
         label,
         icon: <Icon name={id} />,

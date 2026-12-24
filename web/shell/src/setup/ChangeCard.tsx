@@ -13,12 +13,12 @@ const LINES = 12;
 export function ChangeCard({ change }: { change: SetupChange }) {
   const shell = useShell();
   const undo = useUndoSetupChange();
-  const [refused, setRefused] = useState("");
+  const [refused, setRefused] = useState<ApiError>();
   const takeBack = async () => {
     try {
       await undo.mutateAsync(change.id);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setRefused(error.message);
+      if (error instanceof ApiError && error.status === 409) setRefused(error);
       else shell.failed(error, "撤销失败，请重试");
     }
   };
@@ -38,10 +38,12 @@ export function ChangeCard({ change }: { change: SetupChange }) {
           <span className="hint">已撤销</span>
         ) : refused ? (
           <>
-            <span className="hint">{refused}</span>
-            <Button busy={undo.isPending} onClick={() => void takeBack()}>
-              重试
-            </Button>
+            <span className="hint">{refused.message}</span>
+            {refused.code === "not_kept" ? null : (
+              <Button busy={undo.isPending} onClick={() => void takeBack()}>
+                重试
+              </Button>
+            )}
           </>
         ) : (
           <Button busy={undo.isPending} onClick={() => void takeBack()}>
@@ -69,13 +71,17 @@ function Lines({ field: { before, after } }: { field: SetupChangeField }) {
     ...c.gone.map((text, n) => ({ key: `${i}-${n}`, kind: "cut", text })),
     ...c.added.map((text, n) => ({ key: `${i}+${n}`, kind: "ins", text })),
   ]);
+  if (!lines.length) return <p className="mut">仅调整了空行</p>;
   return (
     <div className="lns">
-      {(all ? lines : lines.slice(0, LINES)).map((l) => (
-        <p key={l.key} className={l.kind}>
-          {l.text.replace(/^#+ +/, "")}
-        </p>
-      ))}
+      {(all ? lines : lines.slice(0, LINES)).map(({ key, kind, text }) => {
+        const words = text.replace(/^#+ +/, "");
+        return (
+          <p key={key} className={kind}>
+            {kind === "cut" ? <del>{words}</del> : kind === "ins" ? <ins>{words}</ins> : words}
+          </p>
+        );
+      })}
       {lines.length > LINES ? (
         <button type="button" className="tx" onClick={() => setAll(!all)}>
           {all ? "收起" : `展开全部 ${lines.length} 行`}

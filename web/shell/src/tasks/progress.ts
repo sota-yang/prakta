@@ -13,6 +13,9 @@ export function questionLine(question: string): string {
     .trim();
 }
 
+/** Whether a question is too long to be set like a heading. */
+export const isLong = (question: string) => questionLine(question).length > 48;
+
 /** How long a line about running work stands before the next one replaces it. */
 const LINE_MS = 4000;
 

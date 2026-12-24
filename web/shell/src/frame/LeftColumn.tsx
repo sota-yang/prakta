@@ -30,7 +30,7 @@ function useFolded() {
   return { folded, toggle };
 }
 
-/** The way to every page. Rows here change place only when work starts or waits, and none of them is animated. */
+/** The way to every page. Rows here change place only when work starts or waits; while it goes on they stand still. */
 export function LeftColumn() {
   const shell = useShell();
   const route = useRoute();
@@ -97,7 +97,7 @@ export function LeftColumn() {
           to="bots"
           folded={folded}
           onFold={toggle}
-          right={<IconButton small icon="plus" label="新建 Bot" onClick={() => go("bots/new")} />}
+          right={<IconButton small icon="plus" label="创建 Bot" onClick={() => go("bots/new")} />}
         >
           {tree?.agents.map(({ agent, busy, dm_unread }) => (
             <NavRow
