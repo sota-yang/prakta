@@ -90,3 +90,22 @@ for (const [name, size] of Object.entries(WIDTHS)) {
     }
   });
 }
+
+for (const [name, size] of Object.entries(WIDTHS)) {
+  test(`the login page stands in one column: ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/?login=1");
+    await expect(page.getByLabel("主人令牌")).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+    const off = await page.locator("form > *").evaluateAll((parts) =>
+      parts.map((part) => {
+        // Of the words, not of the paragraph around them.
+        const words = document.createRange();
+        words.selectNodeContents(part);
+        const { left, width } = (part.matches("p, h1") ? words : part).getBoundingClientRect();
+        return Math.round(Math.abs(left + width / 2 - document.documentElement.clientWidth / 2));
+      }),
+    );
+    expect(Math.max(...off)).toBeLessThanOrEqual(1);
+  });
+}

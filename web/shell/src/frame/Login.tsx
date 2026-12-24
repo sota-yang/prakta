@@ -15,7 +15,7 @@ export function Login() {
       <main id="main">
         <div className="scroll">
           <form
-            className="page center first"
+            className="page center first login"
             onSubmit={(e) => {
               e.preventDefault();
               if (token.trim()) login.mutate(token.trim());
@@ -42,11 +42,9 @@ export function Login() {
               ) : null}
               在主机器的 <span className="mono">~/.prakta/secrets.json</span> 里
             </p>
-            <div className="acts c mt">
-              <Button kind="pri" size="lg" submit busy={login.isPending} disabled={!token.trim()}>
-                登录
-              </Button>
-            </div>
+            <Button kind="pri" size="lg" submit busy={login.isPending} disabled={!token.trim()}>
+              登录
+            </Button>
           </form>
         </div>
       </main>
