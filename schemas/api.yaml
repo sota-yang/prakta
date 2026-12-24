@@ -1637,6 +1637,69 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/sessions/{sessionId}/asks:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - sessions
+      operationId: listSessionAsks
+      summary: What a Worker waits for, whether its Bot or the owner answers it.
+      responses:
+        '200':
+          description: Open asks, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkerAsk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/sessions/{sessionId}/answer:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - sessions
+      operationId: answerSession
+      summary: Answer what a Worker waits for. A permission takes `allow` or `deny`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerAnswer'
+      responses:
+        '200':
+          description: The answered ask and the session after it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ask
+                - session
+                properties:
+                  ask:
+                    $ref: '#/components/schemas/WorkerAsk'
+                  session:
+                    $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/sessions/{sessionId}/worker-events:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -5120,6 +5183,44 @@ components:
           minimum: 0
         text:
           type: string
+      additionalProperties: false
+    WorkerAnswer:
+      type: object
+      description: Exactly one of `option_index` or `text`.
+      properties:
+        option_index:
+          type: integer
+          minimum: 0
+        text:
+          type: string
+        ask_id:
+          type: string
+          description: Needed only when the Worker waits for several answers.
+      additionalProperties: false
+    WorkerAsk:
+      type: object
+      required:
+      - id
+      - kind
+      - title
+      - question
+      - options
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - permission
+          - question
+        title:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskOption'
       additionalProperties: false
     AskAnswerRecord:
       type: object

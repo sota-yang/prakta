@@ -130,9 +130,12 @@ def test_worker_read_prints_asked_questions_and_zero_based_options(
 class _RecordingClient:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, Any]] = []
+        self.asks: list[dict[str, Any]] = []
 
     def get(self, path: str, **params: object) -> object:
         self.calls.append(("GET", path, params))
+        if path.endswith("/asks"):
+            return {"items": self.asks}
         if path.endswith("/repo-scan"):
             return {"items": [{"path": "/r", "last_commit_at": "2026-01-01"}]}
         if path == "/api/machines":
@@ -141,8 +144,6 @@ class _RecordingClient:
             return {"default_coder": ""}
         if path == "/api/workers":
             return {"items": [{"id": "claude_code", "name": "Claude Code"}]}
-        if path == "/api/asks":
-            return {"items": [{"id": "ask-1", "session_id": "w1", "state": "open"}]}
         if path.startswith("/api/sessions/") and path.count("/") == 3:
             return {
                 "id": "w1",
@@ -157,6 +158,8 @@ class _RecordingClient:
         self.calls.append(("POST", path, body))
         if path.endswith("/merge"):
             return {"merged": True, "via": "squash", "commit": "abc"}
+        if path.endswith("/answer"):
+            return {"ask": self.asks[0]}
         return {"id": "w-new", "status": "running"}
 
     def patch(self, path: str, body: object = None) -> object:
@@ -305,22 +308,18 @@ def test_worker_tell_and_stop(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ("POST", "/api/sessions/w1/stop", None) in fake.calls
 
 
-def test_worker_answer_finds_open_ask_and_posts_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_worker_answer_goes_to_the_worker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     fake = _recording(monkeypatch)
-    control_cli.run(
-        _ns(
-            command="worker",
-            worker_command="answer",
-            session="w1",
-            ask=None,
-            text="选 B",
-            option_index=None,
-            json=False,
-        )
-    )
-    assert ("GET", "/api/sessions/w1", {}) in fake.calls
-    assert ("GET", "/api/asks", {"state": "open", "session_id": "w1"}) in fake.calls
-    assert ("POST", "/api/asks/ask-1/answer", {"text": "选 B"}) in fake.calls
+    fake.asks = [{"id": "ask-1", "title": "用哪个端口?"}]
+    control_cli.run(_parser().parse_args(["worker", "answer", "w1", "--text", "选 B"]))
+    assert fake.calls == [("POST", "/api/sessions/w1/answer", {"text": "选 B"})]
+    assert capsys.readouterr().out == "answered w1: 用哪个端口?\n"
+    argv = ["worker", "answer", "w1", "--ask", "ask-1", "--option-index", "1"]
+    control_cli.run(_parser().parse_args(argv))
+    body = {"ask_id": "ask-1", "option_index": 1}
+    assert fake.calls[-1] == ("POST", "/api/sessions/w1/answer", body)
 
 
 @pytest.mark.parametrize(
@@ -331,54 +330,6 @@ def test_worker_answer_requires_exactly_one_answer_source(extra: tuple[str, ...]
     with pytest.raises(SystemExit) as exc:
         _parser().parse_args(["worker", "answer", "w1", *extra])
     assert exc.value.code == 2
-
-
-def test_worker_answer_missing_session_stops_before_asks(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _recording(monkeypatch)
-
-    def missing(path: str, **params: object) -> object:
-        fake.calls.append(("GET", path, params))
-        raise control_cli.CliError("not found: no session")
-
-    fake.get = missing  # type: ignore[method-assign]
-    with pytest.raises(SystemExit):
-        control_cli.run(
-            _ns(
-                command="worker",
-                worker_command="answer",
-                session="missing",
-                ask=None,
-                text="answer",
-                option_index=None,
-                json=False,
-            )
-        )
-    assert [(method, path) for method, path, _ in fake.calls] == [("GET", "/api/sessions/missing")]
-
-
-def test_worker_answer_rejects_a_conversation_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _recording(monkeypatch)
-    original_get = fake.get
-
-    def conversation(path: str, **params: object) -> object:
-        if path == "/api/sessions/conv1":
-            return {"id": "conv1", "kind": "conversation"}
-        return original_get(path, **params)
-
-    fake.get = conversation  # type: ignore[method-assign]
-    with pytest.raises(SystemExit):
-        control_cli.run(
-            _ns(
-                command="worker",
-                worker_command="answer",
-                session="conv1",
-                ask=None,
-                text="answer",
-                option_index=None,
-                json=False,
-            )
-        )
-    assert not any(path == "/api/asks" for _, path, _ in fake.calls)
 
 
 def test_worker_answer_requires_text_or_index(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -558,8 +509,6 @@ class _ResultClient:
                     },
                 ]
             }
-        if path == "/api/asks":
-            return {"items": []}
         if path == "/api/projects/p/branches":
             return {"items": [{"name": "fix", "id": "p/fix", "head_sha": "abc123def456"}]}
         return {"items": []}
@@ -612,29 +561,13 @@ def test_worker_wait_polls_then_shows_waiting_question_and_options(
     sleeps: list[float] = []
     monkeypatch.setattr(control_cli.time, "sleep", sleeps.append)
 
-    def events(path: str, **params: object) -> object:
-        if path.endswith("/worker-events"):
-            return {
-                "items": [
-                    {
-                        "seq": 1,
-                        "event": {
-                            "type": "asked",
-                            "ask_id": "engine-q1",
-                            "title": "",
-                            "questions": [
-                                {
-                                    "question": "用哪个端口?",
-                                    "options": [{"label": "8080"}, {"label": "9090"}],
-                                }
-                            ],
-                        },
-                    }
-                ]
-            }
+    def asks(path: str, **params: object) -> object:
+        if path == "/api/sessions/w1/asks":
+            options = [{"label": "8080"}, {"label": "9090"}]
+            return {"items": [{"id": "a-1", "question": "用哪个端口?", "options": options}]}
         return _ResultClient.get(client, path, **params)
 
-    client.get = events  # type: ignore[method-assign]
+    client.get = asks  # type: ignore[method-assign]
     control_cli.run(
         _parser().parse_args(["worker", "wait", "w1", "--timeout", "5", "--interval", "1"])
     )
@@ -648,22 +581,32 @@ def test_collected_option_index_is_the_one_answer_accepts(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = _recording(monkeypatch)
-    original_get = fake.get
-
-    def with_permission_ask(path: str, **params: object) -> object:
-        if path == "/api/asks":
-            fake.calls.append(("GET", path, params))
-            options = [{"label": "允许"}, {"label": "不允许"}]
-            return {"items": [{"id": "ask-1", "question": "**Bash**", "options": options}]}
-        return original_get(path, **params)
-
-    fake.get = with_permission_ask  # type: ignore[method-assign]
+    fake.asks = [
+        {
+            "id": "ask-1",
+            "kind": "permission",
+            "title": "Allow Bash",
+            "question": "**Bash**",
+            "options": [{"label": "允许"}, {"label": "不允许"}],
+        }
+    ]
     control_cli.run(_parser().parse_args(["worker", "collect", "w1"]))
     rendered = capsys.readouterr().out
     assert "[0] 允许" in rendered and "[1] 不允许" in rendered
 
     control_cli.run(_parser().parse_args(["worker", "answer", "w1", "--option-index", "0"]))
-    assert ("POST", "/api/asks/ask-1/answer", {"option_index": 0}) in fake.calls
+    assert ("POST", "/api/sessions/w1/answer", {"option_index": 0}) in fake.calls
+
+
+def test_telling_a_waiting_worker_says_that_it_waits(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = _recording(monkeypatch)
+    control_cli.run(_parser().parse_args(["worker", "tell", "w1", "--text", "hurry"]))
+    assert capsys.readouterr().out == "sent to w1\n"
+    fake.asks = [{"id": "ask-1", "title": "Allow Bash"}]
+    control_cli.run(_parser().parse_args(["worker", "tell", "w1", "--text", "allow"]))
+    assert "goes on only after an answer to: Allow Bash" in capsys.readouterr().out
 
 
 def test_worker_wait_timeout_says_it_may_still_run_and_exits_one(

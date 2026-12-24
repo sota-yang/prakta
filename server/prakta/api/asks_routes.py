@@ -21,7 +21,7 @@ ASK_STATES = ("open", "answered")
 WEB_CHANNEL = "web"
 
 
-async def answer(api: Api, ask_id: str, data: dict[str, Any]) -> dict[str, Any]:
+def _reply(data: dict[str, Any]) -> tuple[int | None, str]:
     picked = data.get("option_index")
     reply = data.get("text")
     if picked is not None and (not isinstance(picked, int) or isinstance(picked, bool)):
@@ -30,11 +30,16 @@ async def answer(api: Api, ask_id: str, data: dict[str, Any]) -> dict[str, Any]:
         raise ApiError(400, "bad_request", "text must be a string")
     if picked is None and not (reply or "").strip():
         raise ApiError(400, "bad_request", "give option_index or text")
+    return picked, reply or ""
+
+
+async def answer(api: Api, ask_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    picked, reply = _reply(data)
     current = await api.asks.get(ask_id)
     if current["state"] != "open":
         raise ApiError(409, "answered", "the ask is already answered")
     try:
-        ask = await api.asks.answer(ask_id, reply or "", picked_index=picked)
+        ask = await api.asks.answer(ask_id, reply, picked_index=picked)
     except ValueError as exc:
         raise ApiError(422, "invalid", str(exc)) from None
     session_id = ask["session_id"]
@@ -49,6 +54,13 @@ async def answer(api: Api, ask_id: str, data: dict[str, Any]) -> dict[str, Any]:
         with contextlib.suppress(KeyError):
             thing = await api.things.get(ask["thing_id"])
     return {"ask": ask, "entries": entries, "sessions": sessions, "thing": thing}
+
+
+async def _worker_session(api: Api, session_id: str) -> dict[str, Any]:
+    session = await api.sessions.get(session_id)
+    if session["kind"] != "worker":
+        raise ApiError(422, "invalid", f"{session_id} is not a worker session")
+    return session
 
 
 async def channels(api: Api) -> list[dict[str, Any]]:
@@ -128,6 +140,22 @@ def routes(api: Api) -> list[BaseRoute]:
             owner_only(request)
         return ok(await answer(api, ask_id, await body(request)))
 
+    async def session_asks(request: Request) -> Response:
+        session = await _worker_session(api, path(request, "sessionId"))
+        return ok({"items": await api.asks.of_worker(session["id"])})
+
+    async def answer_session(request: Request) -> Response:
+        session = await _worker_session(api, path(request, "sessionId"))
+        data = await body(request)
+        picked, reply = _reply(data)
+        try:
+            answered = await api.asks.answer_worker(
+                session["id"], reply, picked_index=picked, ask_id=text(data, "ask_id") or ""
+            )
+        except LookupError as exc:
+            raise ApiError(409, "not_waiting", str(exc)) from None
+        return ok({"ask": answered, "session": await session_view(api, session["id"])})
+
     async def list_things(request: Request) -> Response:
         return ok({"items": await api.things.list_things()})
 
@@ -187,6 +215,8 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/asks/{askId}", get_ask, "GET"),
         route("/api/asks/{askId}", update_ask, "PATCH"),
         route("/api/asks/{askId}/answer", answer_ask, "POST"),
+        route("/api/sessions/{sessionId}/asks", session_asks, "GET"),
+        route("/api/sessions/{sessionId}/answer", answer_session, "POST"),
         route("/api/things", list_things, "GET"),
         route("/api/things/{thingId}", get_thing, "GET"),
         route("/api/things/{thingId}/trace", thing_trace, "GET"),

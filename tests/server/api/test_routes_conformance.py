@@ -470,6 +470,11 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
 
     r = await http.get(f"/api/sessions/{worker_run}/worker-events")
     assert_matches("listSessionWorkerEvents", 200, r.json())
+    r = await http.get(f"/api/sessions/{worker_run}/asks")
+    assert_matches("listSessionAsks", 200, r.json())
+    r = await http.post(f"/api/sessions/{worker_run}/answer", json={"text": "allow"})
+    assert_matches("answerSession", r.status_code, r.json())
+    assert (await http.get("/api/sessions/dm-main/asks")).status_code == 422
     r = await http.get(f"/api/sessions/{worker_run}/diff")
     assert r.status_code in (200, 404, 422), r.text
     if r.status_code == 200:

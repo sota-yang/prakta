@@ -131,6 +131,56 @@ async def test_three_sources_merge_and_every_answer_routes(world: World) -> None
     assert world.workers.answers == [("run-w-own", "q1", "用 8080")]
 
 
+def permission(ask_id: str, command: str) -> dict[str, Any]:
+    return {
+        "type": "asked",
+        "ask_id": ask_id,
+        "kind": "permission",
+        "title": "Allow Bash",
+        "tool_name": "Bash",
+        "arg": {"command": command},
+    }
+
+
+async def test_a_bot_answers_the_worker_it_started(world: World) -> None:
+    world.workers.add("w-bot", conversation_id="dm-main")
+    world.workers.emit("w-bot", permission("p1", "make test"))
+    await world.asks.sync()
+    assert await world.asks.list_open() == []  # not the owner's to answer
+    [ask] = await world.asks.of_worker("w-bot")
+    assert (ask["kind"], ask["title"]) == ("permission", "Allow Bash")
+
+    # Words that say neither yes nor no must not let it run.
+    with pytest.raises(ValueError, match="allow or deny"):
+        await world.asks.answer_worker("w-bot", "先等等")
+    with pytest.raises(ValueError):
+        await world.asks.answer_worker("w-bot", picked_index=2)
+    assert world.workers.answers == []
+    answered = await world.asks.answer_worker("w-bot", "Allow")
+    assert answered == ask
+    assert world.workers.answers == [("run-w-bot", "p1", "allow")]
+    with pytest.raises(LookupError):
+        await world.asks.answer_worker("w-bot", "allow")
+
+    world.workers.emit("w-bot", asked("q1", "哪个端口？", "8080", "9090"))
+    world.workers.emit("w-bot", permission("p2", "make lint"))
+    with pytest.raises(ValueError, match="2 answers"):
+        await world.asks.answer_worker("w-bot", "9090")
+    first, second = await world.asks.of_worker("w-bot")
+    await world.asks.answer_worker("w-bot", picked_index=1, ask_id=first["id"])
+    await world.asks.answer_worker("w-bot", picked_index=1, ask_id="p2")
+    assert second["kind"] == "permission"
+    assert world.workers.answers[1:] == [("run-w-bot", "q1", "9090"), ("run-w-bot", "p2", "deny")]
+
+
+async def test_the_owners_card_closes_when_their_worker_is_answered(world: World) -> None:
+    world.workers.add("w-own")
+    world.workers.emit("w-own", permission("p1", "make test"))
+    await world.asks.answer_worker("w-own", "deny")
+    assert world.workers.answers == [("run-w-own", "p1", "deny")]
+    assert await world.asks.sync() == []
+
+
 async def test_a_channel_chosen_without_a_chat_notifies_the_owners_dm_there(world: World) -> None:
     # Chosen before the owner ever wrote to the bot there: nowhere to send yet.
     await world.asks.set_notify_target("bot")

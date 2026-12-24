@@ -915,10 +915,12 @@ class Workers(Facade):
             raise ValueError(NEVER_STARTED)
         await active.run.say(text)
         async with self.db.transaction() as conn:
+            current = await store.get_session(conn, active.id)
             active.row = await store.update_session(
                 conn,
                 active.id,
-                state="running",
+                # An open ask holds the turn until it is answered.
+                state="waiting" if current.get("open_asks") else "running",
                 stop_requested=False,
                 engine_state=active.run.state(),
                 last_activity_at="now()",

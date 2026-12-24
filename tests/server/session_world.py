@@ -269,6 +269,20 @@ class FakeWorkers:
     def ask_audience(self, session: dict[str, Any], ask: dict[str, Any]) -> str:
         return "agent" if session.get("conversation_id") else "owner"
 
+    async def open_asks(self, session_id: str) -> list[dict[str, Any]]:
+        session = await self.get_session(session_id)
+        answered = {(run_id, ask_id) for run_id, ask_id, _ in self.answers}
+        return [
+            {
+                "run_id": session["run_id"],
+                "audience": self.ask_audience(session, record["event"]),
+                **record["event"],
+            }
+            for record in self.records[session["run_id"]]
+            if record["event"]["type"] == "asked"
+            and (session["run_id"], record["event"]["ask_id"]) not in answered
+        ]
+
     async def answer(self, run_id: str, ask_id: str, answer: str) -> None:
         self.answers.append((run_id, ask_id, answer))
         for session in self.sessions.values():

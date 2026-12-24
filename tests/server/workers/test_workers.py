@@ -217,6 +217,17 @@ async def test_owner_session_waits_for_owner_and_just_ends(world: World) -> None
     assert world.projects.created == []
 
 
+async def test_a_message_does_not_answer_what_a_worker_waits_for(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", branch="main", prompt="ask")
+    await wait_state(world, workers, session_id, "waiting")
+    await workers.send(session_id, "quickly please")
+    assert (await workers.get_session(session_id))["state"] == "waiting"
+    assert len(await workers.open_asks(session_id)) == 1
+    await workers.stop(session_id)
+
+
 async def test_failure_is_recorded_and_reported(world: World) -> None:
     workers = world.workers()
     world.worker.queue.append(transcript("cc-error-429"))

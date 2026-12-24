@@ -125,7 +125,7 @@ of terms.
    with a check.
 5. A secret given in a question's field is in no conversation, log or recording.
 6. A finished task that was looked at keeps its place in the left column; no
-   list has a running animation.
+   list has a running animation, the open conversation's running line has one.
 7. No old phrase is left (test), and all gates are green.
 
 ## Risks
@@ -152,3 +152,9 @@ of terms.
 - 2026-12-23: a third review of the server found undo writing through a link into the owner's own folder, and files and folders in each other's place never undone; both mended. The same swap in a Bot's folder had stopped the commits of all Bots (`git commit --only` fails on it), older than this work, mended in a commit of its own.
 - 2026-12-23: tests that failed only under load were real races. A new conversation's task waited for its first message and that counted as the end of a turn, so what the first turn then changed was in no change card; and one conversation begun twice at once was refused with 409. Both mended.
 - 2026-12-23: both reviews end in "mergeable". The last rounds were about links: a skill may be a link into the owner's own folder and is undone there, but a turn that puts such a link in place of a folder is not undone, since what is seen behind it is the owner's.
+- 2026-12-24: the owner's trial: a read-only noeta Worker stopped on `sed -n` and its Bot spent half
+  an hour not getting an answer through. `worker answer` only knew the owner's asks; it now answers
+  whatever a Worker waits for (`/api/sessions/{id}/answer`). A read-only run is told no instead of
+  waiting, a message to a waiting Worker leaves it waiting, a stopped one no longer gives stderr as
+  its reason, and the shipped noeta goes before an older installed one. The ring of the open
+  conversation turns.

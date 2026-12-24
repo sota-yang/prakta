@@ -251,9 +251,7 @@ def _collect_result(
         failure_message = str(ended.get("message") or failure_message or "")
     final_text = final_text or str(session.get("final_text") or "")
 
-    asks = client.get("/api/asks", state="open", session_id=session_id)["items"]
-    if session.get("status") == "waiting" and not asks:
-        asks = _asked_events(records)
+    asks = client.get(f"/api/sessions/{session_id}/asks")["items"]
     return {
         "id": session_id,
         "status": session.get("status") or "",
@@ -266,23 +264,6 @@ def _collect_result(
         "failure_message": failure_message,
         "open_asks": asks,
     }
-
-
-def _asked_events(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Asks in the current run stretch, de-duplicated by engine ask id.
-    The asks API is the source for owner asks; this fallback also preserves
-    question details on servers whose session has no corresponding owner row."""
-    asked: dict[str, dict[str, Any]] = {}
-    for record in records:
-        event = record.get("event") or {}
-        if not isinstance(event, dict):
-            continue
-        if event.get("type") == "ended":
-            asked.clear()
-        elif event.get("type") == "asked":
-            key = str(event.get("ask_id") or record.get("seq") or len(asked))
-            asked[key] = event
-    return list(asked.values())
 
 
 def _branch_head(client: Client, session: dict[str, Any]) -> str | None:
@@ -449,39 +430,34 @@ def _worker_start(args: argparse.Namespace) -> None:
 
 
 def _worker_tell(args: argparse.Namespace) -> None:
-    result = _client().post(f"/api/sessions/{args.session}/messages", {"text": args.text})
+    client = _client()
+    result = client.post(f"/api/sessions/{args.session}/messages", {"text": args.text})
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
-    else:
-        print(f"sent to {args.session}")
+        return
+    print(f"sent to {args.session}")
+    for ask in client.get(f"/api/sessions/{args.session}/asks")["items"]:
+        print(
+            f"it goes on only after an answer to: {ask['title']}\n"
+            f'answer it with: prakta worker answer {args.session} --text "..."'
+        )
 
 
 def _worker_answer(args: argparse.Namespace) -> None:
     if args.option_index is None and not (args.text or "").strip():
         raise CliError("give --text or --option-index")
-    client = _client()
-    session = client.get(f"/api/sessions/{args.session}")
-    if session.get("kind") != "worker":
-        raise CliError(f"{args.session} is not a worker session")
-    ask_id = args.ask
-    if not ask_id:
-        asks = client.get("/api/asks", state="open", session_id=args.session)["items"]
-        if not asks:
-            raise CliError(f"{args.session} has no open question/permission to answer")
-        if len(asks) > 1:
-            ids = ", ".join(str(a.get("id")) for a in asks)
-            raise CliError(f"{args.session} has {len(asks)} open asks; pass --ask: {ids}")
-        ask_id = str(asks[0]["id"])
     body: dict[str, Any] = {}
-    if args.text is not None:
-        body["text"] = args.text
+    if args.ask:
+        body["ask_id"] = args.ask
     if args.option_index is not None:
         body["option_index"] = args.option_index
-    result = client.post(f"/api/asks/{ask_id}/answer", body)
+    else:
+        body["text"] = args.text
+    result = _client().post(f"/api/sessions/{args.session}/answer", body)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        print(f"answered {ask_id} for {args.session}")
+        print(f"answered {args.session}: {result['ask']['title']}")
 
 
 def _worker_stop(args: argparse.Namespace) -> None:

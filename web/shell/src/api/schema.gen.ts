@@ -955,6 +955,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{sessionId}/asks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** What a Worker waits for, whether its Bot or the owner answers it. */
+        get: operations["listSessionAsks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{sessionId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer what a Worker waits for. A permission takes `allow` or `deny`. */
+        post: operations["answerSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{sessionId}/worker-events": {
         parameters: {
             query?: never;
@@ -2740,6 +2778,21 @@ export interface components {
         AskAnswer: {
             option_index?: number;
             text?: string;
+        };
+        /** @description Exactly one of `option_index` or `text`. */
+        WorkerAnswer: {
+            option_index?: number;
+            text?: string;
+            /** @description Needed only when the Worker waits for several answers. */
+            ask_id?: string;
+        };
+        WorkerAsk: {
+            id: string;
+            /** @enum {string} */
+            kind: "permission" | "question";
+            title: string;
+            question: string;
+            options: components["schemas"]["AskOption"][];
         };
         AskAnswerRecord: {
             /** @enum {string} */
@@ -6399,6 +6452,65 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listSessionAsks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open asks, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WorkerAsk"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    answerSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerAnswer"];
+            };
+        };
+        responses: {
+            /** @description The answered ask and the session after it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ask: components["schemas"]["WorkerAsk"];
+                        session: components["schemas"]["Session"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

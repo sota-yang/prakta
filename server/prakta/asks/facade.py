@@ -1128,6 +1128,65 @@ class Asks(Facade):
         await self._publish("remove", {"id": ask_id})
         return view
 
+    async def of_worker(self, session_id: str) -> list[dict[str, Any]]:
+        """What a worker session waits for, whoever answers it: ``id``,
+        ``kind``, ``title``, ``question`` and ``options``."""
+        return [view for view, _ in await self._worker_asks(session_id)]
+
+    async def _worker_asks(self, session_id: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """:meth:`of_worker`'s items, each with the engine's own ask."""
+        out: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for ask in await self.workers.open_asks(session_id):
+            run_id, engine_id = str(ask["run_id"]), str(ask["ask_id"])
+            ask_id = worker_ask_id(run_id, engine_id)
+            row = self._worker_row(ask_id, session_id, run_id, 0, ask)
+            view = {key: row[key] for key in ("id", "kind", "title", "question", "options")}
+            out.append((view, ask))
+        return out
+
+    async def answer_worker(
+        self,
+        session_id: str,
+        answer: str = "",
+        *,
+        picked_index: int | None = None,
+        ask_id: str = "",
+    ) -> dict[str, Any]:
+        """Answer what a worker session waits for: its one open ask, or the
+        one named by ``ask_id``. Returns the :meth:`of_worker` item.
+
+        Raises ``LookupError`` when it is not waiting (or not for that one)
+        and ``ValueError`` for an answer that does not fit."""
+        found = [
+            (view, ask)
+            for view, ask in await self._worker_asks(session_id)
+            if not ask_id or ask_id in (view["id"], ask["ask_id"])
+        ]
+        if not found:
+            raise LookupError(f"{session_id} is not waiting for an answer")
+        if len(found) > 1:
+            each = "; ".join(f"{view['id']}: {view['title']}" for view, _ in found)
+            raise ValueError(f"{session_id} waits for {len(found)} answers, name one: {each}")
+        view, ask = found[0]
+        text = answer.strip()
+        if picked_index is not None:
+            if not 0 <= picked_index < len(view["options"]):
+                raise ValueError(f"no option {picked_index}")
+            text = str(view["options"][picked_index]["label"])
+        if view["kind"] == "permission":
+            if picked_index is None and text.lower() not in ("allow", "deny"):
+                raise ValueError("a permission is answered with allow or deny")
+            allow = picked_index == 0 or text.lower() == "allow"
+            picked_index, text = (0, "allow") if allow else (1, "deny")
+        elif not text:
+            raise ValueError("an answer needs an option or text")
+        if ask["audience"] == "owner":
+            await self.sync_worker(await self.workers.get_session(session_id))
+            await self.answer(view["id"], text, picked_index=picked_index)
+        else:
+            await self.workers.answer(ask["run_id"], ask["ask_id"], text)
+        return view
+
     async def _dispatch(self, row: dict[str, Any], text: str, picked: int | None) -> None:
         source = row["source"]
         detail = row["detail"] or {}
