@@ -108,7 +108,7 @@ describe("what a Bot remembers", () => {
 describe("what a Bot may use", () => {
   test("a plugin's actions are allowed one by one, and the plugin's page shows the same", async () => {
     const r = await open("#/b/cs/tools");
-    await click(page().findByRole("button", { name: /^GitHub/ }));
+    await click(page().findByRole("button", { name: /^GitHub.*合并/ }));
     await click(page().getAllByRole("button", { name: "禁用" })[0]!);
     expect(await page().findByText(/禁用：合并 PR/)).toBeInTheDocument();
     expect(r.world.writes).toEqual([{ method: "PATCH", path: "/api/agents/cs/plugins/github_prs", body: { actions: { merge: "off" } } }]);

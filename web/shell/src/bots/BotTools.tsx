@@ -2,12 +2,12 @@ import { useState } from "react";
 import { useAgents, usePlugins, useSkills } from "../api/queries";
 import { useSetBotSkill } from "../api/skills";
 import type { Agent } from "../api/types";
-import { go, path } from "../frame/route";
+import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { GrantRow } from "../plugins/GrantRow";
 import { useBotPlugins } from "../plugins/useGrants";
 import { SkillMark } from "../skills/marks";
-import { Button, Switch } from "../ui/controls";
+import { Button, IconButton, Switch } from "../ui/controls";
 import { PluginMark } from "../ui/marks";
 import { Card, Section } from "../ui/rows";
 import { BotFrame } from "./BotFrame";
@@ -38,7 +38,9 @@ export function BotTools({ bot }: { bot: Agent }) {
       />
       <Card empty={plugins ? "暂无插件" : ""}>
         {(allPlugins ? [...used, ...rest] : used).map((p) => (
-          <GrantRow key={p.plugin_id} bot={bot} plugin={p} title={p.name} mark={<PluginMark icon={p.icon} id={p.plugin_id} size="l" />} />
+          <GrantRow key={p.plugin_id} bot={bot} plugin={p} title={p.name} mark={<PluginMark icon={p.icon} id={p.plugin_id} size="l" />}>
+            <IconButton icon="sliders" label={`${p.name} 的设置`} onClick={() => go(fromHere(path("plugins", p.plugin_id)))} />
+          </GrantRow>
         ))}
         {rest.length ? (
           <div className="row">
@@ -59,7 +61,7 @@ export function BotTools({ bot }: { bot: Agent }) {
       <Card empty={skills ? "暂无技能" : ""}>
         {(allSkills ? [...has, ...lacks] : has).map((s) => (
           <div key={s.id} className="row plugrow">
-            <button type="button" className="exp" onClick={() => go(path("skills", s.id))}>
+            <button type="button" className="exp" onClick={() => go(fromHere(path("skills", s.id)))}>
               <SkillMark skill={s} bots={bots} plugins={installed} />
               <span className="x">
                 <span>{s.title}</span>

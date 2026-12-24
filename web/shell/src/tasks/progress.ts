@@ -1,8 +1,6 @@
 import { useMemo } from "react";
-import { useOpenAsks, useOverview } from "../api/queries";
-import { cjkSpace, plainSummary, type Ask, type Task } from "../api/types";
-import { nowText } from "../conversation/workSteps";
-import { useAtMostEvery } from "../hooks/useAtMostEvery";
+import { useOpenAsks } from "../api/queries";
+import { plainSummary, type Ask, type Task } from "../api/types";
 
 /** A question's first line without Markdown marks, for one-line places. */
 export function questionLine(question: string): string {
@@ -16,36 +14,21 @@ export function questionLine(question: string): string {
 /** Whether a question is too long to be set like a heading. */
 export const isLong = (question: string) => questionLine(question).length > 48;
 
-/** How long a line about running work stands before the next one replaces it. */
-const LINE_MS = 4000;
-
-/** What runs now, for lists: it changes slowly enough to be read. */
-export function useSlowRunning() {
-  return useAtMostEvery(useOverview().data?.running, LINE_MS);
-}
-
 export type LineOf = (task: Task) => string;
 
-/** What stands under a task's title: the question it waits on, what is going on in it, or how it ended. */
+/** What stands under a task's title: the question it waits on, that it runs, or how it ended. It changes only when the state does. */
 export function useTaskLine(): LineOf {
   const asks = useOpenAsks().data?.items;
-  const running = useSlowRunning();
   return useMemo(
     () => (task) => {
       if (task.state === "waiting") {
         const ask = asks?.find((a) => a.thing_id === task.id);
         return ask ? questionLine(ask.question) : "待确认";
       }
-      if (task.state === "running") {
-        const rows = running?.filter((r) => r.thing_id === task.id) ?? [];
-        const worker = rows.find((r) => r.session.kind === "worker" && r.session.status === "running")?.session;
-        if (worker) return cjkSpace(`${worker.actor.name}：${worker.title}`);
-        const now = rows.find((r) => r.session.id === task.id)?.session.now;
-        return nowText(now) || "运行中";
-      }
+      if (task.state === "running") return "运行中";
       return plainSummary(task.result, 90) || "已完成";
     },
-    [asks, running],
+    [asks],
   );
 }
 

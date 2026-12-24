@@ -4,6 +4,7 @@ import { useOpenTask } from "../api/tasks";
 import { Composer } from "../conversation/Composer";
 import { Page } from "../frame/Page";
 import { go, path } from "../frame/route";
+import { WayBack } from "../frame/WayBack";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { PluginMark } from "../ui/marks";
 import { Hero, Section } from "../ui/rows";
@@ -43,7 +44,7 @@ export function WorkshopPage() {
   };
   const problem = "problem" in read ? read.problem : "";
   return (
-    <Page scroll={false}>
+    <Page head={<WayBack to="plugins" label="插件" />} scroll={false}>
       <div className="shop">
         <div className="left">
           <Hero title="创建插件" />

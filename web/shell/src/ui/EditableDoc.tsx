@@ -4,9 +4,12 @@ import { CodeEditor } from "./CodeEditor";
 import { Button } from "./controls";
 import { Markdown } from "./Markdown";
 
+export const isMarkdown = (name: string) => /\.(md|markdown|mdx)$/i.test(name);
+
 /** A text file read as a page, and corrected as the text it is. */
 export function EditableDoc({
   text,
+  shown = text,
   name,
   empty,
   label = "编辑",
@@ -16,7 +19,9 @@ export function EditableDoc({
   onSave,
 }: {
   text: string;
-  /** Its file name, for the colours. */
+  /** What of it is read, where that is not all. */
+  shown?: string;
+  /** Its file name, for the colours; code is read as code. */
   name: string;
   empty?: string;
   label?: string;
@@ -63,12 +68,14 @@ export function EditableDoc({
   return (
     <>
       <div className="pb">
-        {text.trim() ? (
+        {!shown.trim() ? (
+          <p className="none">{empty ?? "暂无内容"}</p>
+        ) : isMarkdown(name) ? (
           <div className="doc">
-            <Markdown text={text} />
+            <Markdown text={shown} />
           </div>
         ) : (
-          <p className="none">{empty ?? "暂无内容"}</p>
+          <CodeEditor value={shown} path={name} ariaLabel={name} readOnly />
         )}
         {children}
       </div>

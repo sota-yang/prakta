@@ -1,6 +1,6 @@
 import { useViewData } from "../api/plugins";
 import { Page } from "../frame/Page";
-import { go, path } from "../frame/route";
+import { fromHere, go, path } from "../frame/route";
 import { IconButton } from "../ui/controls";
 import { PluginMark } from "../ui/marks";
 import { ShapeView } from "./ShapeView";
@@ -28,7 +28,7 @@ export function ViewPage({ viewId }: { viewId: string }) {
           <h1>{view?.title}</h1>
           <span className="sp" />
           <IconButton icon="refresh" label="刷新" onClick={() => void refetch()} />
-          {view ? <IconButton icon="sliders" label={`${view.plugin_name} 的设置`} onClick={() => go(path("plugins", view.plugin_id))} /> : null}
+          {view ? <IconButton icon="sliders" label={`${view.plugin_name} 的设置`} onClick={() => go(fromHere(path("plugins", view.plugin_id)))} /> : null}
         </div>
         {problem ? (
           <p className="none pad">

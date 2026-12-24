@@ -37,6 +37,7 @@ const PAGES = [
   "plugins/github_prs",
   "skills",
   "skills/cs%3Arelaydesk-ops",
+  "skills/cs%3Arelaydesk-ops/scripts%2Fusage.py",
   "set/me",
   "set/look",
   "set/model",

@@ -233,7 +233,7 @@ function Handover({ entry: e, taskId, open, team }: { entry: SessionEntry; taskI
   const task = useTask(h.direction === "spawn" ? taskId : undefined).data;
   const session = useSessions().data?.items.find((s) => s.id === other);
   if (h.direction === "spawn" && task?.workers.some((w) => w.id === other)) {
-    return team ? <TeamCard task={task} onOpen={open.overview ?? (() => open.worker(other!))} /> : null;
+    return team ? <TeamCard task={task} onOpen={open.worker} onAll={open.overview ?? (() => open.worker(other!))} /> : null;
   }
   const name = session?.actor.name ?? h.child_worker ?? h.to_agent_id ?? h.from_agent_id ?? "其他对话";
   const lines = splitChanges(e.text ?? "").text.split("\n").filter((l) => l.trim());

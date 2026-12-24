@@ -1,6 +1,6 @@
 import { useViewData } from "../api/plugins";
 import type { ViewDescriptor } from "../api/types";
-import { go, path } from "../frame/route";
+import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { Icon } from "../icons";
 import { IconButton } from "../ui/controls";
@@ -18,7 +18,7 @@ export function Widget({ view, place, sessionId }: { view: ViewDescriptor; place
     shell.menu(at, [
       { label: "刷新", icon: <Icon name="refresh" />, run: () => void refetch() },
       view.places.includes("page") && { label: "打开", icon: <Icon name="upright" />, run: () => go(path("v", view.id)) },
-      { label: `${view.plugin_name} 的设置`, icon: <Icon name="sliders" />, run: () => go(path("plugins", view.plugin_id)) },
+      { label: `${view.plugin_name} 的设置`, icon: <Icon name="sliders" />, run: () => go(fromHere(path("plugins", view.plugin_id))) },
       "-",
       {
         label: "隐藏",

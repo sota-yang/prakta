@@ -95,7 +95,7 @@ function PageAt({ route }: { route: Route }) {
     case "b":
       return <BotPage key={`${id}/${tab ?? ""}`} botId={id} tab={tab} item={item} />;
     case "skills":
-      return id ? <SkillPage skillId={id} /> : <SkillsPage />;
+      return id ? <SkillPage skillId={id} file={tab} /> : <SkillsPage />;
     case "plugins":
       return id === "new" ? <WorkshopPage /> : id ? <PluginPage pluginId={id} /> : <PluginsPage />;
     case "projects":

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Session, Task, Worker } from "../api/types";
@@ -91,6 +91,32 @@ describe("a task's page", () => {
     });
     expect(await page().findByRole("button", { name: /失败了：磁盘满了/ })).toBeInTheDocument();
     expect(page().queryByText(/全部完成/)).not.toBeInTheDocument();
+  });
+
+  test("several Workers stand in the conversation one by one, and each opens there", async () => {
+    await open("#/t/k-quota", {
+      prepare: (world) => {
+        const [first] = world.get<Task>("/api/tasks/k-quota").workers;
+        const more = Array.from({ length: 7 }, (_, i) => ({ ...first!, id: `w${i}`, title: `第 ${i + 1} 份`, status: "running" }));
+        world.changeTask("k-quota", { state: "running", workers: [first!, ...more] });
+      },
+    });
+    const card = within(await page().findByRole("region", { name: "Worker" }));
+    expect(card.getByRole("button", { name: "8 个 Worker，已完成 1 个" })).toBeInTheDocument();
+    expect(card.getByRole("button", { name: /^第 1 份.*，运行中$/ })).toBeInTheDocument();
+    expect(card.queryByText("第 6 份")).not.toBeInTheDocument();
+    await click(card.getByRole("button", { name: /^额度页加一行重置时间/ }));
+    expect(window.location.hash).toBe("#/t/k-quota?open=w%3Awquota");
+    await click(card.getByRole("button", { name: "查看其余 2 个" }));
+    expect(await beside().findByRole("button", { name: /第 6 份/ })).toBeInTheDocument();
+  });
+
+  test("a running one is only said to run, whatever it does", async () => {
+    await open("#/tasks/running", { prepare: (world) => world.changeTask("k-feedback", { state: "running" }) });
+    expect(await page().findByText("运行中", { selector: "small" })).toBeInTheDocument();
+    const row = document.querySelector('#side [data-row="k-feedback"]')!;
+    expect(row).toHaveTextContent(/^整理上周的用户反馈$/);
+    expect(row.querySelector(".run")).not.toBeNull();
   });
 
   test("strength and model picked one after the other are both kept", async () => {

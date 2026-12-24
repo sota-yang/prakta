@@ -1,18 +1,16 @@
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import { useBranchFile, useBranchFilesTree, useSaveBranchFileContent } from "../api/queries";
-import type { FileContent, FileTreeResponse, Project } from "../api/types";
+import type { FileContent, Project } from "../api/types";
 import { FilePicker } from "../conversation/FilePicker";
 import { PaneHead } from "../frame/Page";
 import { go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
-import { Icon } from "../icons";
 import { CodeEditor } from "../ui/CodeEditor";
 import { Button, IconButton } from "../ui/controls";
-import { EditableDoc } from "../ui/EditableDoc";
+import { EditableDoc, isMarkdown } from "../ui/EditableDoc";
+import { FileTree } from "../ui/FileTree";
 import { BranchPick } from "./BranchPick";
-
-type Node = FileTreeResponse["tree"][number];
 
 export function FilesPane({ project, branch, file }: { project: Project; branch: string; file?: string }) {
   const [finding, setFinding] = useState(false);
@@ -35,44 +33,13 @@ function Tree({ projectId, branch, onOpen }: { projectId: string; branch: string
   return (
     <div className="pb">
       {data ? (
-        data.tree.length ? <Nodes nodes={data.tree} onOpen={onOpen} /> : <p className="none">暂无文件</p>
+        data.tree.length ? <FileTree nodes={data.tree} onOpen={onOpen} /> : <p className="none">暂无文件</p>
       ) : isError ? (
         <p className="none">加载失败，机器可能离线</p>
       ) : (
         <span className="spin" />
       )}
     </div>
-  );
-}
-
-function Nodes({ nodes, onOpen }: { nodes: readonly Node[]; onOpen: (file: string) => void }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (name: string) => {
-    const next = new Set(open);
-    if (!next.delete(name)) next.add(name);
-    setOpen(next);
-  };
-  return (
-    <ul className="files">
-      {nodes.map((n) =>
-        n.type === "file" ? (
-          <li key={n.name}>
-            <button type="button" onClick={() => onOpen(n.path ?? n.name)}>
-              <Icon name="doc" />
-              <span className="el">{n.name}</span>
-            </button>
-          </li>
-        ) : (
-          <li key={n.name}>
-            <button type="button" aria-expanded={open.has(n.name)} onClick={() => toggle(n.name)}>
-              <Icon name="chev" />
-              <span className="el">{n.name}</span>
-            </button>
-            {open.has(n.name) && n.children ? <Nodes nodes={n.children} onOpen={onOpen} /> : null}
-          </li>
-        ),
-      )}
-    </ul>
   );
 }
 
@@ -111,7 +78,7 @@ function OpenFile({ projectId, branch, file }: { projectId: string; branch: stri
     setTyped(null);
     return true;
   };
-  if (/\.(md|markdown|mdx)$/i.test(file.path)) {
+  if (isMarkdown(file.path)) {
     return <EditableDoc text={file.content} name={file.path} onEdit={() => setBase(file.sha256)} onSave={store} />;
   }
   const dirty = typed !== null && typed !== file.content;

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { usePluginEvents } from "../api/plugins";
 import { useModels, usePluginSettings, useSavePluginSettings, useSchedules, useSkills, useUpdateSchedule } from "../api/queries";
 import { cjkSpace, type PluginDetail, type PluginSettings } from "../api/types";
-import { go, path } from "../frame/route";
+import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { RuleRow, useRuleDialog } from "../rules/RuleRow";
 import { Icon } from "../icons";
@@ -165,7 +165,7 @@ function Brings({ manifest, plugin }: { manifest: Manifest; plugin?: PluginDetai
     for (const s of skills) {
       rows.push(
         <Row key={s.id} title={cjkSpace(`技能：${s.title}`)} about={s.description}>
-          <Button kind="quiet" onClick={() => go(path("skills", s.id))}>
+          <Button kind="quiet" onClick={() => go(fromHere(path("skills", s.id)))}>
             查看
           </Button>
         </Row>,

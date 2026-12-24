@@ -53,7 +53,7 @@ export function OverviewPane({
           <>
             <h3>{workersLine(task.workers)}</h3>
             <div className="tl">
-              <WorkerRows task={task} onOpen={(w) => onOpen(`w:${w.id}`)} />
+              <WorkerRows workers={task.workers} onOpen={(w) => onOpen(`w:${w.id}`)} />
             </div>
           </>
         ) : null}

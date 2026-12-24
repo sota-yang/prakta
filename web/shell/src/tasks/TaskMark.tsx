@@ -1,7 +1,7 @@
 import type { Task, TaskWorker } from "../api/types";
 import { Icon } from "../icons";
 
-/** Waiting for the owner, running, finished and not looked at, or over. None of them moves. */
+/** Waiting for the owner, running, finished and not looked at, or over. */
 export function TaskMark({ task }: { task: Pick<Task, "state" | "seen"> }) {
   if (task.state === "waiting") return <span className="dot wait" title="待确认" />;
   if (task.state === "running") return <span className="run" title="运行中" />;
@@ -26,6 +26,8 @@ export function workerStep(status: TaskWorker["status"]): WorkerStep {
       return "idle";
   }
 }
+
+export const STEP_TEXT: Record<WorkerStep, string> = { waiting: "待确认", running: "运行中", done: "已完成", failed: "失败", idle: "已停止" };
 
 export function WorkerMark({ status }: { status: TaskWorker["status"] }) {
   const step = workerStep(status);

@@ -75,13 +75,12 @@ test("a long conversation opens at its end, and shows the way back down", async 
   await expect.poll(fromEnd).toBeGreaterThan(200);
 });
 
-test("what is at work turns in the open conversation and stands still in the lists", async ({ page }) => {
+test("what is at work turns, in the open conversation and in the lists", async ({ page }) => {
   await page.goto("/?tick=5000#/");
   await page.locator(".tk", { has: page.locator(".dot.wait") }).first().click();
   await main(page).locator(".need button").first().click();
   const turning = (within: string) =>
     page.locator(`${within} .run`).evaluateAll((rings) => rings.map((r) => getComputedStyle(r).animationName));
   await expect.poll(() => turning("#main .work.live")).toEqual(["spin"]);
-  await expect.poll(() => turning("#main .work.live")).toEqual(["spin"]);
-  await expect.poll(() => turning(".tk")).toEqual(["none"]);
+  await expect.poll(() => turning(".tk")).toEqual(["spin"]);
 });

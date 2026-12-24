@@ -6,9 +6,7 @@ import { PaneHead } from "../frame/Page";
 import { SessionModel } from "../models/SessionModel";
 import { Button } from "../ui/controls";
 import { ActorMark } from "../ui/marks";
-import { WorkerMark, workerStep } from "./TaskMark";
-
-const STEP_TEXT = { waiting: "待确认", running: "运行中", done: "已完成", failed: "失败", idle: "已停止" } as const;
+import { STEP_TEXT, WorkerMark, workerStep } from "./TaskMark";
 
 /** A Worker's own conversation: watched, corrected and stopped beside the task. */
 export function WorkerPane({ sessionId, open, back }: { sessionId: string; open: OpenBeside; back: () => void }) {

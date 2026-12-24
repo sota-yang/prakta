@@ -26,7 +26,7 @@ function limitsOf(plugin: AgentPlugin): string {
 const aboutOf = (plugin: AgentPlugin) => (plugin.engine ? "编码 Agent" : plugin.actions.length ? limitsOf(plugin) || "全部自动执行" : plugin.desc);
 
 /** What one Bot may use of one plugin; the same row on the Bot's page and on the plugin's. */
-export function GrantRow({ bot, plugin, mark, title }: { bot: Agent; plugin: AgentPlugin; mark: ReactNode; title: string }) {
+export function GrantRow({ bot, plugin, mark, title, children }: { bot: Agent; plugin: AgentPlugin; mark: ReactNode; title: string; children?: ReactNode }) {
   const shell = useShell();
   const [open, setOpen] = useState(false);
   const set = useSetAgentPlugin().mutateAsync;
@@ -51,6 +51,7 @@ export function GrantRow({ bot, plugin, mark, title }: { bot: Agent; plugin: Age
           </span>
           {details ? <Icon name="chev" /> : null}
         </button>
+        {children}
         <Switch on={plugin.on} label={cjkSpace(`允许${bot.name}使用${plugin.name}`)} onChange={(on) => change({ on })} />
       </div>
       {details && open ? (

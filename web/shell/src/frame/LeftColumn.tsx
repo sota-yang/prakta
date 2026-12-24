@@ -7,7 +7,7 @@ import { Icon } from "../icons";
 import { useAddProject } from "../projects/useAddProject";
 import { useProjectMenu } from "../projects/useProjectMenu";
 import { useShownViews } from "../plugins/useShownViews";
-import { asksInChats, byStart, useTaskLine } from "../tasks/progress";
+import { asksInChats, byStart } from "../tasks/progress";
 import { TaskMark } from "../tasks/TaskMark";
 import { useTaskMenu } from "../tasks/useTaskMenu";
 import { IconButton } from "../ui/controls";
@@ -41,7 +41,6 @@ export function LeftColumn() {
   const followed = useFollowedTasks().data?.items;
   const here = route.page === "t" ? route.args[0] : undefined;
   const opened = useTask(here).data;
-  const line = useTaskLine();
   const pages = useShownViews().at("page");
   const taskMenu = useTaskMenu();
   const botMenu = useBotMenu();
@@ -83,9 +82,9 @@ export function LeftColumn() {
         <NavRow to="new" icon={<Icon name="edit" />} label="新任务" current={is("new")} />
       </div>
       <div className="list" ref={list}>
-        <Group id="tasks" label="任务" to="tasks" folded={folded} onFold={toggle}>
+        <Group id="tasks" label="任务" to="tasks" page={route.page} folded={folded} onFold={toggle}>
           {shown.map((t) => (
-            <TaskRow key={t.id} task={t} line={line(t)} current={t.id === here} onContextMenu={context((p) => taskMenu(t, p))} />
+            <TaskRow key={t.id} task={t} current={t.id === here} onContextMenu={context((p) => taskMenu(t, p))} />
           ))}
           <button type="button" className="more" onClick={() => go("tasks")}>
             查看全部
@@ -95,6 +94,7 @@ export function LeftColumn() {
           id="bots"
           label="Bot"
           to="bots"
+          page={route.page}
           folded={folded}
           onFold={toggle}
           right={<IconButton small icon="plus" label="创建 Bot" onClick={() => go("bots/new")} />}
@@ -124,6 +124,8 @@ export function LeftColumn() {
           id="plugins"
           label="插件"
           to="plugins"
+          also={{ label: "技能", to: "skills" }}
+          page={route.page}
           folded={folded}
           onFold={toggle}
           right={
@@ -147,6 +149,7 @@ export function LeftColumn() {
           id="projects"
           label="项目"
           to="projects"
+          page={route.page}
           folded={folded}
           onFold={toggle}
           right={<IconButton small icon="plus" label="添加项目" onClick={addProject.open} />}
@@ -186,6 +189,8 @@ function Group({
   id,
   label,
   to,
+  also,
+  page,
   right,
   folded,
   onFold,
@@ -194,6 +199,10 @@ function Group({
   id: string;
   label: string;
   to: string;
+  /** A second list that has its place here. */
+  also?: { label: string; to: string };
+  /** The page that is open. */
+  page: string;
   right?: ReactNode;
   folded: string[];
   onFold: (id: string) => void;
@@ -206,9 +215,11 @@ function Group({
         <button type="button" aria-expanded={open} aria-label={`${open ? "收起" : "展开"}${label}`} onClick={() => onFold(id)}>
           <Icon name="chev" />
         </button>
-        <button type="button" className="lt" onClick={() => go(to)}>
-          {label}
-        </button>
+        {[{ label, to }, ...(also ? [also] : [])].map((l) => (
+          <button key={l.to} type="button" className="lt" aria-current={page === l.to ? "page" : undefined} onClick={() => go(l.to)}>
+            {l.label}
+          </button>
+        ))}
         <span className="sp" />
         {right}
       </div>
@@ -241,7 +252,7 @@ function NavRow({
   );
 }
 
-/** A task in a narrow list. */
+/** A task in a narrow list; `line` where there is room for more than its state. */
 export function TaskRow({
   task,
   line,
@@ -249,7 +260,7 @@ export function TaskRow({
   onContextMenu,
 }: {
   task: Task;
-  line: string;
+  line?: string;
   current?: boolean;
   onContextMenu?: (e: MouseEvent) => void;
 }) {
@@ -265,7 +276,7 @@ export function TaskRow({
       <TaskMark task={task} />
       <span className="x">
         <span className="el">{task.title}</span>
-        <small className="el">{line}</small>
+        {line ? <small className="el">{line}</small> : null}
       </span>
     </button>
   );

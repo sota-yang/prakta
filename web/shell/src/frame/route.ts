@@ -43,6 +43,9 @@ export function useRoute(): Route {
 /** `path("t", id)` with every part escaped; ids may hold slashes. */
 export const path = (...parts: string[]) => parts.map(encodeURIComponent).join("/");
 
+/** `to`, opened from what is shown now: its way back leads there again. */
+export const fromHere = (to: string) => `${to}?from=${encodeURIComponent(window.location.hash.replace(/^#\/?/, ""))}`;
+
 /** Sent when what the address names already is asked for again: the right column may be closed. */
 export const PANE_ASKED = "prakta:pane-asked";
 

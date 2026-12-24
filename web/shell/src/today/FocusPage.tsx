@@ -81,7 +81,7 @@ function Asked({ ask }: { ask: Ask }) {
       </div>
       {task?.workers.length ? (
         <Card>
-          <WorkerRows task={task} onOpen={(w) => go(`${path("t", task.id)}?open=${encodeURIComponent(`w:${w.id}`)}`)} />
+          <WorkerRows workers={task.workers} onOpen={(w) => go(`${path("t", task.id)}?open=${encodeURIComponent(`w:${w.id}`)}`)} />
         </Card>
       ) : last.length ? (
         <div className="last">

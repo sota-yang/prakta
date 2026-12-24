@@ -9,3 +9,6 @@
 .tellbar{display:flex;align-items:center;gap:12px;padding:11px 18px;border-radius:var(--r2);background:var(--accbg);font-size:14.5px;margin:-8px 0 14px}
 .card>.code{max-height:420px;border-radius:0;margin:0}
 .row .v.bad{color:var(--err)}
+/* a skill: its files, and the one that is read */
+.skf{display:flex;gap:20px;align-items:flex-start}.skf>nav{width:200px;flex:none;position:sticky;top:0}.skf>nav .files{font-size:14px}.skf .paper{flex:1;min-width:0;padding:0}.skf .pb{padding:22px 28px}.skf .paper>footer,.skf .paper>.none{margin:0;padding:12px 28px 16px}.skf .paper>footer{overflow-wrap:anywhere}
+.skf .pdock{position:sticky;bottom:0;padding:12px 28px;border-top:1px solid var(--line);background:var(--sunk);border-radius:0 0 var(--r2) var(--r2)}.skf .doc{line-height:1.75}.skf .doc pre{background:var(--sheet)}.skf .editor,.skf .pb .cm-activeLine{background:none}.skf .pb:has(>div>.cm-editor){padding:10px 0}

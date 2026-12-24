@@ -14,6 +14,7 @@ import { useOpenTask } from "../api/tasks";
 import { cjkSpace, type MarketEntry, type Plugin, type PluginDetail } from "../api/types";
 import { Page } from "../frame/Page";
 import { go, path } from "../frame/route";
+import { WayBack } from "../frame/WayBack";
 import { useShell } from "../frame/shell";
 import { setupPane } from "../setup/SetupPane";
 import { useStartSetup } from "../setup/useStartSetup";
@@ -34,7 +35,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
   const entry = entries.data?.items.find((e) => e.id === pluginId);
   const missing = listed && !plugin && !entry && !entries.isPending;
   return (
-    <Page pane={plugin ? setupPane("plugin", pluginId) : null}>
+    <Page head={<WayBack to="plugins" label="插件" />} pane={plugin ? setupPane("plugin", pluginId) : null}>
       <div className="page" key={pluginId}>
         {plugin ? <Installed plugin={{ ...plugin, ...detail }} known={!!detail} /> : entry ? <InMarket entry={entry} /> : null}
         {missing ? <p className="none pad">插件不存在</p> : null}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMachines, useModels, usePlugins, useWorkers } from "../api/queries";
 import { useRefreshModels, useSetDefaultModel, useSetUsualModel } from "../api/settings";
 import type { ModelChoice, ModelSourceState, Plugin } from "../api/types";
-import { go, path } from "../frame/route";
+import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { ModelPick } from "../models/ModelPick";
 import { EngineModel } from "../plugins/EngineRows";
@@ -35,7 +35,7 @@ export function ModelsPart() {
         label: p.name,
         detail: p.desc,
         icon: <PluginMark icon={p.icon} id={p.id} />,
-        run: () => go(path("plugins", p.id)),
+        run: () => go(fromHere(path("plugins", p.id))),
       })),
       { label: "创建插件", run: () => go("plugins/new") },
     ]);
@@ -153,7 +153,7 @@ function SourceModels({ source, models, first }: { source: ModelSourceState; mod
           <>
             {models.length > LISTED ? <SearchBox label="搜索模型" value={q} onChange={setQ} /> : null}
             {source.plugin_id ? (
-              <IconButton icon="sliders" label={`${source.title} 的设置`} onClick={() => go(path("plugins", source.plugin_id!))} />
+              <IconButton icon="sliders" label={`${source.title} 的设置`} onClick={() => go(fromHere(path("plugins", source.plugin_id!)))} />
             ) : null}
           </>
         }

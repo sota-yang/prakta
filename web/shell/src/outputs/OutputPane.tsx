@@ -3,7 +3,7 @@ import { useCommentOutput, useDeleteOutput, useOutput, useOutputText, useRenameO
 import { ApiError } from "../api/client";
 import { useMarketEntries } from "../api/queries";
 import type { OutputDetail, OutputVersion } from "../api/types";
-import { go, path } from "../frame/route";
+import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { PaneHead } from "../frame/Page";
 import { Icon } from "../icons";
@@ -355,7 +355,7 @@ function NoViewer({ output }: { output: OutputDetail }) {
         <div className="hintbox">
           <PluginMark icon={opener.icon} id={opener.id} size="l" />
           <span className="x">安装「{opener.name}」后可在此打开并批注</span>
-          <Button onClick={() => go(path("plugins", opener.id))}>查看</Button>
+          <Button onClick={() => go(fromHere(path("plugins", opener.id)))}>查看</Button>
         </div>
       ) : (
         <p className="hint">暂无可打开此类文件的插件</p>
