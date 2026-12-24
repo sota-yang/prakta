@@ -47,11 +47,22 @@ views, actions and events at the top level; workers, channels, jobs, skills,
 openers, model sources and MCP servers under `brings`. A view returns a shape
 and the shell draws it, so a new kind of plugin needs no shell change; server
 and shell code outside `plugins/` may not name a plugin (`tests/arch` checks the
-server). A plugin writes its actions' short names; everywhere else an id is
-`<plugin>.<name>`. What each Bot may use is a grant. It bars a Bot in a chat
-with others; one that answers its owner has the owner's reach, so there it only
-steers: the routes that change grants or approve an action refuse the owner
-token its command line sends. How to write a plugin: `docs/plugins.md`.
+server). An id is `<plugin>.<name>` outside the plugin itself. What each Bot may
+use is a grant. It bars a Bot in a chat with others; one that answers its owner
+has the owner's reach, so there it only steers. The route that approves an
+action is the one that refuses the owner token its command line sends. How to
+write a plugin: `docs/plugins.md`.
+
+## The main Bot sets things up
+
+Beside the page of a Bot, a plugin or a skill stands a conversation with the
+main Bot (place kind `setup`, one per thing, in no list). It changes the thing
+at once, by whatever means; `prakta.setup` keeps the state a message found and
+compares it when the turn ends. The difference is a change with before and
+after, and undo writes `before` back where nothing changed since. So no command
+reports what it did, and a new field to show or undo goes into
+`server/prakta/setup/subjects.py`. Values of secrets are never part of a state.
+A plugin is turned on by `connect`, which first runs its own check.
 
 ## Models come from plugins, strengths are five
 
@@ -72,7 +83,8 @@ thing's. A Bot decides by itself when to open one; what it is told about that is
 worktree; it belongs to the task that started it, reports back there and does
 not own the files. A group chat with forum topics has one conversation per topic.
 File saves use sha256 optimistic concurrency (`base_sha`/`force`, 409).
-UI words: 说明 = `SOUL.md`, 过程 = trace, 产物 = output, 等你定 = open asks.
+UI words: 指令 = `SOUL.md`, 个人资料 = `USER.md`, 执行过程 = trace, 产物 = output,
+待确认 = open asks, 自动化 = schedules, 推理强度 = effort, 编码 Agent = worker engines.
 
 ## Outputs are handed over, not found
 

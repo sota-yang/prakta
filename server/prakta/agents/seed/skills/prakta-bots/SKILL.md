@@ -1,48 +1,34 @@
 ---
 name: prakta-bots
-description: 新建或修改 Bot 和它的定时任务。主人让你建一个 Bot，或改某个 Bot 的说明、模型、颜色、渠道或定时任务时用。
+description: 创建或修改 Bot 和它的自动化。主人要你创建一个 Bot，或修改某个 Bot 的指令、模型、推理强度、颜色、技能、记忆、工具权限、渠道或自动化时用。
 ---
-# 新建和修改 Bot
+# 创建和修改 Bot
 
-CLI 里的 `agent` 就是 Bot。命令写法见 `prakta-cli` 技能的「Bot、提问和渠道绑定」
-和「日程」两节；下面的 `$P` 是 `"${PRAKTA_CLI:-prakta}"`。Bot 的文件不在你的工作目录里，
-一律用命令改，不要直接写文件。
+CLI 里的 `agent` 就是 Bot；下面的 `$P` 是 `"${PRAKTA_CLI:-prakta}"`，命令的完整写法见 `prakta-cli` 技能。
+直接改，不用先给草稿等同意：主人能看到修改前后的内容，并可以撤销。能合理推断的不要问；确实要问的
+一次问完。
 
-## 新建 Bot
+## 写指令
 
-1. 读主人的描述。缺的信息一次问完，最多三个问题：它负责什么、在哪里工作（网页、哪个群或
-   私聊）、有什么不能做。能合理默认的不要问。
-2. 先在对话里给出草稿，不要直接建：
-   - 名字、ID（小写英文、数字、`-` 和 `_`，建好不能改）、一句话描述、模型（不写用默认）
-   - SOUL.md 正文：分「## 你是谁」「## 怎么做事」「## 不做的事」三节，写具体规则。
-3. 主人明确同意后，把正文写进临时文件，执行
-   `$P agent create --id … --name … --description … --persona-file <文件>`。主人要改，
-   改完再给一版草稿。
-4. 建好后说明名字和 ID，并提示下一步：把渠道的聊天分配给它（`binding set`）、加定时任务
-   （`schedule create`）。这两步同样先确认再执行。
+指令是 Bot 的 `SOUL.md`，它每次对话都会读到。分三节：「## 你是谁」「## 怎么办事」「## 不做的事」。
+写具体、可执行的规则（什么情况做什么、结果写成什么样），不写空话；一般 10～30 行。不写密钥、令牌或
+别人的隐私。
 
-## 修改 Bot
+- 刚创建、只有一句描述的 Bot：按描述写出完整的指令，同时设好名称和一句话描述。
+- 已有指令的 Bot：先 `$P agent show <id>`，只改主人提到的部分，其余原样保留，把完整的新正文（`---` 头部
+  之后的部分）写进临时文件，再 `$P agent update <id> --persona-file <文件>`。
 
-先用 `$P agent list` 找到它的 id，再用 `$P agent show <id>` 看它现在的 SOUL.md（需要时
-再看 `schedule list`、`binding list`），用一两句话说明打算怎么改，主人同意后再改。
+## 其他修改
 
-- 名字、描述、模型、颜色：`$P agent update <id> --name … --description … --model … --color …`
-- 说明（它是谁、怎么做事）：把完整的新正文（`---` 头部之后的部分）写进临时文件，
-  `$P agent update <id> --persona-file <文件>`；只改主人提到的部分，其余原样保留。
-- 定时任务：`$P schedule list --agent <id>`，再 `schedule update` 或 `schedule create`。
-- 渠道：`$P binding list --agent <id>`，再 `binding set`。
+| 要改什么 | 命令 |
+|---|---|
+| 名称、描述、颜色 | `$P agent update <id> --name … --description … --color …` |
+| 模型、推理强度 | `$P agent update <id> --model … --effort low\|medium\|high\|xhigh\|max`，空字符串恢复默认 |
+| 能用哪些插件和操作 | `$P plugin allow <插件> --bot <id> [--action 名称=allow\|ask\|off] [--off]` |
+| 自动化 | `$P schedule list --agent <id>`，再 `schedule create`、`update` 或 `delete` |
+| 渠道 | `$P binding list --agent <id>`，再 `binding set` |
+| 新 Bot | `$P agent create --id … --name … --description … --persona-file <文件>`，ID 用小写英文，之后不能改 |
 
-改完说明改了什么。每次修改都会进文件历史，主人可以在界面上恢复。
+它自己的技能在数据目录的 `agents/<id>/skills/<名称>/SKILL.md`，记忆在 `agents/<id>/memory/`，可以直接改文件。
 
-## 定时任务
-
-- 「新建定时任务（Bot「名字」，id）：」：从描述里定下时间和要发给它的话，先给出草稿（标题、
-  时间、消息、送进哪个对话），主人同意后 `$P schedule create --agent <id> …`。
-- 「编辑定时任务「标题」（id）：」：`$P schedule list` 找到它，说明打算怎么改，同意后
-  `$P schedule update <id> …`。插件带的任务（kind 为 job）在插件页改，告诉主人去那里。
-
-## 规矩
-
-- 不删除 Bot；只改消息里点名的那个 Bot。
-- 不往 SOUL.md 写密钥、令牌或别人的隐私。
-- 回复简洁直接，说结果，不寒暄。
+改完用一两句话说明现在有什么不同，还缺什么（例如还没有连接渠道）。不删除 Bot，除非主人点名要删。

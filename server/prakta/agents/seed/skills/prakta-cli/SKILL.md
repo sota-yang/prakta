@@ -175,14 +175,14 @@ Worker 在跑的过程中可能停下提问或要权限：
 ## Bot、提问和渠道绑定
 
 Bot（`agents/<id>/`）用 `agent` 管，不要手写目录：`create` 一步写好 SOUL.md、
-记忆索引和技能目录并校验，主人在侧栏马上看到它。
+记忆索引和技能目录并校验，主人在侧栏立即看到它。
 
 ```sh
 "$P" agent list --json
 "$P" agent show scribe                      # 它现在的 SOUL.md
 "$P" agent create --id scribe --name 书记 --description "记会议纪要" \
   --persona-file /tmp/scribe-soul.md        # 或 --persona "…"，就是 SOUL.md 正文
-"$P" agent update scribe --model <model-id> --color teal
+"$P" agent update scribe --model <model-id> --effort high --color teal
 "$P" agent update scribe --persona-file /tmp/scribe-soul.md   # 换掉 SOUL.md 正文，头部不动
 
 "$P" ask list                               # Bot 和 Worker 所有开着的提问
@@ -195,6 +195,16 @@ Bot（`agents/<id>/`）用 `agent` 管，不要手写目录：`create` 一步写
 
 `ask answer` 替主人回答，只在主人让你答时用；批准一个操作的提问你答不了，得主人
 自己点。`binding set` 改的是谁回外人的消息，同样按下面的规矩先问。
+
+## 插件
+
+```sh
+"$P" plugin list | show <id> | connect <id> | disable <id>
+"$P" plugin set <id> key=value …            # 密钥：printf %s "…" | "$P" plugin set <id> --secret KEY
+"$P" plugin allow <id> --bot <bot> [--action 名称=allow|ask|off] [--off]
+```
+
+配置步骤和编写插件见 `prakta-plugins` 技能。
 
 ## 规矩
 

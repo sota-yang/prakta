@@ -55,7 +55,7 @@ of terms.
    Bot: what is needed, where to get it, how to tell that it works. Both are
    optional. A plugin with Workers is checked by its engine's own `check`. A
    check also runs while the plugin is off, so it can say what is there.
-5. **A form in a question.** `ask_owner` takes `fields: {plugin, keys}`: the
+5. **A form in a question.** `ask_owner` takes `fields: {plugin_id, keys}`: the
    card shows those settings and secrets as the plugin's page does and saves
    them there, so a secret does not pass through the conversation. A key pasted
    into the conversation works as well.
@@ -90,15 +90,15 @@ of terms.
 
 ## Plan
 
-- [ ] Contract: `schemas/api.yaml`, `schemas/plugin.schema.json`, SDK types
-- [ ] Setup conversations, changes and undo (server)
-- [ ] `prakta plugin` show, set, connect, disable, install, allow; the skills that teach them
-- [ ] Plugin checks, `connect`, and what was found on this machine
-- [ ] Fields in a question
+- [x] Contract: `schemas/api.yaml`, `schemas/plugin.schema.json`, SDK types
+- [x] Setup conversations, changes and undo (server)
+- [x] `prakta plugin` show, set, connect, disable, install, allow; the skills that teach them
+- [x] Plugin checks, `connect`, and what was found on this machine
+- [x] Fields in a question
 - [ ] Coding engines use the machine's login; noeta uses Prakta's models
 - [ ] Setup guides and checks for every bundled plugin; what is on from the start
-- [ ] Suggested default model
-- [ ] Task order and how long a finished one stays
+- [x] Suggested default model
+- [x] Task order and how long a finished one stays
 - [ ] Shell: setup pane on Bot, plugin and skill pages, changes with undo, fields card
 - [ ] Shell: plugin pages with two ways to connect, built-in ones apart
 - [ ] Shell: the way in
@@ -106,7 +106,7 @@ of terms.
 - [ ] Terms across shell, plugins and server texts, with the test
 - [ ] Demo world and recording
 - [ ] Tried with real models: a Bot made and changed, Claude Code, Codex, noeta and GitHub connected, a chat plugin set up by the Bot as far as an account allows
-- [ ] `CONTEXT.md`, `docs/plugins.md`
+- [x] `CONTEXT.md`, `docs/plugins.md`
 
 ## Acceptance criteria
 
@@ -134,3 +134,5 @@ of terms.
 ## Progress log
 
 - 2026-12-23: shaped with the owner; both engines answered on this machine's own logins without a key.
+- 2026-12-23: server done. Changes are compared field by field, a Bot's own skills, memory, schedules and grants included; JSONB loses the order of keys, so a change takes the order of the state. The test of a turn has to wait for the turn-end hook, not for the last message.
+- 2026-12-23: `suggested_model` never stays empty while there is a model: a list of unknown names gives its first.

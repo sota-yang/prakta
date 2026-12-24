@@ -21,8 +21,25 @@ prakta plugin try <folder> view latest          # run one part and print what it
 prakta plugin reload my-notes                   # make the server look again
 ```
 
-A folder under `<data dir>/plugins/` starts switched off; the owner connects it
-on its page. The shell can also hand the whole job to a Bot (插件 → 添加插件).
+A folder under `<data dir>/plugins/` starts switched off. The owner connects it
+on its page, or `prakta plugin connect` does. The shell can also hand the whole
+job to a Bot (插件 → 创建插件).
+
+## Setting it up
+
+`setup` in the manifest says how a plugin gets to work:
+
+- `check`, an async function returning `prakta_sdk.Check(ok, text, account)`. It
+  runs while the plugin is still off, so it must work from settings and secrets
+  alone, change nothing and make one real request. A plugin with Workers needs
+  none: its engine's `check` is asked.
+- `guide`, a Markdown file for the main Bot: what is needed, where to get it,
+  which command to run, how to tell that it works. Settings that hardly anyone
+  touches get `"advanced": true`.
+
+A plugin that needs nothing filled in may ship with `"enabled_by_default": true`;
+one that needs an account ships off. If the check of a plugin that is off
+succeeds, the shell offers it as found on this machine.
 
 ## Rules worth knowing before writing code
 

@@ -397,7 +397,7 @@
         "advanced": {
           "type": "boolean",
           "default": false,
-          "description": "Seldom changed: the plugin's page keeps it behind 更多设置."
+          "description": "Seldom changed: the plugin's page keeps it behind 高级设置."
         }
       },
       "allOf": [
@@ -446,7 +446,7 @@
         "advanced": {
           "type": "boolean",
           "default": false,
-          "description": "Seldom changed: the plugin's page keeps it behind 更多设置."
+          "description": "Seldom changed: the plugin's page keeps it behind 高级设置."
         }
       }
     },
