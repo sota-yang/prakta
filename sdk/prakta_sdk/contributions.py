@@ -7,6 +7,7 @@ Titles, inputs and places are declared in ``.noeta-plugin/plugin.json``; the
 * an action:      ``async def merge(ctx, input: dict) -> ActionResult | Shape | str``
 * an opener:      ``async def deck(ctx, file: OpenedFile) -> Shape``
 * a model source: ``async def relay(ctx) -> ModelSource``
+* a setup check:  ``async def check(ctx) -> Check``
 
 ``ctx`` is the plugin's :class:`~prakta_sdk.PluginContext`.
 """
@@ -85,6 +86,30 @@ class ModelSource:
     api_key: str = ""
     models: tuple[SourceModel, ...] = ()
     headers: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectedModel:
+    """A model the owner connected. ``id`` is its name in Prakta, ``name``
+    what the upstream at ``base_url`` is asked for."""
+
+    id: str
+    name: str
+    api: ModelApi
+    base_url: str
+    api_key: str = ""
+    title: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    """Whether a plugin works as it is set up now. ``text`` tells the owner
+    what was found or what is in the way, ``account`` who it is signed in as."""
+
+    ok: bool
+    text: str = ""
+    account: str = ""
 
 
 class Job:

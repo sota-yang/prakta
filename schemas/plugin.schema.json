@@ -157,6 +157,22 @@
         }
       }
     },
+    "setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$",
+          "description": "`module:function` of `async def check(ctx) -> prakta_sdk.Check`: whether the plugin works, and who it is signed in as. It also runs while the plugin is off, so it can find a login the machine already has. A plugin with Workers needs none: its engine's own check is asked."
+        },
+        "guide": {
+          "type": "string",
+          "description": "Markdown file, relative to the plugin's folder, that the main Bot follows when it sets the plugin up: what is needed, where to get it, how to tell that it works."
+        }
+      },
+      "description": "How the plugin is connected: without a Bot by its check, or by the main Bot with the guide."
+    },
     "settings": {
       "type": "array",
       "items": {

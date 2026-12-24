@@ -1,0 +1,136 @@
+---
+status: active
+created: 2026-12-23
+owner: initxy
+branch: guided-setup
+---
+
+# The main Bot sets things up, and lists keep still
+
+## Goal
+
+The owner connects a plugin, shapes a Bot or changes a skill by saying so, sees
+what changed and can take it back. A fresh install needs one form (address and
+key of a model source) and one page of things found on the machine. The task
+list keeps its order and does not move by itself. The shell speaks in plain
+product terms.
+
+## Non-goals
+
+- Limits or confirmations on what the main Bot may do while setting up: Prakta
+  has one owner, who said they want none.
+- Setting up by talking before a model is connected.
+- New plugins, file upload with a message, mail and calendar.
+- Isolating a coding engine that uses the machine's own login from the owner's
+  settings of that engine.
+
+## Context
+
+Trying the first deployment of tasks and Bots showed: the pane beside a Bot
+stood on "try it", which changes nothing, so a wish typed there did nothing;
+Claude Code asked for a token on a machine where it was signed in, because its
+Workers run in a config folder of their own; a finished task left the left
+column once it was looked at; a running one had three animations; the way in was
+one page among others and easily left; many texts were chatty phrases instead
+of terms.
+
+## Decisions
+
+1. **One setup conversation per thing.** Place kind `setup`, held by the main
+   Bot, id `setup-<kind>-<id>`, kind one of `bot`, `plugin`, `skill`. It stands
+   in the right column of that thing's page and is in no list of tasks or chats.
+   What the owner writes goes in with a note only the Bot reads: what the thing
+   is now, and for a plugin its setup guide.
+2. **Changes are found by comparing.** The thing's state is kept when a message
+   goes in and compared when the turn ends; a difference becomes a change with
+   before and after, shown in the conversation. Undo writes `before` back where
+   the present value still is `after`. How the Bot made the change does not
+   matter, and no command has to report it. Secrets are never part of a state;
+   that one was set is.
+3. **Two ways to connect a plugin.** 连接 checks and turns it on without a Bot;
+   when the check fails or something is missing, the setup conversation opens
+   and starts. 让主 Bot 配置 opens it at any time, also to repair.
+4. **The contract gets `setup`**: `check`, an async function returning
+   `prakta_sdk.Check(ok, text, account)`, and `guide`, a Markdown file for the
+   Bot: what is needed, where to get it, how to tell that it works. Both are
+   optional. A plugin with Workers is checked by its engine's own `check`. A
+   check also runs while the plugin is off, so it can say what is there.
+5. **A form in a question.** `ask_owner` takes `fields: {plugin, keys}`: the
+   card shows those settings and secrets as the plugin's page does and saves
+   them there, so a secret does not pass through the conversation. A key pasted
+   into the conversation works as well.
+6. **Coding engines use the machine's login** unless a key is filled in: no key
+   means the owner's own config folder of that engine, a key means Prakta's own
+   folder as before. The default model is the engine's own.
+7. **noeta uses Prakta's models.** `PluginContext.models()` gives the connected
+   model sources; the noeta engine offers those models and passes address, key
+   and format of the one picked. On the server's machine it runs the command
+   that ships with Prakta when none is installed.
+8. **What needs no account is on from the start**: model relay, noeta, memory
+   tidy, slides and PDF. Everything else ships off. The relay is
+   set up under 设置 → 模型.
+9. **The way in covers the whole window** until a model is connected: address
+   and key, then what was found on this machine, all picked. The default model
+   is suggested by the server and can be changed there. No questions about the
+   owner afterwards.
+10. **The task list is by last start.** Pinned, then waiting, then the rest by
+    when the owner or an event last set them to work. Finishing or looking does
+    not move a row; it leaves seven days after it was finished, or when
+    archived.
+11. **Lists do not animate.** One thing moves at a time: the current step of the
+    conversation that is open. The line under a running task changes at most
+    every few seconds.
+12. **A new Bot is made at once.** The owner says what it is for; the Bot exists
+    from then on and its page fills in while the main Bot writes.
+13. **One word per concept**, a noun for a thing, a state for a state, a verb on
+    a button; no text explains what the label says. A test refuses the old
+    phrases.
+14. The routes for grants accept the owner token again. Approving a question
+    still needs the owner in person.
+
+## Plan
+
+- [ ] Contract: `schemas/api.yaml`, `schemas/plugin.schema.json`, SDK types
+- [ ] Setup conversations, changes and undo (server)
+- [ ] `prakta plugin` show, set, connect, disable, install, allow; the skills that teach them
+- [ ] Plugin checks, `connect`, and what was found on this machine
+- [ ] Fields in a question
+- [ ] Coding engines use the machine's login; noeta uses Prakta's models
+- [ ] Setup guides and checks for every bundled plugin; what is on from the start
+- [ ] Suggested default model
+- [ ] Task order and how long a finished one stays
+- [ ] Shell: setup pane on Bot, plugin and skill pages, changes with undo, fields card
+- [ ] Shell: plugin pages with two ways to connect, built-in ones apart
+- [ ] Shell: the way in
+- [ ] Shell: still lists
+- [ ] Terms across shell, plugins and server texts, with the test
+- [ ] Demo world and recording
+- [ ] Tried with real models: a Bot made and changed, Claude Code, Codex, noeta and GitHub connected, a chat plugin set up by the Bot as far as an account allows
+- [ ] `CONTEXT.md`, `docs/plugins.md`
+
+## Acceptance criteria
+
+1. On a fresh install, address and key are the only things typed before the
+   first conversation; Claude Code, Codex and GitHub signed in on the machine
+   are connected with one click and a Worker of each runs.
+2. A noeta Worker runs on a relay model without anything filled in for noeta.
+3. A wish typed beside a new Bot changes its instructions; what changed is shown
+   and 撤销 brings the old text back.
+4. Every plugin page has both ways to connect; 连接 on one that cannot be
+   connected yet opens the conversation, which asks for what is missing and ends
+   with a check.
+5. A secret given in a question's field is in no conversation, log or recording.
+6. A finished task that was looked at keeps its place in the left column; no
+   list has a running animation.
+7. No old phrase is left (test), and all gates are green.
+
+## Risks
+
+- A coding engine on the owner's own config folder also runs the owner's hooks
+  and plugins of that engine.
+- A weak default model sets things up badly; the check at the end and undo
+  limit the damage.
+
+## Progress log
+
+- 2026-12-23: shaped with the owner; both engines answered on this machine's own logins without a key.

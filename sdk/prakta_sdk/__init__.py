@@ -24,6 +24,8 @@ from .codec import event_from_json, shape_from_json, to_json
 from .context import BotInfo, PluginContext, SecretAccessor
 from .contributions import (
     ActionResult,
+    Check,
+    ConnectedModel,
     Job,
     ModelSource,
     OpenedFile,
@@ -137,7 +139,9 @@ __all__ = [
     "CallbackResult",
     "Channel",
     "ChannelHost",
+    "Check",
     "CheckResult",
+    "ConnectedModel",
     "ControlAnswer",
     "Diff",
     "DiffFile",

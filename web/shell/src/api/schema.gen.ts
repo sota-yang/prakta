@@ -2304,44 +2304,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/agents/{agentId}/trial": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** What the Bot would answer, with instructions not saved yet. Nothing is started or kept. */
-        post: operations["tryAgent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agents/{agentId}/reworded": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The Bot's instructions with a wish of the owner worked in, for them to accept or not. */
-        post: operations["rewordAgent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/plugins/{pluginId}/reload": {
         parameters: {
             query?: never;
@@ -2355,6 +2317,101 @@ export interface paths {
         put?: never;
         /** Look at a plugin's folder again: a new one is listed, switched off; one that is on is loaded afresh. */
         post: operations["reloadPlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/{kind}/{subjectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["SetupKind"];
+                subjectId: components["parameters"]["SubjectId"];
+            };
+            cookie?: never;
+        };
+        /** The main Bot's conversation about one Bot, plugin or skill, and what came of it. */
+        get: operations["getSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/{kind}/{subjectId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["SetupKind"];
+                subjectId: components["parameters"]["SubjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tell the main Bot what to set up here. Without `text` it starts on its own with what is missing or broken. */
+        post: operations["sendSetupMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/changes/{changeId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put back what one change replaced. `conflict` (409) when it was changed again since. */
+        post: operations["undoSetupChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/found": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plugins that are off and could be connected right away, because this machine is signed in already. */
+        get: operations["listFoundPlugins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{pluginId}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check a plugin and turn it on when it works. It stays off when it does not. */
+        post: operations["connectPlugin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2693,6 +2750,47 @@ export interface components {
             at?: string;
             by?: components["schemas"]["ActorRef"];
         };
+        /** @enum {string} */
+        SetupKind: "bot" | "plugin" | "skill";
+        Setup: {
+            /** @description The conversation; null before the first message. */
+            session_id: string | null;
+            /** @description The latest first. */
+            changes: components["schemas"]["SetupChange"][];
+        };
+        /** @description What one turn of the conversation changed. */
+        SetupChange: {
+            id: string;
+            session_id: string;
+            /** Format: date-time */
+            at: string;
+            undone: boolean;
+            fields: components["schemas"]["SetupChangeField"][];
+        };
+        SetupChangeField: {
+            key: string;
+            title: string;
+            /** @description As the owner reads it; empty when there was none. */
+            before: string;
+            after: string;
+            /** @description A text of lines, to be compared line by line. */
+            long?: boolean;
+        };
+        PluginCheck: {
+            plugin: components["schemas"]["Plugin"];
+            ok: boolean;
+            /** @description What was found, or what is in the way. */
+            text: string;
+            /** @description Who the machine is signed in as. */
+            account?: string | null;
+            /** @description Settings and secrets it cannot work without. */
+            missing?: string[];
+        };
+        /** @description Settings and secrets of a plugin to fill in on the card. They are saved with the plugin and are in no message. */
+        AskFields: {
+            plugin_id: string;
+            keys: string[];
+        };
         Ask: {
             id: string;
             /** @enum {string} */
@@ -2710,6 +2808,7 @@ export interface components {
             allow_text: boolean;
             draft?: string | null;
             quote?: components["schemas"]["Quote"] | null;
+            fields?: components["schemas"]["AskFields"] | null;
             extra_actions?: components["schemas"]["AskExtraAction"][];
             state: components["schemas"]["AskState"];
             answer?: components["schemas"]["AskAnswerRecord"] | null;
@@ -2928,6 +3027,8 @@ export interface components {
             default_model: string;
             /** @description False while `default_model` is only the first in the list, because the owner never said. */
             default_picked: boolean;
+            /** @description The model to start with while none was picked; empty while there is no model. */
+            suggested_model?: string;
             default_effort: components["schemas"]["Effort"];
             /** @description Every model there is, the usual ones first. */
             models: components["schemas"]["ModelChoice"][];
@@ -3407,6 +3508,8 @@ export interface components {
             enabled: boolean;
             bundled?: boolean;
             builtin?: boolean;
+            /** @description Part of Prakta and on from the start; it needs no account. */
+            included?: boolean;
             error?: boolean;
             version?: string | null;
             update?: components["schemas"]["PluginUpdate"] | null;
@@ -4011,6 +4114,11 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: date-time
+             * @description When it was last set to work. Lists are in this order, so that finishing or looking moves nothing.
+             */
+            started_at: string;
             /** Format: date-time */
             done_at?: string | null;
             outputs: components["schemas"]["OutputBrief"][];
@@ -4589,6 +4697,8 @@ export interface components {
         };
     };
     parameters: {
+        SetupKind: components["schemas"]["SetupKind"];
+        SubjectId: string;
         AgentId: string;
         WorkerId: string;
         MachineId: string;
@@ -7947,6 +8057,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: string;
+                /** @description What is under way, pinned, or was finished within the last seven days. */
                 following?: boolean;
                 archived?: boolean;
                 bot_id?: string;
@@ -8705,80 +8816,6 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
-    tryAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Instructions to try instead of the saved ones. */
-                    persona?: string;
-                    said: {
-                        /** @enum {string} */
-                        by: "owner" | "bot";
-                        text: string;
-                    }[];
-                };
-            };
-        };
-        responses: {
-            /** @description OK. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        text: string;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            422: components["responses"]["Unprocessable"];
-        };
-    };
-    rewordAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    wish: string;
-                    /** @description Instructions to change instead of the saved ones. */
-                    persona?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        persona: string;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            422: components["responses"]["Unprocessable"];
-        };
-    };
     reloadPlugin: {
         parameters: {
             query?: never;
@@ -8797,6 +8834,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plugin"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["SetupKind"];
+                subjectId: components["parameters"]["SubjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendSetupMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["SetupKind"];
+                subjectId: components["parameters"]["SubjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    undoSetupChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupChange"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listFoundPlugins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PluginCheck"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    connectPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginCheck"];
                 };
             };
             401: components["responses"]["Unauthorized"];

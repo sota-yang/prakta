@@ -36,6 +36,7 @@ tags:
 - name: schedules
 - name: skills
 - name: plugins
+- name: setup
 - name: market
 - name: settings
 - name: usage
@@ -3179,6 +3180,7 @@ paths:
           description: One or more of the states, comma separated.
       - name: following
         in: query
+        description: What is under way, pinned, or was finished within the last seven days.
         schema:
           type: boolean
       - name: archived
@@ -3952,99 +3954,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
-  /api/agents/{agentId}/trial:
-    parameters:
-    - $ref: '#/components/parameters/AgentId'
-    post:
-      tags:
-      - agents
-      operationId: tryAgent
-      summary: What the Bot would answer, with instructions not saved yet. Nothing is started or kept.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - said
-              properties:
-                persona:
-                  type: string
-                  description: Instructions to try instead of the saved ones.
-                said:
-                  type: array
-                  items:
-                    type: object
-                    required:
-                    - by
-                    - text
-                    properties:
-                      by:
-                        type: string
-                        enum:
-                        - owner
-                        - bot
-                      text:
-                        type: string
-      responses:
-        '200':
-          description: OK.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - text
-                properties:
-                  text:
-                    type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-  /api/agents/{agentId}/reworded:
-    parameters:
-    - $ref: '#/components/parameters/AgentId'
-    post:
-      tags:
-      - agents
-      operationId: rewordAgent
-      summary: The Bot's instructions with a wish of the owner worked in, for them to accept or not.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - wish
-              properties:
-                wish:
-                  type: string
-                persona:
-                  type: string
-                  description: Instructions to change instead of the saved ones.
-      responses:
-        '200':
-          description: OK.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - persona
-                properties:
-                  persona:
-                    type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
   /api/plugins/{pluginId}/reload:
     parameters:
     - $ref: '#/components/parameters/PluginId'
@@ -4064,6 +3973,121 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/setup/{kind}/{subjectId}:
+    parameters:
+    - $ref: '#/components/parameters/SetupKind'
+    - $ref: '#/components/parameters/SubjectId'
+    get:
+      tags:
+      - setup
+      operationId: getSetup
+      summary: The main Bot's conversation about one Bot, plugin or skill, and what came of it.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/setup/{kind}/{subjectId}/messages:
+    parameters:
+    - $ref: '#/components/parameters/SetupKind'
+    - $ref: '#/components/parameters/SubjectId'
+    post:
+      tags:
+      - setup
+      operationId: sendSetupMessage
+      summary: Tell the main Bot what to set up here. Without `text` it starts on its own with what is missing or broken.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/setup/changes/{changeId}/undo:
+    parameters:
+    - name: changeId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - setup
+      operationId: undoSetupChange
+      summary: Put back what one change replaced. `conflict` (409) when it was changed again since.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupChange'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/plugins/found:
+    get:
+      tags:
+      - plugins
+      operationId: listFoundPlugins
+      summary: Plugins that are off and could be connected right away, because this machine is signed in already.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PluginCheck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/plugins/{pluginId}/connect:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    post:
+      tags:
+      - plugins
+      operationId: connectPlugin
+      summary: Check a plugin and turn it on when it works. It stays off when it does not.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginCheck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     cookieAuth:
@@ -4077,6 +4101,18 @@ components:
       bearerFormat: token
       description: 'Owner token from the secrets file; accepted as `Authorization: Bearer <token>`.'
   parameters:
+    SetupKind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SetupKind'
+    SubjectId:
+      name: subjectId
+      in: path
+      required: true
+      schema:
+        type: string
     AgentId:
       name: agentId
       in: path
@@ -5108,6 +5144,108 @@ components:
           format: date-time
         by:
           $ref: '#/components/schemas/ActorRef'
+    SetupKind:
+      type: string
+      enum:
+      - bot
+      - plugin
+      - skill
+    Setup:
+      type: object
+      required:
+      - session_id
+      - changes
+      properties:
+        session_id:
+          type:
+          - string
+          - 'null'
+          description: The conversation; null before the first message.
+        changes:
+          type: array
+          description: The latest first.
+          items:
+            $ref: '#/components/schemas/SetupChange'
+    SetupChange:
+      type: object
+      description: What one turn of the conversation changed.
+      required:
+      - id
+      - session_id
+      - at
+      - fields
+      - undone
+      properties:
+        id:
+          type: string
+        session_id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        undone:
+          type: boolean
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetupChangeField'
+    SetupChangeField:
+      type: object
+      required:
+      - key
+      - title
+      - before
+      - after
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        before:
+          type: string
+          description: As the owner reads it; empty when there was none.
+        after:
+          type: string
+        long:
+          type: boolean
+          description: A text of lines, to be compared line by line.
+    PluginCheck:
+      type: object
+      required:
+      - plugin
+      - ok
+      - text
+      properties:
+        plugin:
+          $ref: '#/components/schemas/Plugin'
+        ok:
+          type: boolean
+        text:
+          type: string
+          description: What was found, or what is in the way.
+        account:
+          type:
+          - string
+          - 'null'
+          description: Who the machine is signed in as.
+        missing:
+          type: array
+          description: Settings and secrets it cannot work without.
+          items:
+            type: string
+    AskFields:
+      type: object
+      description: Settings and secrets of a plugin to fill in on the card. They are saved with the plugin and are in no message.
+      required:
+      - plugin_id
+      - keys
+      properties:
+        plugin_id:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
     Ask:
       type: object
       required:
@@ -5165,6 +5303,11 @@ components:
           anyOf:
           - allOf:
             - $ref: '#/components/schemas/Quote'
+          - type: 'null'
+        fields:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/AskFields'
           - type: 'null'
         extra_actions:
           type: array
@@ -5763,6 +5906,9 @@ components:
         default_picked:
           type: boolean
           description: False while `default_model` is only the first in the list, because the owner never said.
+        suggested_model:
+          type: string
+          description: The model to start with while none was picked; empty while there is no model.
         default_effort:
           $ref: '#/components/schemas/Effort'
         models:
@@ -6995,6 +7141,9 @@ components:
           type: boolean
         builtin:
           type: boolean
+        included:
+          type: boolean
+          description: Part of Prakta and on from the start; it needs no account.
         error:
           type: boolean
         version:
@@ -8519,6 +8668,7 @@ components:
       - workers
       - created_at
       - updated_at
+      - started_at
       - outputs
       properties:
         id:
@@ -8569,6 +8719,10 @@ components:
         updated_at:
           type: string
           format: date-time
+        started_at:
+          type: string
+          format: date-time
+          description: When it was last set to work. Lists are in this order, so that finishing or looking moves nothing.
         done_at:
           type:
           - string

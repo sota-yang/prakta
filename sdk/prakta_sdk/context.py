@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
+from .contributions import ConnectedModel
 from .machine import Machine
 
 
@@ -70,6 +71,12 @@ class PluginContext:
     caller: Literal["", "owner", "bot"] = ""
     reporter: Callable[[str, str, str, Mapping[str, Any]], Awaitable[None]] | None = None
     bot_list: Callable[[], Awaitable[Sequence[BotInfo]]] | None = None
+    model_list: Callable[[], Awaitable[Sequence[ConnectedModel]]] | None = None
+
+    async def models(self) -> Sequence[ConnectedModel]:
+        """The models connected to Prakta, the default one first, each with
+        where it is reached."""
+        return await self.model_list() if self.model_list is not None else ()
 
     async def secret(self, key: str) -> str:
         """Convenience wrapper around :attr:`secrets`."""
