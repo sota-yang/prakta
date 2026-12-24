@@ -3,9 +3,10 @@ import type { SessionEntry, ToolCall } from "../api/types";
 import { Icon } from "../icons";
 import { cx } from "../ui/controls";
 import { Markdown } from "../ui/Markdown";
+import { Handover } from "./Handover";
 import { stepsOf } from "./timelineModel";
 import { ToolStep, type StepSource } from "./ToolStep";
-import { stepText, workSteps, workSummary } from "./workSteps";
+import { doneIn, stepText, workSteps, workSummary } from "./workSteps";
 
 interface Work {
   entries: readonly SessionEntry[];
@@ -13,6 +14,8 @@ interface Work {
   live: boolean;
   /** How long it took, in words. */
   span?: string;
+  /** Opens another conversation it had to do with. */
+  onOpen: (sessionId: string) => void;
 }
 
 /** What it is at now: its last remark, or the call after it. */
@@ -26,9 +29,9 @@ function nowOf(entries: readonly SessionEntry[]): string {
  * A stretch of work in one line. Opened it is told step by step; a step opens
  * to the calls it was made of, and a call to what went in and came out.
  */
-export function WorkFold({ entries, sessionId, live, span }: Work) {
+export function WorkFold({ entries, sessionId, live, span, onOpen }: Work) {
   const [open, setOpen] = useState(false);
-  const summary = workSummary(entries.flatMap(stepsOf));
+  const summary = workSummary(doneIn(entries));
   return (
     <div className="fold">
       <button type="button" className={cx("work", live && "live")} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -37,7 +40,7 @@ export function WorkFold({ entries, sessionId, live, span }: Work) {
         {span && !live ? <span className="mut">{span}</span> : null}
         <Icon name="chev" />
       </button>
-      {open ? <Steps entries={entries} sessionId={sessionId} /> : null}
+      {open ? <Steps entries={entries} sessionId={sessionId} onOpen={onOpen} /> : null}
     </div>
   );
 }
@@ -47,6 +50,8 @@ interface Told {
   /** What it said it would do, else its calls in words. */
   said?: string;
   thought?: string;
+  /** A hand-over, or a note about something in the background. */
+  other?: SessionEntry;
   calls: Array<{ call: ToolCall; source: StepSource }>;
 }
 
@@ -57,31 +62,43 @@ function toldOf(entries: readonly SessionEntry[], sessionId: string): Told[] {
   for (const e of entries) {
     if (e.kind === "message") out.push({ id: e.id, said: e.text ?? "", calls: [] });
     else if (e.kind === "thought") out.push({ id: e.id, thought: e.text ?? "", calls: [] });
+    else if (e.kind === "handoff" || e.kind === "note") out.push({ id: e.id, other: e, calls: [] });
     else if (e.kind === "tool") {
       for (const t of e.thoughts ?? []) out.push({ id: `${e.id}~${t.after}`, thought: t.text, calls: [] });
       const calls = stepsOf(e).map((call, index) => ({ call, source: { sessionId, seq: e.seq, index } }));
       const at = last();
-      if (at && at.thought === undefined) at.calls.push(...calls);
+      if (at && at.thought === undefined && !at.other) at.calls.push(...calls);
       else out.push({ id: e.id, calls });
     }
   }
   return out;
 }
 
-function Steps({ entries, sessionId }: { entries: readonly SessionEntry[]; sessionId: string }) {
+function Steps({ entries, sessionId, onOpen }: Pick<Work, "entries" | "sessionId" | "onOpen">) {
   const told = toldOf(entries, sessionId);
   // One step without words would only repeat the line above it.
-  const bare = told.length === 1 && !told[0]!.said && told[0]!.thought === undefined;
+  const bare = told.length === 1 && !!told[0]!.calls.length && !told[0]!.said;
   return (
     <ol className="steps">
       {told.map((s) => (
         <li key={s.id}>
-          {s.thought !== undefined ? <Thought text={s.thought} /> : bare ? <Calls step={s} /> : <Step step={s} />}
+          {s.other ? (
+            <Aside entry={s.other} onOpen={onOpen} />
+          ) : s.thought !== undefined ? (
+            <Thought text={s.thought} />
+          ) : bare ? (
+            <Calls step={s} />
+          ) : (
+            <Step step={s} />
+          )}
         </li>
       ))}
     </ol>
   );
 }
+
+const Aside = ({ entry, onOpen }: { entry: SessionEntry } & Pick<Work, "onOpen">) =>
+  entry.kind === "handoff" ? <Handover entry={entry} onOpen={onOpen} /> : <span>{entry.text}</span>;
 
 const Calls = ({ step }: { step: Told }) => step.calls.map((c, i) => <ToolStep key={i} {...c} />);
 

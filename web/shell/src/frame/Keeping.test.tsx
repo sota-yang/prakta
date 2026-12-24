@@ -26,9 +26,9 @@ async function rewrite(text: string) {
 const editorText = () => document.querySelector(".cm-content")?.textContent;
 
 test("a box that could not be sent stays open with what was filled in, and says why", async () => {
-  const r = await open("#/skills");
+  const r = await open("#/plugins");
   r.server.use(http.post("*/api/skills", refusal(422, "已经有同名的技能了"), { once: true }));
-  await click(page().findByRole("button", { name: "创建技能" }));
+  await choose(page().findByRole("button", { name: "创建" }), /^技能/);
   const box = await dialog();
   type(box.getByRole("textbox", { name: "名称" }), "退款");
   type(box.getByRole("textbox", { name: "适用场景" }), "有人要退款时");
@@ -113,7 +113,7 @@ test("a part put before the one being corrected takes nothing from it", async ()
 });
 
 test("what is being sent is not cancelled, and leads nowhere once the owner went on", async () => {
-  const r = await open("#/skills");
+  const r = await open("#/plugins");
   let answer = () => {};
   r.server.use(
     http.post("*/api/skills", async () => {
@@ -121,7 +121,7 @@ test("what is being sent is not cancelled, and leads nowhere once the owner went
       return HttpResponse.json({ ...r.world.get<{ items: object[] }>("/api/skills").items[0], id: "bills" } as never, { status: 201 });
     }),
   );
-  await click(page().findByRole("button", { name: "创建技能" }));
+  await choose(page().findByRole("button", { name: "创建" }), /^技能/);
   const box = await dialog();
   type(box.getByRole("textbox", { name: "名称" }), "对账");
   type(box.getByRole("textbox", { name: "适用场景" }), "月底");
@@ -139,8 +139,8 @@ test("what is being sent is not cancelled, and leads nowhere once the owner went
 });
 
 test("several lines are not lost to one key", async () => {
-  await open("#/skills");
-  await click(page().findByRole("button", { name: "创建技能" }));
+  await open("#/plugins");
+  await choose(page().findByRole("button", { name: "创建" }), /^技能/);
   const box = await dialog();
   type(box.getByRole("textbox", { name: "步骤" }), "1. 先查单\n2. 再退");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });

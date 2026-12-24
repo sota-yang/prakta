@@ -14,8 +14,9 @@ import { Composer } from "./Composer";
 import { splitChanges } from "./changeNotes";
 import { EarlierEntries } from "./EarlierEntries";
 import { Thread, type OpenBeside, type Placed } from "./Thread";
-import { turnFolds } from "./timelineModel";
+import { stretches } from "./timelineModel";
 import { useReadOnScreen } from "./useReadOnScreen";
+import { nowText } from "./workSteps";
 
 interface ConversationProps {
   sessionId: string;
@@ -110,8 +111,8 @@ export function Conversation({
   );
   const ask = mine[0];
   const closed = closedWhy(session);
-  // A live fold at the end already says what is going on.
-  const told = useMemo(() => !!entries && turnFolds(entries, { running }).at(-1)?.runEnd === entries.length, [entries, running]);
+  // Work at the end that is still going on says itself what it is at.
+  const told = useMemo(() => !!entries && stretches(entries, { running }).at(-1)?.end === entries.length, [entries, running]);
 
   const say = async (text: string) => {
     if (ask?.allow_text) await give(ask, { text });
@@ -160,7 +161,7 @@ export function Conversation({
           ) : running && session && !told ? (
             <div className="work live" role="status">
               <ActorMark actor={session.actor} />
-              <span className="shim">思考中</span>
+              <span className="shim">{nowText(session.now) || "思考中"}</span>
             </div>
           ) : null}
           {entries && !entries.length && !running ? empty : null}

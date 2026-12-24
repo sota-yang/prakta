@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Markdown } from "./Markdown";
 
 /** Long words are cut until asked for. */
-export function LongText({ text, markdown, chars = 480 }: { text: string; markdown?: boolean; chars?: number }) {
-  const long = text.length > chars || text.split("\n").length > 9;
+export function LongText({ text, markdown, chars = 480, lines = 9 }: { text: string; markdown?: boolean; chars?: number; lines?: number }) {
+  const long = text.length > chars || text.split("\n").length > lines;
   const [whole, setWhole] = useState(false);
   return (
     <>

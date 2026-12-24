@@ -1485,7 +1485,7 @@ FAILURES = {
 
 
 def _named(row: Mapping[str, Any], worker: str) -> str:
-    title = f"「{row['title']}」" if row["title"] else ""
+    title = f"「{row['title']}」" if row["title"] and row["title"] != row["branch"] else ""
     return f"{worker}{title}（{row['branch']}）"
 
 

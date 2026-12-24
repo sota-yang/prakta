@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { SessionEntry, ToolCall } from "../api/types";
-import { nowText, stepText, workKind, workSteps, workSummary } from "./workSteps";
+import { doneIn, nowText, stepText, workKind, workSteps, workSummary } from "./workSteps";
 
 const call = (name: string, arg = "", over: Partial<ToolCall> = {}): ToolCall => ({ name, arg, ...over }) as ToolCall;
 const tool = (id: string, ...tools: ToolCall[]): SessionEntry => ({ id, kind: "tool", tools }) as unknown as SessionEntry;
@@ -39,4 +39,18 @@ test("each remark starts a step and takes the calls after it", () => {
     ["读取 1 个文件", false, 1],
     ["先跑一遍测试", true, 2],
   ]);
+});
+
+test("a stretch counts what was handed over and back, and not what Prakta refused", () => {
+  const hand = (id: string, direction: string): SessionEntry => ({ id, kind: "handoff", handoff: { direction } }) as unknown as SessionEntry;
+  const entries = [
+    tool("t0", call("start_worker", "x", { status: "error" }), call("Bash", "make", { status: "error" })),
+    hand("h1", "spawn"),
+    hand("h2", "spawn"),
+    said("m1", "等它们"),
+    hand("h3", "child_ended"),
+  ];
+  expect(workSummary(doneIn(entries))).toBe("派 2 个 Worker、执行 1 条命令、收到 1 份报告");
+  // Started with Prakta's own tool, the call stands beside the hand-over it made.
+  expect(workSummary(doneIn([tool("t", call("start_worker"), call("send_message")), hand("h", "spawn")]))).toBe("派 1 个 Worker、发 1 条消息");
 });

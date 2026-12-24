@@ -448,7 +448,8 @@ class ConversationTimeline:
     ) -> None:
         text = without_notes(text)
         if text.startswith(NOTICE_GUARD):
-            self._note(turn, at, _background_note(text), icon="clock").extra[WAKES] = True
+            note = self._note(turn, at, _background_note(text), icon="clock")
+            note.entry["side_talk"] = note.extra[WAKES] = True
             return
         kind = cause.kind if cause else str((delivery or {}).get("cause_kind") or "")
         speaker = (delivery or {}).get("speaker") or (cause.speaker if cause else None)

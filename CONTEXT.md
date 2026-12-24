@@ -87,6 +87,16 @@ File saves use sha256 optimistic concurrency (`base_sha`/`force`, 409).
 UI words: 指令 = `SOUL.md`, 个人资料 = `USER.md`, 执行过程 = trace, 产物 = output,
 待确认 = open asks, 自动化 = schedules, 推理强度 = effort, 编码 Agent = worker engines.
 
+## The server says what is an answer
+
+Most of what an agent says is a remark on the way. `SessionEntry.answer`
+(`server/prakta/sessions/answers.py`) marks what was written to be read: the
+shell shows that in full and the rest of a round as one line of work, and a
+task's result is made of the last round's. A report or a notice that wakes the
+Bot goes on with the round it belongs to. A conversation runs as long as an agent
+it started in the background does. What a Worker is told after its start is a
+`told` event of its run.
+
 ## Outputs are handed over, not found
 
 A file counts as the result of a task once the Bot hands it over;
@@ -108,6 +118,13 @@ results go and authorizes nothing. Skills, prompts and guides say how to judge
 and leave the syntax to the help; `tests/server/commands` checks what they name.
 The built-in skill is one, `prakta`, with a file per subject; it refreshes
 through `seeded-skills.json`, never over an owner edit.
+
+## A read-only Worker runs commands it cannot write with
+
+Nobody is there to ask, so an engine that judges commands by their text refuses
+most of what only reads. Where the engine has a command sandbox (Codex, noeta
+from the version in `CONFINES`) the sandbox is what holds: any command runs, and
+only its temporary folder can be written. The others keep their plan mode.
 
 ## Trust boundaries
 

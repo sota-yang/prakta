@@ -56,7 +56,7 @@ test("a slip of the pointer closes no box with something in it", async ({ page }
 });
 
 test("pressing Escape again and again does not hide a box that is sending", async ({ page }) => {
-  await page.goto("/#/skills");
+  await page.goto("/#/plugins");
   // The mock answers in a service worker, where `page.route` does not reach.
   await page.evaluate(() => {
     const send = window.fetch;
@@ -67,7 +67,8 @@ test("pressing Escape again and again does not hide a box that is sending", asyn
       return Response.json({ error: { code: "x", message: "名字用过了" } }, { status: 422 });
     };
   });
-  await main(page).getByRole("button", { name: "创建技能" }).click();
+  await main(page).getByRole("button", { name: "创建", exact: true }).click();
+  await menu(page).getByRole("menuitem", { name: "技能" }).click();
   await box(page).getByRole("textbox", { name: "名称" }).fill("对账");
   await box(page).getByRole("textbox", { name: "适用场景" }).fill("月底");
   await box(page).getByRole("button", { name: "创建" }).click();
@@ -140,4 +141,33 @@ test("going back from an output leads to the conversation it was opened in", asy
   await page.goBack();
   await expect(beside(page).getByRole("heading")).toHaveCount(0);
   expect(new URL(page.url()).hash).toBe("#/t/k-feedback");
+});
+
+test("the columns are dragged to a width, keep it, and leave the page its room", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.goto("/#/t/k-quota?open=all");
+  const width = async (part: string) => Math.round((await page.locator(part).boundingBox())!.width);
+  const drag = async (name: string, by: number) => {
+    const edge = (await page.getByRole("separator", { name }).boundingBox())!;
+    await page.mouse.move(edge.x + 5, edge.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + 5 + by, edge.y + 300, { steps: 5 });
+    await page.mouse.up();
+  };
+  await expect(beside(page).getByRole("heading", { name: "概览" })).toBeInViewport();
+  const [side, pane] = [await width("#side"), await width("#panel > .pin")];
+  await drag("左栏宽度", 60);
+  await drag("右栏宽度", -150);
+  await expect.poll(() => width("#side")).toBe(side + 60);
+  await expect.poll(() => width("#panel > .pin")).toBe(pane + 150);
+
+  await page.reload();
+  await expect(beside(page).getByRole("heading", { name: "概览" })).toBeInViewport();
+  expect(await width("#side")).toBe(side + 60);
+  await expect.poll(() => width("#panel > .pin")).toBe(pane + 150);
+
+  await drag("右栏宽度", -900);
+  await expect.poll(() => width("#main")).toBeGreaterThanOrEqual(430);
+  await page.getByRole("separator", { name: "右栏宽度" }).dblclick();
+  await expect.poll(() => width("#panel > .pin")).toBe(pane);
 });

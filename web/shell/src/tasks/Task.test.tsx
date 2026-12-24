@@ -27,11 +27,12 @@ describe("a task's page", () => {
 
   test("beside a finished one stands its whole result", async () => {
     await open("#/t/k-traffic?open=all", {
-      prepare: (world) => world.changeTask("k-traffic", { state: "done", result: `**做好了**\n\n${"说明很长。".repeat(60)}\n\n最后一句。` }),
+      prepare: (world) => world.changeTask("k-traffic", { state: "done", result: `**做好了**\n\n${"说明很长。".repeat(120)}\n\n最后一句。` }),
     });
-    expect(await beside().findByText("最后一句。")).toBeInTheDocument();
-    expect(beside().getByText("做好了").tagName).toBe("STRONG");
-    expect(beside().getByRole("button", { name: "展开全部" })).toBeInTheDocument();
+    const result = within(await beside().findByRole("region", { name: "结果" }));
+    expect(result.getByText("最后一句。")).toBeInTheDocument();
+    expect(result.getByText("做好了").tagName).toBe("STRONG");
+    expect(result.getByRole("button", { name: "展开全部" })).toBeInTheDocument();
   });
 
   test("its question is answered where the owner types", async () => {
@@ -89,8 +90,10 @@ describe("a task's page", () => {
         world.changeTask("k-quota", { workers: task.workers.map((w) => ({ ...w, status: "failed" })) });
       },
     });
-    expect(await page().findByRole("button", { name: /失败了：磁盘满了/ })).toBeInTheDocument();
+    expect(await page().findByRole("button", { name: /^额度页加一行重置时间.*，失败$/ })).toBeInTheDocument();
     expect(page().queryByText(/全部完成/)).not.toBeInTheDocument();
+    await click(page().getByRole("button", { name: /收到 1 份报告/ }));
+    expect(page().getByRole("button", { name: /失败了：磁盘满了$/ })).toBeInTheDocument();
   });
 
   test("several Workers stand in the conversation one by one, and each opens there", async () => {

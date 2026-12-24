@@ -4,7 +4,7 @@
 :root{
   --sans:"Geist","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,"PingFang SC","Noto Sans Mono CJK SC",monospace;
-  --sw:276px; --pw:400px; --ease:cubic-bezier(.22,1,.36,1);
+  --ease:cubic-bezier(.22,1,.36,1);
   --r1:8px; --r2:12px; --r3:18px;
 }
 :root,[data-theme=light]{

@@ -1,24 +1,35 @@
 import type { ReactNode } from "react";
-import { useAddMarketSource, useMarketEntries, useMarketSources, usePlugins } from "../api/queries";
+import { useAddMarketSource, useMarketEntries, useMarketSources, usePlugins, useSkills } from "../api/queries";
 import type { Agent } from "../api/types";
 import { Page } from "../frame/Page";
 import { go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { Icon } from "../icons";
+import { SkillRows } from "../skills/SkillRows";
+import { useWriteSkill } from "../skills/useWriteSkill";
 import { Button } from "../ui/controls";
 import { BotMark, PluginMark } from "../ui/marks";
 import type { MenuAnchor } from "../ui/Menu";
 import { Card, Hero, Section } from "../ui/rows";
-import { PluginTabs } from "./PluginTabs";
 import { isOwn, problemOf, stateOf } from "./state";
 import { useGrants } from "./useGrants";
 
-/** What is in use, what can be, and what Prakta comes with. */
+/** What is in use, what can be, and what Prakta comes with; skills written here stand among them, a plugin's own on its page. */
 export function PluginsPage() {
   const plugins = usePlugins().data?.items ?? [];
   const market = useMarketEntries().data?.items.filter((e) => !e.installed) ?? [];
   const grants = useGrants();
   const sources = useSourcesMenu();
+  const shell = useShell();
+  const skills = useSkills().data?.items ?? [];
+  const writeSkill = useWriteSkill();
+  const written = skills.filter((s) => s.author === "owner" || s.author === "bot");
+  const ours = skills.filter((s) => s.author === "prakta");
+  const make = (at: MenuAnchor) =>
+    shell.menu(at, [
+      { label: "插件", detail: "接入服务，或增加页面和操作", run: () => go("plugins/new") },
+      { label: "技能", detail: "一类工作的步骤说明", run: () => void writeSkill() },
+    ]);
   const broken = plugins.filter((p) => stateOf(p) === "problem");
   const added = plugins.filter((p) => !p.included);
   const live = added.filter((p) => stateOf(p) === "on");
@@ -27,10 +38,9 @@ export function PluginsPage() {
   return (
     <Page>
       <div className="page">
-        <PluginTabs on="plugins" />
         <Hero title="插件">
-          <Button size="md" icon="plus" onClick={() => go("plugins/new")}>
-            创建插件
+          <Button size="md" icon="plus" aria-haspopup="menu" onClick={(e) => make(e.currentTarget)}>
+            创建
           </Button>
         </Hero>
         {broken.length ? (
@@ -53,6 +63,13 @@ export function PluginsPage() {
             </div>
           </Section>
         ) : null}
+        {written.length ? (
+          <Section title="技能">
+            <Card>
+              <SkillRows skills={written} />
+            </Card>
+          </Section>
+        ) : null}
         <Section
           title="可添加"
           right={
@@ -72,9 +89,10 @@ export function PluginsPage() {
             ))}
           </div>
         </Section>
-        {included.length ? (
+        {included.length || ours.length ? (
           <Section title="内置">
             <Card>
+              <SkillRows skills={ours} />
               {included.map((p) => (
                 <button key={p.id} type="button" className="line tr" onClick={() => go(path("plugins", p.id))}>
                   <PluginMark icon={p.icon} id={p.id} size="l" />

@@ -1,5 +1,5 @@
 /* ---------- conversation ---------- */
-.thread{flex:1;min-height:0;overflow-y:auto}.col{max-width:740px;margin:0 auto;padding:14px 32px;display:flex;flex-direction:column;gap:18px}.dock .col{padding-top:0;padding-bottom:22px;gap:12px}
+.thread{flex:1;min-height:0;overflow-y:auto}.col{width:100%;max-width:max(740px,min(76cqw,960px));margin:0 auto;padding:14px 32px;display:flex;flex-direction:column;gap:18px}.dock .col{padding-top:0;padding-bottom:22px;gap:12px}
 .me{align-self:flex-end;max-width:82%;padding:10px 16px;border-radius:18px 18px 5px 18px;background:var(--bub);white-space:pre-wrap}
 .them small{display:block;margin-bottom:5px;color:var(--fg3);font-size:13px}.them div{display:inline-block;padding:10px 16px;border-radius:5px 18px 18px 18px;background:var(--sunk)}
 .say{line-height:1.75}.work{display:flex;align-items:center;gap:9px;color:var(--fg3);font-size:14px}.work svg{width:15px;height:15px}.work .av svg{width:62%;height:62%}.told svg{align-self:flex-start;margin-top:4px}.told b{display:block;font-weight:500;color:var(--fg)}.tell{color:var(--fg3);font-size:13.5px;align-self:flex-end}

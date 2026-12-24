@@ -61,82 +61,52 @@ export function stepsOf(e: SessionEntry): ToolCall[] {
   return e.tools?.length ? e.tools : e.tool ? [e.tool] : [];
 }
 
-/** A step as one status line: Bash shows only its command, and a trailing
- * `+12 −3` change count is dropped. */
-export function stepLabel(step: ToolCall | undefined): string {
-  if (!step) return "";
-  const text = [step.name === "Bash" ? "" : step.name, step.arg].filter(Boolean).join(" ");
-  return text.replace(/ [+][\d,]+( [−-][\d,]+)?$/, "");
-}
-
-/**
- * A reply's process under one row: a maximal run of one agent's or
- * worker's message/tool/thought entries outside a band, minus the run's
- * final message (its last entry, when that is a message).
- */
-export interface TurnFold {
-  /** Index of the run's first entry. */
+/** The work on the way to an answer, told in one line. */
+export interface Stretch {
+  /** Index of its first entry. */
   start: number;
-  /** Index after the last folded entry; the final message, if any, sits here. */
+  /** Index after its last entry; the answer it led to, if any, sits here. */
   end: number;
-  /** Index after the run's last entry. */
-  runEnd: number;
-  /** Tool steps among the folded entries. */
-  steps: number;
-  /** Seconds from the run's first entry to its last. */
+  /** Seconds from its first entry to that answer, else to its last entry. */
   seconds: number;
-  /** An entry of the run is live, or the session runs and the run ends the timeline. */
+  /** An entry of it is live, or the session runs and it ends the timeline. */
   live: boolean;
-  /** Label of the latest folded tool step. */
-  now: string;
 }
 
-function runKey(g: TimelineGroup, chat: boolean): string | null {
-  const e = g.entry;
-  if (g.inBand || (e.kind !== "message" && e.kind !== "tool" && e.kind !== "thought")) return null;
-  // In a chat place every message was posted to the chat; hiding one would
-  // misrepresent what the other people saw.
-  if (chat && e.kind === "message") return null;
-  if (e.speaker.kind !== "agent" && e.speaker.kind !== "worker") return null;
-  return speakerKey(e);
+/** What only leads to an answer. A chat's people saw every message, so none of those is hidden. */
+function onTheWay({ entry: e, inBand }: TimelineGroup): boolean {
+  if (inBand) return false;
+  if (e.kind === "message") return e.answer === false;
+  if (e.kind === "handoff") return e.handoff?.direction !== "inbox";
+  if (e.kind === "note") return e.side_talk === true;
+  return e.kind === "tool" || e.kind === "thought";
 }
 
-export function turnFolds(
+/** Everything between two things that are to be read is one stretch of work. */
+export function stretches(
   entries: SessionEntry[],
   {
     running = false,
     chat = false,
     plan = planTimeline(entries, chat),
   }: { running?: boolean; chat?: boolean; plan?: TimelineGroup[] } = {},
-): TurnFold[] {
-  const out: TurnFold[] = [];
-  let i = 0;
-  while (i < plan.length) {
-    const key = runKey(plan[i]!, chat);
-    if (!key) {
-      i += 1;
-      continue;
-    }
-    let j = i + 1;
-    while (j < plan.length && runKey(plan[j]!, chat) === key) j += 1;
-    const run = plan.slice(i, j).map((g) => g.entry);
-    const end = run[run.length - 1]!.kind === "message" ? j - 1 : j;
-    // Consecutive messages with no work between them stay as they are.
-    const work = run.slice(0, end - i).some((e) => e.kind === "tool" || e.kind === "thought");
-    if (end > i && work) {
-      const tools = run.slice(0, end - i).filter((e) => e.kind === "tool").map(stepsOf);
-      const seconds = (Date.parse(run[run.length - 1]!.at) - Date.parse(run[0]!.at)) / 1000;
+): Stretch[] {
+  const out: Stretch[] = [];
+  let start = 0;
+  while (start < plan.length) {
+    let end = start;
+    while (end < plan.length && onTheWay(plan[end]!)) end += 1;
+    if (end > start) {
+      const answer = entries[end]?.answer ? entries[end] : undefined;
+      const seconds = (Date.parse((answer ?? entries[end - 1]!).at) - Date.parse(entries[start]!.at)) / 1000;
       out.push({
-        start: i,
+        start,
         end,
-        runEnd: j,
-        steps: tools.reduce((n, s) => n + s.length, 0),
         seconds: Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
-        live: run.some((e) => e.live) || (running && j === plan.length),
-        now: stepLabel(tools.filter((s) => s.length).at(-1)?.at(-1)),
+        live: entries.slice(start, end).some((e) => e.live) || (running && end === plan.length),
       });
     }
-    i = j;
+    start = Math.max(end, start + 1);
   }
   return out;
 }

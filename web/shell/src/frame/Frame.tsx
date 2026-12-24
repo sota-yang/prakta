@@ -17,10 +17,10 @@ import { ProjectPage } from "../projects/ProjectPage";
 import { ProjectsPage } from "../projects/ProjectsPage";
 import { SettingsPage } from "../settings/SettingsPage";
 import { SkillPage } from "../skills/SkillPage";
-import { SkillsPage } from "../skills/SkillsPage";
 import { StartPage, useNotStarted } from "../start/StartPage";
 import { cx } from "../ui/controls";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { useColumnStyle } from "./ColumnEdge";
 import { ConnectionNotice } from "./ConnectionNotice";
 import { LeftColumn } from "./LeftColumn";
 import { useNotices } from "./notices";
@@ -43,6 +43,7 @@ function Columns() {
   const shell = useShell();
   const route = useRoute();
   const notStarted = useNotStarted();
+  const sized = useColumnStyle("side");
   useNotices();
   if (notStarted || route.page === "start") {
     return (
@@ -54,7 +55,7 @@ function Columns() {
   }
   // Not seen until it is known that it is not the way in that has to show; it loads meanwhile.
   return (
-    <div id="app" className={cx(!shell.left.open && "noside", notStarted === undefined && "unsure")}>
+    <div id="app" className={cx(!shell.left.open && "noside", notStarted === undefined && "unsure")} data-sized style={shell.phone ? undefined : sized}>
       <LeftColumn />
       <ErrorBoundary of={route} instead={<BrokenPage />}>
         <PageAt route={route} />
@@ -95,7 +96,7 @@ function PageAt({ route }: { route: Route }) {
     case "b":
       return <BotPage key={`${id}/${tab ?? ""}`} botId={id} tab={tab} item={item} />;
     case "skills":
-      return id ? <SkillPage skillId={id} file={tab} /> : <SkillsPage />;
+      return id ? <SkillPage skillId={id} file={tab} /> : <PluginsPage />;
     case "plugins":
       return id === "new" ? <WorkshopPage /> : id ? <PluginPage pluginId={id} /> : <PluginsPage />;
     case "projects":

@@ -28,7 +28,7 @@ afterEach(() => {
 
 test("a question that comes at night, where the owner is, is told in the morning", async () => {
   const clocks = vi.spyOn(window, "setInterval");
-  const r = await renderApp("#/skills", {
+  const r = await renderApp("#/plugins", {
     prepare: (world) => void world.change("/api/settings/general", { timezone: "Asia/Shanghai", quiet_hours: { on: true, from: "23:00", to: "08:00" } }),
   });
   cleanup = r.cleanup;

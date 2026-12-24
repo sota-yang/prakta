@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cx, IconButton } from "../ui/controls";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { ColumnEdge, useColumnStyle } from "./ColumnEdge";
 import { useShell } from "./shell";
 
 export interface PaneSpec {
@@ -33,6 +34,10 @@ export function Page({
 }) {
   const shell = useShell();
   const open = !!pane && shell.pane.open;
+  const column = pane?.wide ? "wide" : "pane";
+  const sized = useColumnStyle(column);
+  // Where it covers the page or all of the window there is nothing beside it to give room to.
+  const sizable = open && !shell.narrow && !pane.full;
   return (
     <>
       <main id="main" className={cx("enter", !head && !pane && shell.left.open && "bare")}>
@@ -47,7 +52,13 @@ export function Page({
         </header>
         {scroll ? <div className="scroll">{children}</div> : children}
       </main>
-      <aside id="panel" className={cx(open && "open", pane?.wide && "wide", open && pane?.full && "full")}>
+      <aside
+        id="panel"
+        className={cx(open && "open", pane?.wide && "wide", open && pane?.full && "full")}
+        data-sized
+        style={sizable ? sized : undefined}
+      >
+        {sizable ? <ColumnEdge key={column} column={column} /> : null}
         {open ? (
           <div className="pin came" key={pane.id}>
             <ErrorBoundary of={pane.id} instead={<Broken />}>

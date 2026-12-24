@@ -18,7 +18,7 @@ const OPS = "#/skills/cs%3Arelaydesk-ops";
 const files = () => within(page().getByRole("navigation", { name: "文件" }));
 
 test("every file of a skill is listed and read in its place, and one step back leaves the skill", async () => {
-  await open("#/skills");
+  await open("#/plugins");
   await click(page().findByRole("button", { name: /^relaydesk-ops/ }));
   const steps = window.history.length;
   expect(await page().findByRole("heading", { name: "查一个用户" })).toBeInTheDocument();
@@ -31,8 +31,8 @@ test("every file of a skill is listed and read in its place, and one step back l
   expect(window.location.hash).toBe(`${OPS}/scripts%2Fusage.py`);
   expect(window.history.length).toBe(steps);
 
-  await click(page().getByRole("button", { name: "技能" }));
-  expect(await page().findByRole("heading", { name: "技能" })).toBeInTheDocument();
+  await click(page().getByRole("button", { name: "插件" }));
+  expect(await page().findByRole("heading", { name: "插件" })).toBeInTheDocument();
 });
 
 test("a link to another file of the skill opens that file", async () => {
@@ -67,7 +67,7 @@ test("a file is corrected as the text it is; one of a plugin is only read", asyn
   expect(page().getByRole("button", { name: "保存" })).toBeInTheDocument();
   await click(page().getByRole("button", { name: "取消" }));
 
-  await visit("#/skills");
+  await visit("#/plugins");
   const plugins = r.world.get<{ items: Array<{ id: string; author: string }> }>("/api/skills").items.filter((s) => s.author === "plugin");
   const id = plugins[0]!.id;
   r.world.set(`/api/skills/${encodeURIComponent(id)}/files/SKILL.md`, { path: "SKILL.md", content: "# 历史\n\n怎么读。\n", size: 9, editable: false });
@@ -77,12 +77,18 @@ test("a file is corrected as the text it is; one of a plugin is only read", asyn
   expect(screen.queryByRole("navigation", { name: "文件" })).not.toBeInTheDocument();
 });
 
-test("skills have their own way in, next to the plugins", async () => {
+test("skills stand among the plugins: the written ones on their own, Prakta's with what is included", async () => {
   await open("#/new");
-  await click(left().findByRole("button", { name: "技能" }));
+  expect(left().queryByRole("button", { name: "技能" })).not.toBeInTheDocument();
+  await click(left().findByRole("button", { name: "插件" }));
+  const under = (title: string) => within(page().getByRole("heading", { name: title }).closest(".sect")!.nextElementSibling as HTMLElement);
   expect(await page().findByRole("heading", { name: "技能" })).toBeInTheDocument();
-  expect(left().getByRole("button", { name: "技能" })).toHaveAttribute("aria-current", "page");
-  expect(left().getByRole("button", { name: "插件" })).not.toHaveAttribute("aria-current");
+  expect(under("技能").getByRole("button", { name: /^relaydesk-ops/ })).toBeInTheDocument();
+  expect(under("技能").queryByRole("button", { name: /^Prakta/ })).not.toBeInTheDocument();
+  expect(under("内置").getByRole("button", { name: /^Prakta/ })).toBeInTheDocument();
+
+  await visit(OPS);
+  expect(left().getByRole("button", { name: "插件" })).toHaveAttribute("aria-current");
 });
 
 test("where a link in a file leads", () => {

@@ -53,7 +53,7 @@ test("a skill of the Bot is put into what is being written", async () => {
 test("in a chat the parts its people cannot see stand apart; work before an answer is one line", async () => {
   await open("#/b/cs/talk/cs-group");
   const unseen = (await beside().findAllByText("群内不可见")).map((n) => n.parentElement!);
-  expect(unseen.some((n) => n.textContent!.includes("委派 Claude Code"))).toBe(true);
+  expect(unseen.some((n) => n.textContent!.includes("派 Claude Code："))).toBe(true);
   expect(unseen.some((n) => n.textContent!.includes("收到，在查了"))).toBe(false);
   const work = beside().getAllByRole("button", { name: /^执行 1 条命令/ })[0]!;
   expect(beside().queryByText(/relaydesk logs/)).not.toBeInTheDocument();

@@ -1,9 +1,9 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react";
 import { useActionRuns } from "../api/plugins";
-import { useAsk, useSessions } from "../api/queries";
+import { useAsk } from "../api/queries";
 import { useOutputs } from "../api/outputs";
 import { useTask } from "../api/tasks";
-import { cjkSpace, type ActionRun, type Session, type SessionEntry, type Shape } from "../api/types";
+import type { ActionRun, Session, SessionEntry, Shape } from "../api/types";
 import { AnsweredAsk } from "../asks/AskCard";
 import { Icon, type IconName } from "../icons";
 import { OutputCard } from "../outputs/OutputCard";
@@ -13,10 +13,11 @@ import { TeamCard } from "../tasks/TeamCard";
 import { cx } from "../ui/controls";
 import { LongText } from "../ui/LongText";
 import { Markdown } from "../ui/Markdown";
-import { ActorMark, PluginMark } from "../ui/marks";
+import { PluginMark } from "../ui/marks";
 import { clock } from "../ui/when";
 import { splitChanges } from "./changeNotes";
-import { planTimeline, spanLabel, turnFolds, type TimelineGroup, type TurnFold } from "./timelineModel";
+import { Handover } from "./Handover";
+import { planTimeline, spanLabel, stretches, type Stretch, type TimelineGroup } from "./timelineModel";
 import { WorkFold } from "./WorkFold";
 
 /** Where things of a conversation are looked at. */
@@ -36,10 +37,10 @@ export interface Placed {
 
 type Part =
   | { kind: "one"; entry: SessionEntry }
-  | { kind: "work"; fold: TurnFold; entries: SessionEntry[] }
+  | { kind: "work"; fold: Stretch; entries: SessionEntry[] }
   | { kind: "unseen"; entries: SessionEntry[] };
 
-function partsOf(entries: SessionEntry[], plan: TimelineGroup[], folds: Map<number, TurnFold>): Part[] {
+function partsOf(entries: SessionEntry[], plan: TimelineGroup[], folds: Map<number, Stretch>): Part[] {
   const parts: Part[] = [];
   for (let i = 0; i < plan.length; ) {
     const fold = folds.get(i);
@@ -62,7 +63,7 @@ function partsOf(entries: SessionEntry[], plan: TimelineGroup[], folds: Map<numb
 /**
  * What was said and done, in order. The conversation's own Bot or Worker
  * speaks as plain text, the owner in a bubble on the right, anyone else in one
- * on the left; work before a reply is folded into one line.
+ * on the left; the work on the way to an answer is one line.
  */
 export function Thread({
   session,
@@ -82,14 +83,14 @@ export function Thread({
   const running = session.status === "running";
   const parts = useMemo(() => {
     const plan = planTimeline(entries, chat);
-    return partsOf(entries, plan, new Map(turnFolds(entries, { plan, running, chat }).map((f) => [f.start, f])));
+    return partsOf(entries, plan, new Map(stretches(entries, { plan, running, chat }).map((f) => [f.start, f])));
   }, [chat, entries, running]);
   // The owner's answer that came as a message is that message; the question above it is not repeated.
   const answered = useMemo(
     () => new Set(entries.flatMap((e) => (e.kind === "message" && e.speaker.kind === "owner" && e.ask_id ? [e.ask_id] : []))),
     [entries],
   );
-  const firstSpawn = entries.find((e) => e.kind === "handoff" && e.handoff?.direction === "spawn")?.id;
+  const started = useMemo(() => startedIn(entries), [entries]);
   const runs = (useActionRuns(session.id).data?.items ?? [])
     .filter((r) => r.shape || r.caller === "owner")
     .map((r) => ({ id: r.id, at: r.created_at, body: <RunCard run={r} sessionId={session.id} /> }));
@@ -103,8 +104,6 @@ export function Thread({
       entry={e}
       session={session}
       open={open}
-      taskId={taskId}
-      team={e.id === firstSpawn}
       repeated={e.kind === "ask" && !!e.ask_id && answered.has(e.ask_id)}
     />
   );
@@ -117,7 +116,16 @@ export function Thread({
             {part.kind === "one" ? (
               one(part.entry)
             ) : part.kind === "work" ? (
-              <WorkFold entries={part.entries} sessionId={session.id} live={part.fold.live} span={spanLabel(part.fold.seconds)} />
+              <>
+                <WorkFold
+                  entries={part.entries}
+                  sessionId={session.id}
+                  live={part.fold.live}
+                  span={spanLabel(part.fold.seconds)}
+                  onOpen={open.worker}
+                />
+                {taskId ? <Team taskId={taskId} here={startedIn(part.entries)} all={started} open={open} /> : null}
+              </>
             ) : (
               <div className="unseen">
                 <small>{session.is_group ? "群内不可见" : "对方不可见"}</small>
@@ -138,16 +146,11 @@ const Entry = memo(function Entry({
   entry: e,
   session,
   open,
-  team,
   repeated,
-  taskId,
 }: {
   entry: SessionEntry;
   session: Session;
   open: OpenBeside;
-  taskId?: string;
-  /** The first hand-over of work, where all of it is shown. */
-  team: boolean;
   repeated: boolean;
 }): ReactNode {
   switch (e.kind) {
@@ -176,14 +179,24 @@ const Entry = memo(function Entry({
     case "ask":
       return e.ask_id && !repeated ? <PastAsk id={e.ask_id} /> : null;
     case "handoff":
-      return <Handover entry={e} taskId={taskId} open={open} team={team} />;
+      return <Handover entry={e} onOpen={open.worker} />;
     case "tool":
     case "thought":
-      return <WorkFold entries={[e]} sessionId={session.id} live={!!e.live} span={e.duration ?? undefined} />;
+      return <WorkFold entries={[e]} sessionId={session.id} live={!!e.live} span={e.duration ?? undefined} onOpen={open.worker} />;
     case "message":
       return <Said entry={e} session={session} />;
   }
 });
+
+const startedIn = (entries: readonly SessionEntry[]) =>
+  entries.flatMap((e) => (e.handoff?.direction === "spawn" && e.handoff.child_session_id ? [e.handoff.child_session_id] : []));
+
+/** The Workers a stretch of work started, and how far each is. One started by a command has no entry; the first of these has it. */
+function Team({ taskId, here, all, open }: { taskId: string; here: string[]; all: string[]; open: OpenBeside }) {
+  const task = useTask(here.length ? taskId : undefined).data;
+  const workers = task?.workers.filter((w) => here.includes(w.id) || (here[0] === all[0] && !all.includes(w.id))) ?? [];
+  return workers.length ? <TeamCard workers={workers} onOpen={open.worker} onAll={open.overview ?? (() => open.worker(workers[0]!.id))} /> : null;
+}
 
 function Said({ entry: e, session }: { entry: SessionEntry; session: Session }) {
   const at = clock(e.at);
@@ -223,31 +236,6 @@ function PastAsk({ id }: { id: string }) {
 function MadeHere({ sessionId, made, onOpen }: { sessionId: string; made: NonNullable<SessionEntry["output"]>; onOpen: (id: string) => void }) {
   const now = useOutputs(sessionId).data?.items.find((o) => o.id === made.id);
   return <OutputCard output={{ ...made, title: now?.title ?? made.name }} changes={now?.changes} onOpen={() => onOpen(made.id)} />;
-}
-
-/** Work handed to another Bot or Worker, and handed back. */
-function Handover({ entry: e, taskId, open, team }: { entry: SessionEntry; taskId?: string; open: OpenBeside; team: boolean }) {
-  const h = e.handoff ?? {};
-  const back = h.direction === "inbox" || h.direction === "child_ended";
-  const other = h.direction === "send" ? h.to_session_id : h.direction === "inbox" ? h.from_session_id : h.child_session_id;
-  const task = useTask(h.direction === "spawn" ? taskId : undefined).data;
-  const session = useSessions().data?.items.find((s) => s.id === other);
-  if (h.direction === "spawn" && task?.workers.some((w) => w.id === other)) {
-    return team ? <TeamCard task={task} onOpen={open.worker} onAll={open.overview ?? (() => open.worker(other!))} /> : null;
-  }
-  const name = session?.actor.name ?? h.child_worker ?? h.to_agent_id ?? h.from_agent_id ?? "其他对话";
-  const lines = splitChanges(e.text ?? "").text.split("\n").filter((l) => l.trim());
-  // A report opens with who ended where and how; then come the Worker's words.
-  const line =
-    h.direction === "child_ended"
-      ? [lines[0]?.replace(/。$/, ""), lines[1]]
-      : [cjkSpace(`${back ? "" : h.direction === "spawn" ? "委派" : "发送给"}${name}${back ? "回复" : ""}`), lines[0]];
-  return (
-    <button type="button" className="work" disabled={!other} title={clock(e.at)} onClick={() => open.worker(other!)}>
-      {session ? <ActorMark actor={session.actor} /> : <Icon name="tick" />}
-      <span className="el">{line.filter(Boolean).join("：")}</span>
-    </button>
-  );
 }
 
 function RunCard({ run, sessionId }: { run: ActionRun; sessionId: string }) {

@@ -31,7 +31,7 @@ export function SkillPage({ skillId, file }: { skillId: string; file?: string })
   const { data, isError } = useSkills();
   const skill = data?.items.find((s) => s.id === skillId);
   return (
-    <Page head={<WayBack to="skills" label="技能" />} pane={skill && !skill.read_only ? setupPane("skill", skillId) : null}>
+    <Page head={<WayBack to="plugins" label="插件" />} pane={skill && !skill.read_only ? setupPane("skill", skillId) : null}>
       <div className="page mid" key={skillId}>
         {skill ? <OneSkill skill={skill} file={file} /> : data || isError ? <p className="none pad">技能不存在</p> : null}
       </div>
@@ -50,7 +50,7 @@ function OneSkill({ skill, file = MAIN }: { skill: Skill; file?: string }) {
     if (!(await shell.ask({ title: `删除「${skill.title}」？`, confirm: "删除", danger: true }))) return;
     try {
       await remove(skill.id);
-      go("skills", { replace: true });
+      go("plugins", { replace: true });
     } catch (error) {
       shell.failed(error, "删除失败，请重试");
     }

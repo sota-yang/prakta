@@ -13,6 +13,7 @@ import { useTaskMenu } from "../tasks/useTaskMenu";
 import { IconButton } from "../ui/controls";
 import { BotMark, Logo, PluginMark } from "../ui/marks";
 import { useSlidingRows } from "../ui/movement";
+import { ColumnEdge } from "./ColumnEdge";
 import { go, path, useRoute } from "./route";
 import { useShell } from "./shell";
 
@@ -124,8 +125,7 @@ export function LeftColumn() {
           id="plugins"
           label="插件"
           to="plugins"
-          also={{ label: "技能", to: "skills" }}
-          page={route.page}
+          page={route.page === "skills" ? "plugins" : route.page}
           folded={folded}
           onFold={toggle}
           right={
@@ -176,6 +176,7 @@ export function LeftColumn() {
         <ThemeButton />
       </div>
       {addProject.dialog}
+      {shell.phone ? null : <ColumnEdge column="side" />}
     </nav>
   );
 }
@@ -189,7 +190,6 @@ function Group({
   id,
   label,
   to,
-  also,
   page,
   right,
   folded,
@@ -199,8 +199,6 @@ function Group({
   id: string;
   label: string;
   to: string;
-  /** A second list that has its place here. */
-  also?: { label: string; to: string };
   /** The page that is open. */
   page: string;
   right?: ReactNode;
@@ -215,11 +213,9 @@ function Group({
         <button type="button" aria-expanded={open} aria-label={`${open ? "收起" : "展开"}${label}`} onClick={() => onFold(id)}>
           <Icon name="chev" />
         </button>
-        {[{ label, to }, ...(also ? [also] : [])].map((l) => (
-          <button key={l.to} type="button" className="lt" aria-current={page === l.to ? "page" : undefined} onClick={() => go(l.to)}>
-            {l.label}
-          </button>
-        ))}
+        <button type="button" className="lt" aria-current={page === to ? "page" : undefined} onClick={() => go(to)}>
+          {label}
+        </button>
         <span className="sp" />
         {right}
       </div>

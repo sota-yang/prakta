@@ -24,6 +24,7 @@ export function OverviewPane({
 }) {
   const line = useTaskLine();
   const used = useSessionMemories(task.id).data?.items ?? [];
+  const result = task.state === "done" ? task.result : undefined;
   const made: Array<OutputBrief & Partial<Pick<Output, "changes">>> = outputs ?? task.outputs;
   return (
     <>
@@ -35,9 +36,21 @@ export function OverviewPane({
             <dd>
               <LongText text={task.goal} chars={140} />
             </dd>
-            <dt>{task.state === "done" ? "结果" : "进展"}</dt>
-            <dd>{task.state === "done" && task.result ? <LongText text={task.result} markdown chars={140} /> : line(task)}</dd>
+            {result ? null : (
+              <>
+                <dt>进展</dt>
+                <dd>{line(task)}</dd>
+              </>
+            )}
           </dl>
+        ) : null}
+        {result ? (
+          <>
+            <h3>结果</h3>
+            <div className="res" role="region" aria-label="结果">
+              <LongText text={result} markdown chars={500} lines={20} />
+            </div>
+          </>
         ) : null}
         {made.length ? (
           <>

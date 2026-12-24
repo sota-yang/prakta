@@ -4,8 +4,8 @@ import { stepsOf } from "./timelineModel";
 // Tool calls in words, for someone who does not read commands. Engines name
 // their tools differently, so a kind is matched on the lower-cased name.
 type WorkKind = "read" | "search" | "edit" | "run" | "web" | "delegate" | "plan" | "other" | Own;
-/** Prakta's own tools, each a kind of its own. */
-type Own = "start_task" | "start_worker" | "send_message" | "check_progress" | "stop_work" | "hand_over";
+/** Prakta's own tools, each a kind of its own, and a Worker's report that came back. */
+type Own = "start_task" | "start_worker" | "send_message" | "check_progress" | "stop_work" | "hand_over" | "take_report";
 
 const KINDS: ReadonlyArray<readonly [WorkKind, RegExp]> = [
   ["web", /web|fetch|browser|^http/],
@@ -31,13 +31,14 @@ const WORDS: Record<WorkKind, { now: string; done: string; count: (n: number) =>
   check_progress: { now: "正在看进展", done: "看进展", count: (n) => `看 ${n} 次进展` },
   stop_work: { now: "正在停止", done: "停止", count: (n) => `停止 ${n} 次` },
   hand_over: { now: "正在交产物", done: "交产物", count: (n) => `交 ${n} 份产物` },
+  take_report: { now: "正在看报告", done: "收到报告", count: (n) => `收到 ${n} 份报告` },
   other: { now: "正在调用工具", done: "调用工具", count: (n) => `调用 ${n} 次工具` },
 };
 
 /** The order things are named in a summary: what changed first. */
 const ORDER: readonly WorkKind[] = [
   ...(["edit", "start_task", "start_worker", "hand_over", "send_message", "stop_work"] as const),
-  ...(["run", "read", "search", "web", "check_progress", "delegate", "plan", "other"] as const),
+  ...(["run", "read", "search", "web", "delegate", "take_report", "check_progress", "plan", "other"] as const),
 ];
 
 const isOwn = (name: string): name is Own => name.includes("_") && name in WORDS;
@@ -91,6 +92,22 @@ export function workSummary(steps: readonly ToolCall[]): string {
     .slice(0, 3)
     .map((k) => WORDS[k].count(byKind.get(k)!.size))
     .join("、");
+}
+
+const HANDED = { spawn: "start_worker", send: "send_message", child_ended: "take_report", inbox: "" } as const;
+
+/** What a stretch of work comes to: its calls, and what was handed over and back. One of Prakta's own tools that refused did nothing. */
+export function doneIn(entries: readonly SessionEntry[]): ToolCall[] {
+  const handedOver = entries.flatMap((e) => (e.kind === "handoff" && HANDED[e.handoff?.direction ?? "inbox"]) || []);
+  // The call that made a hand-over stands beside it: one thing, not two.
+  const told = [...handedOver];
+  const calls = entries.flatMap(stepsOf).filter((call) => {
+    const at = told.indexOf(call.name as (typeof told)[number]);
+    if (at < 0) return call.status !== "error" || !isOwn(call.name);
+    told.splice(at, 1);
+    return false;
+  });
+  return [...handedOver.map((name): ToolCall => ({ name })), ...calls];
 }
 
 interface WorkStep {

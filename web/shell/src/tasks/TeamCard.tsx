@@ -1,12 +1,11 @@
-import type { Task } from "../api/types";
+import type { TaskWorker } from "../api/types";
 import { Icon } from "../icons";
 import { WorkerRows, workersLine } from "./WorkerRows";
 
 const SHOWN = 6;
 
 /** Where the work was split: each piece, who has it and how far it is. */
-export function TeamCard({ task, onOpen, onAll }: { task: Task; onOpen: (workerId: string) => void; onAll: () => void }) {
-  const { workers } = task;
+export function TeamCard({ workers, onOpen, onAll }: { workers: readonly TaskWorker[]; onOpen: (workerId: string) => void; onAll: () => void }) {
   return (
     <section className="teamb" aria-label="Worker">
       {workers.length > 1 ? (

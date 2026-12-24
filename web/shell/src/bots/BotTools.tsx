@@ -50,14 +50,7 @@ export function BotTools({ bot }: { bot: Agent }) {
           </div>
         ) : null}
       </Card>
-      <Section
-        title="技能"
-        right={
-          <Button kind="quiet" onClick={() => go("skills")}>
-            全部技能
-          </Button>
-        }
-      />
+      <Section title="技能" />
       <Card empty={skills ? "暂无技能" : ""}>
         {(allSkills ? [...has, ...lacks] : has).map((s) => (
           <div key={s.id} className="row plugrow">
