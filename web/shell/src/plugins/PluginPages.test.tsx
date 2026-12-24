@@ -114,7 +114,7 @@ describe("a plugin's page is drawn from its manifest", () => {
     const card = await page().findByRole("region", { name: "今天天气" });
     expect(await within(card).findByText("内容无法显示")).toBeInTheDocument();
     expect(left().getByRole("button", { name: "插件" })).toBeInTheDocument();
-    expect(page().getByRole("region", { name: "值得你看" })).toBeInTheDocument();
+    expect(page().getByRole("region", { name: "资讯" })).toBeInTheDocument();
   });
 
   test("a secret is never shown, only that there is one", async () => {

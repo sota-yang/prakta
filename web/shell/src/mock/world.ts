@@ -59,30 +59,11 @@ function load(): Recording {
     at.setDate(at.getDate() - (days.length - 1 - i));
     day.date = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
   });
-  fillIn(moved.answers);
   return moved;
 }
 
 /** Who the machine is signed in as, for the plugins that find that out. */
 const SIGNED_IN: Record<string, string> = { claude_code: "demo@example.com", codex: "demo@example.com", github_prs: "demo", feishu_own: "演示账号" };
-const INCLUDED = ["model_relay", "noeta_worker", "memory_tidy", "slides"];
-
-/** What the server answers by now and the recording lacks. */
-function fillIn(answers: Recording["answers"]) {
-  const plugins = answers["/api/plugins"] as Items<Plugin>;
-  for (const p of plugins.items) {
-    p.included = INCLUDED.includes(p.id);
-    const detail = answers[`/api/plugins/${p.id}`] as PluginDetail | undefined;
-    if (detail) detail.included = p.included;
-  }
-  const tasks = answers["/api/tasks"] as Items<Task>;
-  const started = <T extends Partial<Task>>(t: T): T => ({ started_at: t.created_at, ...t });
-  tasks.items = tasks.items.map(started).sort((a, b) => b.started_at.localeCompare(a.started_at));
-  for (const { id } of tasks.items) {
-    const path = `/api/tasks/${id}`;
-    if (answers[path]) answers[path] = started(answers[path] as Task);
-  }
-}
 
 const json = (body: unknown, status = 200) => HttpResponse.json(body as Row, { status });
 const refuse = (status: number, code: string, message: string) => json({ error: { code, message } }, status);

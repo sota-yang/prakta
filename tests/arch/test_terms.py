@@ -1,5 +1,5 @@
-# ruff: noqa: RUF001
-"""What the owner reads uses the usual terms, one word per concept."""
+"""What the server and the plugins tell the owner uses the usual terms, one
+word per concept. The shell has a list of its own (``src/test/terms.test.ts``)."""
 
 from __future__ import annotations
 
@@ -40,15 +40,15 @@ OLD = {
     "没发出去": "发送失败",
     "关于你": "个人资料",
 }
-WRITTEN = re.compile(r"\.(py|tsx?|json)$")
+WRITTEN = re.compile(r"\.(py|json)$")
 #: Written for Bots or by people in a made-up world, or test data.
-NOT_SHOWN = re.compile(r"/(tests?|mock|seed|dist|node_modules|__pycache__|\.venv)/|\.test\.")
-COMMENT = re.compile(r"^\s*(#|//|\*|/\*)")
+NOT_SHOWN = re.compile("/(tests|seed|__pycache__)/")
+COMMENT = re.compile(r"^\s*#")
 
 
 def old_phrases() -> list[str]:
     found = []
-    for folder in ("server/prakta", "sdk/prakta_sdk", "plugins", "web/shell/src"):
+    for folder in ("server/prakta", "sdk/prakta_sdk", "plugins"):
         for path in sorted((REPO / folder).rglob("*")):
             name = path.relative_to(REPO).as_posix()
             if not WRITTEN.search(name) or NOT_SHOWN.search(f"/{name}") or not path.is_file():
