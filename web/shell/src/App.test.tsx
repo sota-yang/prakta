@@ -24,14 +24,14 @@ test("a 401 shows the login page; a wrong token says so, the right one opens the
 
   type(token, "ptok_test");
   await click(go);
-  expect(await screen.findByRole("heading", { name: "有 3 件事等你定" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: /^待确认 3/ })).toBeInTheDocument();
   expect(screen.queryByLabelText("主人令牌")).not.toBeInTheDocument();
 });
 
 test("a later 401 from any call goes back to the login page", async () => {
   const r = await renderApp("#/");
   cleanup = r.cleanup;
-  await screen.findByRole("heading", { name: "有 3 件事等你定" });
+  await screen.findByRole("heading", { name: /^待确认 3/ });
   r.server.use(http.get("*/api/sessions/:id/entries", () => unauthorized("expired")));
   fireEvent.click(await left().findByRole("button", { name: "relaydesk 客服" }));
   expect(await screen.findByLabelText("主人令牌")).toBeInTheDocument();

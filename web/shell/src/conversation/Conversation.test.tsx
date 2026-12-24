@@ -14,13 +14,13 @@ const open = async (hash: string) => {
   cleanup = r.cleanup;
   return r;
 };
-const BOX = "跟 relaydesk 客服说";
+const BOX = "给 relaydesk 客服发消息";
 
 test("what was typed waits where it was typed, and comes back when it was not sent", async () => {
   const r = await open("#/b/cs");
   type(await page().findByRole("textbox", { name: BOX }), "写了一半");
   await visit("#/b/main");
-  expect(await page().findByRole("textbox", { name: "跟主 Bot 说" })).toHaveValue("");
+  expect(await page().findByRole("textbox", { name: "给主 Bot 发消息" })).toHaveValue("");
   await visit("#/b/cs");
   const box = await page().findByRole("textbox", { name: BOX });
   expect(box).toHaveValue("写了一半");

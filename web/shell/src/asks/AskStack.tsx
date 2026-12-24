@@ -30,7 +30,7 @@ function StackedAsk({ ask, on, onOpen }: { ask: Ask; on: boolean; onOpen: () => 
   const line = questionLine(ask.question);
   const answer = (how: Answer, draft?: string) => choose(ask, how, { card: card.current, draft });
   return (
-    <article ref={card} className={cx("dec", on && "on")} data-row={ask.id} aria-label={`等你定：${line}`}>
+    <article ref={card} className={cx("dec", on && "on")} data-row={ask.id} aria-label={`待确认：${line}`}>
       <button type="button" className="dh" aria-expanded={on} onClick={onOpen}>
         <span className="dot wait" />
         <span className={cx("x", !on && "el")}>{line}</span>

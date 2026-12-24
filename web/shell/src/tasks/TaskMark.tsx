@@ -1,13 +1,13 @@
 import type { Task, TaskWorker } from "../api/types";
 import { Icon } from "../icons";
 
-/** Waiting for the owner, under way, new, or over. */
+/** Waiting for the owner, running, finished and not looked at, or over. None of them moves. */
 export function TaskMark({ task }: { task: Pick<Task, "state" | "seen"> }) {
-  if (task.state === "waiting") return <span className="dot wait" title="等你定" />;
-  if (task.state === "running") return <span className="spin" title="正在做" />;
-  if (!task.seen) return <span className="dot new" title="做完了，你还没看" />;
+  if (task.state === "waiting") return <span className="dot wait" title="待确认" />;
+  if (task.state === "running") return <span className="run" title="运行中" />;
+  if (!task.seen) return <span className="dot new" title="未读" />;
   return (
-    <span className="okt">
+    <span className="okt" title="已完成">
       <Icon name="tick" />
     </span>
   );
@@ -34,7 +34,7 @@ export function WorkerMark({ status }: { status: TaskWorker["status"] }) {
       {step === "done" ? (
         <Icon name="tick" />
       ) : step === "running" ? (
-        <span className="spin" />
+        <span className="run" />
       ) : (
         <span className={`dot ${step === "waiting" ? "wait" : step === "failed" ? "err" : "idle"}`} />
       )}

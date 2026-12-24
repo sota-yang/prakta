@@ -5,7 +5,6 @@
 @keyframes pop{from{opacity:0;transform:scale(.96)}}
 @keyframes show{from{opacity:0}}
 @keyframes sheen{to{background-position:-200% 0}}
-@keyframes ring{0%{box-shadow:0 0 0 0 oklch(from var(--acc) l c h/.45)}70%,100%{box-shadow:0 0 0 7px oklch(from var(--acc) l c h/0)}}
 @keyframes tickin{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 .page>.sect:first-child{margin-top:8px}
 .enter .page>*,.enter .fcol>*,.enter .thread .col>*{animation:rise .5s var(--ease) backwards}
@@ -14,6 +13,5 @@
 .pin.came>*:not(.ph){animation:inr .38s var(--ease) backwards}
 .ch{animation:show .3s ease-out backwards}
 .shim{background:linear-gradient(100deg,var(--fg3) 35%,var(--acc) 50%,var(--fg3) 65%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:sheen 2.6s linear infinite}
-.busy{display:inline-grid;border-radius:50%;animation:ring 1.8s ease-out infinite}
 .still *,.still *::before,.still *::after{animation:none!important;transition:none!important}.still .shim{color:var(--fg3)!important;background:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.shim{color:var(--fg3)!important;background:none}}

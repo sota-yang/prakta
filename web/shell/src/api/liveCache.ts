@@ -61,7 +61,7 @@ export const qk = {
   marketEntries: ["marketEntries"] as const,
   schedules: ["schedules"] as const,
   bindings: ["bindings"] as const,
-  /** What the owner follows: under way, unseen or pinned. */
+  /** What the owner follows: under way, pinned, or finished lately. */
   following: ["tasks", "following"] as const,
   task: (id: string) => ["task", id] as const,
   outputs: (sessionId: string) => ["outputs", sessionId] as const,
@@ -81,9 +81,11 @@ export const qk = {
 
 type Items<T> = { items: T[] };
 
-/** Whether a task belongs in the left column: not finished, not seen, or pinned. */
-function isFollowed(t: Task): boolean {
-  return !t.archived && (t.pinned || t.state !== "done" || !t.seen);
+const FOLLOWED_MS = 7 * 86_400_000;
+
+/** The rule of `GET /api/tasks?following=true`. */
+export function isFollowed(t: Task): boolean {
+  return !t.archived && (t.pinned || t.state !== "done" || Date.now() - Date.parse(t.done_at ?? t.updated_at) < FOLLOWED_MS);
 }
 
 /** Writes a task to its own key and to what the owner follows; other lists are refetched. */

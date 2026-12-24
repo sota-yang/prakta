@@ -1,4 +1,5 @@
 /* ---------- today ---------- */
+.counts{display:flex;flex-wrap:wrap;gap:2px .95em}.counts b{font-variant-numeric:tabular-nums;color:var(--acc)}.counts>:first-child b{color:var(--waitfg)}.counts .zero,.counts .zero b{color:var(--fg3)}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 36px;align-items:start}.widgets{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:38px}
 @container(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 .widget header{display:flex;align-items:center;gap:10px;padding:14px 12px 8px 18px}.widget h3{font-size:14.5px}.widget .acts{padding:6px 18px 16px}

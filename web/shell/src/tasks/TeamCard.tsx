@@ -15,7 +15,7 @@ export function TeamCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
         ))}
       </span>
       <span className="x">
-        <b>分给 {workersLine(task.workers)}</b>
+        <b>{workersLine(task.workers)}</b>
         <span className="prog">
           {task.workers.map((w) => (
             <i key={w.id} className={workerStep(w.status)} />

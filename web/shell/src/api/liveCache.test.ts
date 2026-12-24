@@ -97,7 +97,7 @@ describe("live cache reducer", () => {
     expect(qc.getQueryData<Overview>(qk.overview)!.open_asks.some((a) => a.id === ASK)).toBe(false);
   });
 
-  test("a task stays in what the owner follows until it is done and seen", () => {
+  test("a finished task is followed for a week, seen or not", () => {
     const qc = seeded();
     const task = world.get<Task>("/api/tasks/k-traffic");
     qc.setQueryData(qk.following, { items: [] });
@@ -105,8 +105,11 @@ describe("live cache reducer", () => {
     applyLiveFrame(qc, frame("tasks", "upsert", task));
     expect(followed()).toEqual(["k-traffic"]);
     applyLiveFrame(qc, frame("tasks", "upsert", { ...task, seen: true }));
+    expect(followed()).toEqual(["k-traffic"]);
+    const longAgo = { state: "done", seen: true, done_at: new Date(Date.now() - 8 * 86_400_000).toISOString() } as const;
+    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, ...longAgo }));
     expect(followed()).toEqual([]);
-    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, seen: true, pinned: true }));
+    applyLiveFrame(qc, frame("tasks", "upsert", { ...task, ...longAgo, pinned: true }));
     expect(followed()).toEqual(["k-traffic"]);
     applyLiveFrame(qc, frame("tasks", "upsert", { ...task, pinned: true, archived: true }));
     expect(followed()).toEqual([]);

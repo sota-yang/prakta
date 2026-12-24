@@ -6,7 +6,7 @@ import { Page, type PaneSpec } from "../frame/Page";
 import { go, path, useRoute } from "../frame/route";
 import { useSaving, useShell } from "../frame/shell";
 import { NewTaskBox } from "../tasks/NewTaskBox";
-import { useTaskLine } from "../tasks/progress";
+import { byStart, useTaskLine } from "../tasks/progress";
 import { TaskLine } from "../tasks/TaskLine";
 import { Button, IconButton } from "../ui/controls";
 import { SavedTextArea } from "../ui/SavedText";
@@ -16,7 +16,7 @@ import { FilesPane } from "./FilesPane";
 import { TerminalPane } from "./TerminalPane";
 import { useProjectMenu } from "./useProjectMenu";
 
-const SHOWN = 5;
+const SHOWN = 8;
 
 /** One project: what is being done in it, and what Bots should know about it. */
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -33,10 +33,7 @@ function Project({ project }: { project: Project }) {
   const route = useRoute();
   const menu = useProjectMenu();
   const line = useTaskLine();
-  const tasks = useTaskList({ project: project.id, limit: 50 });
-  const list = tasks.data?.pages.flatMap((p) => p.items) ?? [];
-  const now = list.filter((t) => t.state !== "done" || !t.seen);
-  const past = list.filter((t) => t.state === "done" && t.seen);
+  const list = [...(useTaskList({ project: project.id }).data?.pages[0]?.items ?? [])].sort(byStart);
   const side = route.args[1];
   const open = (what: string) => {
     go(path("r", project.id, what), { replace: !!side });
@@ -49,25 +46,16 @@ function Project({ project }: { project: Project }) {
           <IconButton icon="more" label={`「${project.id}」的更多操作`} aria-haspopup="menu" onClick={(e) => menu(project, e.currentTarget)} />
         </Hero>
         <NewTaskBox draft={`r:${project.id}`} label={`要在 ${project.id} 里做什么`} projectId={project.id} />
-        {now.length ? (
-          <Section title="进行中" about={String(now.length)}>
+        {list.length ? (
+          <Section title="任务">
             <Card>
-              {now.map((t) => (
+              {list.slice(0, SHOWN).map((t) => (
                 <TaskLine key={t.id} task={t} line={line} inProject />
               ))}
             </Card>
-          </Section>
-        ) : null}
-        {past.length ? (
-          <Section title="做完的">
-            <Card>
-              {past.slice(0, SHOWN).map((t) => (
-                <TaskLine key={t.id} task={t} line={line} inProject />
-              ))}
-            </Card>
-            {past.length > SHOWN || tasks.hasNextPage ? (
-              <button type="button" className="more" onClick={() => go(`tasks/done?project=${encodeURIComponent(project.id)}`)}>
-                全部做完的
+            {list.length > SHOWN ? (
+              <button type="button" className="more" onClick={() => go(`tasks?project=${encodeURIComponent(project.id)}`)}>
+                查看全部
               </button>
             ) : null}
           </Section>

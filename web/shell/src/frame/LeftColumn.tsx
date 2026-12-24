@@ -7,16 +7,16 @@ import { Icon } from "../icons";
 import { useAddProject } from "../projects/useAddProject";
 import { useProjectMenu } from "../projects/useProjectMenu";
 import { useShownViews } from "../plugins/useShownViews";
-import { asksInChats, byUrgency, useTaskLine } from "../tasks/progress";
+import { asksInChats, byStart, useTaskLine } from "../tasks/progress";
 import { TaskMark } from "../tasks/TaskMark";
 import { useTaskMenu } from "../tasks/useTaskMenu";
-import { cx, IconButton } from "../ui/controls";
+import { IconButton } from "../ui/controls";
 import { BotMark, Logo, PluginMark } from "../ui/marks";
 import { useSlidingRows } from "../ui/movement";
 import { go, path, useRoute } from "./route";
 import { useShell } from "./shell";
 
-const TASKS_SHOWN = 5;
+const TASKS_SHOWN = 8;
 const PROJECTS_SHOWN = 6;
 const FOLDED_KEY = "prakta-folded";
 
@@ -30,7 +30,7 @@ function useFolded() {
   return { folded, toggle };
 }
 
-/** Everything under way first, then things that keep their place. */
+/** The way to every page. Rows here change place only when work starts or waits, and none of them is animated. */
 export function LeftColumn() {
   const shell = useShell();
   const route = useRoute();
@@ -50,7 +50,7 @@ export function LeftColumn() {
   const addProject = useAddProject();
   const list = useSlidingRows<HTMLDivElement>();
 
-  const under = [...(followed ?? [])].sort(byUrgency);
+  const under = [...(followed ?? [])].sort(byStart);
   if (opened && !opened.archived && !under.some((t) => t.id === opened.id)) under.push(opened);
   // The open task always has its row, whatever its rank.
   const at = under.findIndex((t) => t.id === here);
@@ -76,7 +76,7 @@ export function LeftColumn() {
       <div className="nav">
         <NavRow to="" icon={<Icon name="today" />} label="今天" current={is("today") || is("focus")}>
           {asks?.length ? (
-            <span className="cnt" title={`${asks.length} 件事等你定`}>
+            <span className="cnt" title={`待确认 ${asks.length}`}>
               {asks.length}
             </span>
           ) : null}
@@ -84,12 +84,12 @@ export function LeftColumn() {
         <NavRow to="new" icon={<Icon name="edit" />} label="新任务" current={is("new")} />
       </div>
       <div className="list" ref={list}>
-        <Group id="tasks" label="进行中的任务" to="tasks" folded={folded} onFold={toggle}>
+        <Group id="tasks" label="任务" to="tasks" folded={folded} onFold={toggle}>
           {shown.map((t) => (
             <TaskRow key={t.id} task={t} line={line(t)} current={t.id === here} onContextMenu={context((p) => taskMenu(t, p))} />
           ))}
           <button type="button" className="more" onClick={() => go("tasks")}>
-            {under.length > shown.length ? `还有 ${under.length - shown.length} 个，看全部任务` : "全部任务"}
+            查看全部
           </button>
         </Group>
         <Group
@@ -104,25 +104,19 @@ export function LeftColumn() {
             <NavRow
               key={agent.id}
               to={path("b", agent.id)}
-              icon={
-                busy && !agent.paused ? (
-                  <span className="busy">
-                    <BotMark bot={agent} />
-                  </span>
-                ) : (
-                  <BotMark bot={agent} />
-                )
-              }
+              icon={<BotMark bot={agent} />}
               label={agent.name}
               current={is("b", agent.id)}
               onContextMenu={context((p) => botMenu(agent, p))}
             >
               {agent.paused ? (
-                <span className="mut">停了</span>
+                <span className="mut">已停用</span>
               ) : chatAsks.has(agent.id) ? (
-                <span className="dot wait" title="有人在等你定" />
+                <span className="dot wait" title="待确认" />
               ) : dm_unread && !is("b", agent.id) ? (
-                <span className="dot new" title="有新消息" />
+                <span className="dot new" title="未读" />
+              ) : busy ? (
+                <span className="run" title="运行中" />
               ) : null}
             </NavRow>
           ))}
@@ -135,7 +129,7 @@ export function LeftColumn() {
           onFold={toggle}
           right={
             <>
-              {plugins?.some((p) => p.enabled && p.error) ? <span className="dot err" title="有插件出了问题" /> : null}
+              {plugins?.some((p) => p.enabled && p.error) ? <span className="dot err" title="有插件异常" /> : null}
               <IconButton small icon="plus" label="添加插件" onClick={() => go("plugins")} />
             </>
           }
@@ -149,7 +143,6 @@ export function LeftColumn() {
               current={is("v", v.id)}
             />
           ))}
-          {pages.length ? null : <p className="none">插件带来的页面放在这里</p>}
         </Group>
         <Group
           id="projects"
@@ -171,10 +164,9 @@ export function LeftColumn() {
           ))}
           {tree && projects.length + (tree.quiet_projects?.length ?? 0) > Math.min(projects.length, PROJECTS_SHOWN) ? (
             <button type="button" className="more" onClick={() => go("projects")}>
-              全部 {projects.length + (tree.quiet_projects?.length ?? 0)} 个
+              查看全部
             </button>
           ) : null}
-          {tree && !projects.length && !tree.quiet_projects?.length ? <p className="none">代码放在哪，加进来就能让 Bot 改</p> : null}
         </Group>
       </div>
       <div className="foot">
@@ -250,7 +242,7 @@ function NavRow({
   );
 }
 
-/** A task in a narrow list: how it stands, its title, what is going on. */
+/** A task in a narrow list. */
 export function TaskRow({
   task,
   line,
@@ -274,7 +266,7 @@ export function TaskRow({
       <TaskMark task={task} />
       <span className="x">
         <span className="el">{task.title}</span>
-        <small className={cx("el", task.state === "running" && "shim")}>{line}</small>
+        <small className="el">{line}</small>
       </span>
     </button>
   );

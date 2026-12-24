@@ -146,9 +146,7 @@ export function Conversation({
             </div>
           ) : running && session && !told ? (
             <div className="work live" role="status">
-              <span className="busy">
-                <ActorMark actor={session.actor} />
-              </span>
+              <ActorMark actor={session.actor} />
               <span className="shim">在想</span>
             </div>
           ) : null}

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useMemories } from "../api/memories";
 import { useAgentDetail, useSkills, useUpdateAgent } from "../api/queries";
 import { AGENT_COLORS, type Agent } from "../api/types";
@@ -6,7 +5,7 @@ import { go } from "../frame/route";
 import { useSaving, useShell } from "../frame/shell";
 import { Icon, type IconName } from "../icons";
 import { BotModel } from "../models/SessionModel";
-import { Button, cx } from "../ui/controls";
+import { Button } from "../ui/controls";
 import { BotMark } from "../ui/marks";
 import { Card, Section } from "../ui/rows";
 import { SavedInput } from "../ui/SavedText";
@@ -14,7 +13,6 @@ import { BotFrame, botPath } from "./BotFrame";
 import { ProfilePane } from "./ProfilePane";
 import { OWNER_SECTION, ownWords, readSections, withSection } from "./soulSections";
 import { TextByHeading } from "./TextByHeading";
-import { TrialPane } from "./TrialPane";
 import { WholeSoulPane } from "./WholeSoulPane";
 
 const FACES: ReadonlyArray<readonly [IconName, string]> = [
@@ -36,8 +34,6 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   const update = useUpdateAgent().mutateAsync;
   const memories = useMemories(bot.id).data?.total;
   const skills = useSkills().data?.items.filter((s) => s.used_by.includes(bot.id)).length;
-  // Counts the changes made for the owner, so that the text shows it.
-  const [changed, setChanged] = useState(0);
   const body = detail?.soul?.body_md ?? "";
   const own = readSections(body).find((s) => s.title === OWNER_SECTION)?.text ?? "";
 
@@ -62,7 +58,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   const pane = () => {
     if (beside === "user") return <ProfilePane back={() => go(botPath(bot.id, "soul"))} />;
     if (beside === "whole") return <WholeSoulPane bot={bot} body={body} back={() => go(botPath(bot.id, "soul"))} />;
-    return <TrialPane bot={bot} persona={body} onChanged={() => setChanged((n) => n + 1)} />;
+    return null;
   };
   const open = (what: string) => {
     go(botPath(bot.id, "soul", what));
@@ -70,7 +66,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   };
 
   return (
-    <BotFrame bot={bot} tab="soul" pane={{ id: beside ?? "trial", body: pane() }}>
+    <BotFrame bot={bot} tab="soul" pane={beside ? { id: beside, body: pane() } : null}>
       <div className="bothead">
         <button type="button" className="avbtn" aria-label="换头像和颜色" title="换头像和颜色" aria-haspopup="menu" onClick={(e) => face(e.currentTarget)}>
           <BotMark bot={bot} size="xxl" />
@@ -91,7 +87,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
       </div>
 
       <Section title="它照着做的说明" about="你来写，每次开口前都会读" />
-      <div className={cx("paper", changed > 0 && "flash")} key={changed}>
+      <div className="paper">
         {detail ? (
           <TextByHeading
             text={body}

@@ -11,7 +11,7 @@ export function AskCard({ ask, from, slim, say = "below" }: { ask: Ask; from?: R
   const card = useRef<HTMLElement>(null);
   const { choose, pending } = useAnswer();
   return (
-    <article ref={card} className={cx("need", slim && "slim")} aria-label={`等你定：${questionLine(ask.question)}`}>
+    <article ref={card} className={cx("need", slim && "slim")} aria-label={`待确认：${questionLine(ask.question)}`}>
       {from}
       <b>{questionLine(ask.question)}</b>
       <AskBody ask={ask} busy={pending} say={say} onAnswer={(how, draft) => choose(ask, how, { card: card.current, draft })} />

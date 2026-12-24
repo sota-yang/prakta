@@ -9,7 +9,7 @@ const PAGES = [
   "new",
   "tasks",
   "tasks/done",
-  "tasks/runs",
+  "tasks/running",
   "tasks/archived",
   "t/k-feedback",
   "t/k-feedback?open=all",

@@ -28,27 +28,6 @@ export function useDeleteBot() {
   return useBotsChange(async (id: string) => done(await api.DELETE("/api/agents/{agentId}", { params: { path: { agentId: id } } })));
 }
 
-export interface Said {
-  by: "owner" | "bot";
-  text: string;
-}
-
-/** What the Bot would answer, outside any conversation and without doing anything. */
-export function useTryBot() {
-  return useMutation({
-    mutationFn: async ({ id, ...body }: { id: string; persona?: string; said: Said[] }) =>
-      must(await api.POST("/api/agents/{agentId}/trial", { params: { path: { agentId: id } }, body })).text,
-  });
-}
-
-/** Its instructions with a wish worked in; nothing is saved. */
-export function useRewordBot() {
-  return useMutation({
-    mutationFn: async ({ id, ...body }: { id: string; wish: string; persona?: string }) =>
-      must(await api.POST("/api/agents/{agentId}/reworded", { params: { path: { agentId: id } }, body })).persona,
-  });
-}
-
 /** What was changed in a Bot's files, latest first. */
 export function useBotHistory(id: string) {
   return useQuery({

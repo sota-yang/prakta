@@ -42,7 +42,7 @@ export function TaskLine({ task, line, inProject }: { task: Task; line: LineOf; 
         </span>
         {task.project_id && !inProject ? <span className="mut pj">{task.project_id}</span> : null}
         <TaskFaces task={task} />
-        <span className="mut d">{shortWhen(task.updated_at)}</span>
+        <span className="mut d">{shortWhen(task.started_at)}</span>
       </button>
       <IconButton small icon="more" label={`「${task.title}」的更多操作`} aria-haspopup="menu" onClick={(e) => menu(task, e.currentTarget)} />
     </div>

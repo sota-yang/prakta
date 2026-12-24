@@ -3,7 +3,7 @@ import { api, must } from "./client";
 import { putTask, qk } from "./liveCache";
 import type { Task, TaskCreate, TaskState, TaskUpdate } from "./types";
 
-/** Tasks under way, finished but not seen, or pinned; the left column's. */
+/** Tasks under way, pinned, or finished lately; the left column's. */
 export function useFollowedTasks() {
   return useQuery({
     queryKey: qk.following,
@@ -31,7 +31,7 @@ interface TaskFilter {
 
 const PAGE = 30;
 
-/** Tasks matching `filter`, the latest changed first, a page at a time. */
+/** Tasks matching `filter`, a page at a time. */
 export function useTaskList(filter: TaskFilter, enabled = true) {
   return useInfiniteQuery({
     queryKey: ["tasks", "list", filter],

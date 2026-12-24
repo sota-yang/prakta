@@ -43,13 +43,15 @@ describe("a task's page", () => {
     expect(await page().findByRole("textbox", { name: "还要改什么，或者接着做什么" })).toBeInTheDocument();
   });
 
-  test("a finished one counts as seen once it is open, and leaves the left column", async () => {
+  test("a finished one counts as seen once it is open, and keeps its place in the left column", async () => {
     const r = await open("#/t/k-traffic");
+    const titles = () => [...document.querySelectorAll<HTMLElement>("#side .tk")].map((row) => row.dataset.row);
+    await left().findByRole("button", { name: /^做一页一周请求量/ });
+    const before = titles();
     await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PATCH", path: "/api/tasks/k-traffic", body: { seen: true } }));
-    // Not from under the owner's eyes: it goes when they go elsewhere.
-    expect(left().getByRole("button", { name: /^做一页一周请求量/ })).toBeInTheDocument();
     await click(left().getByRole("button", { name: "新任务" }));
-    await waitFor(() => expect(left().queryByRole("button", { name: /^做一页一周请求量/ })).not.toBeInTheDocument());
+    expect(titles()).toEqual(before);
+    expect(document.querySelector('#side [data-row="k-traffic"] .dot.new')).toBeNull();
   });
 
   test("a single result is shown beside it at once, and the answer streams in while it works", async () => {
@@ -88,7 +90,7 @@ describe("a task's page", () => {
       },
     });
     expect(await page().findByRole("button", { name: /失败了：磁盘满了/ })).toBeInTheDocument();
-    expect(page().queryByText(/做完了/)).not.toBeInTheDocument();
+    expect(page().queryByText(/全部完成/)).not.toBeInTheDocument();
   });
 
   test("strength and model picked one after the other are both kept", async () => {
@@ -148,16 +150,17 @@ describe("a task's page", () => {
 });
 
 describe("the list of tasks", () => {
-  test("is grouped by what needs the owner, and filtered by the server", async () => {
+  test("shows every one that is not archived, by day; a tab, a Bot and words narrow it on the server", async () => {
     await open("#/tasks");
-    expect(await page().findByRole("heading", { name: "等你定" })).toBeInTheDocument();
-    expect(page().getByRole("heading", { name: "做完了，你还没看" })).toBeInTheDocument();
-    await click(page().getByRole("button", { name: "做完的" }));
-    expect(await page().findByRole("button", { name: /^整理上周的用户反馈/ })).toBeInTheDocument();
-    await choose(page().getByRole("button", { name: "谁做的" }), "主 Bot");
+    expect(await page().findByRole("button", { name: /^额度页写清楚重置时间/ })).toBeInTheDocument();
+    expect(page().getByRole("button", { name: /^整理上周的用户反馈/ })).toBeInTheDocument();
+    await click(page().getByRole("button", { name: "已完成" }));
+    await waitFor(() => expect(page().queryByRole("button", { name: /^额度页写清楚重置时间/ })).not.toBeInTheDocument());
+    expect(page().getByRole("button", { name: /^整理上周的用户反馈/ })).toBeInTheDocument();
+    await choose(page().getByRole("button", { name: "Bot" }), "主 Bot");
     await waitFor(() => expect(page().queryByRole("button", { name: /^整理上周的用户反馈/ })).not.toBeInTheDocument());
-    type(page().getByRole("searchbox", { name: "搜任务和结果" }), "没有这样的");
-    expect(await page().findByText(/没有/)).toBeInTheDocument();
+    type(page().getByRole("searchbox", { name: "搜索任务" }), "没有这样的");
+    expect(await page().findByText("无匹配结果")).toBeInTheDocument();
   });
 
   test("a list that cannot be read says so instead of being empty", async () => {

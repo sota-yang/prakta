@@ -34,7 +34,7 @@ test("a question that comes at night, where the owner is, is told in the morning
   cleanup = r.cleanup;
   const minute = () => clocks.mock.calls.find(([, every]) => every === 60_000)?.[0] as (() => void) | undefined;
   await waitFor(() => expect(minute()).toBeDefined());
-  await screen.findByTitle(/件事等你定$/);
+  await screen.findByTitle(/^待确认 \d/);
   await left().findByRole("button", { name: /^做一页一周请求量/ });
   const [ask] = r.world.get<{ items: Ask[] }>("/api/asks").items;
   const at = (time: string, run: () => void) => {

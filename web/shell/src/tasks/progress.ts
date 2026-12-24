@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useOpenAsks, useOverview } from "../api/queries";
 import { cjkSpace, plainSummary, type Ask, type Task } from "../api/types";
 import { nowText } from "../conversation/workSteps";
+import { useAtMostEvery } from "../hooks/useAtMostEvery";
 
 /** A question's first line without Markdown marks, for one-line places. */
 export function questionLine(question: string): string {
@@ -12,35 +13,43 @@ export function questionLine(question: string): string {
     .trim();
 }
 
+/** How long a line about running work stands before the next one replaces it. */
+const LINE_MS = 4000;
+
+/** What runs now, for lists: it changes slowly enough to be read. */
+export function useSlowRunning() {
+  return useAtMostEvery(useOverview().data?.running, LINE_MS);
+}
+
 export type LineOf = (task: Task) => string;
 
 /** What stands under a task's title: the question it waits on, what is going on in it, or how it ended. */
 export function useTaskLine(): LineOf {
   const asks = useOpenAsks().data?.items;
-  const running = useOverview().data?.running;
+  const running = useSlowRunning();
   return useMemo(
     () => (task) => {
       if (task.state === "waiting") {
         const ask = asks?.find((a) => a.thing_id === task.id);
-        return ask ? questionLine(ask.question) : "等你定";
+        return ask ? questionLine(ask.question) : "待确认";
       }
       if (task.state === "running") {
         const rows = running?.filter((r) => r.thing_id === task.id) ?? [];
         const worker = rows.find((r) => r.session.kind === "worker" && r.session.status === "running")?.session;
-        if (worker) return cjkSpace(`${worker.actor.name} 在做「${worker.title}」`);
+        if (worker) return cjkSpace(`${worker.actor.name}：${worker.title}`);
         const now = rows.find((r) => r.session.id === task.id)?.session.now;
-        return nowText(now) || "正在做";
+        return nowText(now) || "运行中";
       }
-      return plainSummary(task.result, 90) || "做完了";
+      return plainSummary(task.result, 90) || "已完成";
     },
     [asks, running],
   );
 }
 
-/** Pinned first, then what waits for the owner, what is new, what is running. */
-export function byUrgency(a: Task, b: Task): number {
-  const rank = (t: Task) => (t.pinned ? 0 : t.state === "waiting" ? 1 : t.state === "running" ? 3 : t.seen ? 4 : 2);
-  return rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at);
+/** Pinned first, then what waits for the owner, then by when it was last set to work: finishing or looking moves nothing. */
+export function byStart(a: Task, b: Task): number {
+  const rank = (t: Task) => (t.pinned ? 0 : t.state === "waiting" ? 1 : 2);
+  return rank(a) - rank(b) || b.started_at.localeCompare(a.started_at);
 }
 
 /** Open questions outside tasks, by the Bot that asks. */

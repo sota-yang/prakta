@@ -7,7 +7,7 @@ import { choose, click, left, page, send, type } from "../test/user";
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
 
-const ASK = "等你定：额度页的提示合并吗？";
+const ASK = "待确认：额度页的提示合并吗？";
 
 test("an answer given on the day's page leaves every place that asked", async () => {
   const r = await renderApp("#/");
@@ -36,7 +36,7 @@ test("a card comes back when its answer did not go through", async () => {
 test("a draft reply goes out the way the owner left it", async () => {
   const r = await renderApp("#/");
   cleanup = r.cleanup;
-  const card = await screen.findByRole("article", { name: "等你定：这样回客户甲？" });
+  const card = await screen.findByRole("article", { name: "待确认：这样回客户甲？" });
   type(await page().findByRole("textbox", { name: "回复内容，可以直接改" }), "能来，14:30 见。");
   await click(card.querySelector<HTMLElement>(".acts .pri")!);
   await waitFor(() => expect(r.world.writes.map((w) => [w.method, w.path])).toContainEqual(["POST", "/api/asks/ask-work-jia/answer"]));

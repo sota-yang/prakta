@@ -20,6 +20,7 @@ import type {
   Tree,
   Usage,
 } from "../api/types";
+import { isFollowed } from "../api/liveCache";
 import recording from "./world.json?raw";
 
 type Row = Record<string, unknown>;
@@ -49,7 +50,19 @@ function load(): Recording {
     at.setDate(at.getDate() - (days.length - 1 - i));
     day.date = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
   });
+  fillIn(moved.answers);
   return moved;
+}
+
+/** What the server answers by now and the recording lacks. */
+function fillIn(answers: Recording["answers"]) {
+  const tasks = answers["/api/tasks"] as Items<Task>;
+  const started = <T extends Partial<Task>>(t: T): T => ({ started_at: t.created_at, ...t });
+  tasks.items = tasks.items.map(started).sort((a, b) => b.started_at.localeCompare(a.started_at));
+  for (const { id } of tasks.items) {
+    const path = `/api/tasks/${id}`;
+    if (answers[path]) answers[path] = started(answers[path] as Task);
+  }
 }
 
 const json = (body: unknown, status = 200) => HttpResponse.json(body as Row, { status });
@@ -212,7 +225,7 @@ export class MockWorld {
     const is = (key: string, value: unknown) => !query.has(key) || query.get(key) === String(value ?? "");
     return this.get<Items<Task>>("/api/tasks").items.filter(
       (t) =>
-        (query.get("following") !== "true" || (!t.archived && (t.pinned || t.state !== "done" || !t.seen))) &&
+        (query.get("following") !== "true" || isFollowed(t)) &&
         (query.has("following") || t.archived === (query.get("archived") === "true")) &&
         is("state", t.state) &&
         is("bot_id", t.bot_id) &&
@@ -333,7 +346,7 @@ export class MockWorld {
     this.set("/api/overview", { ...overview, open_asks: open.items });
     this.change<Tree>("/api/tree", { open_ask_count: open.items.length });
     this.emit("asks", "upsert", ask);
-    if (this.answers[`/api/tasks/${ask.session_id}`]) this.changeTask(ask.session_id, { state: "running" });
+    if (this.answers[`/api/tasks/${ask.session_id}`]) this.changeTask(ask.session_id, { state: "running", started_at: this.now() });
     if (this.answers[`/api/sessions/${ask.session_id}/entries`]) {
       if (given.text !== undefined) this.say(ask.session_id, { speaker: OWNER, text: given.text, ask_id: askId });
       this.goOn(ask.session_id);
@@ -360,6 +373,7 @@ export class MockWorld {
       outputs: [],
       created_at: at,
       updated_at: at,
+      started_at: at,
     };
     const main = this.get<Session>("/api/sessions/dm-main");
     const actor = this.get<Items<Session>>("/api/sessions").items.find((s) => s.agent_id === bot)?.actor ?? main.actor;

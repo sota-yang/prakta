@@ -6,7 +6,6 @@ import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
 import { beside, choose, click, page, retype, send, visit } from "../test/user";
 import { OWNER_SECTION } from "./soulSections";
-import { sectionChanges } from "./TrialPane";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
@@ -45,25 +44,6 @@ describe("what a Bot is told", () => {
     await waitFor(() =>
       expect(r.world.writes.map((w) => w.body)).toEqual([{ name: "客服" }, { color: "olive" }, { effort: "high" }]),
     );
-  });
-
-  test("a wish becomes a change to take or leave", async () => {
-    const r = await open("#/b/cs/soul");
-    const reworded = `${persona(r.world)}\n- 每次回复不超过两句`;
-    r.server.use(http.post("*/api/agents/cs/reworded", () => HttpResponse.json({ persona: reworded })));
-    await click(beside().findByRole("button", { name: "说哪里要改" }));
-    await send(beside().getByRole("textbox", { name: "比如：退款都先问我" }), "回复短一点");
-    expect(await beside().findByText("- 每次回复不超过两句")).toBeInTheDocument();
-    expect(persona(r.world)).not.toContain("不超过两句");
-    await click(beside().getByRole("button", { name: "就这样改" }));
-    await waitFor(() => expect(persona(r.world)).toContain("不超过两句"));
-  });
-
-  test("changed lines are told by section", () => {
-    expect(sectionChanges("## 怎么回\n- 先查\n- 说短话\n", "## 怎么回\n- 说短话\n- 先回一句\n\n## 不做\n- 退款\n")).toEqual([
-      { title: "怎么回", gone: ["- 先查"], added: ["- 先回一句"] },
-      { title: "不做", gone: [], added: ["- 退款"] },
-    ]);
   });
 });
 

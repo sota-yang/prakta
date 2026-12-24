@@ -181,24 +181,6 @@ test("a new version that comes in while a text is corrected is told, and both ar
   expect(bases).toEqual([1, 2]);
 });
 
-test("a change worked out for older instructions cannot undo what came since", async () => {
-  const r = await open("#/b/cs/soul");
-  const told = () => r.world.get<{ soul: { body_md: string } }>("/api/agents/cs").soul.body_md;
-  const before = told();
-  const wish = async (text: string) => {
-    r.server.use(http.post("*/api/agents/cs/reworded", () => HttpResponse.json({ persona: `${before}\n- ${text}` })));
-    await send(beside().getByRole("textbox", { name: "比如：退款都先问我" }), text);
-    await beside().findByText(`- ${text}`);
-  };
-  await click(beside().findByRole("button", { name: "说哪里要改" }));
-  await wish("回复短一点");
-  await wish("先道歉");
-  await click(beside().getAllByRole("button", { name: "就这样改" })[0]!);
-  await waitFor(() => expect(told()).toContain("回复短一点"));
-  expect(await beside().findByText(/这条不能直接用了/)).toBeInTheDocument();
-  expect(beside().queryByRole("button", { name: "就这样改" })).not.toBeInTheDocument();
-});
-
 test("the first questions never write a file they could not read", async () => {
   const r = await open("#/start");
   r.client.removeQueries({ queryKey: ["owner"] });

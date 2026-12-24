@@ -1,5 +1,5 @@
 import { useOpenAsks, useOverview, useTree } from "../api/queries";
-import { useFollowedTasks, useTaskList } from "../api/tasks";
+import { useFollowedTasks } from "../api/tasks";
 import { AskStack } from "../asks/AskStack";
 import { go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { useShownViews } from "../plugins/useShownViews";
 import { Widget } from "../plugins/Widget";
 import { NewTaskBox } from "../tasks/NewTaskBox";
-import { byUrgency, useTaskLine } from "../tasks/progress";
+import { byStart, useTaskLine } from "../tasks/progress";
 import { TaskLine } from "../tasks/TaskLine";
 import { Button, IconButton } from "../ui/controls";
 import { BotMark, PluginMark } from "../ui/marks";
@@ -16,14 +16,13 @@ import { useSlidingRows } from "../ui/movement";
 import { Card, Hero, Section } from "../ui/rows";
 import { daysAgo, longDay } from "../ui/when";
 
-const DONE_SHOWN = 5;
+const DONE_SHOWN = 8;
 
-/** What needs the owner, what is being done and what came of it. */
+/** What needs the owner, what runs and what came of it today. */
 export function TodayPage() {
   const shell = useShell();
   const asks = useOpenAsks().data?.items;
   const followed = useFollowedTasks().data?.items;
-  const finished = useTaskList({ state: "done", limit: 20 }).data?.pages[0]?.items;
   const chats = useOverview().data?.conversations_today.filter((c) => c.with_others);
   const tree = useTree().data;
   const line = useTaskLine();
@@ -31,16 +30,10 @@ export function TodayPage() {
   const rows = useSlidingRows<HTMLDivElement>();
   const widgets = views.at("home");
 
-  const running = (followed ?? []).filter((t) => t.state === "running").sort(byUrgency);
-  const unseen = (followed ?? []).filter((t) => t.state === "done" && !t.seen && !t.archived);
-  const today = (finished ?? []).filter((t) => t.done_at && daysAgo(t.done_at) === 0);
-  const done = [...new Map([...unseen, ...today].map((t) => [t.id, t])).values()].sort((a, b) =>
-    (b.done_at ?? b.updated_at).localeCompare(a.done_at ?? a.updated_at),
-  );
-  const facts = [
-    running.length ? `${running.length} 件在做` : "手上没有在做的",
-    today.length ? `今天做完 ${today.length} 件` : "",
-  ].filter(Boolean);
+  const running = (followed ?? []).filter((t) => t.state === "running").sort(byStart);
+  const done = (followed ?? [])
+    .filter((t) => t.state === "done" && !t.archived && t.done_at && daysAgo(t.done_at) === 0)
+    .sort((a, b) => b.done_at!.localeCompare(a.done_at!));
 
   const choose = (at: HTMLElement) =>
     shell.menu(
@@ -57,7 +50,7 @@ export function TodayPage() {
             run: () => views.show(v.id, "home", !on),
           };
         }),
-      { heading: "这一页显示哪些" },
+      { heading: "显示的插件视图" },
     );
 
   return (
@@ -65,11 +58,17 @@ export function TodayPage() {
       <div className="page wide" ref={rows}>
         <Hero
           big
-          title={asks?.length ? `有 ${asks.length} 件事等你定` : asks ? "没有等你的事" : "今天"}
-          about={`${longDay()}。${followed ? `${facts.join("，")}。` : ""}`}
+          title={
+            <span className="counts">
+              <Count label="待确认" of={asks?.length} />
+              <Count label="运行中" of={followed && running.length} />
+              <Count label="今日已完成" of={followed && done.length} />
+            </span>
+          }
+          about={longDay()}
         >
           {(views.views ?? []).some((v) => v.places.includes("home")) ? (
-            <IconButton icon="sliders" label="这一页显示哪些" aria-haspopup="menu" onClick={(e) => choose(e.currentTarget)} />
+            <IconButton icon="sliders" label="选择插件视图" aria-haspopup="menu" onClick={(e) => choose(e.currentTarget)} />
           ) : null}
         </Hero>
         <NewTaskBox label="要做什么，直接说" rows={2} autoFocus={!shell.phone} />
@@ -77,11 +76,11 @@ export function TodayPage() {
           <div>
             {asks?.length ? (
               <Section
-                title="等你定"
+                title="待确认"
                 right={
                   asks.length > 1 ? (
                     <Button kind="quiet" onClick={() => go("focus")}>
-                      一件一件处理
+                      逐个处理
                     </Button>
                   ) : null
                 }
@@ -89,13 +88,19 @@ export function TodayPage() {
                 <AskStack asks={asks} />
               </Section>
             ) : null}
-            {running.length || chats?.length ? (
-              <Section title="正在做">
+            {running.length ? (
+              <Section title="运行中">
                 <Card>
                   {running.map((t) => (
                     <TaskLine key={t.id} task={t} line={line} />
                   ))}
-                  {(chats ?? []).map((c) => {
+                </Card>
+              </Section>
+            ) : null}
+            {chats?.length ? (
+              <Section title="今日会话">
+                <Card>
+                  {chats.map((c) => {
                     const bot = tree?.agents.find((a) => a.agent.id === c.actor.id)?.agent;
                     return (
                       <button key={c.actor.id} type="button" className="line tr" onClick={() => go(path("b", c.actor.id, "talk"))}>
@@ -103,11 +108,10 @@ export function TodayPage() {
                           <Icon name="headset" />
                         </span>
                         <span className="x">
-                          <span>{c.actor.name} 在回消息</span>
-                          <small>{[`今天 ${c.with_others} 个对话`, c.sub].filter(Boolean).join("，")}</small>
+                          <span>{c.actor.name}</span>
+                          <small>{[`${c.with_others} 个会话`, c.sub].filter(Boolean).join("，")}</small>
                         </span>
                         <BotMark bot={bot} />
-                        <span className="mut d">今天</span>
                       </button>
                     );
                   })}
@@ -115,7 +119,7 @@ export function TodayPage() {
               </Section>
             ) : null}
             {done.length ? (
-              <Section title="做完的">
+              <Section title="今日已完成">
                 <Card>
                   {done.slice(0, DONE_SHOWN).map((t) => (
                     <TaskLine key={t.id} task={t} line={line} />
@@ -123,7 +127,7 @@ export function TodayPage() {
                 </Card>
                 {done.length > DONE_SHOWN ? (
                   <button type="button" className="more" onClick={() => go("tasks/done")}>
-                    还有 {done.length - DONE_SHOWN} 件
+                    查看全部
                   </button>
                 ) : null}
               </Section>
@@ -139,5 +143,13 @@ export function TodayPage() {
         </div>
       </div>
     </Page>
+  );
+}
+
+function Count({ label, of }: { label: string; of: number | undefined }) {
+  return (
+    <span className={of ? undefined : "zero"}>
+      {label} <b>{of ?? "–"}</b>
+    </span>
   );
 }
