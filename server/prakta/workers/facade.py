@@ -17,6 +17,7 @@ import os
 import posixpath
 import re
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -153,6 +154,8 @@ COUNT_INTERVAL = 10.0
 #: Seconds before each new try to deliver a report; a restart tries again too.
 HANDBACK_RETRIES = (5.0, 30.0, 120.0, 600.0, 3600.0)
 NEVER_STARTED = "启动前已中断，请重新创建"
+STOPPED_BEFORE = "任务已停止，Worker 没有启动"
+STOP_TIMEOUT = 30.0
 
 
 @dataclass(slots=True)
@@ -170,6 +173,8 @@ class _Active:
     #: The latest count of the branch's changes made while the run works.
     counting: asyncio.Task[None] | None = None
     counted_at: float = float("-inf")
+    #: Whether its end wakes the Bot that started it, or is there to read later.
+    wakes: bool = True
 
     @property
     def id(self) -> str:
@@ -252,6 +257,11 @@ class Workers(Facade):
         self._discovered = False
         self._active: dict[str, _Active] = {}
         self._attaching: dict[str, asyncio.Lock] = {}
+        #: How often everything a conversation started was stopped: a start
+        #: begun before the last time comes to nothing.
+        self._stops: Counter[str] = Counter()
+        #: Held while a start is written down or a conversation's are listed.
+        self._writing_down = asyncio.Lock()
         self._ask_listeners: list[AskListener] = []
         self._complete: Completion | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -462,6 +472,7 @@ class Workers(Facade):
         (its report goes back there); without it the session is the owner's.
         Returns once the engine is launched; events flow in the background.
         """
+        stops = self._stops[conversation_id]
         engine = await self._worker(worker)
         await self._check_reach(worker, conversation_id)
         project = await self.projects.get_project(project_id)
@@ -552,7 +563,9 @@ class Workers(Facade):
         }
         # Whoever looks for its run meanwhile waits for it.
         async with self._attaching.setdefault(session_id, asyncio.Lock()):
-            async with self.db.transaction() as conn:
+            async with self._writing_down, self.db.transaction() as conn:
+                if self._stops[conversation_id] != stops:
+                    raise ProjectError("conflict", STOPPED_BEFORE)
                 await store.insert_session(conn, row)
             row["thing_id"] = await self._record_start(session_id, edge, conversation_id)
             base_checkout = branch_info.get("id") is None
@@ -987,7 +1000,36 @@ class Workers(Facade):
         await active.run.stop()
         if active.pump is not None:
             with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.wait_for(asyncio.shield(active.pump), 30)
+                await asyncio.wait_for(asyncio.shield(active.pump), STOP_TIMEOUT)
+
+    async def stop_all(self, conversation_id: str) -> dict[str, str]:
+        """Stop every Worker a conversation started, those too that are being
+        started. Nobody is woken: the Bot reads how they ended with its next
+        message. By Worker, why it goes on; empty when it stopped."""
+        async with self._writing_down:
+            self._stops[conversation_id] += 1
+            async with self.db.connection() as conn:
+                rows = await store.list_sessions(
+                    conn, states=store.LIVE_STATES, parent_id=conversation_id
+                )
+        ids = [str(row["id"]) for row in reversed(rows)]
+        why = await asyncio.gather(*(self._stop_quietly(run_id) for run_id in ids))
+        return dict(zip(ids, why, strict=True))
+
+    async def _stop_quietly(self, run_id: str) -> str:
+        try:
+            active = await self._tracked(run_id)
+            active.wakes = False
+            try:
+                await self.stop(run_id)
+            finally:
+                active.wakes = True
+        except TimeoutError:
+            return f"it did not end within {STOP_TIMEOUT:g}s"
+        except Exception as exc:
+            log.exception("workers: stopping %s failed", run_id)
+            return str(exc) or type(exc).__name__
+        return ""
 
     async def merge_branch(
         self,
@@ -1197,7 +1239,7 @@ class Workers(Facade):
         if conversation:
             report = _end_report(active.row, event, self.title_of(active.row["worker"]))
             ended_at = active.row["ended_at"]
-            if not await self._hand_back(active.id, conversation, report):
+            if not await self._hand_back(active.id, conversation, report, wakes=active.wakes):
                 self._in_background(
                     self._hand_back_later(active.id, conversation, report, ended_at),
                     f"worker-handback-{active.id}",
@@ -1228,18 +1270,25 @@ class Workers(Facade):
                 (project_id,),
             )
 
-    async def _deliver(self, session_id: str, conversation: str, text: str) -> bool:
+    async def _deliver(
+        self, session_id: str, conversation: str, text: str, *, wakes: bool = True
+    ) -> bool:
         try:
-            await self.routing.deliver_report(
-                conversation, text, Cause("worker_session", ref=session_id)
-            )
+            if wakes:
+                await self.routing.deliver_report(
+                    conversation, text, Cause("worker_session", ref=session_id)
+                )
+            else:
+                await self.routing.note(conversation, text)
             return True
         except Exception:
             log.exception("workers: handing %s back to %s failed", session_id, conversation)
             return False
 
-    async def _hand_back(self, session_id: str, conversation: str, report: str) -> bool:
-        delivered = await self._deliver(session_id, conversation, report)
+    async def _hand_back(
+        self, session_id: str, conversation: str, report: str, *, wakes: bool = True
+    ) -> bool:
+        delivered = await self._deliver(session_id, conversation, report, wakes=wakes)
         if delivered:
             await self._mark_handed_back(session_id)
         return delivered

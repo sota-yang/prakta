@@ -138,7 +138,7 @@ async def at_work(here: Here) -> Reply:
     ]
     sessions = (await here.api.get("/api/sessions", kind="worker", include_old="true"))["items"]
     own = [s for s in sessions if s.get("parent_session_id") == here.conversation]
-    ended = [s for s in own if s["status"] not in tasks.AT_WORK]
+    ended = [s for s in own if s["status"] not in ("running", "waiting")]
     own = [s for s in own if s not in ended[ENDED:]]
     said = [tasks.line(task) for task in open_tasks]
     for session in own:

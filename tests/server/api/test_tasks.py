@@ -42,6 +42,15 @@ async def test_a_task_over_the_api(world: dict[str, Any]) -> None:
     assert (changed.json()["title"], changed.json()["archived"]) == ("new", True)
     assert (await http.get(f"/api/sessions/{task_id}")).json()["title"] == "new"
 
+    async def idle() -> bool:
+        return (await http.get(f"/api/tasks/{task_id}")).json()["state"] == "done"
+
+    async with asyncio.timeout(10):
+        while not await idle():
+            await asyncio.sleep(0.02)
+    assert (await http.post(f"/api/tasks/{task_id}/stop")).status_code == 409
+    assert (await http.post("/api/tasks/task-none/stop")).status_code == 404
+
     for body in (
         {},
         {"prompt": " "},

@@ -489,7 +489,9 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
         outputs,
         poll_interval=0.05,
     )
-    tasks = Tasks(db, live, routing, things, sessions, outputs, cast(Any, FakeProjects()))
+    tasks = Tasks(
+        db, live, routing, things, sessions, outputs, cast(Any, FakeProjects()), cast(Any, workers)
+    )
     channel = FakeChannel("bot")
     await routing.register_channel("bot", channel)
     models = {agent: Model() for agent in AGENTS}

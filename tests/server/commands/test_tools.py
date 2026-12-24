@@ -293,7 +293,7 @@ async def test_a_stopped_turn_leaves_no_work_nobody_follows(
     assert worker["status"] == "done"
 
 
-async def test_a_task_stops_with_all_that_its_bot_still_starts(
+async def test_a_task_stops_with_all_its_workers(
     world: dict[str, Any], typed: Type, monkeypatch: Any
 ) -> None:
     bot, c, http = Bot(world), world["container"], world["http"]
@@ -302,39 +302,110 @@ async def test_a_task_stops_with_all_that_its_bot_still_starts(
     engine, stop = world["worker"], ScriptedRun.stop
 
     async def in_turn(run: ScriptedRun) -> None:
-        # The first is over at once and the Bot hears of it while the second,
-        # which will not stop, and the third are still at it.
         if (nth := engine.runs.index(run)) == 1:
             raise RuntimeError("no such process")
-        if nth == 2:
-            await until(lambda: _some(engine.runs[3:]))
+        await asyncio.sleep(nth * 0.2)
         await stop(run)
 
     monkeypatch.setattr(ScriptedRun, "stop", in_turn)
-
-    def one(title: str) -> tuple[str, dict[str, str]]:
-        return ("start_worker", {"title": title, "prompt": "p", "branch": title})
-
-    bot.does("改三处", reply("", one("a")), reply("", one("b")), reply("", one("c")), reply("好。"))
-    bot.does("已中断", reply("", one("d")), reply("接着做。"))
+    ones = [
+        reply("", ("start_worker", {"title": title, "prompt": "p", "branch": title}))
+        for title in "abc"
+    ]
+    bot.does("改三处", *ones, reply("好。"))
     task = (await c.tasks.open("改三处", agent_id="main", project_id=pid, title="改"))["id"]
     await until(lambda: _some(engine.runs[2:]))
     await bot.idle(task)
+    asked = len(bot.model.requests)
 
     with pytest.raises(CommandError) as raised:
         await typed(f"task stop {task}")
     workers = {w["title"]: w for w in (await c.tasks.get(task))["workers"]}
-    assert {title: w["status"] for title, w in workers.items()} == {
-        "a": "cancelled",
-        "b": "running",
-        "c": "cancelled",
-        "d": "cancelled",
-    }
-    still, refused, over = str(raised.value).splitlines()
-    assert still == "still at work:" and refused.startswith(f"  {workers['b']['id']}: ")
-    ended = {task, *(workers[title]["id"] for title in "acd")}
-    assert set(over.removeprefix("stopped: ").split(", ")) == ended
-    assert (await c.sessions.get(task))["status"] == "idle"
+    first, second, third = (workers[title]["id"] for title in "abc")
+    assert str(raised.value).splitlines() == [
+        "still at work:",
+        f"  {second}: no such process",
+        f"stopped: {task}, {first}, {third}",
+    ]
+    assert [workers[title]["status"] for title in "abc"] == ["cancelled", "running", "cancelled"]
+    # Nobody woke the Bot; it reads of it with what it is told next.
+    await asyncio.sleep(0.5)
+    assert len(bot.model.requests) == asked
+    await typed(f"task send {task} --text 接着说")
+
+    async def told() -> bool:
+        heard = [_text(r) for r in bot.model.requests if "接着说" in _text(r)]
+        return any(f"（Worker 对话 {first}）" in text for text in heard)
+
+    await until(told)
+    await bot.idle(task)
+    # The one that went on still reports by itself.
+    engine.runs[1].add(Ended(final_text="改完了"))
+    engine.runs[1].close()
+
+    async def heard() -> bool:
+        return any("改完了" in _text(r) for r in bot.model.requests)
+
+    await until(heard)
+
+
+async def test_what_the_owner_says_while_a_task_stops_is_answered(
+    world: dict[str, Any], typed: Type, monkeypatch: Any
+) -> None:
+    bot, c, http = Bot(world), world["container"], world["http"]
+    pid = await project(world)
+    await http.put("/api/settings/general", json={"default_coder": "scripted"})
+    stopping, stop = asyncio.Event(), ScriptedRun.stop
+
+    async def slowly(run: ScriptedRun) -> None:
+        stopping.set()
+        await until(lambda: _some([r for r in bot.model.requests if "先等等" in _text(r)]))
+        await stop(run)
+
+    monkeypatch.setattr(ScriptedRun, "stop", slowly)
+    bot.does("改重试", reply("", ("start_worker", {"title": "改", "prompt": "p"})), reply("好。"))
+    task = (await c.tasks.open("改重试", agent_id="main", project_id=pid, title="改重试"))["id"]
+    await until(lambda: _some(world["worker"].runs))
+    await bot.idle(task)
+    over = asyncio.create_task(typed(f"task stop {task}"))
+    await stopping.wait()
+    bot.does("先等等", reply("听你的。"))
+    await c.routing.owner_message("先等等", conversation_id=task)
+    assert (await over).text.startswith(f"stopped {task} and its Workers")
+    await bot.idle(task)
+    assert any("听你的。" in str(e) for e in await _said(c, {"id": task}))
+
+
+async def test_a_worker_being_started_when_its_task_stops_does_not_start(
+    world: dict[str, Any], typed: Type, monkeypatch: Any
+) -> None:
+    bot, c, http = Bot(world), world["container"], world["http"]
+    pid = await project(world)
+    await http.put("/api/settings/general", json={"default_coder": "scripted"})
+    making, go_on = asyncio.Event(), asyncio.Event()
+    before = len(await c.projects.list_branches(pid))
+    create = c.projects.create_branch
+
+    async def slowly(*args: Any, **kwargs: Any) -> Any:
+        making.set()
+        await go_on.wait()
+        return await create(*args, **kwargs)
+
+    monkeypatch.setattr(c.projects, "create_branch", slowly)
+    bot.does("改重试", reply("", ("start_worker", {"title": "改", "prompt": "改 app.py"})))
+    task = (await c.tasks.open("改重试", agent_id="main", project_id=pid, title="改重试"))["id"]
+    async with asyncio.timeout(20):
+        await making.wait()
+    assert (await typed(f"task stop {task}")).text.startswith(f"stopped {task};")
+    go_on.set()
+
+    async def there() -> bool:
+        return len(await c.projects.list_branches(pid)) > before
+
+    await until(there)
+    await asyncio.sleep(0.2)
+    assert world["worker"].runs == [] and (await c.tasks.get(task))["workers"] == []
+    assert (await c.tasks.get(task))["state"] == "done"
 
 
 async def test_a_call_that_cannot_be_says_why(world: dict[str, Any]) -> None:

@@ -233,7 +233,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         plugins,
         outputs,
     )
-    tasks = Tasks(db, live, routing, things, sessions, outputs, projects)
+    tasks = Tasks(db, live, routing, things, sessions, outputs, projects, workers)
     schedules = Schedules(db, routing, plugins, tasks, live=live)
     setup = Setup(db, live, agents, plugins, things, routing, schedules, asks)
     ops = Ops(db, auth, config=config)

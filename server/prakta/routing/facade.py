@@ -28,7 +28,7 @@ from prakta import Facade
 from prakta.agents import Agents
 from prakta.db import Database
 from prakta.live import Live
-from prakta.noeta_host import NoetaHost
+from prakta.noeta_host import NoetaHost, TaskEvent
 from prakta.plugins import Plugins
 from prakta.things import Things
 from prakta_sdk import CallbackResult, InboundMessage, OutboundMessage
@@ -92,6 +92,10 @@ def _speaker_for(msg: InboundMessage) -> dict[str, Any]:
         "id": f"person:{msg.channel}:{msg.sender_id}",
         "name": msg.sender_name or msg.sender_id,
     }
+
+
+def _ends_turn(event: TaskEvent) -> bool:
+    return event.type == "TaskEnded" or (event.type == "Waiting" and event.data["on"] == "input")
 
 
 def _line(row: store.Row) -> ChatLine:
@@ -1304,6 +1308,26 @@ class Routing(Facade):
         async with self.db.transaction() as conn:
             last = await store.last_delivery(conn, conversation_id)
         return last is not None and bool(last["mid_turn"])
+
+    async def stop_turn(self, conversation_id: str) -> bool:
+        """Stop the turn a conversation's Bot is in and wait for its end; the
+        next message goes on from there. Says whether it was in one."""
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+        if not await self._mid_turn(conv):
+            return False
+        task_id = conv["current_task_id"]
+        seen = (await self.noeta_host.task_row(task_id)).last_seq
+        await self.noeta_host.cancel(task_id, "stopped by the owner", turn_only=True)
+        async with asyncio.timeout(END_TIMEOUT):
+            # Not by the state alone: a message that came meanwhile starts the
+            # next turn at once. Nor by the events alone: the turn may have
+            # written its last one just before.
+            while await self._mid_turn(conv):
+                if any(map(_ends_turn, await self.noeta_host.events(task_id, seen))):
+                    break
+                await asyncio.sleep(0.05)
+        return True
 
     async def _mid_turn(self, conv: store.Row) -> bool:
         """Whether the conversation's task is in a turn (running, about to

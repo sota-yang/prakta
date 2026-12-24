@@ -2011,6 +2011,28 @@ export interface paths {
         patch: operations["updateTask"];
         trace?: never;
     };
+    "/api/tasks/{taskId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the task's Bot and its Workers, those being started too.
+         * @description Nobody is woken by it. A message to the task goes on with it; its open question to the owner stays open.
+         */
+        post: operations["stopTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{sessionId}/outputs": {
         parameters: {
             query?: never;
@@ -4210,6 +4232,14 @@ export interface components {
         TaskPage: {
             items: components["schemas"]["Task"][];
             next_cursor?: string | null;
+        };
+        TaskStopped: {
+            /** @description The Bot, by the task's id, and the Workers that were at work. */
+            items: {
+                id: string;
+                /** @description What kept it from being stopped; null once it stopped. */
+                goes_on: string | null;
+            }[];
         };
         /**
          * @description `text`: read and corrected in place. `page`: a web page, one file or a folder. `file`: to download, or opened by a plugin. `changes`: a branch, computed. Where `opener` names a plugin, that shows it, whatever the kind.
@@ -8288,6 +8318,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    stopTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskStopped"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listOutputs: {

@@ -83,11 +83,18 @@ def routes(api: Api) -> list[Route]:
             )
         )
 
+    async def stop_task(request: Request) -> Response:
+        ended = await api.tasks.stop_work(path(request, "taskId"))
+        if ended is None:
+            raise ApiError(409, "not_running", "the task is not running")
+        return ok({"items": [{"id": id, "goes_on": why or None} for id, why in ended.items()]})
+
     return [
         route("/api/tasks", list_tasks, "GET"),
         route("/api/tasks", open_task, "POST"),
         route("/api/tasks/{taskId}", get_task, "GET"),
         route("/api/tasks/{taskId}", update_task, "PATCH"),
+        route("/api/tasks/{taskId}/stop", stop_task, "POST"),
     ]
 
 

@@ -151,3 +151,10 @@ line says about itself.
   failed when another in the same process had unloaded its modules. Known: the
   result of a stopped task is the last thing said in it, maybe a Worker's half
   sentence, and it counts as done.
+- 2026-12-24: third review, "revise": the looking again took a task that waits for
+  its owner for one that goes on, and missed a Worker whose branch was still being
+  made. Stopping a task is one request to the server now (`POST
+  /api/tasks/{id}/stop`), which knows both: the Bot's turn ends first, a start
+  under way comes to nothing, and what the Workers say of their end waits for the
+  Bot's next message instead of waking it. Known, and older than this: a task
+  whose Bot has a sub-agent at work counts as done until that one reports.

@@ -109,13 +109,34 @@ async def test_a_task_stops_with_its_worker(world: dict[str, Any], typed: Type) 
     await until(bot_is_done)
     assert (await typed(f"task show {task['id']}")).data["state"] == "running"
     stopped = (await typed(f"task stop {task['id']}")).text
-    assert stopped.startswith(f"stopped {task['id']} and what worked for it, {worker};")
+    assert stopped.startswith(f"stopped {task['id']} and its Workers, {worker};")
     assert (await typed(f"worker show {worker}")).data["status"] == "cancelled"
 
     async def over() -> bool:
         return (await typed(f"task show {task['id']}")).data["state"] != "running"
 
     await until(over)
+
+
+async def test_a_task_that_waits_for_its_owner_is_stopped(
+    world: dict[str, Any], typed: Type
+) -> None:
+    http, c = world["http"], world["container"]
+    model = world["model"]
+    model.steps.clear()
+    either = [{"label": colour, "description": ""} for colour in ("红", "蓝")]
+    ask = {"question": "红的还是蓝的？", "options": either}
+    model.add(reply("", ("ask_owner", ask)))
+    model.add(reply("等你定。"))
+    task = (await typed("task start --title t --prompt p")).data["id"]
+    [open_] = await until(lambda: c.asks.list_open())
+
+    await until(lambda: asyncio.sleep(0, not model.steps))
+    async with asyncio.timeout(5):
+        stopped = (await typed(f"task stop {task}")).text
+    assert stopped == f"stopped {task}; a message to it goes on with it"
+    # The question stays theirs to answer.
+    assert (await http.get("/api/asks")).json()["items"][0]["id"] == open_["id"]
 
 
 async def test_what_a_task_asked_its_owner_stays_theirs(world: dict[str, Any], typed: Type) -> None:

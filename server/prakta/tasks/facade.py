@@ -25,6 +25,7 @@ from prakta.routing import (
 )
 from prakta.sessions import Sessions
 from prakta.things import Things
+from prakta.workers import Workers
 
 from . import store
 
@@ -66,7 +67,7 @@ class Tasks(Facade):
       line stands in until the default model named it.
     """
 
-    dependencies = (Database, Live, Routing, Things, Sessions, Outputs, Projects)
+    dependencies = (Database, Live, Routing, Things, Sessions, Outputs, Projects, Workers)
 
     def __init__(
         self,
@@ -77,6 +78,7 @@ class Tasks(Facade):
         sessions: Sessions,
         outputs: Outputs,
         projects: Projects,
+        workers: Workers,
     ) -> None:
         self.db = db
         self.live = live
@@ -85,6 +87,7 @@ class Tasks(Facade):
         self.sessions = sessions
         self.outputs = outputs
         self.projects = projects
+        self.workers = workers
         self._background: set[asyncio.Task[None]] = set()
         self._reporting = asyncio.Lock()
         #: Tasks between two Bots: the first one has stopped, but not at an end.
@@ -338,6 +341,23 @@ class Tasks(Facade):
         async with self.db.transaction() as conn:
             await store.update(conn, task_id, agent_id=agent_id)
         return await self._publish(task_id)
+
+    async def stop_work(self, task_id: str) -> dict[str, str] | None:
+        """Stop the task's Bot, then its Workers; a message to it goes on with
+        it. What was at work, by id (the Bot by the task's), and why it goes
+        on; empty when it stopped. ``None`` when nothing was under way. An open
+        question to the owner stays open."""
+        task = await self.get(task_id)
+        turn, why = True, ""
+        try:
+            turn = await self.routing.stop_turn(task_id)
+        except TimeoutError:
+            why = "its turn did not end in time"
+        # After the Bot, which may start another while it is at work.
+        workers = await self.workers.stop_all(task_id)
+        if not turn and not workers and task["state"] != "waiting":
+            return None
+        return {task_id: why, **workers}
 
     async def give_up_agent(self, agent_id: str) -> None:
         """An agent is about to be deleted: the main one goes on with the

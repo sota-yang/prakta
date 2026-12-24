@@ -2,21 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
-import time
 from typing import Any
 
-from .client import ApiError
 from .table import Command, CommandError, Here, Noun, Param, Reply
 from .text import entry_line, lines, options, part
 
 STATES = ("waiting", "running", "done")
-AT_WORK = ("running", "waiting")
 STEPS = 10
-#: How often a task that goes on is stopped again, and the seconds it has to
-#: come to rest each time.
-STOPS = 5
-SETTLES = 3.0
 
 TASK = Param("id", "The task.", required=True, bare=True, shown="TASK")
 TEXT = Param("text", "What to say.", required=True, from_file=True)
@@ -88,63 +80,13 @@ async def send(here: Here, id: str, text: str) -> Reply:
 
 
 async def stop(here: Here, id: str) -> Reply:
-    task = await here.api.get(f"/api/tasks/{part(id)}")
-    stopped: list[str] = []
-    refused: dict[str, ApiError] = {}
-    for _ in range(STOPS):
-        workers = [worker for worker in _at_work(task) if worker not in refused]
-        for worker, no in zip(
-            workers, await asyncio.gather(*(_stop(here, w) for w in workers)), strict=True
-        ):
-            if no is None:
-                stopped.append(worker)
-            else:
-                refused[worker] = no
-        # Last, since a Worker that stops reports to the Bot, which goes on and
-        # may start another.
-        no = await _stop(here, id)
-        if no is not None and not (stopped or refused):
-            raise no
-        if no is not None and no.code != "not_running":
-            refused[id] = no
-        session = await _settled(here, id)
-        task = await here.api.get(f"/api/tasks/{part(id)}")
-        goes_on = [id] if session["status"] in AT_WORK else []
-        goes_on += _at_work(task)
-        if not set(goes_on) - set(refused):
-            break
-    ended = [one for one in dict.fromkeys(stopped) if one not in goes_on]
-    if goes_on:
-        said = ["still at work:"]
-        said += [f"  {one}: {refused.get(one, 'it went on')}" for one in goes_on]
-        ended += [id] if id not in goes_on else []
-        raise CommandError("\n".join([*said, f"stopped: {', '.join(ended) or 'none'}"]))
-    its = f" and what worked for it, {', '.join(ended)}" if ended else ""
-    return Reply(f"stopped {id}{its}; a message to it goes on with it", session)
-
-
-def _at_work(task: dict[str, Any]) -> list[str]:
-    return [worker["id"] for worker in task["workers"] if worker["status"] in AT_WORK]
-
-
-async def _settled(here: Here, id: str) -> dict[str, Any]:
-    """The Bot's session once its turn is over, which it is a moment after it
-    was told to stop."""
-    until = time.monotonic() + SETTLES
-    while True:
-        session = await here.api.get(f"/api/sessions/{part(id)}")
-        if session["status"] not in AT_WORK or time.monotonic() > until:
-            return session
-        await asyncio.sleep(0.1)
-
-
-async def _stop(here: Here, session: str) -> ApiError | None:
-    """What kept it from being stopped."""
-    try:
-        await here.api.post(f"/api/sessions/{part(session)}/stop")
-    except ApiError as exc:
-        return exc
-    return None
+    ended = (await here.api.post(f"/api/tasks/{part(id)}/stop"))["items"]
+    stopped = [one["id"] for one in ended if not one["goes_on"]]
+    if goes_on := [f"  {one['id']}: {one['goes_on']}" for one in ended if one["goes_on"]]:
+        said = ["still at work:", *goes_on, f"stopped: {', '.join(stopped) or 'none'}"]
+        raise CommandError("\n".join(said))
+    workers = f" and its Workers, {', '.join(stopped[1:])}" if stopped[1:] else ""
+    return Reply(f"stopped {id}{workers}; a message to it goes on with it", ended)
 
 
 async def update(here: Here, id: str, title: str = "") -> Reply:

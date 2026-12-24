@@ -12,7 +12,7 @@ from prakta_sdk import EFFORTS
 
 from .client import ApiError
 from .table import Command, CommandError, Here, Noun, Param, Reply
-from .tasks import AT_WORK, STEPS, TEXT
+from .tasks import STEPS, TEXT
 from .text import clip, lines, options, part
 
 STATES = ("running", "waiting", "done", "failed", "interrupted", "cancelled")
@@ -151,7 +151,7 @@ async def _session(here: Here, id: str) -> dict[str, Any]:
 
 def _ended(session: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     """How the last run ended; nothing of it while the next one is under way."""
-    if session["status"] in AT_WORK:
+    if session["status"] in ("running", "waiting"):
         return {"final_text": "", "failure": "", "message": ""}
     event = next((r["event"] for r in reversed(records) if r["event"]["type"] == "ended"), {})
     return {

@@ -3356,6 +3356,32 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/tasks/{taskId}/stop:
+    parameters:
+    - name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - tasks
+      operationId: stopTask
+      summary: Stop the task's Bot and its Workers, those being started too.
+      description: Nobody is woken by it. A message to the task goes on with it; its open question to the owner stays open.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopped'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/sessions/{sessionId}/outputs:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -8923,6 +8949,27 @@ components:
           type:
           - string
           - 'null'
+    TaskStopped:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          description: The Bot, by the task's id, and the Workers that were at work.
+          items:
+            type: object
+            required:
+            - id
+            - goes_on
+            properties:
+              id:
+                type: string
+              goes_on:
+                type:
+                - string
+                - 'null'
+                description: What kept it from being stopped; null once it stopped.
     OutputKind:
       type: string
       enum:
