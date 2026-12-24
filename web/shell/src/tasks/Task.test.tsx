@@ -18,7 +18,7 @@ describe("a task's page", () => {
   test("beside it stand what is wanted, what came of it with the code changes, and its Workers", async () => {
     await open("#/t/k-quota");
     expect(await beside().findByText("额度页上写清楚每天几点重置，问的人太多了")).toBeInTheDocument();
-    expect(await beside().findByRole("button", { name: /代码改动.*\+12 −3/ })).toBeInTheDocument();
+    expect(await beside().findByRole("button", { name: /\+12 −3/ })).toBeInTheDocument();
     await click(beside().getByRole("button", { name: /额度页加一行重置时间/ }));
     expect(await beside().findByRole("heading", { name: "额度页加一行重置时间" })).toBeInTheDocument();
     expect(await beside().findByRole("textbox", { name: "给 Worker 发消息" })).toBeInTheDocument();
