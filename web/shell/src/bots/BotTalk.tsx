@@ -21,7 +21,7 @@ import type { MenuAnchor } from "../ui/Menu";
 import { Card, Hero, Section } from "../ui/rows";
 import { shortWhen } from "../ui/when";
 import { BotFrame, botPath } from "./BotFrame";
-import { TalkPane } from "./TalkPane";
+import { TalkPane, useTalkAnew } from "./TalkPane";
 
 const WAKE: ReadonlyArray<readonly [WakeMode, string]> = [
   ["mention", "@ 了才回"],
@@ -43,6 +43,8 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
     shell.pane.set(true);
   };
   const beside = useOutputBeside();
+  // Here and not in the pane, which goes away for a look at an output.
+  useTalkAnew(sessionId);
   const add = useAddChat(bot);
   const outside = chats?.places.filter((p) => p.binding.match_type !== "owner_dm") ?? [];
 

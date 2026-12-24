@@ -81,26 +81,30 @@ const PICTURE = String.raw`!\[([^\]\n]*)\](?:\((?!data:image/|blob:)([^)\s]+)[^)
 const LINKED_PICTURE = new RegExp(String.raw`\[${PICTURE}\](?=[([])`, "g");
 const ALONE = new RegExp(PICTURE, "g");
 const named = (alt: string, url?: string, ref?: string) => `图片：${alt || url || ref}`;
-const linked = (_: string, alt: string, url?: string, ref?: string) => {
-  const name = named(alt, url, ref);
-  if (!url) return `[${name}][${ref || alt}]`;
-  return /^https?:/i.test(url) ? `[${name}](${url})` : name;
-};
+/** References to pictures that are in the text itself, which are shown. */
+const EMBEDDED = /^ {0,3}\[([^\]\n]+)\]:\s*<?(?:data:image\/|blob:)/gim;
+
+function namePictures(text: string, embedded: ReadonlySet<string>): string {
+  const shown = (alt: string, ref?: string) => ref !== undefined && embedded.has((ref || alt).toLowerCase());
+  return text
+    .replace(LINKED_PICTURE, (all: string, alt: string, url?: string, ref?: string) => (shown(alt, ref) ? all : `[${named(alt, url, ref)}]`))
+    .replace(ALONE, (all: string, alt: string, url?: string, ref?: string) => {
+      if (shown(alt, ref)) return all;
+      const name = named(alt, url, ref);
+      if (!url) return `[${name}][${ref || alt}]`;
+      return /^https?:/i.test(url) ? `[${name}](${url})` : name;
+    });
+}
 
 /** Pictures from elsewhere are never loaded; noeta-ui names what stands for one in English. */
-const linkPictures = (text: string) =>
-  text.includes("![")
-    ? text
-        .split(/(^ {0,3}```[\s\S]*?^ {0,3}```|^ {0,3}~~~[\s\S]*?^ {0,3}~~~|`[^`\n]+`)/m)
-        .map((part, i) =>
-          i % 2
-            ? part
-            : part
-                .replace(LINKED_PICTURE, (_, alt: string, url?: string, ref?: string) => `[${named(alt, url, ref)}]`)
-                .replace(ALONE, linked),
-        )
-        .join("")
-    : text;
+function linkPictures(text: string): string {
+  if (!text.includes("![")) return text;
+  const embedded = new Set([...text.matchAll(EMBEDDED)].map((m) => m[1]!.toLowerCase()));
+  return text
+    .split(/(^ {0,3}```[\s\S]*?^ {0,3}```|^ {0,3}~~~[\s\S]*?^ {0,3}~~~|`[^`\n]+`)/m)
+    .map((part, i) => (i % 2 ? part : namePictures(part, embedded)))
+    .join("");
+}
 
 /**
  * GitHub-flavored markdown as the model writes it (noeta-ui's renderer:

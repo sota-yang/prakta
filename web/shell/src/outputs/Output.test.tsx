@@ -102,6 +102,10 @@ describe("a document a Bot made", () => {
     expect(document.querySelector("aside")).not.toHaveClass("full");
     // What is typed there would go to someone else otherwise.
     expect(await beside().findByRole("button", { name: "我自己回" })).toHaveAttribute("aria-pressed", "true");
+    // Coming back to it later, the first words are for the Bot again.
+    await visit("#/tasks");
+    await visit("#/b/cs/talk/cs-group");
+    expect(await beside().findByRole("button", { name: "我自己回" })).toHaveAttribute("aria-pressed", "false");
   });
 
   test("a new version shows by itself; an older one can be looked at and taken back", async () => {

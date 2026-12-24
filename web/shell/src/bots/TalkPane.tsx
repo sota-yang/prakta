@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useClearMissed, useCorrectAnswer, usePostToChat } from "../api/chats";
 import { useSessionViews } from "../api/plugins";
 import { useSendMessage, useSession, useSessionEntries } from "../api/queries";
@@ -14,6 +14,16 @@ import { Widget } from "../plugins/Widget";
 import { Button, Segmented } from "../ui/controls";
 
 type As = "bot" | "me";
+
+const talkingAs = (sessionId: string) => `talk-to:${sessionId}`;
+
+/** Whoever comes to a conversation with nothing typed in it talks to the Bot first. */
+export function useTalkAnew(sessionId: string | undefined) {
+  const { drafts } = useShell();
+  useEffect(() => {
+    if (sessionId && !drafts.get(`talk:${sessionId}`).trim()) drafts.delete(talkingAs(sessionId));
+  }, [drafts, sessionId]);
+}
 
 /**
  * A conversation of a Bot with someone else. What the owner writes goes to
@@ -35,8 +45,8 @@ export function TalkPane({
   const entries = useSessionEntries(sessionId).data;
   const offered = useSessionViews(sessionId).data?.items;
   const shown = useShownViews().shown;
-  // Kept as long as what is typed: words for the other side must not go to the Bot.
-  const [kept, setAs] = useDraft(shell.drafts, `talk-to:${sessionId}`);
+  // Beside the draft: words for the other side must not go to the Bot.
+  const [kept, setAs] = useDraft(shell.drafts, talkingAs(sessionId));
   const as: As = kept === "me" ? "me" : "bot";
   const tell = useSendMessage().mutateAsync;
   const post = usePostToChat().mutateAsync;

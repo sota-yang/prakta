@@ -76,6 +76,12 @@ describe("Markdown", () => {
     expect(container.textContent).toBe("图片：CI 图片：图 图片：架构 图片：参考");
   });
 
+  test("a picture that is in the text itself is shown, also by reference", () => {
+    const dot = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    const { container } = render(<Markdown text={`![甲](${dot}) ![][Image1]\n\n[image1]: <${dot}>`} />);
+    expect([...container.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual([dot, dot]);
+  });
+
   test("raw HTML is not rendered", () => {
     const { container } = render(<Markdown text={'<b>bold</b> <img src="x" onerror="alert(1)"> <script>alert(1)</script>'} />);
     expect(container.querySelector("b")).toBeNull();
