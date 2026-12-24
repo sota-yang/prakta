@@ -35,7 +35,11 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
   const [typed, setTyped] = useState("");
   const q = useSettled(typed.trim(), 250);
   const [topic, setTopic] = useState<string>();
-  const [listed, setListed] = useState(false);
+  const [asked, setListed] = useState(false);
+  // With nobody today, whoever asked before is all there is to list.
+  const quiet = chats?.people === 0;
+  const everyone = useChatPeople(bot.id, {}, quiet).data?.pages[0]?.items.length;
+  const listed = asked || quiet;
   const people = useChatPeople(bot.id, { q, topic }, listed || !!q || !!topic);
   const found = people.data?.pages.flatMap((p) => p.items) ?? [];
   const open = (id: string) => {
@@ -71,7 +75,7 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
       }
     >
       <Hero title={headline(chats, outside.length)} about={summary(chats, outside.length)}>
-        {chats?.people ? <SearchBox value={typed} label="搜人或问题" onChange={setTyped} /> : null}
+        {chats?.people || everyone ? <SearchBox value={typed} label="搜人或问题" onChange={setTyped} /> : null}
       </Hero>
       {!q && chats?.look.length ? (
         <>
@@ -115,10 +119,10 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
           </Card>
         </>
       )}
-      {chats?.people ? (
+      {chats && (chats.people || everyone) ? (
         <>
           <Section
-            title={q || topic ? "找到的" : "大家在问什么"}
+            title={q || topic ? "找到的" : quiet ? "以前问过的" : "大家在问什么"}
             about={topic}
             right={
               topic ? (
@@ -141,7 +145,7 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
             <>
               <Card empty={people.data ? "没有找到" : ""}>
                 {found.map((p) => (
-                  <PersonRow key={p.session_id} person={p} current={p.session_id === sessionId} onOpen={() => open(p.session_id)} />
+                  <PersonRow key={`${p.session_id} ${p.person_id}`} person={p} current={p.session_id === sessionId} onOpen={() => open(p.session_id)} />
                 ))}
               </Card>
               {people.hasNextPage ? (

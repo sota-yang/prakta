@@ -11,7 +11,7 @@ export function useChats(agentId: string | null | undefined) {
   });
 }
 
-/** Everyone who asked this Bot something today, narrowed by words or a topic. */
+/** Everyone who asked this Bot something, the latest first, narrowed by words or by a topic of today. */
 export function useChatPeople(agentId: string, { q, topic }: { q?: string; topic?: string }, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: [...qk.chats(agentId), "people", q ?? "", topic ?? ""],

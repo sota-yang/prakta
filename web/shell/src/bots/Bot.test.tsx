@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, test } from "vitest";
-import type { MemoryList } from "../api/types";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { ChatPerson, ChatsOverview, MemoryList } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
 import { beside, choose, click, page, retype, send, visit } from "../test/user";
@@ -129,6 +129,39 @@ describe("what a Bot may use", () => {
 });
 
 describe("other people", () => {
+  test("everyone in a group is found, each once", async () => {
+    const complaints = vi.spyOn(console, "error");
+    const r = await open("#/b/cs/talk");
+    const [one] = r.world.get<{ items: ChatPerson[] }>("/api/agents/cs/chats/people").items;
+    const asked = [
+      { ...one!, session_id: "cs-group", person_id: "p:a", who: "甲", question: "怎么充值" },
+      { ...one!, session_id: "cs-group", person_id: "p:b", who: "乙", question: "怎么退款" },
+    ];
+    r.server.use(
+      http.get("*/api/agents/cs/chats/people", ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q") ?? "";
+        return HttpResponse.json({ items: asked.filter((p) => p.question.includes(q)), next_cursor: null });
+      }),
+    );
+    const box = await page().findByRole("searchbox", { name: "搜人或问题" });
+    retype(box, "怎么");
+    expect(await page().findByRole("button", { name: /^怎么充值/ })).toBeInTheDocument();
+    expect(page().getByRole("button", { name: /^怎么退款/ })).toBeInTheDocument();
+    retype(box, "怎么退款");
+    await waitFor(() => expect(page().queryByRole("button", { name: /^怎么充值/ })).toBeNull());
+    expect(page().getAllByRole("button", { name: /^怎么退款/ })).toHaveLength(1);
+    expect(complaints.mock.calls.flat().join(" ")).not.toContain("same key");
+  });
+
+  test("on a day nobody wrote, who asked before is there and can be searched", async () => {
+    await open("#/b/cs/talk", (world) =>
+      world.set("/api/agents/cs/chats", { ...world.get<ChatsOverview>("/api/agents/cs/chats"), people: 0, topics: [], look: [] }),
+    );
+    expect(await page().findByRole("heading", { name: "以前问过的" })).toBeInTheDocument();
+    expect(await page().findByRole("button", { name: /^额度是按天重置的吗/ })).toBeInTheDocument();
+    expect(page().getByRole("searchbox", { name: "搜人或问题" })).toBeInTheDocument();
+  });
+
   test("their conversation opens beside; the owner tells the Bot or writes into the chat", async () => {
     const r = await open("#/b/cs/talk");
     await click(page().findByRole("button", { name: /^修 502/ }));

@@ -119,7 +119,7 @@ const MARKS: Record<string, Mark> = {
       2.3,
     ),
   },
-  news: {
+  paper: {
     color: "#E8871E",
     hue: 60,
     glyph: line(<path d="M4 5.5h12.5V19H6a2 2 0 0 1-2-2zM16.5 9.5H20V17a2 2 0 0 1-3.5 1.3M7.5 9.5H13M7.5 13H13" />),

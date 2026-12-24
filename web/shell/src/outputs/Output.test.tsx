@@ -163,6 +163,24 @@ describe("a page a Bot made", () => {
   });
 });
 
+test("an image is commented on where it is clicked, and shows where", async () => {
+  const r = await open(`${FEEDBACK}?open=o:o-feedback`, (world) => {
+    const versions = world.get<OutputDetail>("/api/outputs/o-feedback").versions.map((v) => ({ ...v, kind: "image" as const, name: "封面.png" }));
+    world.change<OutputDetail>("/api/outputs/o-feedback", { kind: "image", name: "封面.png", versions });
+  });
+  const picture = await beside().findByRole("img", { name: "上周用户反馈" });
+  picture.getBoundingClientRect = () => new DOMRect(100, 50, 400, 200);
+  const at = { clientX: 200, clientY: 150 };
+  fireEvent.click(picture, at);
+  expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  await click(beside().getByRole("button", { name: "批注" }));
+  fireEvent.click(picture, at);
+  await note("这里留白");
+  expect(picture.parentElement!.querySelector("i")).toHaveStyle({ left: "25%", top: "50%" });
+  await click(beside().getByRole("button", { name: "让它改这 1 处" }));
+  await waitFor(() => expect(comments(r.world)?.body).toEqual({ version: 1, comments: [{ place: "从左 25%、从上 50% 的位置", text: "这里留白" }] }));
+});
+
 describe("a file", () => {
   const asFile = (name: string, opener: string | null) => (world: MockWorld) => {
     const output = world.get<OutputDetail>("/api/outputs/o-feedback");
