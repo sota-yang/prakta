@@ -7,6 +7,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
+import pytest
 from noeta.core.events import ToolFinished
 from noeta.testing import reply
 
@@ -144,9 +145,13 @@ async def test_tell_refuses_self_and_unknown_agents(world: World) -> None:
     )
     await world.routing.owner_message("try", agent_id="main")
     await world.settle()
-    first, second = _tool_results(await world.task_events("dm-main"))
-    assert first.is_error and "itself" in first.content[0].text
-    assert second.is_error and "unknown agent" in second.content[0].text
+    refused = _tool_results(await world.task_events("dm-main"))
+    assert len(refused) == 2
+    for result in refused:
+        assert result.is_error and '"cs"|"review"|"work"' in result.content[0].text
+    for bot, why in (("main", "itself"), ("ghost", "unknown agent")):
+        with pytest.raises((LookupError, ValueError), match=why):
+            await world.routing.agent_message(from_conversation="dm-main", to_agent=bot, text="x")
 
 
 async def test_every_delivery_records_its_wake_cause(world: World) -> None:

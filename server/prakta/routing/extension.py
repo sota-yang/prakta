@@ -14,7 +14,7 @@ records), so tools and redelivery after a crash read the same answer.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from noeta import TaskView, ToolContext, ToolOutput, text_output
 from noeta.core.events import InputTaken, ModelReplied, Recorded, Say, TaskEnded, Waiting
@@ -33,9 +33,6 @@ EXTENSION_NAME = "prakta_routing"
 CONVERSATION_KEY = "prakta_conversation"
 #: And the kind of place it is (``owner_dm``, ``task``, …).
 PLACE_KEY = "prakta_place"
-#: Kinds of place that belong to a chat outside: a group or a DM with someone,
-#: and the owner's own when they write from one.
-WITH_CHAT = ("chat", "owner_dm")
 #: Kinds by how a conversation's id begins (``store.conversation_id``), where
 #: the kind has another name.
 _BY_ID = {"dm": "owner_dm", "outside": "agent"}
@@ -64,7 +61,6 @@ class RoutingExtension(OutboundChannelExtension):
 
     def __init__(self, routing: Routing) -> None:
         self._routing = routing
-        self._tell = _TellBot(routing)
         self._post = _PostToChat(routing)
 
     # -- state ------------------------------------------------------------
@@ -91,8 +87,14 @@ class RoutingExtension(OutboundChannelExtension):
     def tools(self, view: TaskView) -> list[Any]:
         if not view.state.config.get(CONVERSATION_KEY):
             return []
-        has_chat = place_of(view) in WITH_CHAT
-        return [self._tell, self._post] if has_chat else [self._tell]
+        place = place_of(view)
+        tools: list[Any] = []
+        others = sorted(set(view.agents) - {view.state.agent})
+        if others and place != "setup":
+            tools.append(_TellBot(self._routing, others))
+        if place == "chat" or (place == "owner_dm" and self._routing.has_channel):
+            tools.append(self._post)
+        return tools
 
     # -- events -----------------------------------------------------------
 
@@ -219,7 +221,7 @@ class _RoutingTool:
     clearable = False
     name = ""
     description = ""
-    input_schema: ClassVar[dict[str, Any]] = {}
+    input_schema: dict[str, Any] = {}  # noqa: RUF012
 
     def __init__(self, routing: Routing) -> None:
         self._routing = routing
@@ -235,7 +237,7 @@ class _TellBot(_RoutingTool):
         "Say something to another Bot, or ask it. It goes into your conversation with that Bot; "
         "its answer comes back here later as a new message, which nobody else sees."
     )
-    input_schema: ClassVar[dict[str, Any]] = {
+    input_schema: dict[str, Any] = {  # noqa: RUF012
         "type": "object",
         "properties": {
             "bot": {"type": "string", "description": "The other Bot's id."},
@@ -243,6 +245,14 @@ class _TellBot(_RoutingTool):
         },
         "required": ["bot", "message"],
     }
+
+    def __init__(self, routing: Routing, others: list[str]) -> None:
+        super().__init__(routing)
+        told = self.input_schema["properties"]
+        self.input_schema = {
+            **self.input_schema,
+            "properties": {**told, "bot": {**told["bot"], "enum": others}},
+        }
 
     async def run(self, input: dict[str, Any], ctx: ToolContext) -> ToolOutput:
         turn = self.turn(ctx)
@@ -275,7 +285,7 @@ class _PostToChat(_RoutingTool):
         "Worker's report, another Bot's answer) or for an extra message. reply_to is a "
         "message_id from the chat; mention lists sender ids to @mention."
     )
-    input_schema: ClassVar[dict[str, Any]] = {
+    input_schema: dict[str, Any] = {  # noqa: RUF012
         "type": "object",
         "properties": {
             "text": {"type": "string"},

@@ -111,8 +111,8 @@ class Asks(Facade):
 
     Sources, merged into the ``asks`` table:
 
-    * an agent's ``ask_owner`` (or rewritten ``AskUserQuestion``) call,
-      recorded as it runs; the task never waits on it;
+    * an agent's ``ask_owner`` call, recorded as it runs; the task never
+      waits on it;
     * noeta ``pending_tree`` of every live conversation root (approvals, and
       questions a task parked on anyway);
     * unanswered ``asked`` events a worker session puts to the owner

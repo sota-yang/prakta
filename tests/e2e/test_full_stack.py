@@ -344,37 +344,6 @@ async def test_protected_agent_files_follow_the_conversation(stack: dict[str, An
     assert len(await _open_asks_titled(c, "请求修改 USER.md")) == 1
 
 
-async def test_a_subagents_protected_edit_is_asked_for_its_root_conversation(
-    stack: dict[str, Any],
-) -> None:
-    c = stack["c"]
-    model: FullStackModel = stack["model"]
-    user_md: Path = c.agents.user_md
-    brief = "Note in USER.md that user1 is on call."
-    main = [
-        reply(
-            "",
-            ("Agent", {"description": "Note", "prompt": brief, "subagent_type": "general-purpose"}),
-        ),
-        reply("我问一下主人。"),
-    ]
-    sub = [
-        reply("", ("Write", {"file_path": str(user_md), "content": "user1 is on call\n"})),
-        reply("Asked the owner."),
-    ]
-
-    def answer(request: Any) -> Any:
-        mine = sub if any(m.text == brief for m in request.messages) else main
-        return mine.pop(0) if mine else reply("好的。")
-
-    model.add(*[answer] * 20)
-
-    await c.routing.inbound(stack["inbound_502"]())
-    [ask] = await until(lambda: _open_asks_titled(c, "请求修改 USER.md"))
-    assert ask["session_id"] == (await _chat_conversation(c))["id"]
-    assert user_md.read_text() != "user1 is on call\n"
-
-
 async def _open_asks_titled(c: Any, title: str) -> list[dict[str, Any]]:
     return [a for a in await c.asks.list_open() if title in a["title"]]
 

@@ -16,6 +16,7 @@ import pytest
 from prakta_plugin_noeta_worker import (
     CONFINES,
     DENY_RULES,
+    NOT_IN_A_RUN,
     READ_ONLY_DISALLOWED,
     READ_ONLY_PROMPT,
     NoetaWorker,
@@ -221,7 +222,7 @@ async def test_an_old_noeta_reads_in_plan_mode(
     assert "sandbox" not in json.loads(argv[argv.index("--settings") + 1])
     assert argv[argv.index("--effort") + 1] == "low"
     denied = argv[argv.index("--disallowedTools") + 1].split(",")
-    assert denied == list(READ_ONLY_DISALLOWED)
+    assert denied == [*NOT_IN_A_RUN, *READ_ONLY_DISALLOWED]
     assert isinstance(events[-1], Ended) and events[-1].final_text == "Looks fine."
 
     state = {

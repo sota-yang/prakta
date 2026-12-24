@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import functools
 import logging
 import os
 import posixpath
@@ -29,7 +28,6 @@ from typing import Any, Literal, cast
 
 import msgspec
 from noeta import Agent, Deny, Extension, TaskState, TaskView, ToolUse
-from noeta.agents import builtin_agent_files
 from noeta.agents.agent_files import AgentFile, PluginEntry, build_agents
 from noeta.backends.execenvs.local import LocalExecEnv
 from noeta.core import registry
@@ -54,18 +52,17 @@ from .values import EVERYTHING, AgentSpec, MemoryUse, ModelUse, Reach, TurnEnd
 
 log = logging.getLogger("prakta.noeta_host")
 
-#: Task config key naming the Prakta agent a task runs for; children inherit
-#: it, so a sub-agent runs under its root agent's policy.
+#: Task config key naming the Prakta agent a task runs for.
 AGENT_KEY = "prakta_agent"
-#: Task config key set on the tasks of an outsider conversation; children
-#: inherit it, so a sub-agent stays as restricted as its root.
+#: Task config key set on the tasks of an outsider conversation.
 OUTSIDER_KEY = "prakta_outsider"
 
 #: Plugins no Prakta agent runs: Prakta's schedules block owns scheduling.
 DISABLED_PLUGINS = ("schedule",)
 
-#: noeta's built-in sub-agent types every agent may start with ``Agent``.
-SUBAGENT_TYPES = ("general-purpose", "Explore", "Plan")
+#: The first line of a Bot whose file has no ``identity``; noeta's own names
+#: noeta.
+IDENTITY = "You are a Bot in Prakta: an assistant that works for one owner."
 
 #: Hosts a sandboxed shell's commands may reach: every public host (local
 #: and metadata addresses stay refused by the sandbox's filter).
@@ -88,8 +85,8 @@ def conversation_of(task_id: str) -> str:
 
 
 def conversation_env(ctx: Any) -> Mapping[str, str]:
-    """The owning root conversation for one shell command, including when
-    the command runs in a sub-agent or a continuation segment."""
+    """The conversation a shell command belongs to, in a continuation segment
+    too."""
     root = getattr(ctx, "root_id", "") or getattr(ctx, "task_id", "")
     if not isinstance(root, str) or not root:
         return {}
@@ -99,7 +96,7 @@ def conversation_env(ctx: Any) -> Mapping[str, str]:
 def is_outsider(task: Any, conversations: frozenset[str] | set[str]) -> bool:
     """Whether ``task`` runs in one of the outsider ``conversations``.
     ``task`` is a noeta ``TaskState`` or ``TaskView``, a ``ToolContext``, or
-    a (root) task id; a sub-agent counts by its root."""
+    a task id."""
     if isinstance(task, str):
         return conversation_of(task) in conversations
     inner = getattr(task, "state", None)
@@ -154,8 +151,6 @@ def resolve_plugin_mcp(
 
     Owner-audience servers are omitted before noeta resolves connections, so
     their commands, URLs, env and headers do not reach an outsider task.
-    ``task`` may be a root, continuation segment or child; the existing
-    :func:`is_outsider` policy normalizes all three.
     """
     restricted = outsider(task) if outsider is not None else is_outsider(task, set())
     out: dict[str, dict[str, Any]] = {}
@@ -262,40 +257,12 @@ def plugin_entries(
         ("instructions", {"file": str(spec.user_md)}),
         ("environment", {}),
         ("todos", {}),
-        ("subtasks", {"agents": list(SUBAGENT_TYPES)}),
+        ("subtasks", {}),
         ("ask_user", {}),
         ("web", {}),
         ("mcp", {"servers": mcp_servers}),
         ("empty_reply", {}),
         ("compaction", {}),
-    )
-
-
-def subagent_entries(file: AgentFile) -> tuple[PluginEntry, ...]:
-    """A built-in sub-agent's plugins: its file's tool choices, nothing read
-    from the owner's home (instructions, skills, settings files)."""
-    own = dict(file.plugins or ())
-    return (
-        ("permissions", {}),
-        ("hooks", {}),
-        ("shell", {"bash": {"shell_env": conversation_env}}),
-        ("fs", dict(own.get("fs") or {})),
-        ("environment", dict(own.get("environment") or {})),
-        ("web", {}),
-        ("mcp", {}),
-        # No agent types: it cannot delegate further, but it hands back.
-        ("subtasks", {}),
-        ("empty_reply", {}),
-        ("compaction", {}),
-    )
-
-
-@functools.cache
-def subagent_files() -> tuple[AgentFile, ...]:
-    return tuple(
-        dataclasses.replace(f, plugins=subagent_entries(f))
-        for f in builtin_agent_files()
-        if f.name in SUBAGENT_TYPES
     )
 
 
@@ -330,22 +297,28 @@ class SwitchedOff(Extension):
         self.continue_state = base.continue_state
 
 
-#: noeta's tools that work around Prakta: a worktree it does not know, and
-#: messages into any other conversation of this server. Never offered; the text
-#: answers a model that calls one all the same.
+_WORKER = "Not in Prakta: changing code is a Worker's job, on a branch of its own."
+_SHARED = "Not in Prakta: a piece of work for somebody else is a task or a Worker."
+#: noeta's tools no Bot is offered: Prakta has its own for the same, or no use
+#: for them. The text answers a model that calls one all the same.
 NOT_FOR_BOTS = {
-    name: "Not in Prakta: changing code is a Worker's job, on a branch of its own."
-    for name in ("EnterWorktree", "ExitWorktree")
-} | {
-    name: "Not in Prakta: a sub-agent ends with its result; start another one."
-    for name in ("SendMessage", "ListAgents")
+    "Agent": _SHARED,
+    "SendMessage": _SHARED,
+    "ListAgents": _SHARED,
+    "EnterWorktree": _WORKER,
+    "ExitWorktree": _WORKER,
+    "AskUserQuestion": "Not in Prakta: ask with ask_owner.",
+    "Monitor": "Not in Prakta: run the command in the background and read what it writes.",
+    "NotebookEdit": "Not in Prakta: a notebook is JSON; change it with Edit.",
 }
+#: Loads tools that are announced by name only. Refused, all are sent whole:
+#: right for a handful, not for the many of an MCP server.
+TOOL_SEARCH = "ToolSearch"
 
 
 class ToolGate(Extension):
-    """Loaded into every agent. Withholds what no Bot is to use, and task by
-    task the tools of plugins its Bot does not use: a sub-agent type is shared
-    by all Bots."""
+    """Loaded into every agent. Withholds what no Bot is to use, and the tools
+    of plugins its Bot does not use."""
 
     #: As in the conversations that already ran with it.
     name = "prakta_plugin_gate"
@@ -396,36 +369,38 @@ def build(
     outsider: Callable[[Any], bool] | None = None,
     reach: Reach = EVERYTHING,
 ) -> list[Agent]:
-    """noeta agents for ``specs`` plus the built-in sub-agent types, each
-    within its ``reach``. ``model`` and ``effort`` are for those whose file
-    names none. ``extensions`` pair each extension with the plugin
-    it comes from (empty: Prakta itself). Raises ``ValueError`` when one
+    """noeta agents for ``specs``, each within its ``reach``. ``model`` and
+    ``effort`` are for those whose file names none. ``extensions`` pair each
+    extension with the plugin it comes from (empty: Prakta itself). Raises ``ValueError`` when one
     cannot be built (a bad plugin argument its file implies)."""
-    # Sub-agent types first: an agent with one's name replaces it.
-    files = list(subagent_files())
-    bots = set()
+    files = []
+    searched = set()
     for spec in specs:
-        bots.add(spec.id)
         if spec.file.name != spec.id:
             raise ValueError(f"agent {spec.id!r}: its noeta name is {spec.file.name!r}")
+        inline = inline_agent_mcp(spec.file)
         entries = plugin_entries(
             spec,
             plugin_skills=plugin_skills,
             plugin_mcp=plugin_mcp,
-            agent_mcp=inline_agent_mcp(spec.file),
+            agent_mcp=inline,
             outsider=outsider,
             reach=reach,
             recall_model=(spec.file.model or model) if spec.recall else None,
         )
-        agent_file = spec.file
-        if inline_agent_mcp(agent_file):
+        agent_file = dataclasses.replace(
+            spec.file, identity=spec.file.identity or IDENTITY, plugins=entries
+        )
+        if inline or _bot_mcp(spec, plugin_mcp or {}, reach):
+            searched.add(spec.id)
+        if inline:
             # The same servers are in the task-aware ``servers`` resolver;
             # noeta's fixed ``agent_servers`` list would bypass the outsider
             # filter. Bare server names need no removal.
             extra = dict(agent_file.extra)
             extra["mcpServers"] = []
             agent_file = dataclasses.replace(agent_file, extra=extra)
-        files.append(dataclasses.replace(agent_file, plugins=entries))
+        files.append(agent_file)
     try:
         agents = build_agents(
             files,
@@ -438,9 +413,13 @@ def build(
         raise ValueError(str(exc)) from exc
     return [
         dataclasses.replace(
-            _within_reach(a, extensions, made, reach) if a.name in bots else a,
+            _within_reach(a, extensions, made, reach),
             effort=a.effort or cast("Any", effort),
-            denied_tools=(*a.denied_tools, *NOT_FOR_BOTS),
+            denied_tools=(
+                *a.denied_tools,
+                *NOT_FOR_BOTS,
+                *(() if a.name in searched else (TOOL_SEARCH,)),
+            ),
         )
         for a in agents
     ]
@@ -554,9 +533,8 @@ def model_use(state: TaskState, recorded: Recorded, model: str) -> ModelUse | No
 
 
 class HostHooks(Extension):
-    """Loaded into every agent: passes the agent key, the outsider mark and
-    the model and strength to child tasks and reports each turn's end, each
-    model call's usage and each use of a memory file to the host."""
+    """Loaded into every agent: reports each turn's end, each model call's
+    usage and each use of a memory file to the host."""
 
     name = "prakta_host"
 
@@ -564,8 +542,6 @@ class HostHooks(Extension):
         self,
         on_turn_end: TurnEndSink,
         on_usage: UsageSink | None = None,
-        outsider: Callable[[TaskState], bool] | None = None,
-        runs_on: Callable[[TaskState], Mapping[str, str]] | None = None,
         on_memory: MemorySink | None = None,
         memory_dir: Callable[[str], Path | None] = lambda _agent: None,
     ) -> None:
@@ -573,21 +549,10 @@ class HostHooks(Extension):
         self._memory_dir = memory_dir
         self._on_turn_end = on_turn_end
         self._on_usage = on_usage
-        self._outsider = outsider
-        self._runs_on = runs_on
         self._models: dict[str, str] = {}
         #: By task: which turn's end was reported last.
         self._ended: dict[str, int] = {}
         self._running: set[asyncio.Task[None]] = set()
-
-    def inherit(self, state: TaskState) -> dict[str, Any]:
-        out: dict[str, Any] = {AGENT_KEY: agent_of(state)}
-        if self._outsider is not None and self._outsider(state):
-            out[OUTSIDER_KEY] = True
-        if self._runs_on is not None:
-            # The built-in sub-agent types would run on the default model.
-            out.update(self._runs_on(state))
-        return out
 
     async def after_tool(self, view: TaskView, call: ToolUse, output: ToolOutput) -> ToolOutput:
         how = _MEMORY_TOOLS.get(call.name)

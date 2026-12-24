@@ -1,6 +1,6 @@
 # ruff: noqa: RUF001
-"""An agent's question never blocks: ``ask_owner`` (and ``AskUserQuestion``)
-records an ask and returns; the owner's answer comes back as a message."""
+"""An agent's question never blocks: ``ask_owner`` records an ask and returns;
+the owner's answer comes back as a message."""
 
 from __future__ import annotations
 
@@ -32,17 +32,12 @@ ASK_OWNER = {
 }
 
 QUESTION = {
-    "questions": [
-        {
-            "question": "合并 PR #41 并部署？",
-            "header": "部署",
-            "options": [
-                {"label": "合并并部署", "description": "合并后部署，relay 会断 20 秒"},
-                {"label": "先不合", "description": "分支留着"},
-            ],
-            "multiSelect": False,
-        }
-    ]
+    "question": "合并 PR #41 并部署？",
+    "header": "部署",
+    "options": [
+        {"label": "合并并部署", "description": "合并后部署，relay 会断 20 秒"},
+        {"label": "先不合", "description": "分支留着"},
+    ],
 }
 
 EDITED_DRAFT = "能来，不过我 14:20 才到，业务指标材料提前发群里。"
@@ -181,7 +176,7 @@ async def test_a_second_answer_is_refused(world: World) -> None:
 async def test_a_group_keeps_replying_while_its_question_is_open(world: World) -> None:
     world.script(
         "cs",
-        reply("", ("AskUserQuestion", QUESTION)),
+        reply("", ("ask_owner", QUESTION)),
         reply("要部署，等主人确认一下。"),
         reply("在的，还在等主人确认。"),
         reply("", ("post_to_chat", {"text": "合了，已经部署。"})),

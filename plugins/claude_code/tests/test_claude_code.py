@@ -13,6 +13,8 @@ import pytest
 
 from prakta_plugin_claude_code import (
     DENY_RULES,
+    NOT_IN_A_RUN,
+    READ_ONLY_DISALLOWED,
     ClaudeCodeWorker,
     project_dir_name,
     with_deny_settings,
@@ -255,7 +257,7 @@ async def test_read_only_runs_in_plan_mode(machine: LocalMachine, tmp_path: Path
     argv = machine.spawned[0][0]
     assert argv[argv.index("--permission-mode") + 1] == "plan"
     denied = argv[argv.index("--disallowedTools") + 1].split(",")
-    assert denied == ["Edit", "Write", "MultiEdit", "NotebookEdit", "ExitPlanMode"]
+    assert denied == [*NOT_IN_A_RUN, *READ_ONLY_DISALLOWED]
     await run.stop()
 
     # A read-only run resumed after a restart keeps the fence, even from an
@@ -271,8 +273,18 @@ async def test_read_only_runs_in_plan_mode(machine: LocalMachine, tmp_path: Path
     writer = await worker(replay("cc-error-401")).start(
         machine, str(tmp_path), "go", model="", effort=None, read_only=False
     )
-    assert "--disallowedTools" not in machine.spawned[-1][0]
+    argv = machine.spawned[-1][0]
+    assert argv[argv.index("--disallowedTools") + 1].split(",") == list(NOT_IN_A_RUN)
     await writer.stop()
+
+    # One that began before there was a list gets it once.
+    launch = {"cwd": str(tmp_path), "permission_mode": "auto"}
+    for before in ([], ["--disallowedTools", "Edit", "--plugin-dir", "x"]):
+        state = {"idle": True, "launch": {**launch, "extra_args": before}}
+        again = await worker("claude").attach(machine, "w-2", state=state)
+        extra = again.state()["launch"]["extra_args"]
+        assert extra.count("--disallowedTools") == 1 and "Edit" not in extra
+        assert ("x" in extra) == ("x" in before)
 
 
 async def test_long_prompt_goes_through_a_file(machine: LocalMachine, tmp_path: Path) -> None:

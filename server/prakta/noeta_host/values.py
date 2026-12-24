@@ -146,8 +146,7 @@ class TaskUsage:
 @dataclass(frozen=True, slots=True)
 class TurnEnd:
     """A task's turn ended: it waits for input or the task ended.
-    ``agent_id`` is the Prakta agent the task runs for (a sub-agent task
-    reports the agent of its root)."""
+    ``agent_id`` is the Prakta agent the task runs for."""
 
     task_id: str
     root_id: str

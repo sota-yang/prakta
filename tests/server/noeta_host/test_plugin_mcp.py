@@ -14,7 +14,6 @@ from prakta.noeta_host import (
     conversation_env,
     is_outsider,
     plugin_entries,
-    subagent_entries,
 )
 
 
@@ -118,16 +117,9 @@ def test_shell_env_uses_the_normalized_root_conversation() -> None:
 
 
 def test_shell_env_callback_survives_python_plugin_config() -> None:
-    agent_file = SimpleNamespace(plugins=())
-    entry_sets = (
-        dict(plugin_entries(_spec())),
-        dict(subagent_entries(agent_file)),
-    )
-    for entries in entry_sets:
-        config = entries["shell"]
-        assert config["bash"]["shell_env"] is conversation_env
-        shell = registry.load(registry.PLUGINS, "shell")(**config)
-        assert shell.bash.shell_env is conversation_env
+    config = dict(plugin_entries(_spec()))["shell"]
+    assert config["bash"]["shell_env"] is conversation_env
+    assert registry.load(registry.PLUGINS, "shell")(**config).bash.shell_env is conversation_env
 
     parsed = parse_agent_file("---\nname: main\n---\nYou are the assistant.")
     agent_file = replace(parsed, plugins=plugin_entries(_spec()))

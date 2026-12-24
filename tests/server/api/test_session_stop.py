@@ -76,59 +76,24 @@ async def test_stop_ends_a_running_conversation_turn(world: dict[str, Any]) -> N
     await until(replied)
 
 
-async def waits_for_a_sub_agent(world: dict[str, Any]) -> list[str]:
-    """The main Bot said its last word and one of its sub-agents never ends;
-    who was asked for a reply, call by call."""
-    http = world["http"]
-    looking = asyncio.Event()
-    calls: list[str] = []
+async def answers_slowly(world: dict[str, Any]) -> None:
+    """The main Bot is in a turn that never ends; what comes next it answers."""
+    asked = asyncio.Event()
 
     async def complete(request: Any, on_delta: Any = None) -> Any:
-        said = "\n".join(m.text for m in request.messages)
-        mine = "LOOK CLOSELY" in said and "请看" not in said
-        calls.append("sub-agent" if mine else "bot")
-        if mine:
-            looking.set()
-            await asyncio.Event().wait()
-        if "换个方向" in said:
-            await asyncio.sleep(0.3)
+        if "换个方向" in "\n".join(m.text for m in request.messages):
             return reply("好，换方向。")
-        if calls.count("bot") > 1:
-            return reply("在等它。")
-        look = {"description": "look", "prompt": "LOOK CLOSELY"}
-        return reply("", ("Agent", {**look, "subagent_type": "general-purpose"}))
+        asked.set()
+        await asyncio.Event().wait()
 
     world["model"].complete = complete
-    await http.post("/api/sessions/dm-main/messages", json={"text": "请看"})
-    await asyncio.wait_for(looking.wait(), 15)
-
-    async def waits() -> bool:
-        return (await http.get("/api/sessions/dm-main")).json()["now"] == "等待 1 个子 Agent"
-
-    await until(waits)
-    return calls
-
-
-async def test_stop_ends_the_sub_agents_a_bot_waits_for(world: dict[str, Any]) -> None:
-    http = world["http"]
-    calls = await waits_for_a_sub_agent(world)
-
-    async def status() -> str:
-        return (await http.get("/api/sessions/dm-main")).json()["status"]
-
-    # The conversation goes on by itself.
-    assert await status() == "running"
-    stopped = await http.post("/api/sessions/dm-main/stop")
-    assert stopped.status_code == 200, stopped.text
-    assert await status() == "idle"
-    said = len(calls)
-    await asyncio.sleep(0.5)
-    assert (await status(), len(calls)) == ("idle", said)
+    await world["http"].post("/api/sessions/dm-main/messages", json={"text": "请看"})
+    await asyncio.wait_for(asked.wait(), 15)
 
 
 async def test_a_message_sent_while_it_stops_is_answered(world: dict[str, Any]) -> None:
     http = world["http"]
-    await waits_for_a_sub_agent(world)
+    await answers_slowly(world)
     stopping = asyncio.create_task(http.post("/api/sessions/dm-main/stop"))
     await asyncio.sleep(0.03)
     await http.post("/api/sessions/dm-main/messages", json={"text": "换个方向，先看日志"})
@@ -144,7 +109,7 @@ async def test_a_message_sent_while_it_stops_is_answered(world: dict[str, Any]) 
 async def test_a_stop_that_takes_too_long_says_so(
     world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await waits_for_a_sub_agent(world)
+    await answers_slowly(world)
     monkeypatch.setattr("prakta.routing.facade.END_TIMEOUT", 0.0)
     late = await world["http"].post("/api/sessions/dm-main/stop")
     assert (late.status_code, late.json()["error"]["code"]) == (409, "still_running")

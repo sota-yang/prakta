@@ -24,17 +24,12 @@ from tests.spec.contract import API_URI, assert_matches, validate
 _agent_rows = pkgutil.resolve_name("prakta.sessions.facade._agent_rows")
 
 QUESTION = {
-    "questions": [
-        {
-            "question": "合并 PR #41 并部署？",
-            "header": "部署",
-            "options": [
-                {"label": "合并并部署", "description": "合并后部署，relay 会断 20 秒"},
-                {"label": "先不合", "description": "分支留着"},
-            ],
-            "multiSelect": False,
-        }
-    ]
+    "question": "合并 PR #41 并部署？",
+    "header": "部署",
+    "options": [
+        {"label": "合并并部署", "description": "合并后部署，relay 会断 20 秒"},
+        {"label": "先不合", "description": "分支留着"},
+    ],
 }
 BRIEF = "修 relaydesk 转发层的 502：重试改成退避，开 PR。"
 REPORT = [
@@ -104,7 +99,7 @@ async def the_502_story(world: World) -> tuple[str, str, dict[str, Any]]:
         reply("", ("Bash", {"command": "echo retry 0ms"})),
         reply("", ("start_worker", {"brief": BRIEF, "worker": "cc"})),
         reply("找到原因了，在修。"),
-        reply("", ("AskUserQuestion", QUESTION)),
+        reply("", ("ask_owner", QUESTION)),
         reply("等主人定。"),
         reply("", ("post_to_chat", {"text": "修好了，已经上线，再有问题叫我。"})),
         reply("合了，已部署。"),

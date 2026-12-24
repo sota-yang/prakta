@@ -219,8 +219,8 @@ answers in their name, only when they asked for it in this conversation."""
 
 
 class BotTools(Extension):
-    """Offers them where they belong: in a Bot's own conversation, never to a
-    sub-agent and never with people other than the owner."""
+    """Offers them where they belong: in a Bot's own conversation, never with
+    people other than the owner."""
 
     name = "prakta_commands"
 

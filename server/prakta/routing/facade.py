@@ -1091,6 +1091,11 @@ class Routing(Facade):
         registered with the noeta host by the composition root."""
         return RoutingExtension(self)
 
+    @property
+    def has_channel(self) -> bool:
+        """Whether any chat outside Prakta is connected."""
+        return bool(self._channels)
+
     async def active_channels(self) -> Sequence[str]:
         """Channel ids with a registered sender (the web channel included)."""
         return sorted(self._channels)
@@ -1310,43 +1315,28 @@ class Routing(Facade):
         return last is not None and bool(last["mid_turn"])
 
     async def stop_turn(self, conversation_id: str) -> bool:
-        """Stop the turn a conversation's Bot is in and its sub-agents, and
-        wait for their end; the next message goes on from there. Says whether
-        anything was under way."""
+        """Stop the turn a conversation's Bot is in and wait for its end; the
+        next message goes on from there. Says whether it was in one."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
-            before = await store.last_delivery(conn, conversation_id)
         task_id = conv["current_task_id"]
-        if not task_id:
+        if not task_id or not await self._mid_turn(conv):
             return False
-        why = "stopped by the owner"
         async with asyncio.timeout(END_TIMEOUT):
-            in_turn = await self._mid_turn(conv)
-            if in_turn:
-                seen = (await self.noeta_host.task_row(task_id)).last_seq
-                await self.noeta_host.cancel(task_id, why, turn_only=True)
+            seen = (await self.noeta_host.task_row(task_id)).last_seq
+            await self.noeta_host.cancel(task_id, "stopped by the owner", turn_only=True)
             # Not by the state alone: a message that came meanwhile starts the
             # next turn at once. Nor by the events alone: the turn may have
             # written its last one just before.
-            while in_turn and await self._mid_turn(conv):
+            while await self._mid_turn(conv):
                 if any(map(_ends_turn, await self.noeta_host.events(task_id, seen))):
                     break
                 await asyncio.sleep(0.05)
-            if not await self.noeta_host.stop_sub_agents(task_id, why):
-                return in_turn
-            # Their ends woke the Bot; a turn not open yet does not hear a stop.
-            # One that a message came for meanwhile is not theirs, and goes on.
-            while await self._mid_turn(conv):
-                async with self.db.transaction() as conn:
-                    if await store.last_delivery(conn, conversation_id) != before:
-                        break
-                await self.noeta_host.cancel(task_id, why, turn_only=True)
-                await asyncio.sleep(0.1)
         return True
 
     async def _mid_turn(self, conv: store.Row) -> bool:
         """Whether the conversation's task is in a turn (running, about to
-        run, or parked on an approval, question or children)."""
+        run, or parked on an approval or a question)."""
         if not conv["current_task_id"]:
             return False
         row = await self.noeta_host.task_row(conv["current_task_id"])

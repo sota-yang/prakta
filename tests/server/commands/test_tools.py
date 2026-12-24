@@ -23,6 +23,10 @@ from .test_commands import in_group, project, until
 
 IN_MAIN_CHAT = {"start_task", "send_message", "check_progress", "stop_work"}
 IN_TASK = {"start_worker", "send_message", "check_progress", "stop_work", "hand_over"}
+#: What every Bot has everywhere.
+EVERYWHERE = {"Bash", "TaskStop", "Read", "Edit", "Write", "Skill", "WebFetch", "ask_owner"}
+#: And what the plugin of this world brings.
+PLUGINS_OWN = "demo_card_greet"
 THE_REST = "# The rest of Prakta"
 #: The commands behind each.
 BEHIND = {
@@ -33,7 +37,8 @@ BEHIND = {
     "stop_work": ("task stop", "worker stop"),
     "hand_over": ("output add",),
 }
-NOETAS = ("EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents")
+#: noeta's own that a Bot is neither offered nor told of.
+NOETAS = ("EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents", "AskUserQuestion")
 
 
 def _parts(request: Any) -> list[str]:
@@ -66,16 +71,16 @@ class Bot:
         return reply("ok")
 
     async def offered(self, heard: str) -> tuple[set[str], bool]:
-        """What the first turn that hears ``heard`` has of the commands' tools,
-        and whether it is told of the ``prakta`` command."""
+        """What the first turn that hears ``heard`` is offered beyond what is
+        there everywhere, and whether it is told of the ``prakta`` command."""
 
         async def there() -> Any:
             return next((r for r in self.model.requests if heard in _text(r)), None)
 
         request = await until(there)
-        return {t.name for t in request.tools} & (IN_MAIN_CHAT | IN_TASK), THE_REST in _text(
-            request
-        )
+        names = {t.name for t in request.tools}
+        assert names >= EVERYWHERE
+        return names - EVERYWHERE - {PLUGINS_OWN}, THE_REST in _text(request)
 
     async def results(self, conversation: str) -> list[tuple[str, bool]]:
         task = (await self.c.routing.conversation(conversation))["current_task_id"]
@@ -97,17 +102,12 @@ class Bot:
 
 async def test_each_kind_of_conversation_has_its_own(world: dict[str, Any]) -> None:
     bot, c = Bot(world), world["container"]
-    look = {"description": "look", "prompt": "ONLY LOOK", "subagent_type": "general-purpose"}
-
-    bot.does("IN A TASK", reply("", ("Agent", look)))
+    for channel in await c.routing.active_channels():
+        await c.routing.unregister_channel(channel)
     await c.routing.owner_message("IN THE CHAT", agent_id="main")
     assert await bot.offered("IN THE CHAT") == (IN_MAIN_CHAT, True)
     await c.tasks.open("IN A TASK", agent_id="main", title="t")
     assert await bot.offered("IN A TASK") == (IN_TASK, True)
-    # A sub-agent works for its Bot, which has them.
-    [seen] = await until(lambda: _sub_agents(bot))
-    assert not {t.name for t in seen.tools} & (IN_MAIN_CHAT | IN_TASK)
-    assert THE_REST not in _text(seen)
     takes = {
         c.name: {p.name for p in c.params if not p.typed_only}
         for noun in NOUNS.values()
@@ -116,30 +116,45 @@ async def test_each_kind_of_conversation_has_its_own(world: dict[str, Any]) -> N
     schemas = {t.name: t.input_schema for r in bot.model.requests for t in r.tools}
     for name, commands in BEHIND.items():
         assert set(schemas[name]["properties"]) == set().union(*(takes[c] for c in commands))
-    # What cuts across Prakta is named to them only as what a sub-agent lacks,
-    # and by noeta where it tells of sub-agents: its `Agent` tool and what that returns.
-    for request in bot.model.requests:
-        told = "\n".join(part for part in _parts(request) if "ToolResult(" not in part)
-        said = re.sub(r"\(Tools: All tools except [^)]*\)", "", told)
-        assert not [name for name in NOETAS if name in said]
-        assert not {t.name for t in request.tools} & set(NOETAS)
 
     # Beside a page the commands stand in what it is told there.
     setup = await c.routing.setup_conversation("plugin-demo_card", "Demo")
     await c.routing.owner_message("BESIDE A PAGE", conversation_id=setup["id"])
     assert await bot.offered("BESIDE A PAGE") == (set(), False)
 
-    # With other people it gets nothing that acts as the owner.
+    # A second Bot can be told something; a chat outside can be written to.
+    await c.agents.create_agent("cs", name="客服")
     await c.routing.register_channel("bot", Sender())
+    await c.routing.owner_message("WITH A CHANNEL", agent_id="cs")
+    assert await bot.offered("WITH A CHANNEL") == (
+        IN_MAIN_CHAT | {"tell_bot", "post_to_chat"},
+        True,
+    )
+    await c.tasks.open("ANOTHER TASK", agent_id="main", title="t")
+    assert await bot.offered("ANOTHER TASK") == (IN_TASK | {"tell_bot"}, True)
+
+    # With other people it gets nothing that acts as the owner.
     await c.routing.create_binding({"channel": "bot", "chat_id": "g1", "agent_id": "main"})
     await in_group(world, "g1", "IN A GROUP", called=True)
-    assert await bot.offered("IN A GROUP") == (set(), False)
+    assert await bot.offered("IN A GROUP") == ({"tell_bot", "post_to_chat", "ask_for_task"}, False)
+
+    for request in bot.model.requests:
+        assert not [name for name in NOETAS if name in _text(request)]
+        assert request.system[0].text.startswith("You are a Bot in Prakta")
 
 
-async def _sub_agents(bot: Bot) -> list[Any]:
-    return [
-        r for r in bot.model.requests if "ONLY LOOK" in _text(r) and "IN A TASK" not in _text(r)
-    ]
+async def test_a_call_to_a_tool_it_no_longer_has_is_answered(world: dict[str, Any]) -> None:
+    """A conversation from before keeps the calls in its history."""
+    bot, c = Bot(world), world["container"]
+    look = {"description": "look", "prompt": "look", "subagent_type": "general-purpose"}
+    bot.does("GO ON", reply("", ("Agent", look)), reply("ok"))
+    await c.routing.owner_message("GO ON", agent_id="main")
+
+    async def told() -> Any:
+        return await bot.results("dm-main")
+
+    [(said, failed)] = await until(told)
+    assert failed and "Not in Prakta" in said
 
 
 async def test_a_main_chat_hands_work_to_a_task(world: dict[str, Any]) -> None:

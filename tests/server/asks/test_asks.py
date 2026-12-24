@@ -18,17 +18,12 @@ from tests.server.session_world import World, running_world, start_host
 from tests.spec.contract import assert_matches
 
 QUESTION = {
-    "questions": [
-        {
-            "question": "合并 PR #41 并部署？",
-            "header": "部署",
-            "options": [
-                {"label": "合并并部署", "description": "合并后部署，relay 会断 20 秒"},
-                {"label": "先不合", "description": "分支留着"},
-            ],
-            "multiSelect": False,
-        }
-    ]
+    "question": "合并 PR #41 并部署？",
+    "header": "部署",
+    "options": [
+        {"label": "合并并部署", "description": "合并后部署，relay 会断 20 秒"},
+        {"label": "先不合", "description": "分支留着"},
+    ],
 }
 
 
@@ -61,7 +56,7 @@ def asked(ask_id: str, question: str, *labels: str) -> dict[str, Any]:
 
 
 async def test_three_sources_merge_and_every_answer_routes(world: World) -> None:
-    world.script("main", reply("", ("AskUserQuestion", QUESTION)), reply("好，合了。"))
+    world.script("main", reply("", ("ask_owner", QUESTION)), reply("好，合了。"))
     await start_host(world)
     await world.routing.owner_message("502 修好了就合吧", agent_id="main")
     await world.settle()

@@ -471,11 +471,10 @@ async def test_what_leads_to_a_question_is_read_with_it(world: World) -> None:
         "question": "用哪种？",
         "header": "做法",
         "options": [{"label": x, "description": x} for x in ("退避", "熔断")],
-        "multiSelect": False,
     }
     world.script(
         "cs",
-        reply("有两种做法。", ("AskUserQuestion", {"questions": [question]})),
+        reply("有两种做法。", ("ask_owner", question)),
         reply("等你选。"),
     )
     task_id = (await world.tasks.open("修 502", agent_id="cs"))["id"]
@@ -528,18 +527,11 @@ async def test_the_main_bot_goes_on_with_what_a_deleted_one_left(world: World) -
 
 async def test_a_task_that_waits(world: World) -> None:
     question = {
-        "questions": [
-            {
-                "question": "用哪个方案？",
-                "header": "方案",
-                "options": [{"label": "甲", "description": ""}, {"label": "乙", "description": ""}],
-                "multiSelect": False,
-            }
-        ]
+        "question": "用哪个方案？",
+        "header": "方案",
+        "options": [{"label": "甲", "description": ""}, {"label": "乙", "description": ""}],
     }
-    world.script(
-        "cs", reply("", ("AskUserQuestion", question)), reply("等你定。"), reply("按甲做完了。")
-    )
+    world.script("cs", reply("", ("ask_owner", question)), reply("等你定。"), reply("按甲做完了。"))
     task_id = (await world.tasks.open("改版", agent_id="cs"))["id"]
     await world.settle()
     [ask] = await world.asks.sync()

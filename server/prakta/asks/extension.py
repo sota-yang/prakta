@@ -3,29 +3,20 @@
 A call records a Prakta ask carrying the ask card's details (facts, an
 editable draft, the quoted message, a 查看变更 action opening a worker diff)
 and returns at once; the owner's answer arrives later in the conversation
-as a message (``Asks.answer``). noeta's own ``AskUserQuestion`` parks the
-whole task until answered, so a group chat would stop replying: its calls
-are rewritten to ``ask_owner`` before gating (noeta keeps the call id).
-
-Questions noeta parked anyway (a sub-agent without this extension, or one
-parked before the rewrite existed) still come from its pending tree. The
-pinned noeta renders only selected labels/typed text of such a resumed
-question and discards answer ``notes``, so :meth:`after_tool` appends the
-owner's draft (sent as the question's notes) to the result.
+as a message (``Asks.answer``). noeta's own ``AskUserQuestion`` would park the
+whole task until answered, so a group chat would stop replying: no Bot has it.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from noeta import Allow, Extension, Rewrite, ToolOutput, text_output
-from noeta.core.types import Text
+from noeta import Allow, Extension, ToolOutput, text_output
 
 if TYPE_CHECKING:
     from .facade import Asks
 
 ASK_OWNER_TOOL = "ask_owner"
-ASK_USER_TOOL = "AskUserQuestion"
 EXTENSION_NAME = "asks"
 
 _HEADER_MAX = 12
@@ -119,22 +110,6 @@ def input_schema() -> dict[str, Any]:
     }
 
 
-def from_questions(inp: Any) -> dict[str, Any]:
-    """``ask_owner`` input for an ``AskUserQuestion`` call: its questions in
-    one text, the first one's header and options."""
-    questions = [q for q in (inp or {}).get("questions") or [] if isinstance(q, dict)]
-    first = questions[0] if questions else {}
-    return {
-        "question": "\n\n".join(str(q.get("question") or "") for q in questions),
-        "header": str(first.get("header") or _DEFAULT_HEADER),
-        "options": [
-            {"label": str(o.get("label") or ""), "description": str(o.get("description") or "")}
-            for o in first.get("options") or []
-            if isinstance(o, dict)
-        ],
-    }
-
-
 class AskOwnerTool:
     """The model-facing ``ask_owner`` tool: records the ask and returns."""
 
@@ -194,7 +169,7 @@ class AskOwnerTool:
 
 
 class AsksExtension(Extension):
-    """Offers ``ask_owner`` and turns ``AskUserQuestion`` calls into it."""
+    """Offers ``ask_owner``."""
 
     name = EXTENSION_NAME
 
@@ -205,43 +180,5 @@ class AsksExtension(Extension):
         return list(self._tools)
 
     async def before_tool(self, view: Any, call: Any) -> Any:
-        name = getattr(call, "name", None)
-        if name == ASK_USER_TOOL and view.find_tool(ASK_OWNER_TOOL) is not None:
-            return Rewrite(name=ASK_OWNER_TOOL, input=from_questions(getattr(call, "input", None)))
-        if name == ASK_OWNER_TOOL:
-            # Asking the owner must never itself wait for the owner's approval.
-            return Allow(approve=True)
-        return None
-
-    async def after_tool(self, view: Any, call: Any, output: ToolOutput) -> ToolOutput:
-        # The resumed AskUserQuestion result renders only the chosen labels;
-        # noeta 1.2.6 drops answer notes in validation, so append the draft.
-        if getattr(call, "name", None) != ASK_USER_TOOL or output.park is not None:
-            return output
-        notes = _answer_notes(view, getattr(call, "id", None))
-        if not notes:
-            return output
-        return ToolOutput(
-            content=[*output.content, Text(text=f"notes: {notes}")],
-            is_error=output.is_error,
-            meta=dict(output.meta),
-        )
-
-
-def _answer_notes(view: Any, call_id: str | None) -> str:
-    if not call_id:
-        return ""
-    answer = view.state.answers.get(call_id)
-    data = getattr(answer, "data", None)
-    if not isinstance(data, dict):
-        return ""
-    answers = data.get("answers")
-    if not isinstance(answers, dict):
-        answers = data
-    for value in answers.values():
-        if not isinstance(value, dict):
-            continue
-        notes = value.get("notes")
-        if isinstance(notes, str) and notes.strip():
-            return notes
-    return ""
+        # Asking the owner must never itself wait for the owner's approval.
+        return Allow(approve=True) if getattr(call, "name", None) == ASK_OWNER_TOOL else None

@@ -132,7 +132,21 @@ DENY_RULES: tuple[str, ...] = (
 )
 
 
-#: Tools a read-only run is never offered. Plan mode alone is not enough: an
+#: Tools no run is offered: what outlives it or reaches past it. Nobody hears a
+#: schedule or a wake-up of an engine that ended, its folder is the branch it was
+#: given, and other sessions of the machine are not its business.
+NOT_IN_A_RUN = (
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "ScheduleWakeup",
+    "EnterWorktree",
+    "ExitWorktree",
+    "ListAgents",
+    "SendMessage",
+    "Workflow",
+)
+#: Nor these a read-only one. Plan mode alone is not enough: an
 #: approved ExitPlanMode leaves it, and the starting agent answers that ask.
 READ_ONLY_DISALLOWED = (
     "Edit",
@@ -161,8 +175,17 @@ READ_ONLY_PROMPT = (
 )
 
 
-def read_only_args() -> list[str]:
-    return ["--disallowedTools", ",".join(READ_ONLY_DISALLOWED)]
+def with_tools(extra_args: Sequence[str], *, read_only: bool) -> list[str]:
+    """``extra_args`` with the tools a run is not offered, in place of the list
+    an older state carries."""
+    kept, args = [], iter(extra_args)
+    for arg in args:
+        if arg == "--disallowedTools":
+            next(args, None)
+        else:
+            kept.append(arg)
+    denied = (*NOT_IN_A_RUN, *(READ_ONLY_DISALLOWED if read_only else ()))
+    return [*kept, "--disallowedTools", ",".join(denied)]
 
 
 def with_settings(extra_args: Sequence[str], *, confined: bool = False) -> list[str]:
@@ -384,9 +407,7 @@ class NoetaWorker(Worker):
         confined: bool,
         resume: str | None,
     ) -> StreamSpec:
-        args = self.extra_args()
-        if read_only:
-            args += read_only_args()
+        args = with_tools(self.extra_args(), read_only=read_only)
         if confined:
             args += ["--append-system-prompt", READ_ONLY_PROMPT]
         mode = "default" if confined else "plan"
@@ -449,8 +470,7 @@ class NoetaWorker(Worker):
         replayed = [str(a) for a in launch.get("extra_args") or []]
         planning = launch.get("permission_mode") == "plan"
         read_only = planning or bool(launch.get("read_only"))
-        if read_only and "--disallowedTools" not in replayed:
-            replayed += read_only_args()
+        replayed = with_tools(replayed, read_only=read_only)
         spec = StreamSpec(
             argv=self.command(),
             cwd=str(launch.get("cwd") or ""),

@@ -7,7 +7,6 @@ from .building import (
     conversation_of,
     is_outsider,
     plugin_entries,
-    subagent_entries,
 )
 from .facade import NoetaHost
 from .values import (
@@ -45,5 +44,4 @@ __all__ = [
     "conversation_of",
     "is_outsider",
     "plugin_entries",
-    "subagent_entries",
 ]

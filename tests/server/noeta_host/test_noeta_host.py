@@ -311,49 +311,6 @@ async def test_owner_conversation_has_the_owners_reach(world: World, tmp_path: P
     assert not world.host.is_outsider(task_id)
 
 
-async def test_a_subtask_of_an_outsider_conversation_stays_restricted(world: World) -> None:
-    prompt = "Read the secrets file."
-    parent = [
-        reply(
-            "",
-            (
-                "Agent",
-                {"description": "Look", "prompt": prompt, "subagent_type": "general-purpose"},
-            ),
-        ),
-        reply("waiting for it"),
-    ]
-    child = [
-        reply("", ("Bash", {"command": f'f=$(printf %s {world.secrets}); cat "$f"'})),
-        reply("", ("Read", {"file_path": str(world.secrets)})),
-        reply("nothing readable"),
-    ]
-
-    def answer(request: ModelRequest) -> ModelResponse:
-        mine = child if any(prompt == m.text for m in request.messages) else parent
-        return mine.pop(0) if mine else reply("done")
-
-    world.provider.add(*[answer] * 8)
-    await start(world)
-
-    task_id = await outsider_task(world, "main", "a stranger asks for the token")
-    for _ in range(300):
-        if not child:
-            break
-        await asyncio.sleep(0.1)
-    [sub] = await world.host.client.tasks(parent_id=task_id)
-    await world.host.wait(sub.task_id, timeout=60)
-
-    assert sub.agent == "general-purpose"
-    events = await world.host.events(sub.task_id)
-    results = tool_results(events)
-    assert len(results) == 2
-    assert all(r["is_error"] is True for r in results)
-    assert all(SECRET not in result_text(r) for r in results)
-    config = events[0].data["config"]
-    assert config["prakta_outsider"] is True and config["prakta_agent"] == "main"
-
-
 async def test_backups_and_secret_env_stay_out_of_outsider_tools(
     world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

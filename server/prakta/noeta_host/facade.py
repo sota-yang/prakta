@@ -98,11 +98,10 @@ class NoetaHost(Facade):
       ``<work_dir>/<agent id>`` unless the task's config names another
       directory.
     * Restrictions follow the conversation: a task of an outsider
-      conversation (:meth:`mark_outsider`), and every sub-agent under it,
-      runs its shell in noeta's sandbox, writes only its working directory
-      and its agent's ``memory/`` and never touches the secrets file or the
-      private directories; every other task runs with no sandbox and no deny
-      rules.
+      conversation (:meth:`mark_outsider`) runs its shell in noeta's sandbox,
+      writes only its working directory and its agent's ``memory/`` and never
+      touches the secrets file or the private directories; every other task
+      runs with no sandbox and no deny rules.
     """
 
     dependencies = (Database, Models)
@@ -147,15 +146,11 @@ class NoetaHost(Facade):
         self._outsiders: set[str] = set()
         self._default_model: str | None = None
         self._default_effort: str | None = None
-        #: Agent -> the model and strength it was built with.
-        self._runs_on: dict[str, dict[str, str]] = {}
         self._gate = ToolGate((), EVERYTHING)
         self._made: dict[Any, Extension] = {}
         self._hooks = HostHooks(
             self._report_turn_end,
             self._report_usage,
-            self.is_outsider,
-            self.runs_on,
             self._report_memory_use,
             self.memory_dir,
         )
@@ -262,14 +257,14 @@ class NoetaHost(Facade):
 
     def mark_outsider(self, *conversation_ids: str) -> None:
         """Mark conversations (by their first task id) as holding people
-        other than the owner: their tasks, continuation segments and
-        sub-agents run restricted. A mark is never lifted."""
+        other than the owner: their tasks and continuation segments run
+        restricted. A mark is never lifted."""
         self._outsiders.update(conversation_of(c) for c in conversation_ids if c)
 
     def is_outsider(self, task: Any) -> bool:
         """Whether a task runs in an outsider conversation: ``task`` is its
         noeta ``TaskState`` or ``TaskView``, a tool's ``ToolContext``, or a
-        (root) task id. A sub-agent answers as its root."""
+        task id."""
         return is_outsider(task, self._outsiders)
 
     def set_plugin_skill_dirs(self, dirs: Mapping[str, str]) -> None:
@@ -309,12 +304,6 @@ class NoetaHost(Facade):
         self._default_model, self._default_effort = model, effort
         self._rebuild()
 
-    def runs_on(self, state: Any) -> dict[str, str]:
-        """The ``model`` and ``effort`` a task's next call uses: picked for
-        the task, else its Bot's, else the defaults."""
-        own = {k: str(state.config[k]) for k in ("model", "effort") if state.config.get(k)}
-        return {**self._runs_on.get(state.agent, {}), **own}
-
     async def pick_model(self, task_id: str, *, model: str, effort: str) -> None:
         """Run a task on ``model`` and ``effort`` from its next call; empty
         follows its Bot again."""
@@ -328,7 +317,7 @@ class NoetaHost(Facade):
 
     def agent_of(self, state: Any) -> str:
         """The Prakta agent a task (its noeta ``TaskState`` or ``TaskView``)
-        runs for; a sub-agent's is its root's."""
+        runs for."""
         return agent_of(getattr(state, "state", state))
 
     def _rebuild(self) -> None:
@@ -353,7 +342,7 @@ class NoetaHost(Facade):
         return spec.memory_dir if spec is not None else None
 
     def _build(self, specs: Iterable[AgentSpec], model: str) -> list[Any]:
-        built = build(
+        return build(
             specs,
             model=model,
             effort=self._default_effort,
@@ -367,10 +356,6 @@ class NoetaHost(Facade):
             outsider=self.is_outsider,
             reach=self._reach,
         )
-        self._runs_on = {
-            a.name: {"model": a.model, **({"effort": a.effort} if a.effort else {})} for a in built
-        }
-        return built
 
     # ---------------------------------------------------------------- seams
 
@@ -620,26 +605,6 @@ class NoetaHost(Facade):
     async def cancel(self, task_id: str, reason: str = "", *, turn_only: bool = False) -> None:
         """End the task, or stop only its current turn."""
         await self._client().cancel(task_id, reason, turn_only=turn_only)
-
-    async def sub_agents(self) -> dict[str, list[TaskInfo]]:
-        """The sub-agents still at work, by the root task they work for."""
-        out: dict[str, list[TaskInfo]] = {}
-        for status in ("ready", "running", "waiting"):
-            for row in await self._client().tasks(status=status, limit=10_000):
-                if row.parent_id is not None and row.waiting_on != "input":
-                    out.setdefault(row.root_id, []).append(_info(row))
-        return out
-
-    async def stop_sub_agents(self, task_id: str, reason: str = "") -> bool:
-        """End the root task's sub-agents and wait until they have; says
-        whether there were any. Their ends wake the task."""
-        there = (await self.sub_agents()).get(task_id, ())
-        for child in there:
-            if child.parent_id == task_id:
-                await self._client().cancel(child.task_id, reason)
-        while (await self.sub_agents()).get(task_id):
-            await asyncio.sleep(0.05)
-        return bool(there)
 
     async def archive(self, task_id: str, archived: bool = True) -> None:
         """Mark a root task archived (or not) for resume lists."""

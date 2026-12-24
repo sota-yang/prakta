@@ -100,8 +100,6 @@ class _Context:
     worker_names: dict[str, tuple[str, str]]
     branch_bases: dict[str, str]
     open_asks: list[dict[str, Any]]
-    #: How many sub-agents are at work for a noeta task.
-    helpers: dict[str, int]
     #: ``session_reads`` rows; ``"*"`` is the cutoff for sessions without one.
     reads: dict[str, datetime | None]
 
@@ -246,15 +244,8 @@ class Sessions(Facade):
             worker_names=await self._worker_names(),
             branch_bases=branch_bases,
             open_asks=await self.asks.list_open(),
-            helpers=await self._helpers(),
             reads=await self._reads(),
         )
-
-    async def _helpers(self) -> dict[str, int]:
-        try:
-            return {t: len(rows) for t, rows in (await self.noeta_host.sub_agents()).items()}
-        except RuntimeError:  # the host is not started
-            return {}
 
     async def _reads(self) -> dict[str, datetime | None]:
         async with self.db.transaction() as conn:
@@ -368,10 +359,9 @@ class Sessions(Facade):
         now = None
         if open_asks or (row is not None and _waits_on_person(row)):
             status = "waiting"
-        elif row is not None and (_busy(row) or ctx.helpers.get(row.task_id)):
+        elif row is not None and _busy(row):
             status = "running"
-            helpers = 0 if _busy(row) else ctx.helpers[row.task_id]
-            now = f"等待 {helpers} 个子 Agent" if helpers else await self._conversation_now(conv)
+            now = await self._conversation_now(conv)
         else:
             status = "idle"
         first = causes[0] if causes else None
@@ -932,7 +922,7 @@ class Sessions(Facade):
             actor=self._agent_actor(ctx, str(conv["agent_id"])),
             title=title,
             subtitle=place.get("chat_title") if place["kind"] == "chat" else None,
-            busy=row is not None and (_busy(row) or bool(ctx.helpers.get(row.task_id))),
+            busy=row is not None and _busy(row),
             last_at=_epoch(row.updated_at) if row is not None else None,
             is_group=group,
         )
@@ -1382,9 +1372,9 @@ class Sessions(Facade):
             async for event in self.noeta_host.watch(task_id, row.last_seq):
                 self._mark(session_id)
                 on = event.data.get("on") if event.type == "Waiting" else None
-                if on in ("approval", "question", "children"):
+                if on in ("approval", "question"):
                     await self.asks.sync_noeta_tree(task_id)
-                if event.type == "TaskEnded" or (on == "input" and not await self._waits(task_id)):
+                if event.type == "TaskEnded" or on == "input":
                     break
             await self.things.refresh(session_id, "conversation")
         except (KeyError, RuntimeError):
@@ -1394,13 +1384,6 @@ class Sessions(Facade):
         finally:
             self._watchers.pop(session_id, None)
             self._mark(session_id)
-
-    async def _waits(self, task_id: str) -> bool:
-        """Whether an idle task goes on by itself: a sub-agent wakes it."""
-        if (await self._helpers()).get(task_id):
-            return True
-        row = await self._task(task_id)
-        return row is not None and _busy(row)
 
     async def _run_bridge(self) -> None:
         rounds = 0

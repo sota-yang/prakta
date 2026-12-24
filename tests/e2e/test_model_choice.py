@@ -121,19 +121,6 @@ async def test_setting_then_bot_then_task(web: Web) -> None:
     assert await web.shown(chat) == ("big", "high", False)
 
 
-async def test_a_sub_agent_runs_on_the_choice_of_its_task(web: Web) -> None:
-    delegate = {"description": "look", "prompt": "go", "subagent_type": "general-purpose"}
-    web.model.steps.append(reply("", ("Agent", delegate)))
-    r = await web.http.post(
-        "/api/tasks", json={"title": "it", "prompt": "do it", "model": "big", "effort": "max"}
-    )
-    assert r.status_code < 300, r.text
-    assert [await web.sent(i) for i in range(3)] == [("big", "max")] * 3
-    offered = [{t.name for t in r.tools} for r in web.model.requests if r.tools]
-    # A sub-agent starts none of its own.
-    assert {"Agent" in names for names in offered[:3]} == {True, False}
-
-
 async def test_an_unknown_model_or_strength_is_refused(web: Web) -> None:
     chat = await main_chat(web)
     for choice in ({"model": "nowhere"}, {"effort": "turbo"}, {"effort": "ultra"}):
