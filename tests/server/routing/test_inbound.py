@@ -416,6 +416,8 @@ class Pictures(FakeChannel):
         self.fetched.append(file.id)
         if file.id == "gone":
             raise RuntimeError("withdrawn")
+        if file.id == "slow":
+            await asyncio.Event().wait()
         return file.id.encode()
 
 
@@ -450,3 +452,26 @@ async def test_files_are_kept_and_named_only_where_a_bot_answers(
     # People see its name.
     log = [line["text"] for line in await world.routing.chat_log(conv["id"]) if not line["bot"]]
     assert log[-1] == f"@bot what is this\n{kept.name[9:]}"
+
+
+async def test_a_stop_while_a_file_is_fetched_loses_no_message(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRAKTA_HOME", str(tmp_path))
+    channel = Pictures()
+    await world.routing.register_channel("bot", channel)
+    await _bind_group(world)
+    asked = world.msg(
+        "@bot read this", "s1", mentions_bot=True, files=(InboundFile("slow", "plan.pdf"),)
+    )
+    coming = asyncio.create_task(world.routing.inbound(asked))
+    async with asyncio.timeout(5):
+        while not channel.fetched:
+            await asyncio.sleep(0.01)
+    coming.cancel()
+    await asyncio.gather(coming, return_exceptions=True)
+    assert world.noeta.sends == []
+
+    assert await world.routing.recover_inbound() == 1
+    [(_, told, *_)] = world.noeta.sends
+    assert "read this\n[plan.pdf could not be fetched]" in told

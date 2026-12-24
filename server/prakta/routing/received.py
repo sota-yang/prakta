@@ -14,12 +14,20 @@ from prakta_sdk import Channel, InboundFile, InboundMessage
 
 log = logging.getLogger(__name__)
 
-#: For all files of one message.
-FETCH_TIMEOUT = 60.0
+#: For all files of one message. What is said next in its chat waits as long,
+#: as it may be about them.
+FETCH_TIMEOUT = 30.0
 #: Files kept of one conversation; the oldest go first, the chat still has them.
 KEPT = 200
 _NOT_IN_A_NAME = re.compile(r"[\x00-\x1f/\\\[\]]+")
 _LINE = re.compile(r"\[received file: [^\]\n]*/[0-9a-f]{8}-(?P<name>[^/\]\n]+)\]")
+
+
+def before_files(msg: InboundMessage, channel: object, text: str) -> str:
+    """:func:`with_files` as it stays when nobody gets round to fetching."""
+    if not isinstance(channel, Channel):
+        return text
+    return "\n".join([text, *(_missed(_name(file)) for file in msg.files)])
 
 
 async def with_files(conversation_id: str, msg: InboundMessage, channel: object, text: str) -> str:
@@ -39,21 +47,31 @@ async def with_files(conversation_id: str, msg: InboundMessage, channel: object,
 
 
 async def _received(folder: Path, msg: InboundMessage, channel: Channel, file: InboundFile) -> str:
-    name = _NOT_IN_A_NAME.sub("_", file.name).strip()[-80:] or "file"
+    name = _name(file)
     path = folder / f"{hashlib.sha256(file.id.encode()).hexdigest()[:8]}-{name}"
     try:
         if not path.exists():
             await asyncio.to_thread(_keep, path, await channel.fetch(msg, file))
     except Exception as exc:  # noqa: BLE001 -- the message matters more than its file
         log.warning("%s: file of %s not fetched: %s", msg.channel, msg.message_id, exc)
-        return f"[{name} could not be fetched]"
+        return _missed(name)
     return f"[received file: {path}]"
+
+
+def _name(file: InboundFile) -> str:
+    return _NOT_IN_A_NAME.sub("_", file.name).strip()[-80:] or "file"
+
+
+def _missed(name: str) -> str:
+    return f"[{name} could not be fetched]"
 
 
 def _keep(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path.write_bytes(content)
-    path.chmod(0o600)
+    part = path.with_name(f".{path.name}")
+    part.write_bytes(content)
+    part.chmod(0o600)
+    part.replace(path)
     files = sorted(path.parent.iterdir(), key=lambda p: p.stat().st_mtime)
     for old in files[:-KEPT]:
         old.unlink(missing_ok=True)

@@ -542,6 +542,13 @@ async def find_message(
     )
 
 
+async def set_message(conn: AsyncConnection[Any], seq: int, *, text: str, status: str) -> None:
+    await conn.execute(
+        "UPDATE prakta.routing_messages SET text = %s, status = %s WHERE seq = %s",
+        (text, status, seq),
+    )
+
+
 async def mark_messages(
     conn: AsyncConnection[Any], seqs: Sequence[int], status: str, delivery_id: int | None
 ) -> None:

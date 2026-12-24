@@ -36,7 +36,7 @@ from prakta_sdk import CallbackResult, InboundMessage, OutboundMessage
 from . import framing, store
 from .extension import CONVERSATION_KEY, PLACE_KEY, RoutingExtension
 from .framing import ChatLine
-from .received import with_files, without_places
+from .received import before_files, with_files, without_places
 from .values import (
     BACKGROUND_CAP,
     FALLBACK_AGENT,
@@ -537,8 +537,7 @@ class Routing(Facade):
             waking = route.place_kind == "owner_dm" or route.wakes
             mid_turn = not waking and await self._mid_turn(conv)
             channel = self._channels.get(msg.channel)
-            text = await with_files(conv["id"], msg, channel and channel.sender, route.text)
-            route = replace(route, text=text)
+            sender = channel and channel.sender
             # A row that will be delivered commits as ``delivering`` in its first
             # write: if the process dies right after intake, startup recovery or
             # the provider's redelivery must still find it, not a buffered repeat.
@@ -553,7 +552,7 @@ class Routing(Facade):
                         "sender_id": msg.sender_id,
                         "sender_name": msg.sender_name,
                         "is_owner": msg.is_owner,
-                        "text": route.text,
+                        "text": before_files(msg, sender, route.text),
                         "reply_to_id": msg.reply_to_id,
                         "quoted_text": msg.quoted_text,
                         "topic_id": msg.topic_id,
@@ -569,6 +568,14 @@ class Routing(Facade):
                     await self._recover_stored_locked(first)
                 log.info("routing: repeated %s message %s dropped", msg.channel, msg.message_id)
                 return False
+            if msg.files:
+                text = await with_files(conv["id"], msg, sender, route.text)
+                # The turn it came into may have ended meanwhile.
+                mid_turn = not waking and await self._mid_turn(conv)
+                status = "delivering" if waking or mid_turn else "buffered"
+                async with self.db.transaction() as conn:
+                    await store.set_message(conn, stored["seq"], text=text, status=status)
+                route, stored = replace(route, text=text), {**stored, "text": text}
             if route.place_kind == "owner_dm":
                 await self._deliver_owner_dm(conv, msg, route, stored)
             elif route.wakes:
