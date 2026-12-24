@@ -1678,7 +1678,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `outputs`, `memories`, `plugins`, `schedules`, `bindings`, `machines`, `projects`, `chats`, `thing:<id>`, `terminal:<id>`.
+         * One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`; server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`, `tasks`, `outputs`, `memories`, `plugins`, `setup`, `schedules`, `bindings`, `machines`, `projects`, `chats`, `thing:<id>`, `terminal:<id>`.
          *     Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}` → `{"op":"pong"}`.
          *     Data frames: `{"topic":"asks","op":"snapshot|upsert|append|remove","data":...}`.
          *     Terminal on `terminal:<sessionId>` (worker sessions on a branch only): subscribing opens a shell in the branch worktree on its machine, or re-attaches to the open one and replays its kept scrollback after `open`. Client `{"op":"input","topic":...,"data":"..."}`, `{"op":"resize","topic":...,"cols":120,"rows":30}`; server `{"op":"open",...}`, `{"op":"output","data":"..."}`, `{"op":"exit","code":0}`. Unsubscribing leaves the shell running; one nobody watches is closed after a while.
@@ -3916,7 +3916,12 @@ export interface components {
         /** @description The `data` payload of a `LiveDataFrame`, shaped by the frame's `topic` prefix and `op`. The union is intentionally loose: a frame validates when its data matches any topic shape. */
         LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["ThingTrace"] | components["schemas"]["Thing"] | components["schemas"]["Task"] | components["schemas"]["LiveTasksSnapshot"] | components["schemas"]["Output"] | {
             items: components["schemas"]["Plugin"][];
-        } | components["schemas"]["Machine"][] | components["schemas"]["Project"][];
+        } | components["schemas"]["LiveSetupChanged"] | components["schemas"]["Machine"][] | components["schemas"]["Project"][];
+        /** @description An `upsert` on `setup`. This thing has a new or undone change; fetch `getSetup` and the thing again. */
+        LiveSetupChanged: {
+            kind: components["schemas"]["SetupKind"];
+            subject_id: string;
+        };
         LiveSessionUpsert: {
             session: components["schemas"]["Session"];
         };

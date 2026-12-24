@@ -73,7 +73,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
     if session.get("workspace_gone"):
         raise ProjectError(
             "workspace_gone",
-            "这段对话的工作区已经删除或分离，不能再读取文件、改动或合并",
+            "该对话的工作区已删除或分离，无法读取文件、查看变更或合并",
             {"session_id": session_id, "workspace_gone": True},
         )
     branch_id = session.get("branch_id")
@@ -94,7 +94,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
             if not cwd:
                 raise ProjectError(
                     "workspace_gone",
-                    "这段对话没有可核对的工作目录，不能重新绑定到同名分支",
+                    "该对话没有可核对的工作目录，无法重新绑定到同名分支",
                     {"session_id": session_id, "workspace_gone": True},
                 )
             branch_id = f"{session['project_id']}/{session['branch']}"
@@ -105,7 +105,7 @@ async def worker_branch(api: Api, session_id: str) -> dict[str, Any]:
             ):
                 raise ProjectError(
                     "workspace_gone",
-                    "这段对话原来的工作区已经删除；同名新分支不是它的工作区",
+                    "该对话原来的工作区已删除；同名的新分支不是它的工作区",
                     {"session_id": session_id, "workspace_gone": True},
                 )
             return branch

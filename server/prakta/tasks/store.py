@@ -15,6 +15,8 @@ Conn = AsyncConnection[Any]
 
 #: Seen: nothing new since the owner last looked.
 _SEEN = "(state <> 'done' OR COALESCE(seen_at >= changed_at, FALSE))"
+#: Under way, pinned, or done lately.
+_FOLLOWING = "(pinned OR state <> 'done' OR done_at > now() - interval '7 days')"
 _TASKS = f"SELECT *, {_SEEN} AS seen FROM prakta.tasks"
 
 
@@ -57,6 +59,8 @@ async def set_state(
         conn,
         "UPDATE prakta.tasks SET state = %(state)s, result = %(result)s, done_at = %(done_at)s,"
         " changed_at = CASE WHEN state = %(state)s THEN changed_at ELSE now() END,"
+        " started_at = CASE WHEN state = 'done' AND %(state)s <> 'done'"
+        " THEN now() ELSE started_at END,"
         " archived_at = CASE WHEN state = 'done' AND %(state)s <> 'done'"
         " THEN NULL ELSE archived_at END"
         " WHERE id = %(id)s AND (state, result, done_at)"
@@ -112,7 +116,7 @@ async def find(
         where.append("state = ANY(%(states)s)")
         params["states"] = list(states)
     if following:
-        where.append(f"(pinned OR state <> 'done' OR NOT {_SEEN})")
+        where.append(_FOLLOWING)
     if agent_id:
         where.append("agent_id = %(agent_id)s")
         params["agent_id"] = agent_id
@@ -127,10 +131,10 @@ async def find(
         escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         params[f"word{index}"] = f"%{escaped}%"
     if before is not None:
-        where.append("(changed_at, id) < (%(before)s, %(before_id)s)")
+        where.append("(started_at, id) < (%(before)s, %(before_id)s)")
         params["before"], params["before_id"] = before
     return await _rows(
         conn,
-        f"{_TASKS} WHERE {' AND '.join(where)} ORDER BY changed_at DESC, id DESC LIMIT %(limit)s",
+        f"{_TASKS} WHERE {' AND '.join(where)} ORDER BY started_at DESC, id DESC LIMIT %(limit)s",
         params,
     )

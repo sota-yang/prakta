@@ -1,7 +1,7 @@
 """``ask_owner``: an agent asks the owner and carries on.
 
 A call records a Prakta ask carrying the ask card's details (facts, an
-editable draft, the quoted message, a 看改动 action opening a worker diff)
+editable draft, the quoted message, a 查看变更 action opening a worker diff)
 and returns at once; the owner's answer arrives later in the conversation
 as a message (``Asks.answer``). noeta's own ``AskUserQuestion`` parks the
 whole task until answered, so a group chat would stop replying: its calls
@@ -47,6 +47,7 @@ def input_schema() -> dict[str, Any]:
                 "type": "array",
                 "minItems": 2,
                 "maxItems": 4,
+                "description": "Give them unless `fields` is what you ask for.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -85,12 +86,30 @@ def input_schema() -> dict[str, Any]:
                 },
                 "required": ["from", "text"],
             },
+            "fields": {
+                "type": "object",
+                "description": (
+                    "Settings and secrets of one plugin the owner should fill in. The card shows "
+                    "those fields instead of options; what they type is saved with the plugin, "
+                    "and you only hear that it is there. The way to ask for a key."
+                ),
+                "properties": {
+                    "plugin_id": {"type": "string"},
+                    "keys": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "string"},
+                        "description": "Their keys, as `plugin show` prints them.",
+                    },
+                },
+                "required": ["plugin_id", "keys"],
+            },
             "diff_session": {
                 "type": "string",
-                "description": "A worker session id; adds a 看改动 action opening its diff.",
+                "description": "A worker session id; adds a 查看变更 action opening its diff.",
             },
         },
-        "required": ["question", "options"],
+        "required": ["question"],
     }
 
 
@@ -119,7 +138,7 @@ class AskOwnerTool:
         "and this returns at once; the answer arrives later in this conversation as a "
         "message starting with 主人回答了. Carry on meanwhile (in a chat, say you are waiting "
         "for confirmation) and don't ask again. The card can carry facts, an editable draft "
-        "answer, the quoted message the question answers, and a 看改动 action opening a "
+        "answer, the quoted message the question answers, and a 查看变更 action opening a "
         "worker session's diff."
     )
     input_schema: ClassVar[dict[str, Any]] = input_schema()
@@ -129,9 +148,17 @@ class AskOwnerTool:
     def __init__(self, asks: Asks) -> None:
         self._asks = asks
 
+    def _fields(self, given: Any) -> dict[str, Any] | None:
+        if not isinstance(given, dict):
+            return None
+        plugin, keys = str(given.get("plugin_id") or ""), given.get("keys")
+        wanted = [str(key) for key in keys] if isinstance(keys, list) else []
+        return {"plugin_id": plugin, "keys": self._asks.check_fields(plugin, wanted)}
+
     async def run(self, input: dict[str, Any], ctx: Any) -> ToolOutput:
         diff_session = str(input.get("diff_session") or "")
         try:
+            fields = self._fields(input.get("fields"))
             await self._asks.ask_owner(
                 task_id=ctx.task_id,
                 root_id=getattr(ctx, "root_id", "") or ctx.task_id,
@@ -143,11 +170,12 @@ class AskOwnerTool:
                 draft=str(input.get("draft") or ""),
                 quote=input.get("quote") if isinstance(input.get("quote"), dict) else None,
                 extra_actions=[
-                    {"label": "看改动", "open_pane": {"tab": "diff", "session_id": diff_session}}
+                    {"label": "查看变更", "open_pane": {"tab": "diff", "session_id": diff_session}}
                 ]
                 if diff_session
                 else [],
                 urgent=input.get("urgent") is True,
+                fields=fields,
             )
         except (LookupError, ValueError) as exc:
             return text_output(f"Not asked: {exc}", is_error=True)

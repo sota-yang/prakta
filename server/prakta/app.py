@@ -54,6 +54,7 @@ from prakta.projects import Projects
 from prakta.routing import Routing
 from prakta.schedules import Schedules
 from prakta.sessions import Sessions
+from prakta.setup import Setup, SetupExtension
 from prakta.tasks import OPEN_TASK, Tasks, TaskTools
 from prakta.things import Things
 from prakta.usage import Usage
@@ -82,6 +83,7 @@ class Container:
     asks: Asks
     routing: Routing
     schedules: Schedules
+    setup: Setup
     usage: Usage
     plugins: Plugins
     noeta_host: NoetaHost
@@ -232,6 +234,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     )
     tasks = Tasks(db, live, routing, things, sessions, outputs, projects)
     schedules = Schedules(db, routing, plugins, tasks, live=live)
+    setup = Setup(db, live, agents, plugins, things, routing, schedules)
     ops = Ops(db, auth, config=config)
 
     # Runtime seams: noeta loads the agent-tool extensions owned by blocks
@@ -242,6 +245,9 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     noeta_host.register_extension(routing.agent_tools_extension)
     noeta_host.register_extension(asks.agent_tools_extension)
     noeta_host.register_turn_end(agents.on_turn_end)
+    # After the agents block has the files the Bot changed.
+    noeta_host.register_turn_end(setup.on_turn_end)
+    noeta_host.register_extension(SetupExtension)
 
     async def _no_longer_fallback(agent_id: str) -> None:
         # Before the others: they hand over to the fallback agent.
@@ -266,6 +272,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     # the block that owns it.
     agents.register_file_change_requester(asks.create_agent_file_change_ask)
     asks.clock = lambda: datetime.now(usage.tz)
+    asks.check_fields = plugins.field_keys
 
     async def _apply_file_change(spec: dict[str, Any]) -> None:
         path = str(spec.get("path") or "")
@@ -341,6 +348,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     prakta_sdk.set_host(routing)
     plugins.set_machine_provider(machines.main_handle)
     plugins.set_bot_list(memories.bots)
+    plugins.set_model_list(models.connected)
 
     async def _main_machine_names() -> set[str]:
         return {
@@ -438,6 +446,8 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
 
     models.register_sources(_model_sources)
     models.on_change(_apply_default_model)
+    # An engine may offer Prakta's own models.
+    models.on_change(_refresh_workers)
     plugins.on_change(_refresh_skill_dirs)
     plugins.on_change(_refresh_mcp_servers)
     plugins.on_change(noeta_host.reach_changed)
@@ -466,6 +476,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         asks=asks,
         things=things,
         schedules=schedules,
+        setup=setup,
         usage=usage,
         models=models,
         plugins=plugins,
@@ -492,6 +503,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         asks=asks,
         routing=routing,
         schedules=schedules,
+        setup=setup,
         usage=usage,
         plugins=plugins,
         noeta_host=noeta_host,

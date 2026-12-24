@@ -38,6 +38,8 @@ class Loaded:
 
     name: str
     items: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: The manifest's ``setup.check``.
+    check: Any = None
     modules: tuple[str, ...] = ()
     path_entry: str = ""
 
@@ -103,6 +105,41 @@ def _make(kind: str, obj: Any, made: Made) -> Any:
     return instance
 
 
+def _check(found: Found) -> Any:
+    target = mf.check_target(found.manifest)
+    if not target:
+        return None
+    try:
+        check = _import(found, Contribution(kind="check", target=target))
+    except LoadError:
+        raise
+    except Exception as exc:
+        raise LoadError(f"setup.check {target}: {type(exc).__name__}: {exc}") from exc
+    if not inspect.iscoroutinefunction(check):
+        raise LoadError(f"setup.check {target} does not name an async function")
+    return check
+
+
+async def run_check(loaded: Loaded, context: prakta_sdk.PluginContext) -> prakta_sdk.Check:
+    """Whether the plugin works as it is set up: what its ``setup.check``
+    says, else its engine on the main machine. One with neither needs nothing."""
+    if loaded.check is not None:
+        result = await loaded.check(context)
+        if not isinstance(result, prakta_sdk.Check):
+            raise TypeError(f"setup.check returned {type(result).__name__}, not a Check")
+        return result
+    for engine in loaded.get("workers").values():
+        if context.machine is None:
+            return prakta_sdk.Check(ok=False, text="主机器离线")
+        state = await engine.check(context.machine)
+        return prakta_sdk.Check(
+            ok=state.installed and state.logged_in,
+            text=state.detail or ("" if state.installed else "未安装"),
+            account=str(state.extra.get("account") or ""),
+        )
+    return prakta_sdk.Check(ok=True)
+
+
 def _item_name(item: Contribution, made: Any, obj: Any) -> str:
     if item.name:
         return item.name
@@ -149,6 +186,7 @@ def load(found: Found, made: Made | None = None) -> Loaded:
                 ) from exc
             name = _item_name(item, instance, obj)
             loaded.items.setdefault(item.kind, {})[name] = instance
+        loaded.check = _check(found)
     except LoadError:
         loaded.modules = _own_modules(found, before)
         unload(loaded)
@@ -178,6 +216,7 @@ def unload(loaded: Loaded) -> None:
         sys.path.remove(loaded.path_entry)
     importlib.invalidate_caches()
     loaded.items.clear()
+    loaded.check = None
 
 
 class ChannelRunner(NoetaChannel):

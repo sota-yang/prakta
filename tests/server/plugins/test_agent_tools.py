@@ -123,7 +123,7 @@ async def test_an_ask_first_action_runs_once_after_the_owner_agrees(
     failed = await actions.apply(
         {**ask["spec"], "run_id": "other", "values": {"to": "nobody", "text": ""}}
     )
-    assert "没做成" in failed and "no such chat" in failed
+    assert "执行失败" in failed and "no such chat" in failed
 
 
 async def test_an_allowed_action_runs_at_once(

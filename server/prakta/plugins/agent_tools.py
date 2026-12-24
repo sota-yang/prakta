@@ -188,7 +188,7 @@ class PluginActions(Extension):
                 for key, value in values.items()
                 if value not in (None, "", [])
             ],
-            refusal=f"主人没同意「{action.title}」。",
+            refusal=f"主人拒绝了「{action.title}」。",
             task_id=ctx.task_id,
             root_task_id=ctx.root_id or ctx.task_id,
             ask_id=f"a-act-{call}",
@@ -207,11 +207,11 @@ class PluginActions(Extension):
                 run_id=str(spec["run_id"]),
             )
         except (KeyError, InvalidSettings, ActionFailed) as exc:
-            return f"主人同意了，但没做成：{exc}"
+            return f"主人已同意，但执行失败：{exc}"
         if run["status"] == "failed":
-            return f"主人同意了，但没做成：{run['text']}"
-        done = "已经做完" if run["status"] == "done" else "正在做"
-        return f"主人同意了「{action.title}」，{done}。\n\n{run['text']}".strip()
+            return f"主人已同意，但执行失败：{run['text']}"
+        done = "已完成" if run["status"] == "done" else "执行中"
+        return f"主人已同意「{action.title}」，{done}。\n\n{run['text']}".strip()
 
 
 def _shown(value: Any) -> str:

@@ -1,7 +1,7 @@
-"""``prakta plugin`` verbs, for writing a plugin.
+"""``prakta plugin`` verbs, for setting a plugin up and for writing one.
 
-``new``, ``check`` and ``try`` work on a folder without the server; ``list``
-and ``reload`` ask it.
+``new``, ``check`` and ``try`` work on a folder without the server; the rest
+ask it.
 """
 
 from __future__ import annotations
@@ -26,9 +26,13 @@ from prakta.plugins import (
 
 from .conversation_cli import Client, CliError
 
+MODES = ("allow", "ask", "off")
+#: The server gives a plugin's own check a minute.
+CHECK_WAIT = 90
+
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    plugin = commands.add_parser("plugin", help="start, check, try, list and reload plugins")
+    plugin = commands.add_parser("plugin", help="set up, add and write plugins")
     sub = plugin.add_subparsers(dest="plugin_command", required=True)
 
     new = sub.add_parser("new", help="make a plugin folder with a small plugin that works")
@@ -49,6 +53,31 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     lst = sub.add_parser("list", help="list the plugins Prakta knows")
     lst.add_argument("--json", action="store_true")
 
+    show = sub.add_parser("show", help="what a plugin is, its settings and what is missing")
+    show.add_argument("name")
+    show.add_argument("--json", action="store_true")
+
+    put = sub.add_parser("set", help="save settings, or one secret read from stdin")
+    put.add_argument("name")
+    put.add_argument("values", nargs="*", metavar="key=value", help="an empty value resets it")
+    put.add_argument("--secret", metavar="KEY", help="save what comes on stdin as this secret")
+
+    connect = sub.add_parser("connect", help="check that a plugin works, and turn it on if so")
+    connect.add_argument("name")
+    disable = sub.add_parser("disable", help="turn a plugin off")
+    disable.add_argument("name")
+
+    allow = sub.add_parser("allow", help="what one Bot may use of a plugin")
+    allow.add_argument("name")
+    allow.add_argument("--bot", required=True, help="Bot id")
+    allow.add_argument("--action", action="append", default=[], metavar="name=allow|ask|off")
+    allow.add_argument("--off", action="store_true", help="nothing of it")
+
+    search = sub.add_parser("search", help="list what the plugin sources offer")
+    search.add_argument("text", nargs="?", help="only entries with this in them")
+    install = sub.add_parser("install", help="install one of them")
+    install.add_argument("entry", help="its id (prakta plugin search)")
+
     reload = sub.add_parser(
         "reload", help="look at a plugin folder again: list a new one, load a changed one"
     )
@@ -63,7 +92,20 @@ def _object(text: str) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace) -> None:
-    commands = {"new": _new, "check": _check, "try": _try, "list": _list, "reload": _reload}
+    commands = {
+        "new": _new,
+        "check": _check,
+        "try": _try,
+        "list": _list,
+        "reload": _reload,
+        "show": _show,
+        "set": _set,
+        "connect": _connect,
+        "disable": _disable,
+        "allow": _allow,
+        "search": _search,
+        "install": _install,
+    }
     try:
         commands[args.plugin_command](args)
     except CliError as exc:
@@ -112,9 +154,125 @@ def _list(args: argparse.Namespace) -> None:
         print(_line(item))
 
 
-def _reload(args: argparse.Namespace) -> None:
+def _path(name: str, *rest: str) -> str:
+    return "/".join(("/api/plugins", urllib.parse.quote(name, safe=""), *rest))
+
+
+def _show(args: argparse.Namespace) -> None:
+    client = Client.from_env()
+    item = client.get(_path(args.name))
+    settings = client.get(_path(args.name, "settings"))
+    if args.json:
+        print(json.dumps({"plugin": item, "settings": settings}, ensure_ascii=False, indent=2))
+        return
+    print(_line(item))
+    if item.get("desc"):
+        print(item["desc"])
+    print(f"folder: {item['path']}")
+    guide = (item["manifest"].get("setup") or {}).get("guide")
+    if guide:
+        print(f"guide: {Path(item['path']) / guide}")
+    for problem in item["problems"]:
+        print(f"problem: {problem}")
+    values, there = settings["values"], set(settings["secrets_configured"])
+    for field in settings["fields"]:
+        value = values.get(field["key"], field.get("default"))
+        choices = "|".join(str(o.get("value", "")) for o in field.get("options") or [])
+        kind = f"{field['type']} {choices}".strip()
+        told = "" if value in (None, "") else json.dumps(value, ensure_ascii=False)
+        print(f"  {field['key']} = {told or '-'}  ({_about(field, kind)})")
+    for field in settings["secret_fields"]:
+        told = "set" if field["key"] in there else "not set"
+        print(f"  {field['key']}: {told}  ({_about(field, 'secret')})")
+
+
+def _about(field: dict[str, Any], kind: str) -> str:
+    return ", ".join((str(field["title"]), kind, *(["required"] if field.get("required") else [])))
+
+
+def _set(args: argparse.Namespace) -> None:
+    if not args.values and not args.secret:
+        raise CliError("give key=value or --secret KEY")
+    client = Client.from_env()
+    path = _path(args.name, "settings")
+    kinds = {f["key"]: f["type"] for f in client.get(path)["fields"]}
+    body: dict[str, Any] = {}
+    for pair in args.values:
+        key, equals, value = pair.partition("=")
+        if not equals:
+            raise CliError(f"{pair!r}: write it as key=value")
+        if key not in kinds:
+            raise CliError(f"{key!r} is not a setting of {args.name}; a secret goes in by --secret")
+        body[key] = _typed(kinds[key], value)
+    if args.secret:
+        body[args.secret] = sys.stdin.read().strip()
+    client.request("PUT", path, body=body)
+    print(f"saved {', '.join(body)}")
+
+
+def _typed(kind: str, text: str) -> Any:
+    """What was typed as the value a field of ``kind`` holds."""
+    if text == "":
+        return None
+    if kind == "boolean":
+        if text.lower() not in ("true", "false"):
+            raise CliError(f"{text!r}: give true or false")
+        return text.lower() == "true"
+    if kind not in ("number", "list"):
+        return text
+    try:
+        return json.loads(text)
+    except ValueError:
+        if kind == "list":
+            return [part.strip() for part in text.split(",") if part.strip()]
+        raise CliError(f"{text!r} is not a number") from None
+
+
+def _connect(args: argparse.Namespace) -> None:
+    result = Client.from_env().post(_path(args.name, "connect"), {}, timeout=CHECK_WAIT)
+    if not result["ok"]:
+        raise CliError(f"{args.name} does not work yet: {result['text']}")
+    told = "  ".join(part for part in (result.get("account"), result["text"]) if part)
+    print(f"{_line(result['plugin'])}  works{f': {told}' if told else ''}")
+
+
+def _disable(args: argparse.Namespace) -> None:
+    print(_line(Client.from_env().post(_path(args.name, "disable"), {})))
+
+
+def _allow(args: argparse.Namespace) -> None:
+    actions: dict[str, str] = {}
+    for pair in args.action:
+        action, _, mode = pair.partition("=")
+        if mode not in MODES:
+            raise CliError(f"{pair!r}: write it as name=allow, name=ask or name=off")
+        actions[action] = mode
     name = urllib.parse.quote(args.name, safe="")
-    print(_line(Client.from_env().post(f"/api/plugins/{name}/reload", {})))
+    body: dict[str, Any] = {"on": not args.off}
+    if actions:
+        body["actions"] = actions
+    path = f"/api/agents/{urllib.parse.quote(args.bot, safe='')}/plugins/{name}"
+    view = Client.from_env().patch(path, body)
+    print(f"{args.bot}  {args.name}  {'on' if view['on'] else 'off'}")
+    for action in view["actions"]:
+        print(f"  {action['id'].partition('.')[2]}  {action['mode']}  {action['title']}")
+
+
+def _search(args: argparse.Namespace) -> None:
+    for entry in Client.from_env().get("/api/market/entries", q=args.text)["items"]:
+        there = "  (installed)" if entry["installed"] else ""
+        print(f"{entry['id']}  {entry['name']}  {entry['desc']}{there}")
+
+
+def _install(args: argparse.Namespace) -> None:
+    entry = urllib.parse.quote(args.entry, safe="")
+    client = Client.from_env()
+    result = client.post(f"/api/market/entries/{entry}/install", {}, timeout=300)
+    print(_line(result["plugin"]))
+
+
+def _reload(args: argparse.Namespace) -> None:
+    print(_line(Client.from_env().post(_path(args.name, "reload"), {})))
 
 
 def _line(item: dict[str, Any]) -> str:

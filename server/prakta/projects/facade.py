@@ -497,7 +497,7 @@ class Projects(Facade):
         """Set a branch workspace's display name; an empty one clears it (the
         rail falls back to the first run's title). The git branch keeps its
         name; the synthetic base checkout cannot be renamed."""
-        branch = await self._managed_row(branch_id, "改名")
+        branch = await self._managed_row(branch_id, "重命名")
         async with self.db.transaction() as conn:
             if cleaned := _clean_title(title):
                 await conn.execute(
@@ -707,7 +707,7 @@ class Projects(Facade):
         if dirty:
             raise ProjectError(
                 "dirty",
-                f"分支 {name} 里有没提交的改动，先提交或丢掉再合",
+                f"分支 {name} 有未提交的变更，请先提交或放弃",
                 {"branch": dirty},
             )
         snapshot = self._branch_json(branch)
@@ -769,7 +769,7 @@ class Projects(Facade):
         worktree = branch["worktree_path"]
         files = await gitops.dirty_files(handle, worktree)
         if not files:
-            raise ProjectError("clean", f"{branch['name']} 没有要提交的改动")
+            raise ProjectError("clean", f"{branch['name']} 没有可提交的变更")
         await gitops.stage_all(handle, worktree)
         author = await gitops.identity(handle, worktree)
         await git(handle, worktree, *author, "commit", "-q", "-m", message)
@@ -789,17 +789,17 @@ class Projects(Facade):
         open one for the branch is returned as is. Needs a GitHub ``origin``
         and ``gh`` (``invalid``); refused with uncommitted changes (``dirty``)
         or no commits ahead of the base (``clean``)."""
-        branch, project, handle = await self._managed_context(branch_id, "开 PR")
+        branch, project, handle = await self._managed_context(branch_id, "创建 PR")
         worktree, name = branch["worktree_path"], branch["name"]
         if not await gitops.github_ready(handle, project["path"]):
             raise ProjectError(
                 "invalid",
-                "这个项目没接 GitHub（origin 不在 github.com 或机器上没有 gh），开不了 PR",
+                "该项目未连接 GitHub（origin 不在 github.com 或机器上没有 gh），无法创建 PR",
             )
         dirty = await gitops.dirty_files(handle, worktree)
         if dirty:
             raise ProjectError(
-                "dirty", f"分支 {name} 里有没提交的改动，先提交再开 PR", {"branch": dirty}
+                "dirty", f"分支 {name} 有未提交的变更，请先提交再创建 PR", {"branch": dirty}
             )
         self._pr_cache.pop(branch["id"], None)
         existing = await github.view(handle, worktree, name)
@@ -809,7 +809,7 @@ class Projects(Facade):
         base = branch["base_branch"]
         ahead = await out(handle, worktree, "rev-list", "--count", f"{base}..HEAD")
         if ahead == "0":
-            raise ProjectError("clean", f"{name} 相对 {base} 还没有提交，没有可开 PR 的内容")
+            raise ProjectError("clean", f"{name} 相对 {base} 没有新的提交，无法创建 PR")
         await git(handle, worktree, "push", "-q", "-u", "origin", name, timeout=NETWORK_TIMEOUT)
         subjects = await out(handle, worktree, "log", "--format=* %s", f"{base}..HEAD")
         head = await gitops.last_commit(handle, worktree)
@@ -991,7 +991,7 @@ class Projects(Facade):
         ref = f"refs/heads/{base}"
         found = await git(handle, main, "rev-parse", "--verify", "-q", ref, check=False)
         if found.code != 0:
-            raise ProjectError("invalid", f"本地没有 {base} 分支，合不进去")
+            raise ProjectError("invalid", f"本地没有 {base} 分支，无法合并")
         old = found.stdout.strip()
         checkout = await gitops.checkout_of(handle, main, base)
         if checkout:
@@ -1000,7 +1000,7 @@ class Projects(Facade):
                 side = "main" if checkout == main else "base"
                 raise ProjectError(
                     "dirty",
-                    f"{checkout} 停在 {base} 上，还有没提交的改动；先提交或收起来再合",
+                    f"{checkout} 检出了 {base}，且有未提交的变更；请先提交或贮藏",
                     {side: dirty},
                 )
         if method == "rebase":
@@ -1126,7 +1126,7 @@ class Projects(Facade):
             # Branch protection and required checks land here; nothing moved.
             raise ProjectError(
                 "merge_refused",
-                f"GitHub 没让合：{(merged.stderr or merged.stdout).strip()}",
+                f"GitHub 拒绝合并：{(merged.stderr or merged.stdout).strip()}",
                 {"pr_number": pr} if pr else None,
             )
         await git(handle, worktree, "fetch", "-q", "origin", base, timeout=NETWORK_TIMEOUT)
@@ -1317,8 +1317,7 @@ class Projects(Facade):
             raise base_exc from exc
         raise ProjectError(
             "invalid",
-            f"{base['live_branch']} 是你机器上的本地目录，不能从这里{action}；"
-            "请在具体分支工作区上操作",
+            f"{base['live_branch']} 是本地目录，不能在此{action}；请在对应的分支工作区中操作",
         ) from exc
 
     async def branch_bases(self) -> dict[str, str]:

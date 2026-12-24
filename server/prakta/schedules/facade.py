@@ -42,7 +42,7 @@ TOPIC = "schedules"
 REVIEW_SCHEDULE_ID = "sch-weekly-review"
 BUILTIN_SCHEDULES: dict[str, dict[str, Any]] = {
     REVIEW_SCHEDULE_ID: {
-        "title": "每周看一遍对话",
+        "title": "每周对话复盘",
         "agent_id": "review",
         "session_id": "dm-review",
         "cron": "0 10 * * 1",

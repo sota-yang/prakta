@@ -55,7 +55,7 @@ TREE_ROWS = 3
 BRANCH_SESSIONS_CAP = 30
 #: Full ask syncs happen every this many bridge rounds (sub-agent asks).
 ASK_SYNC_ROUNDS = 10
-OWN_TERMINAL_REASON = "终端里还开着，这里只能看"
+OWN_TERMINAL_REASON = "正在终端中使用，此处只读"
 WORKER_STATES = ("running", "waiting", "done", "failed", "cancelled", "interrupted")
 #: The host must end where the URL's authority does: ``localhost.evil.com``
 #: and ``localhost@evil.com`` are not local.
@@ -331,6 +331,8 @@ class Sessions(Facade):
             return chat_title, {"kind": "job", "channel": None}, False
         if place_kind == "task":
             return chat_title or "新任务", {"kind": "web"}, False
+        if place_kind == "setup":
+            return chat_title, {"kind": "web"}, False
         if place_kind == "agent":
             peer = str(conv.get("peer_agent_id") or "")
             return self._agent_actor(ctx, peer)["name"], {"kind": "web"}, False
@@ -562,7 +564,7 @@ class Sessions(Facade):
             agent_id = str(sender["agent_id"]) if sender else first.ref
             return self._agent_actor(ctx, agent_id), "agent"
         if first.kind == "schedule":
-            return {"kind": "system", "id": "schedule", "name": "定时任务"}, "schedule"
+            return {"kind": "system", "id": "schedule", "name": "自动化"}, "schedule"
         return dict(OWNER), None
 
     async def _view(self, ctx: _Context, session_id: str) -> dict[str, Any]:
@@ -645,7 +647,9 @@ class Sessions(Facade):
         views = []
         if kind in (None, "conversation"):
             for conv in ctx.conversations.values():
-                views.append(await self._conversation_view(ctx, conv))
+                # Setting something up stands beside that thing's page only.
+                if conv.get("place_kind") != "setup":
+                    views.append(await self._conversation_view(ctx, conv))
         if kind in (None, "worker"):
             for ws in ctx.workers.values():
                 views.append(await self._worker_view(ctx, ws))
@@ -1424,7 +1428,9 @@ class Sessions(Facade):
         if self._published_session.get(session_id) != session:
             shown = await self._completed(dict(session))
             await self.live.publish_now(topic, "upsert", {"session": shown})
-            await self.live.publish_now("sessions", "upsert", {"session": shown})
+            conv = ctx.conversations.get(session_id)
+            if conv is None or conv.get("place_kind") != "setup":
+                await self.live.publish_now("sessions", "upsert", {"session": shown})
         self._published[session_id] = items
         self._published_session[session_id] = session
 
@@ -1456,7 +1462,7 @@ def _today_summary(group: list[dict[str, Any]]) -> str | None:
     if group[0]["actor"].get("kind") == "worker":
         branches = {s.get("branch") for s in group if s.get("branch")}
         if all(s.get("read_only") for s in group):
-            return f"看了 {len(branches) or len(group)} 个分支的改动"
+            return f"查看了 {len(branches) or len(group)} 个分支的变更"
         return f"{len(branches) or len(group)} 个分支"
     chats = [s for s in group if (s.get("place") or {}).get("kind") == "chat"]
     groups = [

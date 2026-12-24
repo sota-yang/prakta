@@ -147,7 +147,7 @@ async def test_a_chat_with_others_asks_the_owner_and_is_answered(world: World) -
     await world.settle()
     [ask] = await world.asks.list_asks()
     [chat] = [c["id"] for c in await world.routing.conversations() if c["place_kind"] == "chat"]
-    assert (ask["title"], ask["session_id"]) == ("开任务：查 502", chat)
+    assert (ask["title"], ask["session_id"]) == ("新建任务：查 502", chat)
     assert ask_for["prompt"] in ask["question"]
     assert await world.tasks.list_tasks() == {"items": [], "next_cursor": None}
 
@@ -185,7 +185,7 @@ async def test_asked_for_on_a_channel_it_is_answered_there(world: World) -> None
     await finished(world, task["id"])
     assert [m.chat_id for m in world.channel.sent[before:]] == [chat] == ["owner-chat"]
     note = (await kinds(world, "dm-main"))[-2:]
-    assert note[0] == ("note", "「改登录页」做完了", task["id"])
+    assert note[0] == ("note", "「改登录页」已完成", task["id"])
     assert note[1][:2] == ("message", world.channel.sent[-1].text)
 
 
@@ -256,10 +256,20 @@ async def test_the_owners_marks_and_what_is_followed(world: World) -> None:
     a = (await finished(world, (await world.tasks.open("甲"))["id"]))["id"]
     b = (await finished(world, (await world.tasks.open("乙"))["id"]))["id"]
     assert await following() == [b, a]
+    # Looking at it moves nothing, and one more word in it brings it up.
     assert (await world.tasks.update(a, seen=True))["seen"] is True
+    assert await following() == [b, a]
+    await world.routing.owner_message("再改改", conversation_id=a)
+    await finished(world, a)
+    assert await following() == [a, b]
+    # It leaves a week after it was done, unless pinned.
+    async with world.db.transaction() as conn:
+        await conn.execute(
+            "UPDATE prakta.tasks SET done_at = now() - interval '8 days' WHERE id = %s", (a,)
+        )
     assert await following() == [b]
     await world.tasks.update(a, pinned=True)
-    assert await following() == [b, a]
+    assert await following() == [a, b]
     # Something new in it is not seen; an archived one that goes on is back.
     await world.tasks.update(b, archived=True, seen=True)
     assert await following() == [a]
@@ -337,7 +347,7 @@ async def test_another_bot_goes_on_with_the_history(world: World) -> None:
     page = await world.sessions.entry_page(task_id)
     speakers = [(e["speaker"].get("id"), e.get("text")) for e in page["items"]]
     assert ("cs", "查到是重试太密。") in speakers and ("main", "接手了，改好了。") in speakers
-    assert any(text == "交给了 主 Bot" for _, text in speakers)
+    assert any(text == "已转交 主 Bot" for _, text in speakers)
     assert (await world.things.get(task_id))["session_ids"] == [task_id]
     with pytest.raises(ValueError, match="already"):
         await world.tasks.hand_over(task_id, "main")

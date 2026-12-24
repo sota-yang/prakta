@@ -61,7 +61,7 @@ async def test_stop_ends_a_running_conversation_turn(world: dict[str, Any]) -> N
     entries = (await http.get("/api/sessions/dm-main/entries")).json()["items"]
     assert [(e["kind"], e["text"]) for e in entries][-2:] == [
         ("message", "第一句"),
-        ("note", "停下了"),
+        ("note", "已停止"),
     ]
     again = await http.post("/api/sessions/dm-main/stop")
     assert again.status_code == 409

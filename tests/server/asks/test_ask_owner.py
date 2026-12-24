@@ -85,7 +85,7 @@ async def test_ask_owner_records_the_card_and_returns_at_once(world: World) -> N
     assert ask["draft"] == ASK_OWNER["draft"]
     assert ask["quote"] == ASK_OWNER["quote"]
     assert ask["extra_actions"] == [
-        {"label": "看改动", "open_pane": {"tab": "diff", "session_id": "w502"}}
+        {"label": "查看变更", "open_pane": {"tab": "diff", "session_id": "w502"}}
     ]
     # Nothing parked: the turn went on and the task waits for input only.
     assert await world.host.pending_tree("dm-main") == []
@@ -128,6 +128,36 @@ async def test_the_answer_arrives_as_a_message_with_the_edited_draft(world: Worl
     # The answer names its ask, so the shell can show what it answers.
     assert page["items"][3]["ask_id"] == ask["id"]
     assert "ask_id" not in page["items"][0]
+
+
+async def test_settings_of_a_plugin_are_filled_in_on_the_card(world: World) -> None:
+    def check(plugin: str, keys: Any) -> list[str]:
+        if plugin != "mailbox":
+            raise ValueError(f"no plugin {plugin!r}")
+        return list(keys)
+
+    world.asks.check_fields = check
+    wanted = {"plugin_id": "mailbox", "keys": ["TOKEN"]}
+    asked = {"question": "填写邮箱令牌", "fields": wanted}
+    world.script(
+        "main",
+        reply("", ("ask_owner", {**asked, "fields": {**wanted, "plugin_id": "mail"}})),
+        reply("", ("ask_owner", asked)),
+        reply("等你填好。"),
+        reply("连上了。"),
+    )
+    await start_host(world)
+    await world.routing.owner_message("接上邮箱", agent_id="main")
+    await world.settle()
+    refused, _ = _tool_results(await world.host.events("dm-main"))
+    assert "no plugin 'mail'" in refused
+    [ask] = await world.asks.list_open()
+    assert_matches("getAsk", 200, ask)
+    assert ask["fields"] == wanted and ask["options"] == []
+
+    await world.asks.answer(ask["id"], "已填写")
+    await world.settle()
+    assert "主人回答了「填写邮箱令牌」：已填写" in str(world.models["main"].requests[-1])
 
 
 async def test_a_second_answer_is_refused(world: World) -> None:
@@ -185,7 +215,7 @@ async def test_a_group_keeps_replying_while_its_question_is_open(world: World) -
     assert any(e["speaker"]["kind"] == "owner" and e["text"] == "合并并部署" for e in answer)
     trace = await world.things.trace(thing_id)
     hands = [(s["lane"], s["handoff_label"]) for s in trace["steps"] if s["kind"] == "handoff"]
-    assert hands == [("agent:cs", "等你"), ("owner", "合并并部署")]
+    assert hands == [("agent:cs", "待确认"), ("owner", "合并并部署")]
 
 
 async def test_an_open_ask_survives_a_restart(world: World) -> None:

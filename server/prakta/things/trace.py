@@ -17,12 +17,12 @@ from .values import Participant, TimelineEntry
 OWNER_LANE = "owner"
 OWNER_ACTOR: dict[str, Any] = {"kind": "owner", "id": "owner", "name": "你"}
 
-LABEL_SPAWN = "起一个去改"
-LABEL_SPAWN_READ_ONLY = "起一个看一遍"
-LABEL_HAND_BACK = "交回"
-LABEL_TELL = "转告"
-LABEL_ANSWER_BACK = "回话"
-LABEL_ASK = "等你"
+LABEL_SPAWN = "启动（读写）"  # noqa: RUF001
+LABEL_SPAWN_READ_ONLY = "启动（只读）"  # noqa: RUF001
+LABEL_HAND_BACK = "返回结果"
+LABEL_TELL = "追加消息"
+LABEL_ANSWER_BACK = "回复"
+LABEL_ASK = "待确认"
 
 
 @dataclass(frozen=True, slots=True)

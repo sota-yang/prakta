@@ -47,13 +47,13 @@ PLUGIN_KINDS = ("channel", "worker", "connection", "capability")
 #: What a plugin's parts are called where the owner reads them.
 LABELS = {
     "channels": "渠道",
-    "workers": "写代码的引擎",
+    "workers": "编码 Agent",
     "models": "模型",
-    "actions": "能做的事",
-    "events": "会报告的事",
-    "views": "显示",
-    "openers": "能打开的文件",
-    "jobs": "定时的活",
+    "actions": "操作",
+    "events": "触发事件",
+    "views": "视图",
+    "openers": "文件预览",
+    "jobs": "定时任务",
     "skills": "技能",
     "extensions": "Bot 的工具",
     "agents": "Bot",
@@ -213,6 +213,27 @@ def page_copy(manifest: dict[str, Any]) -> dict[str, Any]:
         }
     )
     return out
+
+
+def included(manifest: dict[str, Any]) -> bool:
+    """Whether it is on from its first install, because it needs no account."""
+    return manifest.get("enabled_by_default", True) is not False
+
+
+def _setup(manifest: dict[str, Any], key: str) -> str:
+    setup = manifest.get("setup")
+    value = setup.get(key) if isinstance(setup, dict) else None
+    return value if isinstance(value, str) else ""
+
+
+def check_target(manifest: dict[str, Any]) -> str:
+    """``module:attr`` of what tells whether the plugin works, or ``""``."""
+    return _setup(manifest, "check")
+
+
+def guide_file(manifest: dict[str, Any]) -> str:
+    """The Markdown file the main Bot sets the plugin up by, or ``""``."""
+    return _setup(manifest, "guide")
 
 
 def setting_fields(manifest: dict[str, Any]) -> list[dict[str, Any]]:

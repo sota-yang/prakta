@@ -240,8 +240,9 @@ class Tasks(Facade):
         cursor: str = "",
         limit: int = 50,
     ) -> dict[str, Any]:
-        """``{items, next_cursor}``, the latest changed first. ``following``
-        keeps what the owner has not seen the end of, and what they pinned."""
+        """``{items, next_cursor}``, the latest set to work first, so that
+        finishing one or looking at it moves nothing. ``following`` keeps what
+        is under way, pinned or was finished within the last seven days."""
         before = None
         if cursor:
             at, _, last_id = cursor.partition("|")
@@ -262,7 +263,7 @@ class Tasks(Facade):
         last = page[-1] if len(rows) > limit else None
         return {
             "items": await self._views(page),
-            "next_cursor": f"{last['changed_at'].isoformat()}|{last['id']}" if last else None,
+            "next_cursor": f"{last['started_at'].isoformat()}|{last['id']}" if last else None,
         }
 
     async def _views(self, rows: Sequence[store.Row]) -> list[dict[str, Any]]:
@@ -290,6 +291,7 @@ class Tasks(Facade):
                 ],
                 "created_at": row["created_at"].isoformat(),
                 "updated_at": row["changed_at"].isoformat(),
+                "started_at": row["started_at"].isoformat(),
                 "done_at": row["done_at"].isoformat() if row["done_at"] else None,
             }
             for row in rows

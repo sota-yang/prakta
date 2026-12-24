@@ -159,6 +159,38 @@ async def test_the_defaults(models: Models, db: Database) -> None:
     await again.stop()
 
 
+@pytest.mark.parametrize(
+    ("names", "best"),
+    [
+        (["claude-opus-4-5-20251101", "claude-opus-5-6", "claude-sonnet-5-6"], "claude-opus-5-6"),
+        (["claude-opus-5-6-thinking", "claude-opus-5-6"], "claude-opus-5-6"),
+        (["claude-opus-9-loadtest", "gpt-image-9", "claude-sonnet-5"], "claude-sonnet-5"),
+        (["gpt-5-mini", "gpt-5", "gpt-5.2"], "gpt-5.2"),
+        (["gemini-3-flash", "qwen3-max"], "qwen3-max"),
+        (["gemini-3-flash"], "gemini-3-flash"),
+        (["my-own", "text-embedding-3"], "my-own"),
+    ],
+)
+async def test_the_model_to_start_with(models: Models, names: list[str], best: str) -> None:
+    models.add_source(source("one", *names))
+    await models.refresh()
+    # Until the owner picks one, it answers; with none known, the first does.
+    assert (await models.config())["suggested_model"] == best
+    assert await models.default_model() == best
+
+
+async def test_what_a_plugin_is_told_of_the_models(models: Models) -> None:
+    models.add_source(source("one", "a", "b"))
+    await models.refresh()
+    await models.set_default(model="b")
+    told = await models.connected()
+    assert [(m.id, m.api, m.base_url) for m in told] == [
+        ("b", "openai_compat", "http://one.invalid/v1"),
+        ("a", "openai_compat", "http://one.invalid/v1"),
+    ]
+    assert "sk-secret" not in repr(told)
+
+
 # -------------------------------------------------------------- the provider
 
 

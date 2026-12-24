@@ -97,62 +97,62 @@ def failure_wording(failure: str, *, who: str, message: str, resets_at: str = ""
         model = missing_model(message)
         if model == UNSET_MODEL:
             return Wording(
-                title="还没有模型：到 设置 → 模型 接一个",
+                title="未配置模型：请在 设置 → 模型 中添加",
                 question=(
-                    "**还没有模型，Bot 回不了话。**\n\n到 设置 → 模型 接一个，再把话发一遍。"
+                    "**未配置模型，Bot 无法回复。**\n\n请在 设置 → 模型 中添加，然后重新发送。"
                 ),
                 facts=(
-                    ("问题", "没有任何来源给出模型"),
+                    ("问题", "没有可用的模型"),
                     (
-                        "怎么改",
-                        "到 设置 → 模型 接一个，再把刚才的话发一遍",
+                        "处理方式",
+                        "在 设置 → 模型 中添加模型，然后重新发送",
                     ),
-                    ("影响", "没单独选模型的 Bot 都回不了话"),
+                    ("影响", "使用默认模型的 Bot 都无法回复"),
                 ),
-                options=("加好了", "先不管"),
+                options=("已添加，继续", "忽略"),
             )
         return Wording(
-            title=f"模型 {model} 用不了：到 设置 → 模型 看看",
+            title=f"模型 {model} 不可用：请检查 设置 → 模型",
             question=(
-                f"**模型 {model} 不在模型列表里，或它的服务关着。**\n\n"
-                "加上它，或给这个 Bot 换一个？"
+                f"**模型 {model} 不在模型列表中，或其模型服务已停用。**\n\n"
+                "请添加该模型，或为此 Bot 选择其他模型。"
             ),
             facts=(
-                ("问题", message or f"模型 {model} 不在模型列表里"),
+                ("问题", message or f"模型 {model} 不在模型列表中"),
                 (
-                    "怎么改",
-                    f"到 设置 → 模型 接上有 {model} 的来源，或在 Bot 的说明页换一个模型",
+                    "处理方式",
+                    f"在 设置 → 模型 中添加提供 {model} 的模型服务，或为此 Bot 选择其他模型",
                 ),
-                ("影响", "用它的 Bot 回不了话"),
+                ("影响", "使用该模型的 Bot 无法回复"),
             ),
-            options=("加好了", "先不管"),
+            options=("已添加，继续", "忽略"),
         )
     if failure == "quota":
         when = f"，{resets_at} 恢复" if resets_at else ""
         return Wording(
-            title=f"{who} 的额度用完了",
-            question=f"**{who} 的额度用完了{when}。**\n\n要等它恢复，还是先不管？",
+            title=f"{who} 的额度已用尽",
+            question=f"**{who} 的额度已用尽{when}。**\n\n等待恢复后继续？",
             facts=(
-                ("问题", message or "模型调用被拒：额度用完了"),
+                ("问题", message or "模型调用被拒绝：额度已用尽"),
                 (
-                    "怎么改",
-                    f"等到 {resets_at} 额度恢复，或换一个模型"
+                    "处理方式",
+                    f"等待 {resets_at} 额度恢复，或更换模型"
                     if resets_at
-                    else "换一个模型，或等额度恢复",
+                    else "更换模型，或等待额度恢复",
                 ),
-                ("影响", "用它的对话都停在这一步"),
+                ("影响", "相关对话已暂停"),
             ),
-            options=("等恢复了接着做", "先不管"),
+            options=("恢复后继续", "忽略"),
         )
     return Wording(
-        title=f"{who} 的登录过期了",
-        question=f"**{who} 的登录过期了。**\n\n重新登录后接着做？",
+        title=f"{who} 的登录已过期",
+        question=f"**{who} 的登录已过期。**\n\n请重新登录，然后继续。",
         facts=(
-            ("问题", message or "模型调用被拒：登录过期了"),
-            ("怎么改", "模型：到 设置 → 模型 换密钥；写代码的工具：在它那台机器上重新登录"),
-            ("影响", "用它的对话都停在这一步"),
+            ("问题", message or "模型调用被拒绝：登录已过期"),
+            ("处理方式", "模型：在 设置 → 模型 中更新 API Key；编码 Agent：在对应机器上重新登录"),
+            ("影响", "相关对话已暂停"),
         ),
-        options=("重新登录好了，接着做", "先不管"),
+        options=("已重新登录，继续", "忽略"),
     )
 
 

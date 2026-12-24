@@ -305,6 +305,12 @@ def conversation_id(
     if place_kind == "task":
         # chat_id is a short random hex; one agent has many tasks.
         return f"task-{agent}-{_slug(chat_id)}"
+    if place_kind == "setup":
+        # One per thing, whichever Bot has it. What a slug changes may collide.
+        name = _slug(chat_id.replace(":", "-", 1))
+        if name != chat_id.replace(":", "-", 1):
+            name += f"-{hashlib.sha256(chat_id.encode()).hexdigest()[:6]}"
+        return f"setup-{name}"
     identity = f"{channel}\0{chat_id}"
     if topic_id:
         identity += f"\0{topic_id}"

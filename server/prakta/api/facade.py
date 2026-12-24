@@ -37,6 +37,7 @@ from prakta.projects import Projects
 from prakta.routing import FALLBACK_AGENT, Routing
 from prakta.schedules import Schedules
 from prakta.sessions import Sessions
+from prakta.setup import Setup
 from prakta.tasks import Tasks
 from prakta.things import Things
 from prakta.usage import Usage
@@ -55,6 +56,7 @@ from . import (
     projects_routes,
     sessions_routes,
     settings_routes,
+    setup_routes,
     skills_routes,
     store,
     tasks_routes,
@@ -87,6 +89,7 @@ class Api(Facade):
         Asks,
         Things,
         Schedules,
+        Setup,
         Usage,
         Models,
         Plugins,
@@ -113,6 +116,7 @@ class Api(Facade):
         asks: Asks,
         things: Things,
         schedules: Schedules,
+        setup: Setup,
         usage: Usage,
         models: Models,
         plugins: Plugins,
@@ -137,6 +141,7 @@ class Api(Facade):
         self.asks = asks
         self.things = things
         self.schedules = schedules
+        self.setup = setup
         self.usage = usage
         self.models = models
         self.plugins = plugins
@@ -232,6 +237,7 @@ class Api(Facade):
             *asks_routes.routes(self),
             *plugins_routes.routes(self),
             *actions_routes.routes(self),
+            *setup_routes.routes(self),
             *settings_routes.routes(self),
             *web.routes(),
         ]

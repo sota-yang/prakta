@@ -157,6 +157,9 @@ class Asks(Facade):
         self._appliers: dict[str, ActionApplier] = {}
         #: The owner's clock; app.py installs one that knows their time zone.
         self.clock: Callable[[], datetime] = datetime.now
+        #: The keys of a plugin's settings a question may ask to fill in, or
+        #: ``ValueError``; app.py installs the plugins block's.
+        self.check_fields: Callable[[str, Sequence[str]], list[str]] = lambda _plugin, keys: [*keys]
         self._morning: asyncio.Task[None] | None = None
         self.routing.register_callback_handler(self.handle_callback)
         self.routing.register_inbound_handler(self.handle_text)
@@ -223,7 +226,7 @@ class Asks(Facade):
         try:
             index = int(index_raw)
         except ValueError:
-            return CallbackResult(handled=True, ok=False, toast="这个回答无效。")
+            return CallbackResult(handled=True, ok=False, toast="回答无效。")
 
         channel = str(getattr(event, "channel", "") or "")
         chat_id = str(getattr(event, "chat_id", "") or "")
@@ -254,7 +257,7 @@ class Asks(Facade):
             return CallbackResult(
                 handled=True,
                 ok=False,
-                toast="这个按钮已经不对应任何通知了。",
+                toast="该按钮已失效。",
             )
 
         if kind == "group":
@@ -269,7 +272,7 @@ class Asks(Facade):
             return CallbackResult(
                 handled=True,
                 ok=False,
-                toast="这个按钮只能在主人的私聊里用。",
+                toast="该按钮仅在主人的私聊中可用。",
             )
 
         try:
@@ -288,7 +291,7 @@ class Asks(Facade):
             return CallbackResult(
                 handled=True,
                 ok=False,
-                toast="回答没送到，这件事还开着，再试一次。",
+                toast="回答发送失败，该事项仍待确认，请重试。",
             )
         answer = view.get("answer") or {}
         text = str(answer.get("text") or "")
@@ -304,11 +307,11 @@ class Asks(Facade):
         """Why a channel answer was refused, for the owner (``answer`` raises
         English for the API); ``number`` is the option as the owner saw it."""
         if isinstance(exc, KeyError):
-            return "这件事找不到了。"
+            return "该事项不存在。"
         if str(exc).startswith("no option"):
             return f"没有第 {number} 个选项。"
         log.warning("asks: channel answer refused: %s", exc)
-        return "没答上，这件事还开着，再试一次。"
+        return "回答失败，该事项仍待确认，请重试。"
 
     @staticmethod
     def _binding_problem(
@@ -325,15 +328,15 @@ class Asks(Facade):
             or binding["channel"] != channel
             or binding["chat_id"] != chat_id
         ):
-            return "这个按钮不属于这个聊天或这件事。"
+            return "该按钮不属于此聊天或此事项。"
         if message_id and binding["message_id"] and message_id != binding["message_id"]:
-            return "这个按钮属于另一条通知。"
+            return "该按钮属于另一条通知。"
         if topic_id and binding["topic_id"] and topic_id != binding["topic_id"]:
-            return "这个按钮属于另一个话题。"
+            return "该按钮属于另一个话题。"
         if binding.get("chat_kind") == "group" and not (
             message_id and binding["message_id"] == message_id
         ):
-            return "没法确认这条群通知。"
+            return "无法确认该群通知。"
         return ""
 
     async def _verified_owner_dm(
@@ -367,7 +370,7 @@ class Asks(Facade):
             # Never let a recognised answer fall through as ordinary agent
             # conversation when settlement or feedback fails unexpectedly.
             log.exception("asks: text answer from %s/%s failed", msg.channel, msg.chat_id)
-            await self._answer_notice(msg, "回答失败，这件事还开着，再试一次。")
+            await self._answer_notice(msg, "回答失败，该事项仍待确认，请重试。")
             return True
 
     async def _answer_from_text(self, msg: InboundMessage, match: re.Match[str]) -> bool:
@@ -400,22 +403,20 @@ class Asks(Facade):
             # Old notifications have no provider-message binding. The explicit
             # ask id still has to be used from the verified owner DM.
             if not await self._verified_owner_dm(msg.channel, msg.chat_id, None):
-                await self._answer_notice(msg, "这件事没有通知到这个私聊。")
+                await self._answer_notice(msg, "该事项未通知到此私聊。")
                 return True
         elif explicit_id and explicit is None:
-            await self._answer_notice(msg, "这件事没有通知到这个群。")
+            await self._answer_notice(msg, "该事项未通知到此群。")
             return True
 
         if explicit is not None and explicit["chat_id"] != msg.chat_id:
-            await self._answer_notice(msg, "这件事属于另一个聊天。")
+            await self._answer_notice(msg, "该事项属于另一个聊天。")
             return True
         if group and (
             replied is None or (explicit is not None and replied["ask_id"] != explicit_id)
         ):
             if open_chat or explicit_id:
-                await self._answer_notice(
-                    msg, "群聊中请回复对应 ask 通知后再输入序号；不会猜测是哪一项。"
-                )
+                await self._answer_notice(msg, "群聊中请回复对应的通知并输入序号。")
                 return True
             return False
 
@@ -432,7 +433,7 @@ class Asks(Facade):
             if len(candidates) != 1:
                 await self._answer_notice(
                     msg,
-                    "这里有多个待回答事项，不会猜测。请回复对应通知，或发送“<ask id> <序号>”。",
+                    "有多个待确认事项，请回复对应的通知，或发送“<ask id> <序号>”。",
                 )
                 return True
             ask_id = candidates[0]["ask_id"]
@@ -573,8 +574,8 @@ class Asks(Facade):
             question = f"**{item.title}**" + (f"\n\n{item.prompt}" if item.prompt else "")
             facts = [{"label": "问题", "text": item.prompt or item.title}]
             if call and call != item.title:
-                facts.append({"label": "怎么改", "text": call})
-            facts.append({"label": "影响", "text": "允许后它接着做；不允许它会换个办法或停下"})
+                facts.append({"label": "操作", "text": call})
+            facts.append({"label": "影响", "text": "允许后继续执行；不允许则改用其他方式或停止"})
             kind, allow_text = "permission", True
             title = item.title
         else:
@@ -678,12 +679,12 @@ class Asks(Facade):
         first = questions[0] if questions else {}
         if payload.get("kind") == "permission":
             call = call_summary(str(payload.get("tool_name") or ""), payload.get("arg") or {})
-            title = str(payload.get("title") or call or "要你点头")
+            title = str(payload.get("title") or call or "需要确认")
             question = f"**{title}**"
             options = [{"label": "允许"}, {"label": "不允许"}]
             facts = [{"label": "问题", "text": title}]
             if call and call != title:
-                facts.append({"label": "怎么改", "text": call})
+                facts.append({"label": "操作", "text": call})
             kind = "permission"
         else:
             title = str(payload.get("title") or first.get("header") or first.get("question") or "")
@@ -784,11 +785,13 @@ class Asks(Facade):
         quote: dict[str, Any] | None = None,
         extra_actions: Sequence[dict[str, Any]] = (),
         urgent: bool = False,
+        fields: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Record an agent's question to the owner (idempotent per call);
         the answer is delivered to its conversation as a message. An
-        ``urgent`` one is sent in the quiet hours too. Raises ``ValueError``
-        for an empty question."""
+        ``urgent`` one is sent in the quiet hours too. ``fields`` are settings
+        of a plugin to fill in on the card (``{plugin_id, keys}``). Raises
+        ``ValueError`` for an empty question."""
         if not question.strip():
             raise ValueError("the question is empty")
         try:
@@ -821,6 +824,7 @@ class Asks(Facade):
                 "detail": {"kind": AGENT_ASK},
                 "position": position,
                 "urgent": urgent,
+                "fields": fields,
             }
         )
         return await self.get(ask_id)
@@ -1196,7 +1200,7 @@ class Asks(Facade):
         The second option ("leave it") just closes the ask."""
         if picked != 0:
             return
-        nudge = "主人已经处理好模型登录或额度问题，刚才因模型不可用中断的事，请接着做。"
+        nudge = "模型的登录或额度问题已处理，请继续刚才中断的工作。"
         conversation = str(row.get("session_id") or "")
         if (row.get("session_kind") or "conversation") == "worker":
             worker_id = conversation or str(row.get("run_id") or "")
@@ -1357,7 +1361,7 @@ class Asks(Facade):
             return
         if not await self.mark_notified(view["id"], channel):
             return
-        lines = [f"等你：{view['title'] or view['question']}", view["question"]]
+        lines = [f"待确认：{view['title'] or view['question']}", view["question"]]
         lines += [f"{n}. {o['label']}" for n, o in enumerate(view["options"], 1)]
         lines.append(f"回复本通知并输入序号；多个事项时可发送“{view['id']} <序号>”。")
         # Inline buttons for channels that render them (Telegram). The numbered
@@ -1461,6 +1465,7 @@ def _view(row: dict[str, Any], notified: list[str]) -> dict[str, Any]:
         "allow_text": row["free_text_allowed"],
         "draft": row["draft"] or None,
         "quote": quote,
+        "fields": row["fields"],
         "extra_actions": list(row["extra_actions"] or []),
         "state": "open" if row["status"] == "open" else "answered",
         "answer": answer,

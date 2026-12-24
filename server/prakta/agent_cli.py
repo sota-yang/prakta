@@ -35,7 +35,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     _persona_flags(ac)
     ac.add_argument("--json", action="store_true")
 
-    au = agent_sub.add_parser("update", help="change a Bot's name/description/model/colour/persona")
+    au = agent_sub.add_parser("update", help="change what a Bot is and works with")
     au.add_argument("agent_id")
     au.add_argument("--name")
     _profile_flags(au)
@@ -76,6 +76,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 def _profile_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--description", help="one line saying what it is for")
     parser.add_argument("--model", help="model id; empty uses the default model")
+    parser.add_argument("--effort", help="low, medium, high, xhigh or max; empty uses the default")
     parser.add_argument("--color", help="olive, teal, cyan, blue, indigo, violet, magenta, pink")
 
 
@@ -150,7 +151,7 @@ def _run_agent(client: Client, args: argparse.Namespace) -> None:
                 raise CliError("--persona is empty")
             body["persona"] = persona
         if not body:
-            raise CliError("give --name, --description, --model, --color or --persona")
+            raise CliError("give --name, --description, --model, --effort, --color or --persona")
         view = client.patch(f"/api/agents/{args.agent_id}", body)
         _emit(view, args.json, f"updated Bot {view['id']}")
 
@@ -158,7 +159,7 @@ def _run_agent(client: Client, args: argparse.Namespace) -> None:
 def _profile_body(args: argparse.Namespace) -> dict[str, Any]:
     return {
         key: getattr(args, key)
-        for key in ("description", "model", "color")
+        for key in ("description", "model", "effort", "color")
         if getattr(args, key) is not None
     }
 

@@ -12,7 +12,16 @@ from psycopg.types.json import Jsonb
 Row = dict[str, Any]
 Conn = AsyncConnection[Any]
 
-_JSON = ("also_shown_in", "facts", "options", "extra_actions", "detail", "failure", "answered_by")
+_JSON = (
+    "also_shown_in",
+    "facts",
+    "options",
+    "extra_actions",
+    "detail",
+    "failure",
+    "fields",
+    "answered_by",
+)
 
 NOTIFY_KEY = "asks.notify"
 QUIET_KEY = "asks.quiet_hours"

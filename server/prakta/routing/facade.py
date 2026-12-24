@@ -623,14 +623,15 @@ class Routing(Facade):
         agent_id: str | None = None,
         conversation_id: str | None = None,
         message_id: str = "",
+        note: str = "",
     ) -> Delivery:
         """The owner typed ``text`` in the web shell.
 
         It goes to ``conversation_id`` when given (a side note in any
         conversation), else to the agent's owner DM, which the web shares
         with every channel's owner DM. The owner is the speaker; nothing is
-        posted outside for the turn it wakes. A repeated ``message_id``
-        returns the first delivery.
+        posted outside for the turn it wakes. ``note`` goes along for the Bot
+        alone. A repeated ``message_id`` returns the first delivery.
         """
         async with self.db.transaction() as conn:
             if conversation_id:
@@ -673,6 +674,7 @@ class Routing(Facade):
                 speaker=_owner(),
                 via=WEB_CHANNEL,
                 message_seqs=[stored["seq"]],
+                note=note,
             )
 
     async def pick_model(
@@ -711,6 +713,20 @@ class Routing(Facade):
             if model or effort:
                 await store.set_conversation(conn, conv["id"], model=model, effort=effort)
         return await self.conversation(conv["id"])
+
+    async def setup_conversation(self, name: str, title: str) -> dict[str, Any]:
+        """The main agent's conversation about setting up one thing, named
+        ``<kind>:<id>``; created on first use."""
+        async with self.db.transaction() as conn:
+            conv = await store.ensure_conversation(
+                conn,
+                agent_id=FALLBACK_AGENT,
+                place_kind="setup",
+                channel=WEB_CHANNEL,
+                chat_id=name,
+                chat_title=title,
+            )
+        return store.conversation_view(conv)
 
     async def rename(self, conversation_id: str, title: str) -> None:
         async with self.db.transaction() as conn:

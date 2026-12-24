@@ -10,7 +10,7 @@ import pytest
 pytestmark = pytest.mark.asyncio
 
 
-async def test_only_the_signed_in_owner_grants_and_approves(world: dict[str, Any]) -> None:
+async def test_only_the_signed_in_owner_approves(world: dict[str, Any]) -> None:
     browser, container = world["http"], world["container"]
     asks = container.asks
     applied: list[dict[str, Any]] = []
@@ -27,11 +27,7 @@ async def test_only_the_signed_in_owner_grants_and_approves(world: dict[str, Any
         title="Post a letter",
         question="Post it?",
     )
-    skill = {"title": "refunds", "description": "How refunds work", "text": "Ask first."}
-    assert (await browser.post("/api/skills", json=skill)).status_code == 201
     person_only = [
-        ("PATCH", "/api/agents/main/plugins/demo_card", {"on": False}),
-        ("PATCH", "/api/agents/main/skills/shared:refunds", {"on": False}),
         (
             "POST",
             "/api/actions/demo_card.greet/run",
@@ -44,7 +40,8 @@ async def test_only_the_signed_in_owner_grants_and_approves(world: dict[str, Any
         base_url="http://prakta",
         headers={"Authorization": f"Bearer {await container.auth.token()}"},
     ) as command_line:
-        assert (await command_line.get("/api/agents/main/plugins")).status_code == 200
+        granted = await command_line.patch("/api/agents/main/plugins/demo_card", json={"on": True})
+        assert granted.status_code == 200, granted.text
         for method, path, body in person_only:
             refused = await command_line.request(method, path, json=body)
             assert refused.status_code == 403, f"{path}: {refused.text}"

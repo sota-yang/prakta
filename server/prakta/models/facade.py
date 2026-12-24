@@ -9,16 +9,18 @@ import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, cast
+from typing import Any, cast
 
-from noeta.core.types import Message, ModelRequest, SystemPart, Text, user
+from noeta.core.types import ModelRequest, SystemPart, user
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from prakta import Facade
 from prakta.db import Database
+from prakta_sdk import ConnectedModel
 
+from .ranking import suggest
 from .sources import (
     STRENGTHS,
     CatalogModel,
@@ -74,6 +76,8 @@ class Models(Facade):
         self._added: dict[str, Source] = {}
         self._sources: dict[str, Source] = {}
         self._models: dict[str, CatalogModel] = {}
+        #: What to start with while the owner picked none.
+        self._suggested = ""
         self._usual: set[str] = set()
         self._refused: dict[str, tuple[frozenset[str], datetime]] = {}
         self._default: tuple[str, str] = ("", FIRST_EFFORT)
@@ -175,6 +179,7 @@ class Models(Facade):
                     usual=name in self._usual,
                 )
         self._models = models
+        self._suggested = suggest(models)
 
     async def _changed(self) -> None:
         for callback in list(self._listeners):
@@ -204,14 +209,15 @@ class Models(Facade):
         await self._changed()
 
     async def default_model(self) -> str:
-        """The owner's default; while no source has it, the first of the
-        list. Raises :class:`LookupError` when there is no model at all."""
+        """The owner's default; while no source has it, the best known one or
+        the first of the list. Raises :class:`LookupError` when there is no
+        model at all."""
         if self._default[0] in self._models:
             return self._default[0]
         models = self.list_models()
         if not models:
             raise LookupError("no model is connected; add a model source in settings")
-        return models[0].id
+        return self._suggested or models[0].id
 
     @property
     def default_effort(self) -> str:
@@ -247,6 +253,7 @@ class Models(Facade):
         return {
             "default_model": default,
             "default_picked": bool(self._default[0]) or len(self._models) == 1,
+            "suggested_model": self._suggested or default,
             "default_effort": self.default_effort,
             "models": [
                 {
@@ -270,6 +277,30 @@ class Models(Facade):
                 for s in self._sources.values()
             ],
         }
+
+    async def connected(self) -> list[ConnectedModel]:
+        """Every model with where it is reached, the default one first."""
+        try:
+            default = await self.default_model()
+        except LookupError:
+            return []
+        out = []
+        for model in sorted(self.list_models(), key=lambda m: m.id != default):
+            found = self._sources[model.source].found
+            if found is None:
+                continue
+            out.append(
+                ConnectedModel(
+                    id=model.id,
+                    name=model.name,
+                    api=found.api,
+                    base_url=found.base_url,
+                    api_key=found.api_key,
+                    title=model.title,
+                    headers=dict(found.headers),
+                )
+            )
+        return out
 
     # -- noeta -----------------------------------------------------------
 
@@ -329,25 +360,21 @@ class Models(Facade):
         system: str,
         text: str,
         *,
-        before: Sequence[tuple[Literal["user", "assistant"], str]] = (),
         model: str = "",
         schema: Mapping[str, Any] | None = None,
         timeout: float = 30.0,
         max_tokens: int = ONE_SHOT_MAX_TOKENS,
     ) -> str:
         """One call to ``model`` (the default one) outside any conversation:
-        ``system`` as its instructions, ``text`` as the user turn after what
-        was said ``before``, ``schema`` the JSON the answer must match;
+        ``system`` as its instructions, ``text`` as the user turn, ``schema``
+        the JSON the answer must match;
         returns the reply's text. Raises :class:`LookupError` when there is
         no model; the provider's errors and ``TimeoutError`` pass through."""
         model = model or await self.default_model()
         request = ModelRequest(
             model=model,
             system=[SystemPart(text=system)],
-            messages=[
-                *(Message(role=role, content=[Text(text=said)]) for role, said in before),
-                user(text),
-            ],
+            messages=[user(text)],
             max_tokens=max_tokens,
             thinking=None,
             output_schema=dict(schema) if schema is not None else None,

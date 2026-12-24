@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import logging
 import posixpath
 import re
-from collections.abc import Awaitable
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
@@ -15,13 +13,11 @@ from starlette.routing import BaseRoute
 
 from prakta.agents import TreeNode
 
-from . import trials, views
+from . import views
 from .http import ApiError, body, created, no_content, not_found, ok, path, route, text
 
 if TYPE_CHECKING:
     from .facade import Api
-
-log = logging.getLogger("prakta.api")
 
 USER_MD = "USER.md"
 #: Short file ids the shell may use besides data-dir paths.
@@ -72,30 +68,30 @@ def resolve_file(agent_id: str, file_id: str) -> str:
 
 #: Header keys as the history names them.
 HEADER_NAMES = {
-    "name": "名字",
-    "description": "介绍",
+    "name": "名称",
+    "description": "描述",
     "model": "模型",
-    "effort": "思考强度",
+    "effort": "推理强度",
     "machine": "机器",
     "color": "颜色",
     "icon": "图标",
 }
 #: Files as the history names them.
-FILE_NAMES = {"SOUL.md": "说明", "USER.md": "「关于你」", "MEMORY.md": "记忆的目录"}
+FILE_NAMES = {"SOUL.md": "指令", "USER.md": "个人资料", "MEMORY.md": "记忆索引"}
 #: The subjects the agents block commits with, newest pattern first.
 _SUBJECTS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"^Create USER\.md and agent (\S+)$"), "建了这个 Bot"),
-    (re.compile(r"^Create agent (\S+): .+$"), "建了这个 Bot"),
-    (re.compile(r"^Remember (.+)$"), "记下了{0}"),
-    (re.compile(r"^Forget (.+)$"), "忘掉了{0}"),
-    (re.compile(r"^Set (\w+) in (.+)$"), "改了{key}"),
-    (re.compile(r"^Revert [0-9a-f]+ on (.+)$"), "退回了一次改动"),
-    (re.compile(r"^Apply approved change (.+)$"), "按你批准的改了{file}"),
-    (re.compile(r"^Sync (\d+) files: .+$"), "改了{0} 个文件"),
-    (re.compile(r"^Sync (.+)$"), "改了{file}"),
-    (re.compile(r"^Update (.+)$"), "改了{file}"),
-    (re.compile(r"^Create (.+)$"), "新建了{file}"),
-    (re.compile(r"^Delete (.+)$"), "删掉了{file}"),
+    (re.compile(r"^Create USER\.md and agent (\S+)$"), "创建 Bot"),
+    (re.compile(r"^Create agent (\S+): .+$"), "创建 Bot"),
+    (re.compile(r"^Remember (.+)$"), "新增记忆：{0}"),  # noqa: RUF001
+    (re.compile(r"^Forget (.+)$"), "删除记忆：{0}"),  # noqa: RUF001
+    (re.compile(r"^Set (\w+) in (.+)$"), "修改{key}"),
+    (re.compile(r"^Revert [0-9a-f]+ on (.+)$"), "撤销一次修改"),
+    (re.compile(r"^Apply approved change (.+)$"), "修改{file}（已批准）"),  # noqa: RUF001
+    (re.compile(r"^Sync (\d+) files: .+$"), "修改 {0} 个文件"),
+    (re.compile(r"^Sync (.+)$"), "修改{file}"),
+    (re.compile(r"^Update (.+)$"), "修改{file}"),
+    (re.compile(r"^Create (.+)$"), "新建{file}"),
+    (re.compile(r"^Delete (.+)$"), "删除{file}"),
 )
 
 
@@ -254,18 +250,6 @@ async def write_file(api: Api, agent_id: str, file_path: str, content: str) -> N
         await api.agents.write_file(file_path, content)
 
 
-async def _asked(answer: Awaitable[str]) -> str:
-    """A model's answer, or the reason there is none as a refusal."""
-    try:
-        return await answer
-    except LookupError as exc:
-        reason = str(exc.args[0]) if exc.args else str(exc)
-        raise ApiError(422, "no_model", reason) from None
-    except Exception as exc:  # noqa: BLE001 -- whatever the provider raised is told to the owner
-        log.warning("asking a model for the owner failed: %s: %s", type(exc).__name__, exc)
-        raise ApiError(422, "model_failed", str(exc) or type(exc).__name__) from None
-
-
 def routes(api: Api) -> list[BaseRoute]:
     async def list_agents(request: Request) -> Response:
         return ok({"items": await agent_rows(api)})
@@ -312,32 +296,6 @@ def routes(api: Api) -> list[BaseRoute]:
     async def delete_agent(request: Request) -> Response:
         await api.agents.delete_agent(path(request, "agentId"))
         return no_content()
-
-    async def try_agent(request: Request) -> Response:
-        agent_id = path(request, "agentId")
-        await api.agents.get_agent(agent_id)
-        data = await body(request)
-        given = data.get("said")
-        said: list[trials.Said] = []
-        for one in given if isinstance(given, list) else ():
-            words = text(one, "text") if isinstance(one, dict) else None
-            if not words or not words.strip():
-                raise ApiError(422, "invalid", "said lists who said what")
-            said.append(("assistant" if one.get("by") == "bot" else "user", words))
-        if not said or said[-1][0] != "user":
-            raise ApiError(422, "invalid", "said ends with what the owner says")
-        answer = await _asked(trials.answer(api, agent_id, said, body=text(data, "persona")))
-        return ok({"text": answer})
-
-    async def reword_agent(request: Request) -> Response:
-        agent_id = path(request, "agentId")
-        await api.agents.get_agent(agent_id)
-        data = await body(request)
-        wish = text(data, "wish", required=True) or ""
-        if not wish.strip():
-            raise ApiError(422, "invalid", "wish says what should change")
-        persona = await _asked(trials.reword(api, agent_id, wish, body=text(data, "persona")))
-        return ok({"persona": persona})
 
     async def list_files(request: Request) -> Response:
         agent_id = path(request, "agentId")
@@ -426,8 +384,6 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/agents/{agentId}", update_agent, "PATCH"),
         route("/api/agents/{agentId}", delete_agent, "DELETE"),
         route("/api/agents/{agentId}/copy", copy_agent, "POST"),
-        route("/api/agents/{agentId}/trial", try_agent, "POST"),
-        route("/api/agents/{agentId}/reworded", reword_agent, "POST"),
         route("/api/agents/{agentId}/history", agent_history, "GET"),
         route("/api/agents/{agentId}/history/{commitId}", agent_commit, "GET"),
         route("/api/agents/{agentId}/history/{commitId}/undo", undo_commit, "POST"),

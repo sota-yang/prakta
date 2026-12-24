@@ -225,7 +225,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     r = await http.get(f"/api/agents/helper/files/{file_path}/history")
     assert_matches("listAgentFileHistory", 200, r.json())
     commit_id = r.json()["items"][0]["id"]
-    assert r.json()["items"][0]["summary"] == "改了 notes.md"
+    assert r.json()["items"][0]["summary"] == "修改 notes.md"
     r = await http.get(f"/api/agents/helper/files/{file_path}/history/{commit_id[:7]}")
     assert r.status_code == 200, r.text
     assert_matches("getAgentFileCommit", 200, r.json())
@@ -247,9 +247,9 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.status_code == 200, r.text
     r = await http.get("/api/agents/helper/files/agent/history")
     summaries = [c.get("summary") for c in r.json()["items"]]
-    assert summaries[:2] == ["改了颜色", "改了说明"] and summaries[-1] == "建了这个 Bot"
+    assert summaries[:2] == ["修改颜色", "修改指令"] and summaries[-1] == "创建 Bot"
     r = await http.get(f"/api/agents/helper/files/{file_path}/history")
-    assert r.json()["items"][0]["summary"] == "退回了一次改动"
+    assert r.json()["items"][0]["summary"] == "撤销一次修改"
 
     r = await http.get("/api/owner/profile")
     assert_matches("getOwnerProfile", 200, r.json())
@@ -594,6 +594,10 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert_matches("disablePlugin", 200, r.json())
     r = await http.post("/api/plugins/demo_card/enable")
     assert_matches("enablePlugin", 200, r.json())
+    r = await http.get("/api/plugins/found")
+    assert_matches("listFoundPlugins", 200, r.json())
+    r = await http.post("/api/plugins/demo_card/connect")
+    assert_matches("connectPlugin", 200, r.json())
     r = await http.post("/api/plugins/demo_card/check-update")
     assert_matches("checkPluginUpdate", 200, r.json())
     r = await http.post("/api/plugins/demo_card/actions/check_update")
@@ -634,7 +638,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert modes["demo_card"]["actions"] == [
         {"id": "demo_card.greet", "title": "Greet", "mode": "ask"}
     ]
-    assert modes["claude_code"]["engine"] is True
+    assert modes["noeta_worker"]["engine"] is True
     r = await http.patch("/api/agents/main/plugins/demo_card", json={"actions": {"greet": "allow"}})
     assert r.status_code == 200, r.text
     assert_matches("updateAgentPlugin", 200, r.json())

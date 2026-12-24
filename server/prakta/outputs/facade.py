@@ -264,7 +264,7 @@ class Outputs(Facade):
         return {
             "id": f"{CHANGES}{session['id']}",
             "session_id": session["conversation_id"] or session["id"],
-            "title": "代码改动",
+            "title": "代码变更",
             "kind": "changes",
             "name": branch["name"],
             "size": 0,

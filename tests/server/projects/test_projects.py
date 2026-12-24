@@ -639,7 +639,7 @@ async def test_merge_refuses_uncommitted_changes(projects: Projects, daemon: Dae
         await projects.merge_branch(branch["id"])
     assert raised.value.code == "dirty"
     assert raised.value.details == {"main": ["notes.txt"]}
-    assert "没提交的改动" in raised.value.message
+    assert "未提交的变更" in raised.value.message
     assert worktree.exists()
     assert run_git(repo, "rev-parse", "HEAD") == head
     assert (repo / "notes.txt").read_text() == "wip\n"

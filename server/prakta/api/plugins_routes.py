@@ -33,6 +33,7 @@ def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
         "desc": item.get("desc") or None,
         "bundled": bool(item.get("bundled")),
         "builtin": bool(item.get("builtin")),
+        "included": bool(item.get("included")),
         "error": bool(item.get("error")),
         "version": item.get("version"),
         "update": item.get("update"),
@@ -46,6 +47,10 @@ def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
         **{key: item.get(key) for key in PAGE_COPY},
     }
     return {k: v for k, v in out.items() if v is not None or k in ("id", "kind", "name", "enabled")}
+
+
+def _check_view(result: dict[str, Any]) -> dict[str, Any]:
+    return {**result, "plugin": _plugin_row(result["plugin"])}
 
 
 async def plugin_detail(api: Api, plugin_id: str) -> dict[str, Any]:
@@ -126,6 +131,12 @@ def routes(api: Api) -> list[BaseRoute]:
         items = await api.plugins.list_installed(kind=query(request, "kind"), q=query(request, "q"))
         return ok({"items": [_plugin_row(p) for p in items]})
 
+    async def list_found(request: Request) -> Response:
+        return ok({"items": [_check_view(r) for r in await api.plugins.found()]})
+
+    async def connect_plugin(request: Request) -> Response:
+        return ok(_check_view(await api.plugins.connect(path(request, "pluginId"))))
+
     async def get_plugin(request: Request) -> Response:
         return ok(await plugin_detail(api, path(request, "pluginId")))
 
@@ -205,10 +216,12 @@ def routes(api: Api) -> list[BaseRoute]:
     plugin = "/api/plugins/{pluginId}"
     return [
         route("/api/plugins", list_plugins, "GET"),
+        route("/api/plugins/found", list_found, "GET"),
         route(plugin, get_plugin, "GET"),
         route(plugin, uninstall_plugin, "DELETE"),
         route(plugin + "/enable", enable_plugin, "POST"),
         route(plugin + "/disable", disable_plugin, "POST"),
+        route(plugin + "/connect", connect_plugin, "POST"),
         route(plugin + "/reload", reload_plugin, "POST"),
         route(plugin + "/update", update_plugin, "POST"),
         route(plugin + "/check-update", check_plugin_update, "POST"),

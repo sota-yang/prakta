@@ -330,7 +330,7 @@ class ConversationTimeline:
                 self._close_card(turn)
                 turn.open = False
                 if data.get("status") == "failed" and data.get("error"):
-                    self._note(turn, at, f"停了：{data['error']}")
+                    self._note(turn, at, f"已停止：{data['error']}")
             elif event.type == "ExtensionRecorded" and data.get("extension") == "core":
                 if data.get("kind") == "turn_failed":
                     record = data.get("data") or {}
@@ -340,14 +340,14 @@ class ConversationTimeline:
                     if classify_failure(reason) == "no_model":
                         reason = failure_wording("no_model", who="", message=reason).title
                     self._close_card(turn)
-                    self._note(turn, at, f"这一轮没做完：{reason}")
+                    self._note(turn, at, f"未完成：{reason}")
                 elif data.get("kind") == "turn_stopped":
                     # Stopped mid-reply: what streamed stays in the conversation.
                     partial = str((data.get("data") or {}).get("partial") or "").strip()
                     self._close_card(turn)
                     if partial:
                         self._reply(turn, at, partial, posted=False)
-                    self._note(turn, at, "停下了")
+                    self._note(turn, at, "已停止")
             self._place_asks(turn, task_id, event.seq)
 
     def finish(self) -> list[Item]:
@@ -573,13 +573,13 @@ class ConversationTimeline:
                 {
                     "speaker": dict(SYSTEM),
                     "kind": "note",
-                    "text": f"「{said}」做完了",
+                    "text": f"「{said}」已完成",
                     "task_id": cause.ref if cause else None,
                     "side_talk": self.conv.chat,
                 },
             )
         elif what == "handed_over":
-            self._note(turn, at, f"交给了 {self.agent['name']}")
+            self._note(turn, at, f"已转交 {self.agent['name']}")
 
     def _asked(
         self, cause: Cause | None, delivery: Mapping[str, Any] | None
@@ -730,11 +730,11 @@ def _background_note(notice: str) -> str:
     said = {tag: html.unescape(body) for tag, body in _NOTICE_FIELD.findall(notice)}
     summary = said.get("summary", "")
     named = re.search(r'"(.+)"', summary)
-    what = f"后台的「{named.group(1)}」" if named else "后台的一件事"
+    what = f"后台任务「{named.group(1)}」" if named else "后台任务"
     return {
-        "completed": f"{what}跑完了",
+        "completed": f"{what}已完成",
         "": f"{what}有新消息",
-    }.get(said.get("status", ""), f"{what}没跑完")
+    }.get(said.get("status", ""), f"{what}未完成")
 
 
 def ask_extra(ask: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -888,7 +888,7 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                         {
                             "speaker": dict(SYSTEM),
                             "kind": "note",
-                            "text": f"停了：{event.get('message') or event['failure']}",
+                            "text": f"已停止：{event.get('message') or event['failure']}",
                         },
                         at,
                     )

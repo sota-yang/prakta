@@ -160,7 +160,7 @@ def _with_project_memory(note: str, project_id: str, data_dir: Path) -> str:
 COUNT_INTERVAL = 10.0
 #: Seconds before each new try to deliver a report; a restart tries again too.
 HANDBACK_RETRIES = (5.0, 30.0, 120.0, 600.0, 3600.0)
-NEVER_STARTED = "它还没开始就断了，重新派一个就行"
+NEVER_STARTED = "启动前已中断，请重新创建"
 
 
 @dataclass(slots=True)
@@ -485,7 +485,7 @@ class Workers(Facade):
             in_place = True
             if not read_only:
                 raise ProjectError(
-                    "invalid", "本地目录只能跑只看不改的 Worker；要改代码请新建分支工作区"
+                    "invalid", "本地目录只支持只读的 Worker；修改代码请新建分支工作区"
                 )
             # The base checkout is project.path; its identity is the branch
             # actually checked out there, which can differ from the stored
@@ -502,7 +502,7 @@ class Workers(Facade):
                 raise ProjectError(
                     "conflict",
                     f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请直接在那个工作区起 Worker，或新建分支工作区",
+                    "请在该工作区启动 Worker，或新建分支工作区",
                 )
             branch = live_branch
             branch_info: Mapping[str, Any] = {
@@ -521,8 +521,7 @@ class Workers(Facade):
                     if not read_only:
                         raise ProjectError(
                             "invalid",
-                            f"{default_branch} 正停在你的本地目录里，不能直接在那里改代码；"
-                            "请新建分支工作区",
+                            f"{default_branch} 已在本地目录检出，不能直接修改；请新建分支工作区",
                         ) from exc
                     branch_info = {
                         "id": None,
@@ -691,7 +690,7 @@ class Workers(Facade):
             )
             self._active[session_id] = active
             if row["state"] in store.LIVE_STATES and getattr(run, "finished", False):
-                gone = "机器上已经没有它的进程了，再发一条消息可以接着做"
+                gone = "进程已退出，发送消息可继续"
                 await self._break_off(active, NEVER_STARTED if _never_started(row) else gone)
             self._ensure_pump(active)
             return active
@@ -904,7 +903,7 @@ class Workers(Facade):
         if stored.get("workspace_gone_at") is not None:
             raise ProjectError(
                 "workspace_gone",
-                "这段对话的工作区已经删除或分离，不能在原目录继续；历史记录仍可查看",
+                "该对话的工作区已删除或分离，无法继续；历史记录仍可查看",
                 {"session_id": stored["id"], "workspace_gone": True},
             )
         active = await self._tracked(run_id)
@@ -1017,13 +1016,13 @@ class Workers(Facade):
             if session.get("workspace_gone") or not session.get("branch_id"):
                 raise ProjectError(
                     "workspace_gone",
-                    "这段对话的工作区已经删除或分离，不能再合并",
+                    "该对话的工作区已删除或分离，无法合并",
                     {"session_id": session_id, "workspace_gone": True},
                 )
             if session["branch_id"] != branch_id:
                 raise ProjectError(
                     "workspace_gone",
-                    "这段对话属于已删除的工作区，不能合并同名的新分支",
+                    "该对话属于已删除的工作区，无法合并同名的新分支",
                     {"session_id": session_id, "workspace_gone": True},
                 )
         return await self.projects.merge_branch(branch_id, method=method, base=base)
@@ -1050,7 +1049,7 @@ class Workers(Facade):
             where = row["branch"] if branch_id is not None else project_id
             raise ProjectError(
                 "busy",
-                f"{self.title_of(row['worker'])} 还在 {where} 上干活，等它做完再删除、合并或提交",
+                f"{self.title_of(row['worker'])} 还在 {where} 上运行，请等它结束后再操作",
                 {"session_id": row["id"], "state": row["state"]},
             )
 
@@ -1089,9 +1088,7 @@ class Workers(Facade):
         if in_place and not read_only:
             # Mirror start(): never create an approval ask that can only fail at
             # apply, and don't show a contradictory read-only/writable question.
-            raise ProjectError(
-                "invalid", "本地目录只能跑只看不改的 Worker；要改代码请新建分支工作区"
-            )
+            raise ProjectError("invalid", "本地目录只支持只读的 Worker；修改代码请新建分支工作区")
         # Resolve where the run will actually land so the approval discloses the
         # real directory. A base-checkout ref with no branch row is the owner's
         # main checkout, not a worktree, and normalizes to the in-place target.
@@ -1107,7 +1104,7 @@ class Workers(Facade):
                 raise ProjectError(
                     "conflict",
                     f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请直接在那个工作区起 Worker，或新建分支工作区",
+                    "请在该工作区启动 Worker，或新建分支工作区",
                 )
             base_checkout = True
             branch = live_branch
@@ -1147,7 +1144,7 @@ class Workers(Facade):
             where = "新分支（新建 worktree）"
         target_warning = (
             f"\n\n目标是你的本地目录 `{target_path}`，不是隔离 worktree："
-            "只看不改的 Worker 也能看到该目录里尚未提交的改动。"
+            "只读的 Worker 也能看到该目录里未提交的变更。"
             if base_checkout
             else ""
         )
@@ -1155,7 +1152,7 @@ class Workers(Facade):
             {"label": "Worker", "text": name},
             {"label": "项目", "text": project_id},
             {"label": "目标", "text": where},
-            {"label": "方式", "text": "只看不改" if read_only else "可以改"},
+            {"label": "方式", "text": "只读" if read_only else "读写"},
         ]
         if target_path:
             facts.insert(2, {"label": "目录", "text": target_path})
@@ -1163,19 +1160,19 @@ class Workers(Facade):
             START_ACTION,
             spec,
             conversation_id=conversation_id,
-            title="起 Worker",
+            title="启动 Worker",
             question=(
-                f"**{started_by.get('id') or 'Bot'} 要在 {project_id} 上起 {name}（{where}）。**"
+                f"**{started_by.get('id') or 'Bot'} 请求在 {project_id} 启动 {name}（{where}）。**"
                 + target_warning
                 + (
-                    "\n\n这个对话里有外人。只看不改也能读到你机器上的文件，批准前看清任务：\n\n"
+                    "\n\n该对话中有其他人。只读模式也能读取这台机器上的文件，批准前请确认任务内容：\n\n"
                     if read_only
-                    else "\n\n这个对话里有外人，批准后它用你的权限改代码。任务：\n\n"
+                    else "\n\n该对话中有其他人，批准后它将以你的权限修改代码。任务内容：\n\n"
                 )
                 + "\n".join(f"> {line}" for line in prompt.strip().splitlines())
             ),
             facts=facts,
-            refusal=f"主人没批准起 Worker（{name}，{project_id}，{where}）。",
+            refusal=f"主人拒绝启动 Worker（{name}，{project_id}，{where}）。",
             task_id=task_id,
             root_task_id=root_task_id,
         )
@@ -1200,11 +1197,11 @@ class Workers(Facade):
                 conversation_id=str(spec["conversation_id"]),
             )
         except (LookupError, ValueError, RuntimeError, OSError, ProjectError, MachineError) as exc:
-            return f"主人批准了起 Worker，但 {name} 没启动起来：{exc}"
+            return f"主人批准了启动 Worker，但 {name} 启动失败：{exc}"
         session = await self.get_session(session_id)
         return (
-            f"主人批准了起 Worker：{name} 已在 {session['branch']} 上开工，对话 {session_id}。"
-            "它做完会把结果发到这里。"
+            f"主人批准了启动 Worker：{name} 已在 {session['branch']} 上运行，对话 {session_id}。"
+            "完成后结果会发到这里。"
         )
 
     async def request_merge(
@@ -1221,7 +1218,7 @@ class Workers(Facade):
         session = await self.get_session(session_id)
         conversation_id = str(session["conversation_id"] or "")
         if session.get("workspace_gone") or not session.get("branch_id"):
-            raise ProjectError("workspace_gone", "这段对话的工作区已经删除或分离，不能再请求合并")
+            raise ProjectError("workspace_gone", "该对话的工作区已删除或分离，无法请求合并")
         if not conversation_id:
             raise ValueError(f"{session_id} was not started from a conversation")
         branch = await self.projects.sync_branch_facts(str(session["branch_id"]))
@@ -1236,22 +1233,22 @@ class Workers(Facade):
                 "head_sha": head,
             },
             conversation_id=conversation_id,
-            title="合分支",
+            title="合并分支",
             question=(
-                f"**{session['started_by'].get('id') or 'Bot'} 要把 {session['branch']} "
-                f"合进 {base or '它的基础分支'}（{session['project_id']}）。**\n\n"
-                "这个对话里有外人，合并要你点头。"
+                f"**{session['started_by'].get('id') or 'Bot'} 请求将 {session['branch']} "
+                f"合并到 {base or '基础分支'}（{session['project_id']}）。**\n\n"
+                "该对话中有其他人，合并需要你确认。"
             ),
             facts=[
                 {"label": "分支", "text": str(session["branch"])},
-                {"label": "合进", "text": base},
+                {"label": "目标分支", "text": base},
                 {"label": "方式", "text": method},
                 {"label": "提交", "text": head[:12]},
                 {"label": "Worker", "text": f"{self.title_of(session['worker'])}（{session_id}）"},
             ],
-            refusal=f"主人没批准合并 {session['branch']}。",
+            refusal=f"主人拒绝合并 {session['branch']}。",
             extra_actions=[
-                {"label": "看改动", "open_pane": {"tab": "diff", "session_id": session_id}}
+                {"label": "查看变更", "open_pane": {"tab": "diff", "session_id": session_id}}
             ],
             task_id=task_id,
             root_task_id=root_task_id,
@@ -1264,29 +1261,29 @@ class Workers(Facade):
             session = await self.get_session(str(spec["session_id"]))
             approved = str(spec.get("head_sha") or "")
             if session.get("workspace_gone") or not session.get("branch_id"):
-                return "这段对话的工作区已经删除或分离，不能再合并；历史记录仍可查看。"
+                return "该对话的工作区已删除或分离，无法合并；历史记录仍可查看。"
             if session["branch_id"] != str(spec["branch_id"]):
-                return "这段对话属于已删除的工作区，不能合并同名的新分支。"
+                return "该对话属于已删除的工作区，无法合并同名的新分支。"
             if approved:
                 current = await self.projects.sync_branch_facts(str(spec["branch_id"]))
                 if current.get("head_sha") != approved:
                     return (
-                        f"主人批准的是 {session['branch']} 的 {approved[:12]}，分支后来又动了"
-                        "（或者还有没提交的改动），所以没合。要合的话重新请主人批准。"
+                        f"主人批准的是 {session['branch']} 的 {approved[:12]}，分支之后有新的变更"
+                        "（或有未提交的变更），未合并。如需合并请重新请求批准。"
                     )
                 if current.get("dirty"):
-                    return f"{session['branch']} 有没提交的改动，主人批准的那版之外的东西不合。"
+                    return f"{session['branch']} 有未提交的变更，不在批准的版本之内，未合并。"
             result = await self.merge_branch(
                 str(spec["branch_id"]), method=str(spec.get("method") or "squash")
             )
         except (KeyError, LookupError, ValueError, RuntimeError, ProjectError) as exc:
-            return f"主人批准了合并，但没合成：{exc}"
+            return f"主人批准了合并，但合并失败：{exc}"
         branch = session["branch"]
         if not result.get("merged"):
             conflicts = "、".join(str(c) for c in result.get("conflicts") or [])
-            return f"主人批准了合并，但 {branch} 和基础分支有冲突，什么都没合：{conflicts}"
+            return f"主人批准了合并，但 {branch} 与基础分支有冲突，未合并：{conflicts}"
         via, commit = result.get("via"), result.get("commit")
-        return f"主人批准了合并：{branch} 已经合进去了（{via}，{commit}）。"
+        return f"主人批准了合并：{branch} 已合并（{via}，{commit}）。"
 
     async def _approval(
         self, action: str, spec: dict[str, Any], *, conversation_id: str, **ask: Any
@@ -1632,17 +1629,17 @@ class Workers(Facade):
 
 
 FAILURES = {
-    "auth_expired": "登录过期了",
-    "quota": "额度用完了",
-    "interrupted": "被打断了",
-    "error": "出错了",
+    "auth_expired": "登录已过期",
+    "quota": "额度已用尽",
+    "interrupted": "已中断",
+    "error": "运行出错",
 }
 
 
 def _ask_report(row: Mapping[str, Any], event: Asked, worker: str) -> str:
-    lines = [f"{worker} 在 {row['branch']} 上等一个回答。"]
+    lines = [f"{worker}（{row['branch']}）等待回答。"]
     if event.kind == "permission":
-        lines.append(f"它要权限：{event.title}")
+        lines.append(f"请求权限：{event.title}")
         if event.arg:
             lines.append(json.dumps(event.arg, ensure_ascii=False)[:2000])
         lines.append("回 allow 或 deny。")
@@ -1652,7 +1649,7 @@ def _ask_report(row: Mapping[str, Any], event: Asked, worker: str) -> str:
             lines.append("选项：" + " / ".join(o.label for o in question.options))
     lines.append(
         f'用 CLI 回答它（session {row["id"]}）："${{PRAKTA_CLI:-prakta}}" worker answer '
-        f'{row["id"]} --text "你的回答"；拿不准就问主人。',
+        f'{row["id"]} --text "你的回答"；不确定时询问主人。',
     )
     return "\n".join(lines)
 
@@ -1665,11 +1662,11 @@ def _never_started(row: Mapping[str, Any]) -> bool:
 def _end_report(row: Mapping[str, Any], event: Ended, worker: str) -> str:
     """The hand-back: a headline, the worker's report, then the session id
     (``WORKER_TAIL``) that ``prakta worker read/tell/merge`` take."""
-    where = f"{worker} 在 {row['branch']} 上"
+    where = f"{worker}（{row['branch']}）"
     if event.failure is None:
         body = event.final_text.strip()
-        head = f"{where}做完了。" if body else f"{where}做完了，没留话。"
+        head = f"{where}已完成。" if body else f"{where}已完成，没有返回内容。"
     else:
-        head = f"{where}停了：{FAILURES.get(event.failure, event.failure)}。"
+        head = f"{where}已停止：{FAILURES.get(event.failure, event.failure)}。"
         body = (event.message or event.final_text).strip()
     return "\n\n".join(p for p in (head, body, WORKER_TAIL.format(row["id"])) if p)

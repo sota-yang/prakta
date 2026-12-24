@@ -275,11 +275,11 @@ async def test_trace_has_lanes_and_handoffs_for_the_502_story(
         if s["kind"] == "handoff"
     ]
     assert hands == [
-        ("agent:cs", "worker:w502", "起一个去改"),
-        ("worker:w502", "agent:cs", "交回"),
-        ("agent:cs", "worker:r502", "起一个看一遍"),
-        ("worker:r502", "agent:cs", "交回"),
-        ("agent:cs", "owner", "等你"),
+        ("agent:cs", "worker:w502", "启动（读写）"),
+        ("worker:w502", "agent:cs", "返回结果"),
+        ("agent:cs", "worker:r502", "启动（只读）"),
+        ("worker:r502", "agent:cs", "返回结果"),
+        ("agent:cs", "owner", "待确认"),
     ]
     first = trace["steps"][0]
     assert (first["lane"], first["text"]) == (

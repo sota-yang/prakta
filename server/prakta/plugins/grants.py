@@ -54,6 +54,10 @@ class Grants:
             return "off"
         return self._modes.get((agent_id, plugin, action), default)
 
+    def picked(self, agent_id: str, plugin: str, action: str = "") -> Mode | None:
+        """What the owner picked, or ``None`` where the default stands."""
+        return self._modes.get((agent_id, plugin, action))
+
     async def set_mode(self, agent_id: str, plugin: str, action: str, mode: Mode | None) -> None:
         """``None`` returns to the default; the plugin as a whole (an empty
         ``action``) is only ever off or at its default."""

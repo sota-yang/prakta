@@ -2780,7 +2780,7 @@ paths:
       operationId: liveStream
       summary: 'One WebSocket for all live updates (Decision 5). Connect with the session cookie. Client messages use `LiveClientMessage`;
         server frames use `LiveServerMessage` / `LiveServerFrame`. Topics: `tree`, `overview`, `asks`, `sessions`, `session:<id>`,
-        `tasks`, `outputs`, `memories`, `plugins`, `schedules`, `bindings`, `machines`, `projects`, `chats`, `thing:<id>`, `terminal:<id>`.
+        `tasks`, `outputs`, `memories`, `plugins`, `setup`, `schedules`, `bindings`, `machines`, `projects`, `chats`, `thing:<id>`, `terminal:<id>`.
 
         Subscribe: `{"op":"subscribe","topics":["tree","asks"]}` / `{"op":"unsubscribe","topics":[...]}` / `{"op":"ping"}`
         → `{"op":"pong"}`.
@@ -8227,12 +8227,24 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/Plugin'
+      - $ref: '#/components/schemas/LiveSetupChanged'
       - type: array
         items:
           $ref: '#/components/schemas/Machine'
       - type: array
         items:
           $ref: '#/components/schemas/Project'
+    LiveSetupChanged:
+      type: object
+      description: An `upsert` on `setup`. This thing has a new or undone change; fetch `getSetup` and the thing again.
+      required:
+      - kind
+      - subject_id
+      properties:
+        kind:
+          $ref: '#/components/schemas/SetupKind'
+        subject_id:
+          type: string
     LiveSessionUpsert:
       type: object
       required:

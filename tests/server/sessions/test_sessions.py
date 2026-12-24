@@ -123,7 +123,7 @@ async def the_502_story(world: World) -> tuple[str, str, dict[str, Any]]:
     world.workers.emit(worker, {"type": "ended", "final_text": ""})
     await world.hand_back(
         worker,
-        f"Claude Code 在 fix-502 上做完了。\n\n**做了**：重试改成退避。\n## 验过\n"
+        f"Claude Code（fix-502）已完成。\n\n**做了**：重试改成退避。\n## 验过\n"
         f"make check 全过。\n\n（Worker 对话 {worker}）",
     )
     await world.settle()
@@ -171,7 +171,7 @@ async def test_a_conversation_timeline_normalises(world: World) -> None:
     assert back["handoff"]["direction"] == "child_ended" and back["side_talk"] is True
     assert back["handoff"]["report"] == REPORT
     assert back["text"] == (
-        "Claude Code 在 fix-502 上做完了。\n\n做了：重试改成退避。\n验过\nmake check 全过。"
+        "Claude Code（fix-502）已完成。\n\n做了：重试改成退避。\n验过\nmake check 全过。"
     )
     assert asked["ask_id"] == ask["id"] and asked["side_talk"] is True
     # The question does not park the turn: the agent carries on after it.
@@ -206,7 +206,7 @@ async def test_a_background_notice_is_not_said_by_the_owner(world: World) -> Non
     items = await until(told)
     assert [e["text"] for e in items if e["speaker"]["kind"] == "owner"] == ["跑一下测试"]
     [note] = [e for e in items if e["kind"] == "note"]
-    assert note["text"] == "后台的「跑测试」跑完了"
+    assert note["text"] == "后台任务「跑测试」已完成"
 
 
 async def test_worker_events_normalise(world: World) -> None:
@@ -340,7 +340,7 @@ async def test_a_stopped_worker_thing_uses_its_note_as_result(world: World) -> N
     world.workers.emit("w-stop", {"type": "ended", "failure": "crashed", "message": "boom"})
     await world.things.refresh("w-stop", "worker")
     [thing] = await world.things.list_things()
-    assert thing["result"] == "停了：boom"
+    assert thing["result"] == "已停止：boom"
 
 
 async def test_the_thing_closes_through_the_answer_turn(world: World) -> None:
@@ -369,9 +369,9 @@ async def test_the_thing_closes_through_the_answer_turn(world: World) -> None:
         if s["kind"] == "handoff"
     ]
     assert hands == [
-        ("agent:cs", f"worker:{worker}", "起一个去改"),
-        (f"worker:{worker}", "agent:cs", "交回"),
-        ("agent:cs", "owner", "等你"),
+        ("agent:cs", f"worker:{worker}", "启动（读写）"),
+        (f"worker:{worker}", "agent:cs", "返回结果"),
+        ("agent:cs", "owner", "待确认"),
         ("owner", "agent:cs", "合并并部署"),
     ]
     session_trace = await world.sessions.session_trace(conv)

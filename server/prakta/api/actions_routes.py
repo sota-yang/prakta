@@ -79,7 +79,7 @@ async def run_owner_action(
     """The owner pressed the button: nobody else is asked."""
     action = api.plugins.action(action_id)
     if "owner" not in action.by:
-        raise ApiError(422, "not_for_owner", f"{action.title} 只能由 Bot 来做")
+        raise ApiError(422, "not_for_owner", f"{action.title} 只能由 Bot 执行")
     bot_id = ""
     if session_id:
         bot_id = str((await api.sessions.get(session_id)).get("agent_id") or "")
@@ -153,7 +153,6 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok({"items": api.plugins.bot_plugins(agent.id)})
 
     async def update_agent_plugin(request: Request) -> Response:
-        owner_only(request)
         agent = await api.agents.get_agent(path(request, "agentId"))
         plugin_id = path(request, "pluginId")
         data = await body(request)

@@ -98,8 +98,8 @@ async def test_three_sources_merge_and_every_answer_routes(world: World) -> None
         assert [o["label"] for o in noeta_ask["options"]] == ["合并并部署", "先不合"]
         assert noeta_ask["allow_text"] is True
         failure = by_source["system"]
-        assert failure["title"] == "codex 的额度用完了"
-        assert [f["label"] for f in failure["facts"]] == ["问题", "怎么改", "影响"]
+        assert failure["title"] == "codex 的额度已用尽"
+        assert [f["label"] for f in failure["facts"]] == ["问题", "处理方式", "影响"]
         assert "2026-12-17T18:00:00+08:00" in failure["question"]
         assert failure["allow_text"] is False
 
@@ -234,7 +234,7 @@ async def test_an_action_ask_applies_its_stored_spec_once_after_a_restart(world:
         action="worker_start",
         spec=spec,
         session_id="dm-main",
-        title="起 Worker",
+        title="启动 Worker",
         question="**main 要起 cc。**",
         refusal="主人没批准起 Worker。",
     )
@@ -242,7 +242,7 @@ async def test_an_action_ask_applies_its_stored_spec_once_after_a_restart(world:
         action="worker_start",
         spec={**spec, "prompt": "rewrite it"},
         session_id="dm-main",
-        title="起 Worker",
+        title="启动 Worker",
         question="**main 要起 cc。**",
         refusal="主人没批准起 Worker。",
     )
@@ -288,7 +288,7 @@ async def test_model_failure_of_a_turn_becomes_an_ask(world: World) -> None:
 
     [ask] = await until(failure)
     assert ask["session_id"] == "dm-main"
-    assert ask["title"] == "scripted-main 的登录过期了"
+    assert ask["title"] == "scripted-main 的登录已过期"
     assert "401" in ask["facts"][0]["text"]
 
 
@@ -299,7 +299,7 @@ async def test_a_failed_login_of_a_worker_goes_to_whoever_started_it(world: Worl
     assert await world.asks.list_open() == []
     await world.asks.sync_worker(world.workers.add("w-own", **failed))
     [ask] = await world.asks.list_open()
-    assert (ask["session_id"], ask["title"]) == ("w-own", "Claude Code 的登录过期了")
+    assert (ask["session_id"], ask["title"]) == ("w-own", "Claude Code 的登录已过期")
 
 
 async def test_model_failure_retry_parentless_worker_sends_and_parented_wakes_parent(
@@ -331,18 +331,18 @@ async def test_model_failure_retry_parentless_worker_sends_and_parented_wakes_pa
     monkeypatch.setattr(world.routing, "deliver_answer", deliver_answer)
     await world.asks.answer(own_ask, picked_index=0)
     assert world.workers.sent == [
-        ("run-w-own", "主人已经处理好模型登录或额度问题，刚才因模型不可用中断的事，请接着做。")
+        ("run-w-own", "模型的登录或额度问题已处理，请继续刚才中断的工作。")
     ]
     assert deliveries == []
 
     await world.asks.answer(parent_ask, picked_index=0)
     assert world.workers.sent == [
-        ("run-w-own", "主人已经处理好模型登录或额度问题，刚才因模型不可用中断的事，请接着做。")
+        ("run-w-own", "模型的登录或额度问题已处理，请继续刚才中断的工作。")
     ]
     assert len(deliveries) == 1
     conversation, text, ask_id = deliveries[0]
     assert (conversation, ask_id) == ("dm-main", parent_ask)
-    assert "请接着做" in text
+    assert "请继续刚才中断的工作" in text
     assert parented["conversation_id"] == "dm-main"
 
 
@@ -398,7 +398,7 @@ async def test_an_applied_action_stays_answered_when_its_message_fails(world: Wo
         action="worker_start",
         spec={"worker": "cc"},
         session_id="dm-main",
-        title="起 Worker",
+        title="启动 Worker",
         question="**main 要起 cc。**",
     )
 

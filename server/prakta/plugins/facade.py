@@ -44,7 +44,7 @@ from . import manifest as mf
 from . import market
 from .discovery import EntryPointSource, Found, discover, from_directory
 from .grants import Grants, Mode
-from .loading import Loaded, LoadError, Made, as_noeta_channel, load, unload
+from .loading import Loaded, LoadError, Made, as_noeta_channel, load, run_check, unload
 from .market import MarketError
 from .parts import (
     ActionFailed,
@@ -66,6 +66,8 @@ log = logging.getLogger("prakta.plugins")
 
 #: How long one view may take to produce its data.
 DATA_TIMEOUT = 30.0
+#: Signing in somewhere to see whether a plugin works.
+CHECK_TIMEOUT = 60.0
 #: Turning a file into something to look at can mean converting it first.
 OPEN_TIMEOUT = 180.0
 
@@ -95,6 +97,17 @@ def _slug(text: str) -> str:
 
 def _integer(value: Any) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _checked(
+    ok: bool, text: str, *, account: str = "", missing: Sequence[str] = ()
+) -> dict[str, Any]:
+    return {
+        "ok": ok,
+        "text": text or ("可用" if ok else "不可用"),
+        "account": account or None,
+        "missing": list(missing),
+    }
 
 
 class Plugins(Facade):
@@ -154,6 +167,7 @@ class Plugins(Facade):
         self._lock = asyncio.Lock()
         self._machine: Callable[[], prakta_sdk.Machine | None] = lambda: None
         self._bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]] | None = None
+        self._models: Callable[[], Awaitable[Sequence[prakta_sdk.ConnectedModel]]] | None = None
         self.grants = Grants(db)
         self._event_listeners: list[Callable[[PluginEvent], Awaitable[None]]] = []
 
@@ -176,7 +190,7 @@ class Plugins(Facade):
             # An action the last process was running has no one left to finish it.
             await conn.execute(
                 "UPDATE prakta.action_runs SET status = 'failed', finished_at = now(), "
-                "text = '服务重启，没有做完' WHERE status = 'running'"
+                "text = '服务重启，执行中断' WHERE status = 'running'"
             )
             await conn.execute(
                 "DELETE FROM prakta.plugin_events WHERE at < now() - make_interval(days => %s)",
@@ -210,6 +224,12 @@ class Plugins(Facade):
     def set_bot_list(self, bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]]) -> None:
         """What :meth:`prakta_sdk.PluginContext.bots` answers."""
         self._bots = bots
+
+    def set_model_list(
+        self, models: Callable[[], Awaitable[Sequence[prakta_sdk.ConnectedModel]]]
+    ) -> None:
+        """What :meth:`prakta_sdk.PluginContext.models` answers."""
+        self._models = models
 
     def set_machine_provider(self, provider: Callable[[], prakta_sdk.Machine | None]) -> None:
         """Where :meth:`context` finds the main machine when its caller
@@ -315,8 +335,7 @@ class Plugins(Facade):
                 "error": "\n".join(found.problems),
                 # Only the first install takes the default; later the owner's choice
                 # stands. A folder put there by hand or by a Bot waits for the owner.
-                "enabled": origin != "local"
-                and manifest.get("enabled_by_default", True) is not False,
+                "enabled": origin != "local" and mf.included(manifest),
             },
         )
 
@@ -535,6 +554,7 @@ class Plugins(Facade):
             "enabled": bool(row["enabled"]),
             "bundled": bool(row["bundled"]),
             "builtin": False,
+            "included": bool(row["bundled"]) and mf.included(manifest),
             "error": bool(problems),
             "problems": problems,
             "loaded": loaded is not None,
@@ -598,6 +618,83 @@ class Plugins(Facade):
             self._apply(name)
             await self._sync_host_channels()
 
+    # ----------------------------------------------------------- connecting
+
+    async def check(self, name: str) -> dict[str, Any]:
+        """Whether a plugin, on or off, works as it is set up now: ``{ok,
+        text, account, missing}``."""
+        self._require(name)
+        if problems := self._problems(name):
+            return _checked(False, "；".join(problems))
+        manifest = self._manifest(name)
+        there = set(await self.auth.plugin_secrets(name).keys())
+        if lacking := missing(manifest, self._settings.get(name, {}), there):
+            titles = {
+                str(f.get("key")): str(f.get("title") or f.get("key"))
+                for f in (*mf.setting_fields(manifest), *mf.secret_fields(manifest))
+            }
+            said = "未填写：" + "、".join(titles.get(key, key) for key in lacking)
+            return _checked(False, said, missing=lacking)
+        loaded, borrowed = self._loaded.get(name), None
+        try:
+            context = self.context(name)
+            if loaded is None:
+                async with self._lock:
+                    made = Made(context=context, data_dir=self.plugin_data_dir(name))
+                    loaded = borrowed = load(self._found[name], made)
+            result = await asyncio.wait_for(run_check(loaded, context), CHECK_TIMEOUT)
+        except TimeoutError:
+            return _checked(False, f"{CHECK_TIMEOUT:.0f} 秒内没有响应")
+        except Exception as exc:  # noqa: BLE001 -- a plugin may fail in any way
+            detail = await self._scrub(name, str(exc) or type(exc).__name__)
+            log.warning("plugin %s check failed: %s: %s", name, type(exc).__name__, detail)
+            return _checked(False, detail)
+        finally:
+            # Turned on meanwhile, it uses the same modules.
+            if borrowed is not None and name not in self._loaded:
+                unload(borrowed)
+        return _checked(result.ok, await self._scrub(name, result.text), account=result.account)
+
+    async def connect(self, name: str) -> dict[str, Any]:
+        """:meth:`check` a plugin and turn it on when it works; the result has
+        the ``plugin`` too. One that is on already stays on."""
+        result = await self.check(name)
+        if result["ok"] and not self._require(name)["enabled"]:
+            await self.enable(name)
+            if problems := self._problems(name):
+                result = _checked(False, "；".join(problems))
+        return {**result, "plugin": await self._describe(name, await self._market_updates())}
+
+    async def found(self) -> list[dict[str, Any]]:
+        """What is off and would work right away, because somebody is signed in
+        on the main machine; each as :meth:`connect` answers."""
+
+        async def look(name: str) -> dict[str, Any] | None:
+            result = await self.check(name)
+            signed_in = result["account"] or self._found[name].brings().get("workers")
+            if not (result["ok"] and signed_in):
+                return None
+            return {**result, "plugin": await self._describe(name, {})}
+
+        off = [
+            name
+            for name, found in self._found.items()
+            if not self._rows[name]["enabled"]
+            and not found.problems
+            and (mf.check_target(found.manifest) or found.brings().get("workers"))
+        ]
+        return [r for r in await asyncio.gather(*(look(name) for name in off)) if r is not None]
+
+    def guide(self, name: str) -> str:
+        """What its author tells the main Bot about setting it up."""
+        found, file = self._found.get(name), mf.guide_file(self._manifest(name))
+        if found is None or found.root is None or not file:
+            return ""
+        path = (found.root / file).resolve()
+        if not path.is_relative_to(found.root.resolve()) or not path.is_file():
+            return ""
+        return path.read_text("utf-8", "replace")
+
     # ------------------------------------------------------------- settings
 
     async def settings(self, name: str) -> dict[str, Any]:
@@ -644,6 +741,17 @@ class Plugins(Facade):
         await self._notify()
         return await self.settings(name)
 
+    def field_keys(self, name: str, keys: Sequence[str]) -> list[str]:
+        """``keys`` when each is a setting or secret of the plugin, else
+        ``ValueError`` naming those it has."""
+        if name not in self._rows:
+            raise ValueError(f"no plugin {name!r}")
+        manifest = self._manifest(name)
+        known = [str(f["key"]) for f in (*mf.setting_fields(manifest), *mf.secret_fields(manifest))]
+        if not keys or set(keys) - set(known):
+            raise ValueError(f"the settings and secrets of {name} are: {', '.join(known)}")
+        return list(keys)
+
     async def set_secret(self, name: str, key: str, value: str) -> None:
         """Store one declared secret in the secrets file."""
         await self.update_settings(name, {key: value})
@@ -685,6 +793,7 @@ class Plugins(Facade):
             caller=caller,
             reporter=lambda event, key, text, data: self._report(name, event, key, text, data),
             bot_list=self._bots,
+            model_list=self._models,
         )
 
     def _settings_for(self, name: str, bot_id: str) -> dict[str, Any]:
@@ -796,7 +905,7 @@ class Plugins(Facade):
         except Exception as exc:  # noqa: BLE001 -- a plugin may return anything
             problem = await self._scrub(plugin, str(exc) or type(exc).__name__)
             log.warning("plugin %s %s cannot be drawn: %s", plugin, what, problem)
-            raise ViewFailed("它给的内容显示不了") from None
+            raise ViewFailed("返回的内容无法显示") from None
 
     def _declared(self, kind: str) -> dict[str, tuple[str, dict[str, Any], Any]]:
         """``<plugin>.<name>`` -> (plugin, its manifest entry, its function)
@@ -1070,7 +1179,7 @@ class Plugins(Facade):
             out = replace(out, given=await self._given(plugin))
             secrets_set = set(await self.auth.plugin_secrets(plugin).keys())
             if missing(manifest, self._settings.get(plugin, {}), secrets_set):
-                return replace(out, error="还没设置")
+                return replace(out, error="未配置")
             try:
                 source = await asyncio.wait_for(run(self.context(plugin)), DATA_TIMEOUT)
                 return replace(out, source=checked_source(source))

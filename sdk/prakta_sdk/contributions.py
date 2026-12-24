@@ -97,7 +97,7 @@ class ConnectedModel:
     name: str
     api: ModelApi
     base_url: str
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     title: str = ""
     headers: dict[str, str] = field(default_factory=dict)
 

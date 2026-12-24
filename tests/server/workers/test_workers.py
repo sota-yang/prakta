@@ -186,7 +186,7 @@ async def test_start_events_end_and_hand_back(world: World) -> None:
     _, report, cause = world.routing.reports[-1]
     assert (
         report
-        == f"Claude Code 在 {session['branch']} 上做完了。\n\ndone\n\n（Worker 对话 {session_id}）"
+        == f"Claude Code（{session['branch']}）已完成。\n\ndone\n\n（Worker 对话 {session_id}）"
     )
     assert cause.kind == "worker_session"
     assert world.projects.touched[-1] == (session["branch_id"], False)
@@ -226,7 +226,7 @@ async def test_failure_is_recorded_and_reported(world: World) -> None:
     session = await workers.wait_idle(session_id, timeout=20)
     assert session["state"] == "failed" and session["failure"] == "quota"
     report = world.routing.reports[-1][1]
-    assert report.startswith(f"Claude Code 在 {session['branch']} 上停了：额度用完了。\n\n")
+    assert report.startswith(f"Claude Code（{session['branch']}）已停止：额度已用尽。\n\n")
     assert report.endswith(f"（Worker 对话 {session_id}）")
 
 
@@ -341,7 +341,7 @@ async def test_a_worker_whose_process_is_gone_ends_and_can_go_on(
     session = await again.get_session(session_id)
     assert (session["state"], session["open_asks"]) == ("failed", [])
     assert (session["handed_back"], await again.open_asks()) == (True, [])
-    assert "没有它的进程" in world.routing.reports[-1][1]
+    assert "进程已退出" in world.routing.reports[-1][1]
     await again.stop(session_id)
     await again.shutdown()
 
@@ -378,8 +378,8 @@ async def test_a_worker_cut_off_while_it_was_launched_ends(
     await again.resume_sessions()
     session = await again.get_session(session["id"])
     assert (session["state"], session["handed_back"]) == ("failed", True)
-    assert "重新派一个" in world.routing.reports[-1][1]
-    with pytest.raises(ValueError, match="重新派一个"):
+    assert "请重新创建" in world.routing.reports[-1][1]
+    with pytest.raises(ValueError, match="请重新创建"):
         await again.send(session["id"], "go on")
 
 

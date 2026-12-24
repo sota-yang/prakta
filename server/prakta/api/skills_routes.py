@@ -15,7 +15,7 @@ from starlette.routing import BaseRoute
 
 from prakta.agents import BUILTIN_SKILLS, AgentInfo
 
-from .http import ApiError, body, created, no_content, not_found, ok, owner_only, path, route, text
+from .http import ApiError, body, created, no_content, not_found, ok, path, route, text
 
 if TYPE_CHECKING:
     from .facade import Api
@@ -236,7 +236,6 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok(_file_view(skill, relative))
 
     async def update_agent_skill(request: Request) -> Response:
-        owner_only(request)
         agent_id = path(request, "agentId")
         skill, agents = await _find(api, path(request, "skillId"))
         await api.agents.get_agent(agent_id)

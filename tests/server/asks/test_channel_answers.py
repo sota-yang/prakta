@@ -204,7 +204,7 @@ async def test_group_number_without_replying_to_the_notification_is_rejected(
 
     assert (await world.asks.get(ask["id"]))["state"] == "open"
     assert world.workers.answers == []
-    assert any("回复对应 ask 通知" in m.text for m in world.channel.sent)
+    assert any("回复对应的通知" in m.text for m in world.channel.sent)
 
 
 async def test_group_callback_requires_owner_and_exact_notification(world: World) -> None:

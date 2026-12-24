@@ -40,7 +40,7 @@ async def test_merge_an_owner_started_branch_and_its_refusals(world: dict[str, A
     assert error["code"] == "busy" and error["details"] == [
         {"session_id": session_id, "state": "running"}
     ]
-    assert "还在 health 上干活" in error["message"]
+    assert "还在 health 上运行" in error["message"]
 
     run = world["worker"].runs[-1]
     run.add(Ended(final_text="加好了"))
@@ -124,6 +124,6 @@ async def test_apply_merge_refuses_a_branch_that_moved_after_approval(
             "method": "squash",
         }
     )
-    assert "后来又动了" in message
+    assert "有新的变更" in message
     # The branch is still there: nothing was merged/deleted.
     assert await c.projects.get_branch(branch_id)

@@ -24,6 +24,7 @@ from prakta.machines import MachineError, MachineOffline
 from prakta.ops import OpsError
 from prakta.plugins import MarketError, PluginConflict
 from prakta.projects import ProjectError
+from prakta.setup import ChangedSince
 
 log = logging.getLogger("prakta.api")
 
@@ -113,7 +114,7 @@ def map_error(exc: Exception) -> JSONResponse:
     if isinstance(exc, MachineError):
         status = 404 if exc.code == "not_found" else 422
         return error_response(status, exc.code, exc.message, [exc.details] if exc.details else None)
-    if isinstance(exc, PluginConflict | RevertConflict | AgentExists | OpsError):
+    if isinstance(exc, PluginConflict | RevertConflict | AgentExists | OpsError | ChangedSince):
         return error_response(409, "conflict", _message(exc))
     if isinstance(exc, LookupError):
         return error_response(404, "not_found", _message(exc))
