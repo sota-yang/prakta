@@ -335,6 +335,12 @@ async def test_create_agent_takes_a_colour_and_refuses_a_taken_id(
     assert commit_count(agents) == commits and not agents.agent_dir("other").exists()
 
 
+async def test_an_id_is_made_of_words_not_of_a_number(setup: tuple[Agents, SpyHost]) -> None:
+    agents, _ = setup
+    ids = [agents.unused_id(name) for name in ("PR 周报", "每天 9 点汇总", "客服", "Top 10")]
+    assert ids == ["pr", "bot", "bot", "top-10"]
+
+
 async def test_revert_conflict_leaves_the_file(setup: tuple[Agents, SpyHost]) -> None:
     agents, _ = setup
     await agents.write_user_md("line\n")

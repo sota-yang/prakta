@@ -448,7 +448,9 @@ class Agents(Facade):
     def unused_id(self, name: str) -> str:
         """An id for a new agent called ``name``. One a deleted agent had is
         never given again: its conversations are named by it."""
-        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-") or "bot"
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-")
+        # The number out of a sentence names nobody.
+        base = base if re.search("[a-z]", base) else "bot"
         agent_id, count = base, 1
         while self.agent_dir(agent_id).exists() or agent_id in self._deleted:
             count += 1
