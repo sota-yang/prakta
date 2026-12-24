@@ -17,6 +17,7 @@ plugin's own settings can name another source.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import shlex
 import sys
@@ -205,11 +206,6 @@ class NoetaWorker(Worker):
         model = self.setting("model")
         return self._offered or ((_model_info(model),) if model else ())
 
-    async def connected(self) -> list[ConnectedModel]:
-        """The models connected to Prakta that noeta can reach. It takes
-        request headers only from its config file, so not those that need some."""
-        return [m for m in await self.context.models() if not m.headers]
-
     async def own_source(self) -> dict[str, str]:
         """The source named in the plugin's settings, as noeta's environment."""
         source = {
@@ -223,7 +219,7 @@ class NoetaWorker(Worker):
 
     async def offered(self) -> tuple[ModelInfo, ...]:
         """The models a run can be started with, the default one first."""
-        connected = await self.connected()
+        connected = await self.context.models()
         configured = self.setting("model")
         listed = [_model_info(m.id, m.title or m.name) for m in connected]
         default = _find(connected, configured) if configured else next(iter(connected), None)
@@ -236,7 +232,7 @@ class NoetaWorker(Worker):
         self._offered = tuple(listed)
         return self._offered
 
-    async def reach(self, model: str) -> tuple[str, str, dict[str, str]]:
+    async def reach(self, machine: Machine, model: str) -> tuple[str, str, dict[str, str]]:
         """How to run ``model`` (empty: the default one): its id here, what
         its source is asked for, and the environment that names the source."""
         configured = self.setting("model")
@@ -244,22 +240,41 @@ class NoetaWorker(Worker):
         own = await self.own_source()
         if own and wanted == configured:
             return wanted, wanted, own
-        connected = await self.connected()
+        connected = await self.context.models()
         found = _find(connected, wanted) if wanted else next(iter(connected), None)
         if found is None:
             if wanted and connected and not own:
                 raise ValueError(f"模型 {wanted} 没有连接")
             return wanted, wanted, own
-        return (
-            found.id,
-            found.name,
-            {
-                "NOETA_PROVIDER": found.api,
-                "NOETA_BASE_URL": found.base_url,
-                # noeta does not start without a key, also where none is needed.
-                "NOETA_API_KEY": found.api_key or "none",
-            },
-        )
+        env = {
+            "NOETA_PROVIDER": found.api,
+            "NOETA_BASE_URL": found.base_url,
+            # noeta does not start without a key, also where none is needed.
+            "NOETA_API_KEY": found.api_key or "none",
+        }
+        headers = dict(found.headers)
+        if found.api == "openai_responses":
+            # noeta asks exactly this address, and sends the key Azure's way only.
+            endpoint = found.base_url.rstrip("/").removesuffix("/responses")
+            env["NOETA_BASE_URL"] = f"{endpoint}/responses"
+            headers = {"Authorization": f"Bearer {found.api_key}", **headers}
+        return found.id, found.name, env | await self._sending(machine, headers)
+
+    async def _sending(self, machine: Machine, headers: Mapping[str, str]) -> dict[str, str]:
+        """The environment for a noeta that sends ``headers``. It reads them
+        only from the config file in its home, so it gets one of its own: the
+        file names variables, and the values stay in the environment."""
+        if not headers:
+            return {}
+        env = {f"PRAKTA_HEADER_{i}": value for i, value in enumerate(headers.values())}
+        rows = [
+            f"{json.dumps(h)} = {json.dumps(f'{{env:{v}}}')}"
+            for h, v in zip(headers, env, strict=True)
+        ]
+        text = f"extra_headers = {{ {', '.join(rows)} }}\n"
+        folder = f"{self.home(machine)}/headers-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+        await machine.write_file(f"{folder}/config.toml", text)
+        return {**env, "NOETA_HOME": folder}
 
     def home(self, machine: Machine) -> str:
         return home_path(machine, self.setting("home"))
@@ -272,7 +287,7 @@ class NoetaWorker(Worker):
 
     def client(self, machine: Machine) -> NoetaRun:
         async def aim(spec: StreamSpec) -> StreamSpec:
-            model, upstream, source = await self.reach(spec.model)
+            model, upstream, source = await self.reach(machine, spec.model)
             values = {f.name: getattr(spec, f.name) for f in dataclasses.fields(StreamSpec)}
             values |= {"model": model, "env": self.environment(machine, source)}
             return NoetaSpec(**values, upstream_model=upstream)
@@ -309,9 +324,6 @@ class NoetaWorker(Worker):
             detail = "未配置模型：请在 设置 → 模型 中添加"
         if models and not any(m.default for m in models):
             detail = f"默认模型 {self.setting('model')} 没有连接"
-        left_out = len(await self.context.models()) - len(await self.connected())
-        if left_out:
-            detail += f"；另有 {left_out} 个模型需要自定义请求头，noeta 不能使用"
         return CheckResult(
             installed=True,
             version=text.split()[0] if text else "",

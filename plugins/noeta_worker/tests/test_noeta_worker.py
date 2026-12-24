@@ -270,7 +270,7 @@ def test_deny_settings_helper_replaces_an_old_pair() -> None:
 
 
 async def test_check_offers_the_connected_models(machine: LocalMachine) -> None:
-    engine, connected = on_models(model("big"), model("small"))
+    engine, _ = on_models(model("big"), model("small"))
     checked = await engine.check(machine)
     assert checked.logged_in and checked.detail == "可用模型 2 个"
     assert [(m.id, m.name, m.default) for m in checked.models] == [
@@ -284,13 +284,6 @@ async def test_check_offers_the_connected_models(machine: LocalMachine) -> None:
     engine, _ = on_models(model("big"), model="gone")
     checked = await engine.check(machine)
     assert "gone" in checked.detail and not any(m.default for m in checked.models)
-
-    connected.append(
-        ConnectedModel("other:x", "x", "anthropic", "http://other", headers={"X-Team": "a"})
-    )
-    engine, _ = on_models(*connected)
-    checked = await engine.check(machine)
-    assert len(checked.models) == 2 and "1 个模型需要自定义请求头" in checked.detail
 
 
 async def test_without_any_model_the_check_says_where_to_connect_one(
@@ -347,6 +340,35 @@ async def test_a_run_goes_where_the_picked_model_is_reached(
             )
 
 
+async def test_a_source_that_wants_headers_gets_them(
+    machine: LocalMachine, tmp_path: Path, chat_server: Any
+) -> None:
+    with chat_server("yes") as (base, asked):
+        team = {"X-Team": "red"}
+        engine, _ = on_models(
+            ConnectedModel("r:a", "a", "openai_responses", base, "sk-one", headers=team),
+            ConnectedModel("c:b", "b", "openai_compat", base, "sk-two", headers=team),
+        )
+        for picked, path, key in (
+            ("r:a", "/v1/responses", "sk-one"),
+            ("c:b", "/v1/chat/completions", "sk-two"),
+        ):
+            run = await engine.start(
+                machine, str(tmp_path), "hi", model=picked, effort="low", read_only=True
+            )
+            events = await run_all(run)
+            assert isinstance(events[-1], Ended) and events[-1].final_text == "yes"
+            turn = asked[-1]
+            assert (turn["path"], turn["key"], turn["team"]) == (path, key, "red")
+            assert turn["effort"] == "low"
+            argv, _cwd, _env = machine.spawned[-1]
+            assert key not in f"{argv}{run.state()}"
+        files = [p for p in Path(engine.home(machine)).rglob("*") if p.is_file()]
+        configs = [p.read_text() for p in files if p.name == "config.toml"]
+        assert len(configs) == 2
+        assert not any(value in text for text in configs for value in ("sk-one", "sk-two", "red"))
+
+
 async def test_a_source_in_the_plugins_settings_goes_first(machine: LocalMachine) -> None:
     engine, _ = on_models(
         model("big"), model="mine", provider="anthropic", base_url="http://own", key="sk-own"
@@ -356,8 +378,8 @@ async def test_a_source_in_the_plugins_settings_goes_first(machine: LocalMachine
         "NOETA_BASE_URL": "http://own",
         "NOETA_API_KEY": "sk-own",
     }
-    assert await engine.reach("") == ("mine", "mine", own)
-    model_id, name, source = await engine.reach("relay:big")
+    assert await engine.reach(machine, "") == ("mine", "mine", own)
+    model_id, name, source = await engine.reach(machine, "relay:big")
     assert (model_id, name, source["NOETA_API_KEY"]) == ("relay:big", "big", "sk-1")
     assert [m.id for m in (await engine.check(machine)).models] == ["mine", "relay:big"]
 

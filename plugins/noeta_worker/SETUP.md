@@ -41,7 +41,6 @@ $P plugin connect noeta_worker
 ## 常见问题
 
 - 提示默认模型没有连接：`model` 填的模型已经没有了，清空它：`$P plugin set noeta_worker model=`。
-- 少了几个模型：需要自定义请求头的模型服务，noeta 不能使用，换另一个服务里的模型。
 - 只在另一台机器上连不上模型：模型服务的地址从那台机器访问不到（例如 `127.0.0.1` 或内网地址），换一个两边都能
   访问的地址。
 - 运行时报 401：模型服务的 API Key 失效，去 `model_relay` 更新，noeta 这边不用改。

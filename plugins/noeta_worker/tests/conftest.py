@@ -1,4 +1,4 @@
-"""Fixture: a model source speaking the OpenAI Chat Completions format on a local port."""
+"""Fixture: a model source speaking both OpenAI formats on a local port."""
 
 from __future__ import annotations
 
@@ -37,9 +37,29 @@ def _chat_server(answer: str) -> Iterator[tuple[str, list[dict[str, Any]]]]:
                     "path": self.path,
                     "key": self.headers.get("Authorization", "").removeprefix("Bearer "),
                     "model": body.get("model"),
-                    "effort": body.get("reasoning_effort"),
+                    "effort": body.get("reasoning_effort")
+                    or body.get("reasoning", {}).get("effort"),
                 }
             )
+            if team := self.headers.get("X-Team"):
+                asked[-1]["team"] = team
+            if self.path.endswith("/responses"):
+                message = {
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": answer}],
+                }
+                done = {
+                    "type": "response.completed",
+                    "response": {
+                        "id": "r-1",
+                        "status": "completed",
+                        "output": [message],
+                        "usage": {"input_tokens": 9, "output_tokens": 1},
+                    },
+                }
+                self._send("text/event-stream", f"data: {json.dumps(done)}\n\n")
+                return
             chunk: dict[str, Any] = {"id": "c-1", "object": "chat.completion.chunk"}
             chunks = [
                 {**chunk, "choices": [{"index": 0, "delta": {"content": answer}}]},
