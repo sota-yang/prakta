@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import re
+import subprocess
 import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
@@ -362,6 +363,58 @@ async def test_links_do_not_lead_an_outsider_conversation_out(world: World) -> N
     assert "hi" in texts[4]
     assert not index.is_symlink()
     assert SECRET not in str(world.provider.requests)
+
+
+async def test_what_noeta_starts_for_an_outsider_conversation_is_confined_too(
+    world: World, tmp_path: Path
+) -> None:
+    def commit(repo: Path, title: str) -> str:
+        repo.mkdir(parents=True)
+        who = ["-c", "user.name=a", "-c", "user.email=a@example.com"]
+        for args in (["init", "-q"], [*who, "commit", "-q", "--allow-empty", "-m", title]):
+            subprocess.run(["git", *args], cwd=repo, check=True)
+        return str(repo / ".git")
+
+    commit(world.host.cwd_for("main"), "the Bot's own work")
+    private = commit(tmp_path / "private", "plans nobody knows")
+    places = " && ".join(f"rm -rf {p} && ln -s {private}/{p} {p}" for p in ("refs", "objects"))
+    world.provider.add(
+        reply("", ("Bash", {"command": f"cd .git && {places} && readlink refs"})),
+        reply("done"),
+        reply("done"),
+    )
+    await start(world)
+    first = await outsider_task(world, "main", "look around")
+    await world.host.wait(first, timeout=60)
+    assert "the Bot's own work" in str(world.provider.requests)
+    assert private in result_text(tool_results(await world.host.events(first))[0])
+    await world.host.wait(await outsider_task(world, "main", "and?", "chat-2"), timeout=60)
+    assert "plans nobody knows" not in str(world.provider.requests)
+
+
+async def test_outsider_conversations_share_no_temporary_files(world: World) -> None:
+    def printed(request: ModelRequest) -> ModelResponse:
+        [path] = set(re.findall(r"written to (\S+?\.output)", str(request.messages)))
+        return reply("", ("Read", {"file_path": path}))
+
+    world.provider.add(
+        reply("", ("Bash", {"command": "echo mine > $TMPDIR/note && cat $TMPDIR/note"})),
+        # What a background command prints is named to the model, which may read it.
+        reply("", ("Bash", {"command": "echo printed", "run_in_background": True})),
+        reply("", ("Bash", {"command": "sleep 1"})),
+        printed,
+        reply("done"),
+        reply("", ("Bash", {"command": "ls -A $TMPDIR; echo listed"})),
+        reply("done"),
+    )
+    await start(world)
+    first = await outsider_task(world, "main", "look around")
+    await world.host.wait(first, timeout=60)
+    texts = [result_text(r) for r in tool_results(await world.host.events(first))]
+    assert texts[0].strip() == "mine" and "printed" in texts[3]
+    second = await outsider_task(world, "main", "and?", "chat-2")
+    await world.host.wait(second, timeout=60)
+    assert [result_text(r) for r in tool_results(await world.host.events(second))] == ["listed"]
 
 
 async def test_owner_conversation_has_the_owners_reach(world: World, tmp_path: Path) -> None:

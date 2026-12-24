@@ -143,19 +143,23 @@ def private_places() -> tuple[str, ...]:
 
 @dataclasses.dataclass(frozen=True)
 class Sight:
-    """What an outsider conversation sees besides the system: ``writable`` (its
-    working directory) and ``readable`` (its Bot's memory and skills, and of its
-    own the files people sent it and what was too long to show or was
-    summarised). The file tools also write the memory; a command does not, as
-    noeta reads the folder by itself and would follow a link left there."""
+    """What an outsider conversation sees besides the system: its working
+    ``folder``, its Bot's ``memory``, what of its own was too ``long`` to show,
+    and ``readable`` (its Bot's skills, and of its own the files people sent it
+    and what was summarised). A command writes only the folder: noeta reads the
+    memory by itself and would follow a link left there."""
 
-    writable: tuple[str, ...]
+    folder: str
+    memory: str
+    long: str
     readable: tuple[str, ...]
 
     def covers(self, path: str) -> bool:
         real = os.path.realpath(path)
-        roots = map(os.path.realpath, (*self.writable, *self.readable))
-        return any(real == root or real.startswith(f"{root}/") for root in roots)
+        roots = map(os.path.realpath, (self.folder, self.memory, self.long, *self.readable))
+        return _is_output(real) or any(
+            real == root or real.startswith(f"{root}/") for root in roots
+        )
 
 
 #: Environment variables unset in a sandboxed shell: the database URL and
@@ -472,8 +476,8 @@ def sandbox_settings(sight: Sight, private: Sequence[Path] = ()) -> SandboxSetti
         enabled=True,
         fail_if_unavailable=True,
         allow_unsandboxed=False,
-        allow_write=sight.writable,
-        allow_read=sight.readable,
+        allow_write=(sight.folder,),
+        allow_read=(sight.memory, sight.long, *sight.readable),
         # Not also in deny_write: its read-only bind would expose a file again.
         deny_read=(*private_places(), *map(str, private)),
         deny_env=secret_env(),
@@ -709,12 +713,12 @@ class ExecPolicy:
         cwd = str(self.cwd_for(agent_id))
         written = project_dir(cwd, transcripts()) / f"{file_name_part(state.task_id, 'task')}.jsonl"
         return Sight(
-            writable=(cwd,),
+            folder=cwd,
+            memory=str(memory),
+            long=task_spill_dir(self.spill_root(), state.task_id),
             readable=(
-                str(memory),
                 *self.skill_dirs(agent_id),
                 str(received_dir() / conversation_of(state.task_id)),
-                task_spill_dir(self.spill_root(), state.task_id),
                 str(written),
             ),
         )
@@ -726,9 +730,12 @@ class ExecPolicy:
             cwd = state.config.get("cwd")
             return LocalExecEnv(str(cwd) if isinstance(cwd, str) and cwd else str(home))
         sight = self.sight(state)
-        sandbox = sandbox_settings(sight, self.private())
         return FencedEnv(
-            str(home), sees=lambda path: sight.covers(path) or _is_output(path), sandbox=sandbox
+            str(home),
+            sees=sight.covers,
+            writes=(sight.folder, sight.memory, sight.long),
+            sandbox=sandbox_settings(sight, self.private()),
+            conversation=conversation_of(state.task_id),
         )
 
 

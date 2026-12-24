@@ -18,7 +18,13 @@ def places(tmp_path: Path) -> tuple[Path, Path, Any]:
     for folder in (own, home):
         folder.mkdir()
     (home / "login").write_text("s3cret")
-    env = FencedEnv(str(own), sees=lambda path: Path(path).is_relative_to(own), sandbox=None)
+    env = FencedEnv(
+        str(own),
+        sees=lambda path: Path(path).is_relative_to(tmp_path) and not path.startswith(str(home)),
+        writes=[str(own)],
+        sandbox=None,
+        conversation="c",
+    )
     return own, home, env
 
 
@@ -37,8 +43,27 @@ async def test_its_own_files_read_and_write_as_ever(places: tuple[Path, Path, An
     with pytest.raises(FileNotFoundError):
         await env.read_bytes("nothing")
     os.mkfifo(own / "pipe")
-    with pytest.raises(OSError, match="not a regular file"):
-        await env.read_bytes("pipe")
+    held = len(os.listdir("/dev/fd"))
+    for path in ("pipe", "deep"):
+        with pytest.raises(OSError, match="not a regular file"):
+            await env.read_bytes(path)
+    assert len(os.listdir("/dev/fd")) == held
+
+
+async def test_what_is_only_read_is_not_written(
+    places: tuple[Path, Path, Any], tmp_path: Path
+) -> None:
+    own, _home, env = places
+    skills = tmp_path / "skills"
+    skills.mkdir()
+    (skills / "SKILL.md").write_text("as it was")
+    (own / "skills").symlink_to(skills)
+    assert await env.read_bytes("skills/SKILL.md") == b"as it was"
+    for path in ("skills/SKILL.md", "skills/new/SKILL.md", str(skills / "SKILL.md")):
+        with pytest.raises(FileNotFoundError):
+            await env.write_bytes(path, b"changed")
+    assert [f.name for f in skills.iterdir()] == ["SKILL.md"]
+    assert (skills / "SKILL.md").read_text() == "as it was"
 
 
 async def test_a_link_leads_nowhere_else(places: tuple[Path, Path, Any]) -> None:
@@ -68,6 +93,7 @@ async def test_a_folder_swapped_after_the_look_is_noticed(
     monkeypatch.setattr("os.path.realpath", lambda path, **_: str(path))
     with pytest.raises(FileNotFoundError):
         await env.read_bytes("folder/login")
-    with pytest.raises(FileNotFoundError):
-        await env.write_bytes("folder/login", b"changed")
-    assert (home / "login").read_text() == "s3cret"
+    for path in ("folder/login", "folder/new/planted"):
+        with pytest.raises(OSError):
+            await env.write_bytes(path, b"changed")
+    assert os.listdir(home) == ["login"] and (home / "login").read_text() == "s3cret"
