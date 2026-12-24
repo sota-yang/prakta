@@ -314,3 +314,12 @@ async def test_an_answer_returns_when_the_next_message_opens_a_turn_at_once(
     ]
     assert any("Quiet day, no complaints." in text for text in answers)
     assert len(answers) == 2  # the follow-up was answered too
+
+
+async def test_a_conversation_begun_twice_at_once_is_one(world: World) -> None:
+    # It is a matter of luck whether two of them meet.
+    for n in range(60):
+        begun = await asyncio.gather(
+            *(world.routing.setup_conversation(f"bot:b{n}", "一起") for _ in range(8))
+        )
+        assert len({conversation["id"] for conversation in begun}) == 1

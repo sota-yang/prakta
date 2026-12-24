@@ -367,6 +367,9 @@ async def ensure_conversation(
     conv_id = conversation_id(
         agent_id, place_kind, channel, chat_id, peer, topic_id=topic_id, outsider=outsider
     )
+    # The table is unique by place as well, which ``ON CONFLICT (id)`` does not
+    # cover: two that begin the same one at once go one after the other.
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (conv_id,))
     row = await _row(
         conn,
         "INSERT INTO prakta.routing_conversations (id, agent_id, place_kind, channel, chat_id,"
