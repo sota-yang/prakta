@@ -285,7 +285,24 @@ async def test_what_workers_make_belongs_to_their_task(world: World) -> None:
     await world.outputs.comment(changes["id"], [place])
     await world.settle()
     asked = [m.text for m in world.models["cs"].requests[-1].messages if m.role == "user"][-1]
-    assert "app.py 第 3 行" in asked and "the Worker w-task. Pass them on" in asked
+    assert "app.py 第 3 行" in asked
+    assert "the Worker w-task. Pass them on to it with `send_message`." in asked
+
+    # Beside a page a Bot has the command line only.
+    setup = (await world.routing.setup_conversation("plugin-x", "X"))["id"]
+    world.workers.add(
+        "w-setup",
+        conversation_id=setup,
+        branch_id="relaydesk/old-idea",
+        started_at=at,
+        last_activity_at=at,
+    )
+    [changes] = await world.outputs.of_session(setup)
+    world.script("main", reply("转给它了。"))
+    await world.outputs.comment(changes["id"], [place])
+    await world.settle()
+    asked = [m.text for m in world.models["main"].requests[-1].messages if m.role == "user"][-1]
+    assert "Pass them on to it with `prakta worker send w-setup --text …`." in asked
 
     own = await world.outputs.add("w-own", "b.md", data(b"x"), title="B")
     assert own["session_id"] == "w-own"

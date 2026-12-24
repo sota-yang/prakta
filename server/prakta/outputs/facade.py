@@ -347,7 +347,10 @@ class Outputs(Facade):
         if output["kind"] == "changes":
             made = output["changes"]
             about = messages.about_change_comments(
-                made["worker_session_id"], made["project_id"], made["branch"]
+                made["worker_session_id"],
+                made["project_id"],
+                made["branch"],
+                has_tool=place != "setup",
             )
             text = messages.comments(output["title"], None, places, more)
         else:

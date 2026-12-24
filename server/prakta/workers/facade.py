@@ -1392,8 +1392,8 @@ def _ask_report(row: Mapping[str, Any], event: Asked, worker: str, *, by_tool: b
         lines.append(f"问题：{question.question}")
         if question.options:
             lines.append("选项：" + " / ".join(o.label for o in question.options))
-    by = "send_message" if by_tool else f"prakta worker send {row['id']} --text …"
-    lines.append(f"用 `{by}` 回答它（{row['id']}）；不确定时询问主人。")
+    by = "`send_message`" if by_tool else f"`prakta worker send {row['id']} --text …`"
+    lines.append(f"用 {by} 回答它（{row['id']}）；不确定时询问主人。")
     return "\n".join(lines)
 
 

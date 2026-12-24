@@ -143,3 +143,11 @@ line says about itself.
   Worker, answered its question and handed a page over by tools alone, the shell
   used only to read and check the code. A main chat whose history holds the old
   skill tried old commands first and was put right by the errors.
+- 2026-12-24: both reviews again: one "mergeable", one "revise" for two things
+  the mending brought. Stopping a task went from one Worker to the next, so its
+  Bot could start another meanwhile and one refusal left the rest at work; it now
+  stops them side by side, looks again and names what goes on. A git setting meant
+  for one `diff` reached the repository's own hooks. Friction: a plugin's test
+  failed when another in the same process had unloaded its modules. Known: the
+  result of a stopped task is the last thing said in it, maybe a Worker's half
+  sentence, and it counts as done.

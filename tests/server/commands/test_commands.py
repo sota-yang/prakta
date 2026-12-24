@@ -109,7 +109,7 @@ async def test_a_task_stops_with_its_worker(world: dict[str, Any], typed: Type) 
     await until(bot_is_done)
     assert (await typed(f"task show {task['id']}")).data["state"] == "running"
     stopped = (await typed(f"task stop {task['id']}")).text
-    assert stopped.startswith(f"stopped {task['id']}, and its Worker {worker};")
+    assert stopped.startswith(f"stopped {task['id']} and what worked for it, {worker};")
     assert (await typed(f"worker show {worker}")).data["status"] == "cancelled"
 
     async def over() -> bool:

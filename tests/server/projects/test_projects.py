@@ -379,6 +379,24 @@ async def test_looking_at_a_branch_takes_no_lock(projects: Projects, daemon: Dae
     await projects.sync_branch_facts(branch["id"])
     await projects.branch_status(branch["id"])
     assert index.stat().st_ino == before
+    [seen] = (await projects.branch_files(branch["id"]))["tree"]
+    assert (seen["name"], seen["status"]) == ("a.py", None)
+
+
+async def test_a_repository_s_hooks_see_git_as_the_owner_has_it(
+    projects: Projects, daemon: DaemonHarness
+) -> None:
+    repo = make_repo(daemon.home / "code" / "app", {"made.txt": "made\n"})
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\ntouch -t 200101010000 made.txt\ngit diff --exit-code\n")
+    hook.chmod(0o755)
+    project = await add_project(projects, daemon, repo)
+    branch = await projects.create_branch(project["id"], "work")
+    (Path(branch["worktree_path"]) / "new.py").write_text("x = 1\n")
+    await projects.commit_branch(branch["id"], "Add it")
+    subject = run_git(Path(branch["worktree_path"]), "log", "-1", "--format=%s")
+    assert subject.strip() == "Add it"
 
 
 async def test_branch_file_sha_language_names_and_optimistic_save(

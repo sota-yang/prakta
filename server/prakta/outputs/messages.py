@@ -46,10 +46,12 @@ def about_comments(
     return " ".join(parts)
 
 
-def about_change_comments(session_id: str, project_id: str, branch: str) -> str:
+def about_change_comments(session_id: str, project_id: str, branch: str, *, has_tool: bool) -> str:
+    """``has_tool``: the Bot can call ``send_message``."""
+    by = "`send_message`" if has_tool else f"`prakta worker send {session_id} --text …`"
     return (
         f"The comments are on the code changes on branch {branch} of project {project_id}, made "
-        f"by the Worker {session_id}. Pass them on to it with `send_message`."
+        f"by the Worker {session_id}. Pass them on to it with {by}."
     )
 
 

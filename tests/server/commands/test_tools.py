@@ -9,14 +9,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from noeta.core.events import ToolFinished
 from noeta.testing import reply
 
-from prakta.commands import NOUNS
+from prakta.commands import NOUNS, CommandError
 from prakta.routing import place_of
 from prakta_sdk import Asked, AskOption, AskQuestion, Ended
-from tests.server.api.conftest import Sender
+from tests.server.api.conftest import ScriptedRun, Sender
 
+from .conftest import Type
 from .test_commands import in_group, project, until
 
 IN_MAIN_CHAT = {"start_task", "send_message", "check_progress", "stop_work"}
@@ -115,7 +117,7 @@ async def test_each_kind_of_conversation_has_its_own(world: dict[str, Any]) -> N
     for name, commands in BEHIND.items():
         assert set(schemas[name]["properties"]) == set().union(*(takes[c] for c in commands))
     # What cuts across Prakta is named to them only as what a sub-agent lacks,
-    # and by noeta in the result of starting one.
+    # and by noeta where it tells of sub-agents: its `Agent` tool and what that returns.
     for request in bot.model.requests:
         told = "\n".join(part for part in _parts(request) if "ToolResult(" not in part)
         said = re.sub(r"\(Tools: All tools except [^)]*\)", "", told)
@@ -289,6 +291,50 @@ async def test_a_stopped_turn_leaves_no_work_nobody_follows(
     await until(heard)
     [worker] = (await c.tasks.get(task))["workers"]
     assert worker["status"] == "done"
+
+
+async def test_a_task_stops_with_all_that_its_bot_still_starts(
+    world: dict[str, Any], typed: Type, monkeypatch: Any
+) -> None:
+    bot, c, http = Bot(world), world["container"], world["http"]
+    pid = await project(world)
+    await http.put("/api/settings/general", json={"default_coder": "scripted"})
+    engine, stop = world["worker"], ScriptedRun.stop
+
+    async def in_turn(run: ScriptedRun) -> None:
+        # The first is over at once and the Bot hears of it while the second,
+        # which will not stop, and the third are still at it.
+        if (nth := engine.runs.index(run)) == 1:
+            raise RuntimeError("no such process")
+        if nth == 2:
+            await until(lambda: _some(engine.runs[3:]))
+        await stop(run)
+
+    monkeypatch.setattr(ScriptedRun, "stop", in_turn)
+
+    def one(title: str) -> tuple[str, dict[str, str]]:
+        return ("start_worker", {"title": title, "prompt": "p", "branch": title})
+
+    bot.does("改三处", reply("", one("a")), reply("", one("b")), reply("", one("c")), reply("好。"))
+    bot.does("已中断", reply("", one("d")), reply("接着做。"))
+    task = (await c.tasks.open("改三处", agent_id="main", project_id=pid, title="改"))["id"]
+    await until(lambda: _some(engine.runs[2:]))
+    await bot.idle(task)
+
+    with pytest.raises(CommandError) as raised:
+        await typed(f"task stop {task}")
+    workers = {w["title"]: w for w in (await c.tasks.get(task))["workers"]}
+    assert {title: w["status"] for title, w in workers.items()} == {
+        "a": "cancelled",
+        "b": "running",
+        "c": "cancelled",
+        "d": "cancelled",
+    }
+    still, refused, over = str(raised.value).splitlines()
+    assert still == "still at work:" and refused.startswith(f"  {workers['b']['id']}: ")
+    ended = {task, *(workers[title]["id"] for title in "acd")}
+    assert set(over.removeprefix("stopped: ").split(", ")) == ended
+    assert (await c.sessions.get(task))["status"] == "idle"
 
 
 async def test_a_call_that_cannot_be_says_why(world: dict[str, Any]) -> None:

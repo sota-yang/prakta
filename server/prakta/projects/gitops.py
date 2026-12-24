@@ -10,12 +10,8 @@ from prakta_sdk import GitResult
 from .errors import ProjectError
 
 #: What only reads takes no lock on the index, since it runs beside the work of
-#: others: the first is for ``status``, the setting for ``diff``.
-ALWAYS = (
-    "--no-optional-locks",
-    *("-c", "diff.autoRefreshIndex=false"),
-    *("-c", "core.quotepath=off"),
-)
+#: others. ``diff`` does not heed this; see :func:`diff_text`.
+ALWAYS = ("--no-optional-locks", "-c", "core.quotepath=off")
 FALLBACK_IDENTITY = ["-c", "user.name=Prakta", "-c", "user.email=prakta@localhost"]
 
 
@@ -30,7 +26,10 @@ async def git(
         raise
     if check and result.code != 0:
         detail = (result.stderr or result.stdout).strip()
-        raise ProjectError("git_failed", f"git {args[0]} failed: {detail}")
+        command = next(
+            arg for arg, before in zip(args, ("", *args), strict=False) if "-c" not in (arg, before)
+        )
+        raise ProjectError("git_failed", f"git {command} failed: {detail}")
     return result
 
 
@@ -186,7 +185,12 @@ async def untracked(handle: MachineHandle, cwd: str) -> list[str]:
 async def diff_text(handle: MachineHandle, cwd: str, base: str, *paths: str) -> str:
     """Working tree (committed + uncommitted, untracked included) against ``base``."""
     spec = ["--", *paths] if paths else []
-    tracked = await git(handle, cwd, "diff", "--no-color", "--no-ext-diff", "-M", base, *spec)
+    # Keeps the index unlocked. Only here, where a file merely touched has no
+    # text to show: git would hand the setting on to the repository's hooks.
+    unlocked = ("-c", "diff.autoRefreshIndex=false")
+    tracked = await git(
+        handle, cwd, *unlocked, "diff", "--no-color", "--no-ext-diff", "-M", base, *spec
+    )
     parts = [tracked.stdout]
     for path in await untracked(handle, cwd):
         if paths and path not in paths:
