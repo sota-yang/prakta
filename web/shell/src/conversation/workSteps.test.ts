@@ -52,5 +52,7 @@ test("a stretch counts what was handed over and back, and not what Prakta refuse
   ];
   expect(workSummary(doneIn(entries))).toBe("派 2 个 Worker、执行 1 条命令、收到 1 份报告");
   // Started with Prakta's own tool, the call stands beside the hand-over it made.
-  expect(workSummary(doneIn([tool("t", call("start_worker"), call("send_message")), hand("h", "spawn")]))).toBe("派 1 个 Worker、发 1 条消息");
+  const refused = call("start_worker", "", { status: "error" });
+  const started = [tool("t", refused, call("start_worker"), call("send_message")), hand("h", "spawn")];
+  expect(workSummary(doneIn(started))).toBe("派 1 个 Worker、发 1 条消息");
 });

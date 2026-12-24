@@ -96,16 +96,18 @@ export function workSummary(steps: readonly ToolCall[]): string {
 
 const HANDED = { spawn: "start_worker", send: "send_message", child_ended: "take_report", inbox: "" } as const;
 
-/** What a stretch of work comes to: its calls, and what was handed over and back. One of Prakta's own tools that refused did nothing. */
+/** One of Prakta's own tools that refused did nothing. */
+export const withoutRefused = (calls: readonly ToolCall[]) => calls.filter((call) => call.status !== "error" || !isOwn(call.name));
+
+/** What a stretch of work comes to: its calls, and what was handed over and back. */
 export function doneIn(entries: readonly SessionEntry[]): ToolCall[] {
   const handedOver = entries.flatMap((e) => (e.kind === "handoff" && HANDED[e.handoff?.direction ?? "inbox"]) || []);
   // The call that made a hand-over stands beside it: one thing, not two.
   const told = [...handedOver];
-  const calls = entries.flatMap(stepsOf).filter((call) => {
+  const calls = withoutRefused(entries.flatMap(stepsOf)).filter((call) => {
     const at = told.indexOf(call.name as (typeof told)[number]);
-    if (at < 0) return call.status !== "error" || !isOwn(call.name);
-    told.splice(at, 1);
-    return false;
+    if (at >= 0) told.splice(at, 1);
+    return at < 0;
   });
   return [...handedOver.map((name): ToolCall => ({ name })), ...calls];
 }

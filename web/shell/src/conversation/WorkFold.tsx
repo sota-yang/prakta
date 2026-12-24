@@ -6,7 +6,7 @@ import { Markdown } from "../ui/Markdown";
 import { Handover } from "./Handover";
 import { stepsOf } from "./timelineModel";
 import { ToolStep, type StepSource } from "./ToolStep";
-import { doneIn, stepText, workSteps, workSummary } from "./workSteps";
+import { doneIn, stepText, withoutRefused, workSteps, workSummary } from "./workSteps";
 
 interface Work {
   entries: readonly SessionEntry[];
@@ -105,7 +105,8 @@ const Calls = ({ step }: { step: Told }) => step.calls.map((c, i) => <ToolStep k
 function Step({ step }: { step: Told }) {
   const [open, setOpen] = useState(false);
   const failed = step.calls.some((c) => c.call.status === "error");
-  const line = workSummary(step.calls.map((c) => c.call));
+  const calls = step.calls.map((c) => c.call);
+  const line = workSummary(withoutRefused(calls)) || workSummary(calls);
   return (
     <>
       {step.said ? <Markdown text={step.said} /> : null}
