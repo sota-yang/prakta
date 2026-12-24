@@ -136,3 +136,5 @@ of terms.
 - 2026-12-23: shaped with the owner; both engines answered on this machine's own logins without a key.
 - 2026-12-23: server done. Changes are compared field by field, a Bot's own skills, memory, schedules and grants included; JSONB loses the order of keys, so a change takes the order of the state. The test of a turn has to wait for the turn-end hook, not for the last message.
 - 2026-12-23: `suggested_model` never stays empty while there is a model: a list of unknown names gives its first.
+- 2026-12-23: tried on a throwaway instance (own database and home, the machine's logins linked in): Claude Code, Codex and GitHub connected without typing anything, a Worker of each engine read, changed and committed a file. The home of such an instance must not be under `/tmp`: Codex then runs no command in its sandbox and asks for each.
+- 2026-12-23: the owner's own chat accounts are found on the machine too, so the first run must not preselect plugins that bring a channel.
