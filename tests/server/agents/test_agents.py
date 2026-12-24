@@ -396,6 +396,38 @@ async def test_sync_commits_agent_edits_and_puts_back_a_broken_soul(
     assert (await agents.sync("main")).commit is None
 
 
+async def test_files_folders_and_links_in_each_others_place_are_committed(
+    setup: tuple[Agents, SpyHost],
+) -> None:
+    agents, _ = setup
+    home = agents.agent_dir("main") / "skills"
+    (home / "tea").mkdir(parents=True)
+    (home / "tea" / "a.md").write_text("a")
+    (home / "cup").write_text("b")
+    assert (await agents.sync("main")).commit is not None
+
+    (home / "tea" / "a.md").unlink()
+    (home / "tea").rmdir()
+    (home / "tea").symlink_to("other")
+    (home / "cup").unlink()
+    (home / "cup").mkdir()
+    (home / "cup" / "a.md").write_text("in a folder")
+    # Git adds no repository that has no commit.
+    (home / "new").mkdir()
+    git(agents, "init", "-q", str(home / "new"))
+    (agents.data_dir / "USER.md").write_text("Staged by somebody else.\n")
+    git(agents, "add", "USER.md")
+
+    written = await agents.write_files({"agents/main/x.md": "x"}, message="x")
+    assert written is not None and written.files == ("agents/main/x.md",)
+    synced = (await agents.sync("main")).commit
+    assert synced is not None and set(synced.files) == {
+        "USER.md",
+        *(f"agents/main/skills/{path}" for path in ("tea", "tea/a.md", "cup", "cup/a.md")),
+    }
+    assert (await agents.sync("main")).commit is None
+
+
 async def test_soul_naming_another_machine_is_rejected_and_the_last_good_stays(
     setup: tuple[Agents, SpyHost],
 ) -> None:

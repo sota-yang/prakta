@@ -76,31 +76,41 @@ class GitRepo:
         await self.run("init", "-q", "-b", "main")
 
     async def has_commits(self) -> bool:
-        return bool((await self.run("rev-parse", "-q", "--verify", "HEAD", check=False)).strip())
+        return bool(await self._head())
 
     async def changed(self, paths: Sequence[str]) -> list[str]:
         """Paths under ``paths`` that differ from HEAD (untracked included)."""
         out = await self.run(
             "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", *paths
         )
-        return [entry[3:] for entry in out.split("\0") if entry]
+        found = []
+        for path in (entry[3:] for entry in out.split("\0") if entry):
+            # A folder is a repository of its own; git adds none without a commit.
+            if not path.endswith("/") or await self._head(path):
+                found.append(path)
+        return found
+
+    async def _head(self, folder: str = ".") -> str:
+        out = await self.run("-C", folder, "rev-parse", "-q", "--verify", "HEAD", check=False)
+        return out.strip()
+
+    def _gone(self, path: str) -> bool:
+        """Not there, or only seen through a link that took its folder's place."""
+        file = self.root / path
+        above = (folder for folder in file.parents if self.root in folder.parents)
+        return not os.path.lexists(file) or any(folder.is_symlink() for folder in above)
 
     async def commit(self, paths: Sequence[str], *, author: str, message: str) -> FileCommit | None:
         """Commit the working-tree state of ``paths`` only; ``None`` when
         they hold no change."""
-        tracked = (await self.run("ls-files", "-z", "--", *paths)).split("\0")
-        # Git refuses a path it does not know: a file an agent wrote this
-        # turn may be deleted before it was ever committed.
-        paths = [
-            p
-            for p in paths
-            if (self.root / p).exists() or any(t == p or t.startswith(f"{p}/") for t in tracked)
-        ]
-        if not paths:
-            return None
-        await self.run("add", "-A", "--", *paths)
-        staged = await self.run("diff", "--cached", "--name-only", "-z", "--", *paths)
-        if not staged.strip("\0"):
+        # Not ``commit --only``: it fails where a folder took a file's place.
+        await self.run("reset", "-q")
+        gone = [path for path in paths if self._gone(path)]
+        if gone:
+            await self.run("rm", "-rq", "--cached", "--ignore-unmatch", "--", *gone)
+        if there := [path for path in paths if path not in gone]:
+            await self.run("add", "-A", "--", *there)
+        if not (await self.run("diff", "--cached", "--name-only", "-z")).strip("\0"):
             return None
         await self.run(
             "commit",
@@ -109,9 +119,6 @@ class GitRepo:
             f"--author={author} <{author_email(author)}>",
             "-m",
             message,
-            "--only",
-            "--",
-            *paths,
         )
         found = await self.log(limit=1)
         return found[0]
