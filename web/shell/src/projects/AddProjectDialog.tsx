@@ -6,6 +6,7 @@ import { useShell } from "../frame/shell";
 import { Icon } from "../icons";
 import { Button, Pick } from "../ui/controls";
 import { Dialog } from "../ui/Dialog";
+import { useStillHere } from "../ui/useStillHere";
 import { Card, Row } from "../ui/rows";
 import { parseTarget, projectError, targetHint } from "./addTarget";
 
@@ -22,13 +23,18 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
   const target = parseTarget(text);
   const found = (scan.data?.items ?? []).filter((c) => !text.trim() || c.path.includes(text.trim()));
 
+  // Fetching a repository can take minutes: the box may be closed meanwhile.
+  const here = useStillHere();
   const add = async (body: Omit<ProjectCreate, "machine_id">) => {
+    if (create.isPending) return;
     setError("");
     try {
       const project = await create.mutateAsync({ ...body, machine_id: machine?.id });
+      if (!here()) return shell.toast(`「${project.id}」加上了`);
       onClose();
       go(path("r", project.id));
     } catch (e) {
+      if (!here()) return shell.toast(projectError(e));
       setError(projectError(e));
     }
   };
@@ -94,7 +100,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
         ) : null}
         <div className="acts r">
           <Button size="md" onClick={onClose}>
-            取消
+            {create.isPending ? "先关上" : "取消"}
           </Button>
           <Button size="md" kind="pri" submit busy={create.isPending} disabled={!target || target.kind === "bad"}>
             添加

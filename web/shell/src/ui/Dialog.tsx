@@ -3,18 +3,21 @@ import { cx } from "./controls";
 
 /**
  * A modal box: focus stays in it and goes back to where it was. Escape or a
- * click beside it closes it; with something `filled` in, only Escape does.
+ * click beside it closes it; with something `filled` in, only Escape does, and
+ * one that `stays` is closed by its own buttons alone.
  */
 export function Dialog({
   label,
   className,
   filled,
+  stays,
   onClose,
   children,
 }: {
   label: string;
   className?: string;
   filled?: boolean;
+  stays?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -45,20 +48,20 @@ export function Dialog({
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (!stays) onClose();
       }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        if (!stays) onClose();
       }}
       onMouseDown={(e) => {
         // The first click beside an open menu only closes the menu.
         beganBeside.current = isBeside(e) && !e.currentTarget.querySelector('[role="menu"]');
       }}
       onClick={(e) => {
-        if (beganBeside.current && isBeside(e) && !filled) onClose();
+        if (beganBeside.current && isBeside(e) && !filled && !stays) onClose();
       }}
     >
       {children}

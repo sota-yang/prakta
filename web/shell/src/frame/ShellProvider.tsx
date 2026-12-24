@@ -4,7 +4,7 @@ import { DraftStore } from "../conversation/drafts";
 import { Menu, type MenuSpec } from "../ui/Menu";
 import { FieldDialog } from "./FieldDialog";
 import { SearchDialog } from "./SearchDialog";
-import { namesPane, paneStep } from "./route";
+import { namesPane, PANE_ASKED, paneStep } from "./route";
 import { reasonOf, ShellContext, type DialogSpec, type Shell, type Theme } from "./shell";
 
 const THEME_KEY = "prakta-theme";
@@ -113,6 +113,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     }
     setPaneOpen(on);
   }, []);
+  useEffect(() => {
+    const onAsked = () => {
+      setLeftOver(false);
+      setPane(true);
+    };
+    window.addEventListener(PANE_ASKED, onAsked);
+    return () => window.removeEventListener(PANE_ASKED, onAsked);
+  }, [setPane]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -162,10 +170,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         <FieldDialog
           key={dialog.id}
           {...dialog}
-          onDone={(values) => {
-            setDialog((now) => (now?.id === dialog.id ? null : now));
-            dialog.done(values);
-          }}
+          onClose={() => setDialog((now) => (now?.id === dialog.id ? null : now))}
+          onDone={dialog.done}
         />
       ) : null}
       {searching ? <SearchDialog onClose={() => setSearching(false)} /> : null}

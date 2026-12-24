@@ -17,6 +17,8 @@ export interface DialogSpec {
   submit?: (values: Record<string, unknown>) => Promise<unknown>;
   /** What is said when `submit` failed without a reason for the owner. */
   failed?: string;
+  /** `submit` may take minutes: the box can be closed meanwhile, and it is answered once that is done. */
+  slow?: boolean;
 }
 
 const HAN = /[㐀-鿿]/;

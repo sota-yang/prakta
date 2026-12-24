@@ -651,9 +651,19 @@ export function useUpdateAgent() {
     onMutate: ({ agentId, body }) => {
       const { persona } = body;
       if (persona === undefined) return;
+      const before = qc.getQueryData<AgentDetail>(qk.agent(agentId))?.soul?.body_md;
       qc.setQueryData<AgentDetail>(qk.agent(agentId), (d) => (d?.soul ? { ...d, soul: { ...d.soul, body_md: persona } } : d));
+      return { before };
     },
-    onError: (_error, { agentId }) => void qc.invalidateQueries({ queryKey: qk.agent(agentId) }),
+    onError: (_error, { agentId, body }, shown) => {
+      const before = shown?.before;
+      if (before !== undefined) {
+        qc.setQueryData<AgentDetail>(qk.agent(agentId), (d) =>
+          d?.soul?.body_md === body.persona ? { ...d!, soul: { ...d!.soul!, body_md: before } } : d,
+        );
+      }
+      void qc.invalidateQueries({ queryKey: qk.agent(agentId) });
+    },
     onSuccess: (_data, { agentId }) => {
       void qc.invalidateQueries({ queryKey: qk.agents });
       void qc.invalidateQueries({ queryKey: qk.tree });

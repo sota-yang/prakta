@@ -31,7 +31,7 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
   const written = memory.uses.find((u) => u.how === "written");
 
   const shareIt = async () => {
-    await shell.ask({
+    const done = await shell.ask({
       title: "让所有 Bot 都知道",
       note: "写进「关于你」，每个 Bot 每次开口前都会读。这条记忆就不用再留着了。",
       fields: [{ key: "line", title: "写成一句话", type: "text", required: true }],
@@ -39,10 +39,10 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
       confirm: "写进去",
       submit: async ({ line }) => {
         await share.mutateAsync({ agentId, file, line: String(line).trim().replace(/\s*\n\s*/g, " ") });
-        back();
         shell.toast("写进「关于你」了，所有 Bot 都知道");
       },
     });
+    if (done) back();
   };
   const forgetIt = async () => {
     try {

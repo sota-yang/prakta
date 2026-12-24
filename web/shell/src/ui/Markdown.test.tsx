@@ -67,6 +67,15 @@ describe("Markdown", () => {
     expect(x?.getAttribute("href") ?? "").not.toContain("javascript");
   });
 
+  test("a picture from elsewhere is named and linked, a badge links where it leads", () => {
+    const { container } = render(
+      <Markdown text={"[![CI](https://ci.example.com/b.svg)](https://ci.example.com) ![图](https://example.com/a.png) ![架构](docs/a.png)"} />,
+    );
+    expect(screen.getByRole("link", { name: "图片：CI" })).toHaveAttribute("href", "https://ci.example.com");
+    expect(screen.getByRole("link", { name: "图片：图" })).toHaveAttribute("href", "https://example.com/a.png");
+    expect(container.textContent).toBe("图片：CI 图片：图 图片：架构");
+  });
+
   test("raw HTML is not rendered", () => {
     const { container } = render(<Markdown text={'<b>bold</b> <img src="x" onerror="alert(1)"> <script>alert(1)</script>'} />);
     expect(container.querySelector("b")).toBeNull();

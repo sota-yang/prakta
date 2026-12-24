@@ -26,7 +26,7 @@ export function NoteBox({
   spot: Spot;
   asking?: boolean;
   /** Whether something is written that is not added yet. */
-  onWriting?: (on: boolean) => void;
+  onWriting: (on: boolean) => void;
   onAdd: (text: string) => void;
   onClose: () => void;
 }) {
@@ -47,8 +47,8 @@ export function NoteBox({
 
   const writing = !!text.trim();
   useEffect(() => {
-    onWriting?.(writing);
-    return () => onWriting?.(false);
+    onWriting(writing);
+    return () => onWriting(false);
   }, [onWriting, writing]);
 
   useEffect(() => {

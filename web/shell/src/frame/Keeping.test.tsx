@@ -1,10 +1,10 @@
 // What the owner typed is theirs: a refusal, a crossing change or a slip costs none of it.
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { FileContent } from "../api/types";
 import type { MockWorld } from "../mock/world";
-import { beside, choose, click, dialog, page, retype, send, type } from "../test/user";
+import { beside, choose, click, dialog, page, retype, send, type, visit } from "../test/user";
 import { renderApp } from "../test/renderApp";
 
 let cleanup: (() => void) | undefined;
@@ -55,6 +55,72 @@ test("a text that saves itself keeps what was typed when it could not be saved",
   expect(await screen.findByText("没存上，请重试")).toBeInTheDocument();
   await act(() => r.client.refetchQueries());
   expect(page().getByRole("textbox", { name: "你是谁" })).toHaveValue("你只管退款。");
+});
+
+test("with the server away, a text that saves itself is sent again when it is left again", async () => {
+  const r = await open("#/b/cs/soul");
+  const told = () => r.world.get<{ soul: { body_md: string } }>("/api/agents/cs").soul.body_md;
+  const before = told();
+  const part = await page().findByRole("textbox", { name: "你是谁" });
+  r.server.use(http.patch("*/api/agents/cs", () => delay(50).then(refusal(502))), http.get("*/api/agents/cs", refusal(502)));
+  retype(part, "你只管退款。");
+  expect(await screen.findByText("没存上，请重试")).toBeInTheDocument();
+  const { soul } = r.client.getQueryData<{ soul: { body_md: string } }>(["agent", "cs"])!;
+  expect(soul.body_md).toBe(before);
+  r.server.resetHandlers();
+  fireEvent.blur(part);
+  await waitFor(() => expect(told()).toContain("你只管退款。"));
+});
+
+test("a heading written into a part becomes a part of its own, once", async () => {
+  const r = await open("#/b/cs/soul");
+  const told = () => r.world.get<{ soul: { body_md: string } }>("/api/agents/cs").soul.body_md;
+  const part = await page().findByRole("textbox", { name: "你是谁" });
+  // Long enough for the page to show it as saved first; the mock answers after this.
+  r.server.use(http.patch("*/api/agents/cs", () => delay(50).then(() => undefined)));
+  retype(part, "你只管退款。\n\n## 语气\n短一点");
+  expect(await page().findByRole("textbox", { name: "语气" })).toHaveValue("短一点");
+  await waitFor(() => expect(page().getByRole("textbox", { name: "你是谁" })).toHaveValue("你只管退款。"));
+  fireEvent.blur(page().getByRole("textbox", { name: "你是谁" }));
+  await act(() => delay(50));
+  expect(told().match(/^## 语气$/gm)).toHaveLength(1);
+});
+
+test("what is being sent is not cancelled, and leads nowhere once the owner went on", async () => {
+  const r = await open("#/bots");
+  let answer = () => {};
+  r.server.use(
+    http.post("*/api/agents", async () => {
+      await new Promise<void>((done) => (answer = done));
+      return HttpResponse.json({ ...r.world.get<object>("/api/agents/cs"), id: "bills" } as never, { status: 201 });
+    }),
+  );
+  await click(page().findByRole("button", { name: "新建 Bot" }));
+  const box = await dialog();
+  type(box.getByRole("textbox", { name: "名字" }), "对账");
+  await click(box.getByRole("button", { name: "新建" }));
+  expect(box.getByRole("button", { name: "取消" })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  await visit("#/settings");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await act(async () => {
+    answer();
+    await delay(50);
+  });
+  expect(window.location.hash).toBe("#/settings");
+});
+
+test("several lines are not lost to one key", async () => {
+  await open("#/skills");
+  await click(page().findByRole("button", { name: "写一个" }));
+  const box = await dialog();
+  type(box.getByRole("textbox", { name: "步骤" }), "1. 先查单\n2. 再退");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(box.getByRole("textbox", { name: "步骤" })).toHaveValue("1. 先查单\n2. 再退");
+  await click(box.getByRole("button", { name: "取消" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 const README = "/api/projects/relaydesk/branches/main/files/README.md";

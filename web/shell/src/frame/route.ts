@@ -43,11 +43,17 @@ export function useRoute(): Route {
 /** `path("t", id)` with every part escaped; ids may hold slashes. */
 export const path = (...parts: string[]) => parts.map(encodeURIComponent).join("/");
 
+/** Sent when what the address names already is asked for again: the right column may be closed. */
+export const PANE_ASKED = "prakta:pane-asked";
+
 /** Go to a page. `replace` leaves no step to come back to. */
 export function go(to: string, { replace = false } = {}) {
   const hash = `#/${to}`;
   const before = window.location.hash;
-  if (hash === before) return;
+  if (hash === before) {
+    if (namesPane(hash)) window.dispatchEvent(new Event(PANE_ASKED));
+    return;
+  }
   if (replace) {
     swap(hash, window.history.state);
     return;

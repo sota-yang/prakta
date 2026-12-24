@@ -70,7 +70,9 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
     });
     shell.menu(at, [...DAYS.map((d) => entry(d)), ...MONTH_DAYS.map((d) => entry(d, true))], { find: "搜「每月 1 日」" });
   };
+  const busy = create.isPending || update.isPending;
   const save = async () => {
+    if (busy) return;
     if (!message.trim()) return setAsked(true);
     setProblem("");
     const when = kept || `${day} ${time}`;
@@ -88,7 +90,7 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
   };
 
   return (
-    <Dialog label="什么时候，做什么" filled={message !== (rule?.message ?? "")} onClose={onClose}>
+    <Dialog label="什么时候，做什么" filled={message !== (rule?.message ?? "")} stays={busy} onClose={onClose}>
       <form
         noValidate
         onSubmit={(e) => {
@@ -132,10 +134,10 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
           </p>
         ) : null}
         <div className="acts r">
-          <Button size="md" onClick={onClose}>
+          <Button size="md" disabled={busy} onClick={onClose}>
             取消
           </Button>
-          <Button size="md" kind="pri" submit busy={create.isPending || update.isPending}>
+          <Button size="md" kind="pri" submit busy={busy}>
             保存
           </Button>
         </div>

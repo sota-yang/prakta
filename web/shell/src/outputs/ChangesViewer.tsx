@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useBranchDiff, useSessionEntries } from "../api/queries";
 import type { Output } from "../api/types";
 import { changeNotes } from "../conversation/changeNotes";
@@ -8,7 +8,7 @@ import { IconButton } from "../ui/controls";
 import { changesOf } from "../ui/diff";
 import { DiffFiles, type LineRef } from "../ui/DiffFiles";
 import type { Notes } from "./notes";
-import { NoteBox, type Spot } from "./NoteBox";
+import { useNoteBox } from "./useNoteBox";
 
 const placeOf = (ref: LineRef) => `${ref.path}:${ref.line}${ref.side === "old" ? "（原来的行）" : ""}`;
 
@@ -20,7 +20,7 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
   const said = useSessionEntries(workerId).data;
   const reasons = useMemo(() => changeNotes(said ?? []), [said]);
   const files = useMemo(() => (diff.data?.files ?? []).map(changesOf), [diff.data]);
-  const [spot, setSpot] = useState<Spot | null>(null);
+  const { point, box } = useNoteBox((spot, text) => notes.add({ place: spot.place, text }));
 
   // Once merged the branch is gone: what was read of it stays on screen.
   if (diff.isError && !diff.data) {
@@ -45,8 +45,8 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
               files={files}
               notes={reasons}
               onLine={(ref, at) => {
-                const box = at.getBoundingClientRect();
-                setSpot({ place: placeOf(ref), x: Math.max(box.left, 0) + 48, y: box.bottom });
+                const line = at.getBoundingClientRect();
+                point({ place: placeOf(ref), x: Math.max(line.left, 0) + 48, y: line.bottom });
               }}
               under={(ref) =>
                 notes.list.map((n, i) =>
@@ -91,7 +91,7 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
           />
         </div>
       ) : null}
-      {spot ? <NoteBox spot={spot} onAdd={(text) => notes.add({ place: spot.place, text })} onClose={() => setSpot(null)} /> : null}
+      {box()}
     </>
   );
 }

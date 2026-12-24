@@ -172,3 +172,36 @@ test("a time with several Bots: a rule is made in words and can be turned off", 
   await click(page().getByRole("switch", { name: "relaydesk 日报" }));
   await waitFor(() => expect(r.world.writes.at(-1)).toMatchObject({ method: "PATCH", body: { enabled: false } }));
 });
+
+test("a slow action goes on when its box is closed, and cannot be started twice", async () => {
+  const r = await open("#/today", (world) => {
+    withWeather()(world);
+    const input = [{ key: "to", title: "发给谁", type: "string", required: true }];
+    const warn = { id: "weather.warn", plugin_id: "weather", title: "发预警", description: "", icon: "web", input, by: ["owner"], ask: false };
+    world.get<{ items: unknown[] }>("/api/actions").items.push(warn);
+    const today = world.get<object>("/api/views/weather.today");
+    const data = { type: "markdown", text: "要下雨", actions: [{ action: "weather.warn", input: {}, label: "提醒大家" }] };
+    world.set("/api/views/weather.today", { ...today, data });
+  });
+  let done = () => {};
+  let runs = 0;
+  r.server.use(
+    http.post("*/api/actions/weather.warn/run", async () => {
+      runs++;
+      await new Promise<void>((resolve) => (done = resolve));
+      return HttpResponse.json({ id: "a1", action_id: "weather.warn", title: "发预警", status: "done", text: "提醒过了", shape: null });
+    }),
+  );
+  const start = await page().findByRole("button", { name: "提醒大家" });
+  await click(start);
+  const box = await dialog();
+  type(box.getByRole("textbox", { name: "发给谁" }), "大家");
+  await click(box.getByRole("button", { name: "发预警" }));
+  await click(box.getByRole("button", { name: "先关上" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(start).toBeDisabled();
+  await waitFor(() => expect(runs).toBe(1));
+  done();
+  expect(await screen.findByText("提醒过了")).toBeInTheDocument();
+  await waitFor(() => expect(start).toBeEnabled());
+});

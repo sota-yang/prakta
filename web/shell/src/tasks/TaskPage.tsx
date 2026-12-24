@@ -49,8 +49,9 @@ function OpenTask({ task }: { task: Task }) {
   const setPane = shell.pane.set;
   const open = useMemo<OpenBeside>(() => {
     const show = (what: string) => {
-      setParam("open", what);
+      // First, so that where it is a step of its own, that step has the new address.
       setPane(true);
+      setParam("open", what);
     };
     return {
       output: (id) => show(`o:${id}`),

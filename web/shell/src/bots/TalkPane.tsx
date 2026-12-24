@@ -8,7 +8,6 @@ import { Composer } from "../conversation/Composer";
 import { go, path } from "../frame/route";
 import { PaneHead } from "../frame/Page";
 import { useShell } from "../frame/shell";
-import { OutputPane } from "../outputs/OutputPane";
 import { useShownViews } from "../plugins/useShownViews";
 import { Widget } from "../plugins/Widget";
 import { Button, Segmented } from "../ui/controls";
@@ -22,10 +21,12 @@ type As = "bot" | "me";
 export function TalkPane({
   sessionId,
   missed,
+  onOutput,
   back,
 }: {
   sessionId: string;
   missed?: ChatsOverview["look"][number];
+  onOutput: (outputId: string) => void;
   back: () => void;
 }) {
   const shell = useShell();
@@ -34,8 +35,6 @@ export function TalkPane({
   const offered = useSessionViews(sessionId).data?.items;
   const shown = useShownViews().shown;
   const [as, setAs] = useState<As>("bot");
-  const [output, setOutput] = useState<string | null>(null);
-  const [full, setFull] = useState(false);
   const tell = useSendMessage().mutateAsync;
   const post = usePostToChat().mutateAsync;
   const clear = useClearMissed();
@@ -82,14 +81,13 @@ export function TalkPane({
       </>
     );
   }
-  if (output) return <OutputPane outputId={output} back={() => setOutput(null)} full={full} onFull={setFull} />;
   const sides = (offered ?? []).filter((v) => shown(v.id, "side"));
   return (
     <>
       <PaneHead title={session.title} back={back} />
       <Conversation
         sessionId={sessionId}
-        open={{ output: setOutput, worker: (id) => go(path("c", id)) }}
+        open={{ output: onOutput, worker: (id) => go(path("c", id)) }}
         beside
         label=""
         top={

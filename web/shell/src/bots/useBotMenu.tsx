@@ -12,7 +12,8 @@ export function useNewBot() {
   const shell = useShell();
   const create = useCreateBot().mutateAsync;
   return useCallback(async () => {
-    await shell.ask({
+    let made = "";
+    const done = await shell.ask({
       title: "新建 Bot",
       note: "说一句它负责什么就行，说明之后都能改。",
       fields: [
@@ -23,14 +24,14 @@ export function useNewBot() {
       failed: "没能新建，请重试",
       submit: async (filled) => {
         const about = String(filled.about).trim();
-        const bot = await create({
+        ({ id: made } = await create({
           name: String(filled.name).trim(),
           ...(about ? { description: about.split("\n")[0]!.slice(0, 60) } : {}),
           persona: `## 你是谁\n${about ? `你负责${about}` : ""}\n\n## 怎么做事\n- 拿不准的先问我\n\n## 不做的事\n`,
-        });
-        go(path("b", bot.id, "soul"));
+        }));
       },
     });
+    if (done) go(path("b", made, "soul"));
   }, [create, shell]);
 }
 

@@ -39,7 +39,8 @@ export function SkillsPage({ skillId }: { skillId?: string }) {
     shell.pane.set(true);
   };
   const write = async () => {
-    await shell.ask({
+    let made = "";
+    const done = await shell.ask({
       title: "写一个技能",
       note: "Bot 平时只看「什么时候用」，用得上才打开步骤。",
       fields: [
@@ -48,9 +49,11 @@ export function SkillsPage({ skillId }: { skillId?: string }) {
         { key: "text", title: "步骤", type: "text", placeholder: "1. 先……\n2. 再……" },
       ],
       confirm: "写好了",
-      submit: async ({ title, description, text }) =>
-        open((await create({ title: String(title), description: String(description), text: String(text) })).id),
+      submit: async ({ title, description, text }) => {
+        ({ id: made } = await create({ title: String(title), description: String(description), text: String(text) }));
+      },
     });
+    if (done) open(made);
   };
   return (
     <Page pane={skillId ? { id: skillId, body: <SkillPane skillId={skillId} back={() => go("skills")} /> } : null}>

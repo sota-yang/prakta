@@ -92,3 +92,29 @@ test("an address that names what is beside a page shows it, also where the colum
   await menu(page).getByRole("menuitem", { name: "过程" }).click();
   await expect(beside(page).getByRole("heading").first()).toBeVisible();
 });
+
+for (const width of [1440, 390]) {
+  test(`what the address names already opens again when it is asked for again: ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/t/k-quota?open=trace");
+    for (let i = 0; i < 2; i++) {
+      await expect(beside(page).getByRole("heading").first()).toBeInViewport();
+      await beside(page).getByRole("button", { name: "关上右栏" }).click();
+      await expect(beside(page).getByRole("heading")).toHaveCount(0);
+      await main(page).getByRole("button", { name: "更多操作" }).click();
+      await menu(page).getByRole("menuitem", { name: "过程" }).click();
+    }
+    await expect(beside(page).getByRole("heading").first()).toBeInViewport();
+  });
+}
+
+test("going back from an output leads to the conversation it was opened in", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/t/k-feedback");
+  await main(page).locator(".ocard, .oc, button").filter({ hasText: "上周用户反馈" }).last().click();
+  await expect(beside(page).getByRole("heading", { name: "上周用户反馈", level: 2 })).toBeInViewport();
+  await beside(page).getByRole("button", { name: "返回" }).click();
+  await page.goBack();
+  await expect(beside(page).getByRole("heading")).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe("#/t/k-feedback");
+});

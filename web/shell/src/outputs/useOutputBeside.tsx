@@ -11,8 +11,9 @@ export function useOutputBeside(): { pane: PaneSpec | null; show: (outputId: str
   const [full, setFull] = useState(false);
   const show = useCallback(
     (id: string) => {
-      setParam("open", `o:${id}`);
+      // First, so that where it is a step of its own, that step has the new address.
       setPane(true);
+      setParam("open", `o:${id}`);
     },
     [setPane],
   );

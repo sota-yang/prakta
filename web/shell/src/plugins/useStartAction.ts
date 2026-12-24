@@ -30,6 +30,7 @@ export function useStartAction() {
           fields,
           values: input,
           confirm: action.title,
+          slow: true,
           submit: async (filled) => {
             done = await execute(filled);
           },

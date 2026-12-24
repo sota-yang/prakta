@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCommentOutput, useDeleteOutput, useOutput, useOutputText, useRenameOutput, useSaveOutput } from "../api/outputs";
 import { ApiError } from "../api/client";
 import { useMarketEntries } from "../api/queries";
@@ -12,9 +12,9 @@ import { CodeEditor } from "../ui/CodeEditor";
 import { PluginMark } from "../ui/marks";
 import { shortWhen } from "../ui/when";
 import { ChangesViewer } from "./ChangesViewer";
-import { NoteBox, type Spot } from "./NoteBox";
 import { useNotes, type Notes } from "./notes";
 import { outputAbout, outputIcon } from "./OutputCard";
+import { useNoteBox } from "./useNoteBox";
 import { ImageViewer, OpenedViewer, PageViewer, TextViewer } from "./viewers";
 
 const HINTS: Partial<Record<OutputDetail["kind"], string>> = {
@@ -42,14 +42,7 @@ export function OutputPane({ outputId, back, full, onFull, onEdit }: OutputPaneP
   const [marking, setMarking] = useState(false);
   // The version the correction starts from: a newer one that comes in meanwhile is not lost unasked.
   const [editing, setEditing] = useState<OutputVersion | null>(null);
-  const [spot, setSpot] = useState<Spot | null>(null);
-  const closeSpot = useCallback(() => setSpot(null), []);
-  // What is being written about one place is finished first.
-  const written = useRef(false);
-  const onWriting = useCallback((on: boolean) => void (written.current = on), []);
-  const point = useCallback((next: Spot) => {
-    if (!written.current) setSpot(next);
-  }, []);
+  const { point, box } = useNoteBox((spot, text) => notes.add({ place: spot.place, text, ...(spot.path ? { path: spot.path } : {}) }));
 
   if (!output) {
     return (
@@ -124,17 +117,7 @@ export function OutputPane({ outputId, back, full, onFull, onEdit }: OutputPaneP
           onMarking={setMarking}
         />
       ) : null}
-      {spot ? (
-        <NoteBox
-          // Another place is another note.
-          key={`${spot.path ?? ""}\n${spot.place}\n${spot.x},${spot.y}`}
-          spot={spot}
-          asking={!points}
-          onWriting={onWriting}
-          onAdd={(text) => notes.add({ place: spot.place, text, ...(spot.path ? { path: spot.path } : {}) })}
-          onClose={closeSpot}
-        />
-      ) : null}
+      {box(!points)}
     </>
   );
 }

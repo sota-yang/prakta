@@ -14,6 +14,7 @@ import { go } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { useSettled } from "../hooks/useSettled";
 import { Icon } from "../icons";
+import { useOutputBeside } from "../outputs/useOutputBeside";
 import { Button, IconButton, Pick, SearchBox } from "../ui/controls";
 import { BotMark, PluginMark } from "../ui/marks";
 import type { MenuAnchor } from "../ui/Menu";
@@ -41,6 +42,7 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
     go(botPath(bot.id, "talk", id));
     shell.pane.set(true);
   };
+  const beside = useOutputBeside();
   const add = useAddChat(bot);
   const outside = chats?.places.filter((p) => p.binding.match_type !== "owner_dm") ?? [];
 
@@ -49,19 +51,21 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
       bot={bot}
       tab="talk"
       pane={
-        sessionId
+        beside.pane ??
+        (sessionId
           ? {
               id: sessionId,
               body: (
                 <TalkPane
                   key={sessionId}
                   sessionId={sessionId}
+                  onOutput={beside.show}
                   missed={chats?.look.find((l) => l.kind === "missed" && l.session_id === sessionId)}
                   back={() => go(botPath(bot.id, "talk"))}
                 />
               ),
             }
-          : null
+          : null)
       }
     >
       <Hero title={headline(chats, outside.length)} about={summary(chats, outside.length)}>

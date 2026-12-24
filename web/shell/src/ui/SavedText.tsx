@@ -8,18 +8,21 @@ export type SaveText = (value: string) => Promise<boolean>;
  * replaces it, unless it is being typed over or could not be saved.
  */
 function useTyped(value: string, onSave: SaveText, required?: boolean) {
-  const [now, setNow] = useState({ text: value, unsaved: false });
+  // `saved` is what the typing is compared with: `value` can hold a text whose
+  // saving failed, or keep less of it than was typed.
+  const [now, setNow] = useState({ text: value, saved: value, unsaved: false });
   const [seen, setSeen] = useState(value);
-  if (value !== seen) {
+  if (value !== seen && !now.unsaved) {
     setSeen(value);
-    if (!now.unsaved) setNow({ text: value, unsaved: false });
+    setNow({ text: value, saved: value, unsaved: false });
   }
   const commit = async () => {
-    const { text } = now;
-    if (text === value || (required && !text.trim())) return setNow({ text: value, unsaved: false });
-    if (await onSave(text)) setNow((later) => (later.text === text ? { text, unsaved: false } : later));
+    const { text, saved, unsaved } = now;
+    if (!unsaved) return;
+    if (text === saved || (required && !text.trim())) return setNow({ text: value, saved: value, unsaved: false });
+    if (await onSave(text)) setNow((later) => ({ text: later.text, saved: text, unsaved: later.text !== text }));
   };
-  return { text: now.text, type: (text: string) => setNow({ text, unsaved: true }), commit };
+  return { text: now.text, type: (text: string) => setNow((was) => ({ ...was, text, unsaved: true })), commit };
 }
 
 interface Saved {

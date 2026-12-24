@@ -95,7 +95,10 @@ describe("a document a Bot made", () => {
     await visit("#/b/cs/talk/cs-group");
     await click(beside().findByRole("button", { name: /上周用户反馈/ }));
     expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
+    await click(beside().getByRole("button", { name: "放大" }));
+    expect(document.querySelector("aside")).toHaveClass("full");
     await click(beside().getByRole("button", { name: "返回" }));
+    expect(document.querySelector("aside")).not.toHaveClass("full");
     expect(await beside().findByRole("button", { name: "告诉 Bot 怎么回" })).toBeInTheDocument();
   });
 
@@ -201,7 +204,13 @@ describe("code changes", () => {
   test("show line by line; comments on lines go to the Bot, and the branch can be merged there", async () => {
     const r = await open("#/t/k-quota?open=o:changes-wquota");
     await click((await beside().findAllByRole("button", { expanded: false }))[0]!);
-    await click(beside().getAllByRole("button", { name: /^给 .* 行写意见$/ })[0]!);
+    const [line, another] = beside().getAllByRole("button", { name: /^给 .* 行写意见$/ });
+    await click(line!);
+    const place = screen.getByRole("form", { name: /的意见$/ }).getAttribute("aria-label");
+    type(screen.getByRole("textbox", { name: "这里怎么改" }), "换个");
+    // What is being written stays with its line.
+    await click(another!);
+    expect(screen.getByRole("form", { name: /的意见$/ })).toHaveAttribute("aria-label", place);
     await note("换个说法");
     expect(beside().getAllByText("换个说法")).toHaveLength(2);
     await click(beside().getByRole("button", { name: "让它改这 1 处" }));
