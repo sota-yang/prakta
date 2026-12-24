@@ -35,8 +35,8 @@ CREATE TABLE prakta.tasks (
 
 CREATE INDEX tasks_changed_idx ON prakta.tasks(changed_at DESC, id DESC);
 
-INSERT INTO prakta.tasks (id, title, agent_id, state, created_at, changed_at)
-    SELECT id, chat_title, agent_id, 'done', created_at, updated_at
+INSERT INTO prakta.tasks (id, title, agent_id, state, created_at, changed_at, seen_at)
+    SELECT id, chat_title, agent_id, 'done', created_at, updated_at, updated_at
     FROM prakta.routing_conversations WHERE place_kind = 'task';
 
 -- What a conversation is told with its next message, without being woken.

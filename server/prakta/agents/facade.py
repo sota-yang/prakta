@@ -456,7 +456,8 @@ class Agents(Facade):
         return agent_id
 
     def register_copy(self, callback: Callable[[str, str], Awaitable[None]]) -> None:
-        """Call ``callback(source, target)`` before a copied agent exists."""
+        """Call ``callback(source, target)`` before a copied agent exists.
+        When the copy fails, the delete callbacks run for ``target``."""
         self._on_copy.append(callback)
 
     def register_delete(self, callback: Callable[[str], Awaitable[None]]) -> None:
@@ -469,15 +470,18 @@ class Agents(Facade):
         and its memories. It answers in no chat and has no schedule."""
         source = await self.get_agent(agent_id)
         name = name.strip() or self._copy_name(source.name, await self.list_agents())
-        target = self.unused_id(re.sub(r"-\d+$", "", agent_id))
-        for callback in self._on_copy:
-            await callback(agent_id, target)
         async with self._lock:
+            target = self.unused_id(re.sub(r"-\d+$", "", agent_id))
             home = self.agent_dir(target)
-            shutil.copytree(
-                self.agent_dir(agent_id), home, ignore=lambda at, names: _symlinks(Path(at), names)
-            )
             try:
+                for callback in self._on_copy:
+                    await callback(agent_id, target)
+                await asyncio.to_thread(
+                    shutil.copytree,
+                    self.agent_dir(agent_id),
+                    home,
+                    ignore=lambda at, names: _symlinks(Path(at), names),
+                )
                 text = _read(home / "SOUL.md")
                 for key, value in (("name", name), ("color", await self._unused_color())):
                     text = soul.set_header(text, key, value)
@@ -487,7 +491,9 @@ class Agents(Facade):
                     [f"agents/{target}"], author=OWNER, message=f"Create agent {target}: copy"
                 )
             except BaseException:
-                shutil.rmtree(home)
+                shutil.rmtree(home, ignore_errors=True)
+                for forget in self._on_delete:
+                    await forget(target)
                 raise
             await self._publish()
         return await self.get_agent(target)

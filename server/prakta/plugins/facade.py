@@ -17,6 +17,8 @@ in a git marketplace repo; install copies code and runs nothing.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import re
 import shutil
@@ -54,6 +56,7 @@ from .parts import (
     PluginWorker,
     ViewFailed,
     action_result,
+    checked_source,
     shape_json,
 )
 from .settings import check_input, missing, resolve, split
@@ -1011,6 +1014,21 @@ class Plugins(Facade):
 
     # ---------------------------------------------------- models and openers
 
+    async def model_inputs(self) -> dict[str, tuple[str, Any]]:
+        """What every active model source would be read with: another value
+        means another answer can be expected."""
+        return {
+            key: (await self._given(plugin), run)
+            for key, (plugin, _entry, run) in self._declared("models").items()
+        }
+
+    async def _given(self, plugin: str) -> str:
+        """A digest of the plugin's settings and secrets."""
+        secrets = self.auth.plugin_secrets(plugin)
+        held = {key: await secrets.get(key) for key in sorted(await secrets.keys())}
+        text = json.dumps([self._settings.get(plugin, {}), held], sort_keys=True, default=str)
+        return hashlib.sha256(text.encode()).hexdigest()
+
     async def model_sources(self) -> list[PluginModels]:
         """Every active model source with what it has right now."""
 
@@ -1022,14 +1040,13 @@ class Plugins(Facade):
                 title=str(entry.get("title") or manifest.get("title") or plugin),
                 icon=str(manifest.get("icon") or ""),
             )
+            out = replace(out, given=await self._given(plugin))
             secrets_set = set(await self.auth.plugin_secrets(plugin).keys())
             if missing(manifest, self._settings.get(plugin, {}), secrets_set):
                 return replace(out, error="还没设置")
             try:
                 source = await asyncio.wait_for(run(self.context(plugin)), DATA_TIMEOUT)
-                if not isinstance(source, prakta_sdk.ModelSource):
-                    raise TypeError(f"returned {type(source).__name__}, not a ModelSource")
-                return replace(out, source=source)
+                return replace(out, source=checked_source(source))
             except Exception as exc:  # noqa: BLE001 -- a source that is down is listed as such
                 detail = str(exc) or type(exc).__name__
                 return replace(out, error=await self._scrub(plugin, detail))
@@ -1545,8 +1562,9 @@ class Plugins(Facade):
         return await self._describe(name, await self._market_updates())
 
     async def uninstall(self, name: str) -> None:
-        """Remove a plugin directory, its install record, settings and
-        secrets. An installed package cannot be uninstalled here."""
+        """Remove a plugin directory, its install record, settings, secrets,
+        what Bots may use of it and what it reported. An installed package
+        cannot be uninstalled here."""
         async with self._lock:
             row = self._require(name)
             if row["bundled"] and name in self._found:
@@ -1559,7 +1577,9 @@ class Plugins(Facade):
                 shutil.rmtree(path, ignore_errors=True)
             async with self.db.transaction() as conn:
                 await conn.execute("DELETE FROM prakta.plugin_installs WHERE name = %s", (name,))
+                await conn.execute("DELETE FROM prakta.plugin_events WHERE plugin = %s", (name,))
                 await self._refresh(conn)
+            await self.grants.forget_plugin(name)
             accessor = self.auth.plugin_secrets(name)
             for key in await accessor.keys():
                 await accessor.delete(key)

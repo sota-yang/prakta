@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from typing import TYPE_CHECKING, Any, Protocol
 
 from noeta import Extension, ToolOutput, text_output
@@ -65,15 +65,20 @@ def input_schema(action: PluginAction) -> dict[str, Any]:
     return {"type": "object", "properties": properties, "required": required}
 
 
-def tool_name(action: PluginAction) -> str:
-    return f"{action.plugin}_{action.name}"[:64]
+def tool_name(action: PluginAction, taken: Collection[str] = ()) -> str:
+    """Model APIs allow 64 characters, and one tool of each name."""
+    name = f"{action.plugin}_{action.name}"
+    if len(name) <= 64 and name not in taken:
+        return name
+    digest = hashlib.sha256(action.id.encode()).hexdigest()[:8]
+    return f"{name[:55]}_{digest}"
 
 
 class ActionTool:
     def __init__(
-        self, action: PluginAction, bot_id: str, asks_first: bool, owner: PluginActions
+        self, name: str, action: PluginAction, bot_id: str, asks_first: bool, owner: PluginActions
     ) -> None:
-        self.name = tool_name(action)
+        self.name = name
         self.description = action.description or action.title
         if asks_first:
             self.description += (
@@ -116,12 +121,13 @@ class PluginActions(Extension):
             return []
         bot_id = self._agent_of(state)
         outsider = self._is_outsider(state)
-        out = []
+        out: dict[str, ActionTool] = {}
         for action in self._plugins.actions():
             mode = self._plugins.action_mode(bot_id, action)
             if mode != "off" and (action.audience == "all" or not outsider):
-                out.append(ActionTool(action, bot_id, mode == "ask", self))
-        return out
+                name = tool_name(action, out)
+                out[name] = ActionTool(name, action, bot_id, mode == "ask", self)
+        return list(out.values())
 
     async def call(
         self, action: PluginAction, bot_id: str, values: dict[str, Any], ctx: Any
@@ -202,7 +208,10 @@ class PluginActions(Extension):
             )
         except (KeyError, InvalidSettings, ActionFailed) as exc:
             return f"主人同意了，但没做成：{exc}"
-        return f"主人同意了「{action.title}」，已经做完。\n\n{run['text']}".strip()
+        if run["status"] == "failed":
+            return f"主人同意了，但没做成：{run['text']}"
+        done = "已经做完" if run["status"] == "done" else "正在做"
+        return f"主人同意了「{action.title}」，{done}。\n\n{run['text']}".strip()
 
 
 def _shown(value: Any) -> str:

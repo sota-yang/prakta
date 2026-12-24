@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 
@@ -113,7 +114,11 @@ class Models(Facade):
         }
         saved = {row["key"]: str(row["value"]) for row in settings}
         self._default = (saved.get(DEFAULT_MODEL, ""), saved.get(DEFAULT_EFFORT, FIRST_EFFORT))
-        await self.refresh()
+        try:
+            await self.refresh()
+        except Exception:
+            # The owner needs a running server to mend a source.
+            log.exception("reading the model sources failed")
         self._rereading = asyncio.create_task(self._reread(), name="prakta-models")
 
     async def stop(self) -> None:
@@ -138,22 +143,15 @@ class Models(Facade):
 
     async def refresh(self) -> None:
         """Ask every source what it has now. A source that does not answer
-        keeps the models it had."""
+        keeps the models it had, unless it was asked with something new: an
+        address or key the owner took away is used no more."""
         async with self._reading:
             read = [*(await self._read() if self._read is not None else ()), *self._added.values()]
             sources = {}
             for source in read:
                 before = self._sources.get(source.id)
-                if source.found is None and before is not None and before.found is not None:
-                    source = Source(
-                        id=source.id,
-                        title=source.title,
-                        plugin=source.plugin,
-                        icon=source.icon,
-                        found=before.found,
-                        error=source.error,
-                        factory=source.factory,
-                    )
+                if source.found is None and before is not None and before.given == source.given:
+                    source = replace(source, found=before.found)
                 sources[source.id] = source
             if sources == self._sources:
                 return

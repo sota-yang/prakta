@@ -41,6 +41,8 @@ async def odd(ctx, input):
 async def relay(ctx):
     if not ctx.settings["address"]:
         raise RuntimeError("no address yet")
+    if ctx.settings["address"] == "odd":
+        return prakta_sdk.ModelSource(api="anthropic", base_url="", models=({"id": "x"},))
     return prakta_sdk.ModelSource(
         api="anthropic",
         base_url=ctx.settings["address"],
@@ -233,6 +235,16 @@ async def test_model_sources_and_openers(plugins: Plugins, tmp_path: Path) -> No
     assert source.source is not None
     assert [m.id for m in source.source.models] == ["small-1"]
 
+    # A plugin's mistake is told as such; and only what a source is asked
+    # with makes it worth asking again.
+    asked_with = await plugins.model_inputs()
+    await plugins.grants.set_mode("main", "post", "", "off")
+    assert await plugins.model_inputs() == asked_with
+    await plugins.update_settings("post", {"address": "odd"})
+    assert await plugins.model_inputs() != asked_with
+    (source,) = await plugins.model_sources()
+    assert source.source is None and "not a SourceModel" in source.error
+
     (opener,) = plugins.openers()
     assert opener["extensions"] == ["log"]
     path = tmp_path / "build.log"
@@ -243,6 +255,29 @@ async def test_model_sources_and_openers(plugins: Plugins, tmp_path: Path) -> No
         ("one", "post.send"),
         ("two", "post.send"),
     ]
+
+
+async def test_another_plugin_of_the_same_name_starts_from_nothing(
+    plugins: Plugins, write_plugin: Any, data_dir: Path
+) -> None:
+    heard: list[PluginEvent] = []
+
+    async def hear(event: PluginEvent) -> None:
+        heard.append(event)
+
+    plugins.on_event(hear)
+    await plugins.grants.set_mode("main", "post", "send", "allow")
+    await plugins.grants.set_values("main", "post", {"tone": "long"})
+    await plugins.context("post").emit("message", key="m1", text="one")
+    await plugins.uninstall("post")
+    assert plugins.grants.values("main", "post") == {}
+
+    write_plugin(data_dir / "plugins", "post", manifest=MANIFEST, modules={"post_parts": MODULE})
+    await plugins.sync_installs()
+    await plugins.enable("post")
+    assert plugins.action_mode("main", plugins.action("post.send")) == "ask"
+    await plugins.context("post").emit("message", key="m1", text="another one")
+    assert [e.text for e in heard] == ["one", "another one"]
 
 
 async def test_disabling_the_plugin_takes_everything_it_declares(plugins: Plugins) -> None:

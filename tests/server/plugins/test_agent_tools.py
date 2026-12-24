@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from prakta.plugins import RUN_ACTION, PluginActions, Plugins
+from tests.server.plugins.conftest import start
 from tests.server.plugins.test_actions import plugins as plugins  # the fixture
 
 pytestmark = pytest.mark.asyncio
@@ -69,6 +71,32 @@ async def test_a_bot_is_offered_what_it_may_start(plugins: Plugins, actions: Plu
     # Other people in the chat, or a sub-agent: owner-only actions are not there.
     assert actions.tools(view(task_id="chat-1")) == []
     assert actions.tools(view(parent="dm-main")) == []
+
+
+async def test_each_tool_has_a_name_of_its_own(
+    write_plugin: Any, make_plugins: Any, data_dir: Path
+) -> None:
+    module = "async def run(ctx, input):\n    return ''\n"
+    for plugin, actions in (("mail", ("box_open", "x" * 70)), ("mail_box", ("open", "y"))):
+        declared = [{"name": n, "title": n, "run": f"{plugin}_parts:run"} for n in actions]
+        write_plugin(
+            data_dir / "plugins",
+            plugin,
+            manifest={"actions": declared},
+            modules={f"{plugin}_parts": module},
+        )
+    plugins = make_plugins()
+    await start(plugins)
+    offered = PluginActions(
+        plugins,
+        Asked(),
+        is_outsider=lambda _: False,
+        agent_of=lambda state: state.agent,
+        session_of=_session_of,
+    ).tools(view())
+    names = [t.name for t in offered]
+    assert len(set(names)) == 4 and max(map(len, names)) == 64
+    assert {"mail_box_open", "mail_box_y"} < set(names)
 
 
 async def test_an_ask_first_action_runs_once_after_the_owner_agrees(

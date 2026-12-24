@@ -697,17 +697,18 @@ async def sent_chunk_matches(
 
 
 async def delivered_refs(
-    conn: AsyncConnection[Any], cause_kind: str, refs: Sequence[str]
+    conn: AsyncConnection[Any], cause_kind: str, refs: Sequence[str], conversation_id: str = ""
 ) -> set[str]:
     """Cause refs with a committed routing delivery (authoritative hand-back
-    marker, independent of the best-effort turn_causes row)."""
+    marker, independent of the best-effort turn_causes row), into one
+    conversation when given."""
     if not refs:
         return set()
     rows = await _rows(
         conn,
         "SELECT DISTINCT ref FROM prakta.routing_deliveries"
-        " WHERE cause_kind = %s AND ref = ANY(%s)",
-        (cause_kind, list(refs)),
+        " WHERE cause_kind = %s AND ref = ANY(%s) AND (%s = '' OR conversation_id = %s)",
+        (cause_kind, list(refs), conversation_id, conversation_id),
     )
     return {row["ref"] for row in rows}
 

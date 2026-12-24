@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -58,6 +59,26 @@ async def test_a_task_over_the_api(world: dict[str, Any]) -> None:
     assert (await http.patch("/api/tasks/task-none", json={"seen": True})).status_code == 404
     refused = await http.patch(f"/api/tasks/{task_id}", json={"pinned": "yes"})
     assert refused.status_code == 422
+
+
+async def test_a_published_task_says_which_model_was_picked(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http, live = world["http"], world["container"].live
+    said: list[dict[str, Any]] = []
+    publish = live.publish_now
+
+    async def listen(topic: str, op: str, data: Any) -> None:
+        if topic == "sessions":
+            said.append(data["session"])
+        await publish(topic, op, data)
+
+    monkeypatch.setattr(live, "publish_now", listen)
+    made = await http.post("/api/tasks", json={"prompt": "look", "model": "scripted-model"})
+    async with asyncio.timeout(10):
+        while not (mine := [s for s in said if s["id"] == made.json()["id"]]):
+            await asyncio.sleep(0.02)
+    assert {(s["model"], s["model_picked"]) for s in mine} == {("scripted-model", True)}
 
 
 async def test_a_chat_with_others_cannot_open_one_directly(world: dict[str, Any]) -> None:

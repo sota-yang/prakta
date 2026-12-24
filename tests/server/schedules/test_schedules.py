@@ -60,6 +60,7 @@ async def test_a_message_schedule_fires_at_its_time(
             "text": "brief me",
             "session_id": "main",
             "title": "Morning brief",
+            "note": "",
         }
     ]
     after = await schedules.get(made["id"])
@@ -117,6 +118,7 @@ async def test_a_plugin_job_brings_its_schedule_and_messages_through_routing(
             "text": "memory_tidy prompt",
             "session_id": "",
             "title": made["title"],
+            "note": "",
         }
     ]
     after = await schedules.get(made["id"])
@@ -265,10 +267,10 @@ async def test_an_event_rule_opens_a_task_for_each_occurrence(
     assert (made["kind"], made["when"], made["plugin_id"]) == ("event", "Checks failed", "github")
     assert made["next_run_at"] is None and made["active"] is True
 
-    await plugins.report("github.checks_failed", "pr1", "PR 7: tests\nred", repo="shop", url="")
+    await plugins.report("github.checks_failed", "pr1", "PR 7: tests\nred", repo="shop\nx", url="")
     await plugins.report("github.other", "x")
     assert [s["text"] for s in routing.sent] == [
-        "find the cause\n\nChecks failed：\n> PR 7: tests\n> red\n> repo: shop"
+        "find the cause\n\nChecks failed：\n> PR 7: tests\n> red\n> repo: shop\n> x"
     ]
     await asyncio.gather(
         plugins.report("github.checks_failed", "pr2", "two"),

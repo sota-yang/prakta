@@ -94,6 +94,27 @@ async def test_a_source_that_is_down_keeps_its_models_and_says_why(models: Model
     models.provider_for("a")
 
 
+async def test_a_key_taken_away_is_used_no_more(models: Models) -> None:
+    models.add_source(replace(source("one", "a"), given="key 1"))
+    await models.refresh()
+    models.add_source(Source(id="one", title="One", given="", error="not set up"))
+    await models.refresh()
+    assert models.list_models() == []
+    with pytest.raises(KeyError):
+        models.provider_for("a")
+
+
+async def test_sources_that_cannot_be_read_do_not_stop_the_start(db: Database) -> None:
+    async def broken() -> Any:
+        raise RuntimeError("a bug")
+
+    models = Models(db)
+    models.register_sources(broken)
+    await models.start()
+    assert models.list_models() == []
+    await models.stop()
+
+
 async def test_new_models_are_told_to_listeners_once(models: Models) -> None:
     told: list[list[str]] = []
 
@@ -249,6 +270,9 @@ async def test_a_model_that_takes_no_strength_still_answers(models: Models) -> N
     await models.refresh()
     await models.provider_for("a").complete(request("a", "medium"))
     assert provider.asked == ["medium", "low", None]
+    provider.asked.clear()
+    await models.provider_for("a").complete(request("a", "max"))
+    assert provider.asked == [None]
 
 
 async def test_other_failures_are_not_about_the_strength(models: Models) -> None:

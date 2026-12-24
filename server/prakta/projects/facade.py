@@ -148,6 +148,7 @@ class Projects(Facade):
         #: Async callbacks ``(project_id, branch_id|None)`` before deletion.
         self._deletion_guards: list[Any] = []
         #: Branch id -> (monotonic read time, GitHub-ready, its pull request or None).
+        self._reading_facts: dict[str, asyncio.Lock] = {}
         self._pr_cache: dict[str, tuple[float, bool, dict[str, Any] | None]] = {}
 
     def register_branch_deleted_listener(self, listener: Any) -> None:
@@ -643,7 +644,12 @@ class Projects(Facade):
         return await self.branch_file(branch_id, path)
 
     async def sync_branch_facts(self, branch_id: str) -> dict[str, Any]:
-        """Refresh head sha, dirty, ahead/behind and change counts from git."""
+        """Refresh head sha, dirty, ahead/behind and change counts from git.
+        One at a time for a branch: an older reading must not land last."""
+        async with self._reading_facts.setdefault(branch_id, asyncio.Lock()):
+            return await self._sync_branch_facts(branch_id)
+
+    async def _sync_branch_facts(self, branch_id: str) -> dict[str, Any]:
         branch, _, handle = await self._context(branch_id)
         worktree = branch["worktree_path"]
         head = await out(handle, worktree, "rev-parse", "HEAD")

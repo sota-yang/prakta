@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any, cast
+from functools import cache
+from pathlib import Path
+from typing import Any, cast, get_args
+
+import jsonschema
+from jsonschema.exceptions import best_match
 
 import prakta_sdk
 from prakta_sdk.codec import SHAPE_CLASSES
+from prakta_sdk.contributions import ModelApi
 
 _SHAPES = tuple(SHAPE_CLASSES.values())
 
@@ -70,12 +77,14 @@ class PluginEvent:
 
 @dataclass(frozen=True, slots=True)
 class PluginModels:
-    """One model source of an active plugin; ``error`` says why it has none."""
+    """One model source of an active plugin; ``error`` says why it has none.
+    ``given`` changes with the settings and secrets it was asked with."""
 
     plugin: str
     name: str
     title: str
     icon: str = ""
+    given: str = ""
     source: prakta_sdk.ModelSource | None = None
     error: str = ""
 
@@ -96,13 +105,25 @@ def starters(shape: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
         yield from holder.get("actions", ())
 
 
+@cache
+def _schema_of(shape: str) -> jsonschema.Draft202012Validator:
+    # Runs from a source checkout: server/prakta/plugins/ -> repo root.
+    path = Path(__file__).resolve().parents[3] / "schemas" / "events.schema.json"
+    defs = json.loads(path.read_text("utf-8"))["$defs"]
+    return jsonschema.Draft202012Validator({"$ref": f"#/$defs/{shape}", "$defs": defs})
+
+
 def shape_json(value: Any, plugin: str = "") -> Any:
     """What a view or an opener returned, as JSON; ``TypeError`` for anything
-    that is no shape. A plugin names its own actions; with ``plugin`` they get
-    the ids the API takes."""
+    that is no shape, ``ValueError`` for one the shell cannot draw. A plugin
+    names its own actions; with ``plugin`` they get the ids the API takes."""
     if not isinstance(value, _SHAPES):
         raise TypeError(f"returned {type(value).__name__}, not a prakta_sdk shape")
     shape = prakta_sdk.to_json(value)
+    problem = best_match(_schema_of(type(value).__name__).iter_errors(shape))
+    if problem is not None:
+        where = "/".join(str(p) for p in problem.absolute_path) or type(value).__name__
+        raise ValueError(f"{where}: {problem.message}"[:400])
     if plugin:
         for starter in starters(shape):
             starter["action"] = f"{plugin}.{starter['action']}"
@@ -119,3 +140,26 @@ def action_result(value: Any, plugin: str = "") -> tuple[str, Any]:
     if not isinstance(value, _SHAPES):
         raise TypeError(f"returned {type(value).__name__}, not text, a shape or an ActionResult")
     return "", shape_json(value, plugin)
+
+
+def checked_source(source: Any) -> prakta_sdk.ModelSource:
+    """``source`` once every part of it is what the contract says; a plugin's
+    mistake must not reach the model list."""
+    if not isinstance(source, prakta_sdk.ModelSource):
+        raise TypeError(f"returned {type(source).__name__}, not a ModelSource")
+    if source.api not in get_args(ModelApi):
+        raise ValueError(f"unknown api {source.api!r}")
+    if not isinstance(source.base_url, str) or not isinstance(source.api_key, str):
+        raise TypeError("base_url and api_key must be text")
+    if not all(isinstance(part, str) for pair in dict(source.headers).items() for part in pair):
+        raise TypeError("headers must be text")
+    if not isinstance(source.models, tuple | list):
+        raise TypeError("models must be a tuple")
+    for model in source.models:
+        if not isinstance(model, prakta_sdk.SourceModel):
+            raise TypeError(f"models holds a {type(model).__name__}, not a SourceModel")
+        if not isinstance(model.id, str) or not model.id or not isinstance(model.title, str):
+            raise TypeError("a model needs a text id and a text title")
+        if not isinstance(model.context_window, int):
+            raise TypeError(f"the context window of {model.id} is no number")
+    return source

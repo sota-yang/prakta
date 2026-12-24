@@ -65,6 +65,22 @@ async def test_a_bots_life(world: dict[str, Any]) -> None:
     assert (await http.delete("/api/agents/bot-2")).status_code == 204
 
 
+async def test_deleting_the_fallback_bot_hands_its_place_to_the_main_one(
+    world: dict[str, Any],
+) -> None:
+    http, container = world["http"], world["container"]
+    await http.post("/api/agents", json={"name": "cs", "id": "cs"})
+    assert (await http.put("/api/settings/general", json={"fallback_agent": "cs"})).is_success
+    assert container.routing.fallback_agent == "cs"
+
+    assert (await http.delete("/api/agents/cs")).status_code == 204
+    assert container.routing.fallback_agent == "main"
+    assert (await http.get("/api/settings/general")).json()["fallback_agent"] in ("", "main")
+
+    await http.put("/api/settings/general", json={"fallback_agent": ""})
+    assert container.routing.fallback_agent == "main"
+
+
 async def test_what_is_left_of_a_deleted_bot(world: dict[str, Any]) -> None:
     http, container = world["http"], world["container"]
     routing = container.routing

@@ -34,7 +34,7 @@ from prakta.ops import Ops
 from prakta.outputs import Outputs
 from prakta.plugins import Plugins
 from prakta.projects import Projects
-from prakta.routing import Routing
+from prakta.routing import FALLBACK_AGENT, Routing
 from prakta.schedules import Schedules
 from prakta.sessions import Sessions
 from prakta.tasks import Tasks
@@ -154,6 +154,17 @@ class Api(Facade):
             self.routing.fallback_agent = fallback
         self._register_snapshots()
 
+    async def set_fallback_agent(self, agent_id: str) -> None:
+        """Who gets what no rule gives to a Bot; empty for the main one."""
+        await store.put(self.db, store.FALLBACK_AGENT, agent_id)
+        self.routing.fallback_agent = agent_id or FALLBACK_AGENT
+
+    async def give_up_agent(self, agent_id: str) -> None:
+        """An agent is about to be deleted, and with it its place as the
+        fallback one."""
+        if self.routing.fallback_agent == agent_id:
+            await self.set_fallback_agent("")
+
     def _register_snapshots(self) -> None:
         async def tree_snapshot(_topic: str) -> dict[str, Any]:
             return await overview_routes.tree(self)
@@ -191,6 +202,10 @@ class Api(Facade):
             except KeyError:
                 return {"thing_id": thing_id, "lanes": [], "steps": []}
 
+        async def completed(session: dict[str, Any]) -> dict[str, Any]:
+            return (await sessions_routes.with_models(self, [session]))[0]
+
+        self.sessions.complete_with(completed)
         self.live.register_snapshot("tree", tree_snapshot)
         self.live.register_snapshot("overview", overview_snapshot)
         self.live.register_snapshot("asks", asks_snapshot)

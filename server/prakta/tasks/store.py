@@ -76,17 +76,6 @@ async def rename_from(conn: Conn, task_id: str, old: str, new: str) -> bool:
     return bool(rows)
 
 
-async def claim_report(conn: Conn, task_id: str) -> bool:
-    """Take the one report a task owes; False when it was already made."""
-    rows = await _rows(
-        conn,
-        "UPDATE prakta.tasks SET reported_at = now()"
-        " WHERE id = %s AND asked_in <> '' AND reported_at IS NULL RETURNING id",
-        (task_id,),
-    )
-    return bool(rows)
-
-
 async def unfinished(conn: Conn, *, agent_id: str = "") -> list[str]:
     rows = await _rows(
         conn,

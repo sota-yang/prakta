@@ -8,13 +8,9 @@ import logging
 import tempfile
 import traceback
 from collections.abc import Mapping
-from functools import cache
 from importlib import resources
 from pathlib import Path
 from typing import Any
-
-import jsonschema
-from jsonschema.exceptions import best_match
 
 import prakta_sdk
 
@@ -162,20 +158,9 @@ async def try_part(
             unload(loaded)
 
 
-@cache
-def _shape_schema() -> jsonschema.Draft202012Validator:
-    path = Path(__file__).resolve().parents[3] / "schemas" / "events.schema.json"
-    schema = json.loads(path.read_text("utf-8"))
-    return jsonschema.Draft202012Validator({"$ref": "#/$defs/Shape", "$defs": schema["$defs"]})
-
-
 def _checked(shape: Any, manifest: dict[str, Any]) -> Any:
     if shape is None:
         return None
-    problem = best_match(_shape_schema().iter_errors(shape))
-    if problem is not None:
-        where = "/".join(str(p) for p in problem.absolute_path) or "the shape"
-        raise PluginProblem(f"{where}: {problem.message}")
     declared = {entry["name"] for entry in mf.entries(manifest, "actions")}
     for starter in starters(shape):
         if starter["action"] not in declared:

@@ -808,13 +808,15 @@ class Routing(Facade):
         (``cause`` normally ``Cause("worker_session", <session id>)``)."""
         return await self.deliver(conversation_id, text, cause)
 
-    async def delivered_cause_refs(self, cause_kind: str, refs: Sequence[str]) -> set[str]:
+    async def delivered_cause_refs(
+        self, cause_kind: str, refs: Sequence[str], *, conversation_id: str = ""
+    ) -> set[str]:
         """Cause refs with a committed delivery (idempotency check for
         reconciliation that must not re-wake a conversation)."""
         if not refs:
             return set()
         async with self.db.connection() as conn:
-            return await store.delivered_refs(conn, cause_kind, refs)
+            return await store.delivered_refs(conn, cause_kind, refs, conversation_id)
 
     async def deliver_answer(self, conversation_id: str, text: str, *, ask_id: str) -> Delivery:
         """The owner's answer to an ask, delivered as a message."""
@@ -830,17 +832,21 @@ class Routing(Facade):
         text: str,
         session_id: str = "",
         title: str = "",
+        note: str = "",
     ) -> dict[str, Any]:
         """A schedule's message to ``agent_id``: into ``session_id`` when
         given, else into the schedule's own job conversation; the turn cause
-        is ``schedule`` with the schedule id. An owner DM target (``dm-<agent>``)
-        is created when the owner has not written there yet."""
+        is ``schedule`` with the schedule id, ``note`` is for the Bot alone.
+        An owner DM target (``dm-<agent>``) is created when the owner has not
+        written there yet."""
         if session_id:
             await self._ensure_owner_dm(session_id)
             conversation_id = session_id
         else:
             job = await self.job_conversation(agent_id, f"schedule-{schedule_id}", title=title)
             conversation_id = job["id"]
+        if note:
+            await self.note(conversation_id, note)
         delivery = await self.deliver(conversation_id, text, Cause("schedule", ref=schedule_id))
         return {"session_id": conversation_id, "delivery_id": delivery.id}
 

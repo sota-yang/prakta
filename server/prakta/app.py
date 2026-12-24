@@ -242,7 +242,13 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     noeta_host.register_extension(routing.agent_tools_extension)
     noeta_host.register_extension(asks.agent_tools_extension)
     noeta_host.register_turn_end(agents.on_turn_end)
+
+    async def _no_longer_fallback(agent_id: str) -> None:
+        # Before the others: they hand over to the fallback agent.
+        await api.give_up_agent(agent_id)
+
     for give_up in (
+        _no_longer_fallback,
         tasks.give_up_agent,
         routing.give_up_agent,
         schedules.give_up_agent,
@@ -412,20 +418,33 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
                 title=s.title,
                 plugin=s.plugin,
                 icon=s.icon,
+                given=s.given,
                 found=s.source,
                 error=s.error,
             )
             for s in await plugins.model_sources()
         ]
 
+    models_read_with: dict[str, Any] = {}
+
+    async def _refresh_models() -> None:
+        # Asking takes as long as the slowest source: only when it can matter.
+        inputs = await plugins.model_inputs()
+        if inputs != models_read_with:
+            await models.refresh()
+            models_read_with.clear()
+            models_read_with.update(inputs)
+
     models.register_sources(_model_sources)
     models.on_change(_apply_default_model)
-    plugins.on_change(models.refresh)
     plugins.on_change(_refresh_skill_dirs)
     plugins.on_change(_refresh_mcp_servers)
     plugins.on_change(noeta_host.reach_changed)
-    plugins.on_change(_publish_plugins)
     plugins.on_change(_refresh_workers)
+    # After everything a grant takes away at once; the shell reads the list
+    # again when it hears of the plugins.
+    plugins.on_change(_refresh_models)
+    plugins.on_change(_publish_plugins)
 
     channel_senders = ChannelSenders(plugins, routing)
     plugins.on_change(channel_senders.sync)

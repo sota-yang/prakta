@@ -156,3 +156,13 @@ class Grants:
                     cast(Any, f"DELETE FROM prakta.{table} WHERE agent_id = %s"), (agent_id,)
                 )
         await self.load()
+
+    async def forget_plugin(self, plugin: str) -> None:
+        """What was said about an uninstalled plugin says nothing about
+        another one of its name."""
+        async with self.db.transaction() as conn:
+            await conn.execute("DELETE FROM prakta.agent_grants WHERE plugin = %s", (plugin,))
+            await conn.execute(
+                "DELETE FROM prakta.agent_plugin_settings WHERE plugin_name = %s", (plugin,)
+            )
+        await self.load()

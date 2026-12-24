@@ -83,9 +83,7 @@ async def general_settings(api: Api) -> dict[str, Any]:
 async def update_general(api: Api, request: Request) -> dict[str, Any]:
     data = await body(request)
     if "fallback_agent" in data:
-        value = text(data, "fallback_agent") or ""
-        await store.put(api.db, store.FALLBACK_AGENT, value)
-        api.routing.fallback_agent = value
+        await api.set_fallback_agent(text(data, "fallback_agent") or "")
     if "default_coder" in data:
         await store.put(api.db, store.DEFAULT_CODER, text(data, "default_coder") or "")
     if "default_model" in data:

@@ -3,6 +3,7 @@ served under."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import mimetypes
@@ -30,6 +31,7 @@ MARKDOWN = (".md", ".markdown", ".mdx")
 PAGES = (".html", ".htm", ".xhtml")
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".bmp", ".ico")
 _UNSAFE_NAME = re.compile(r"[\x00-\x1f/\\]+")
+_NUMBER = re.compile(r"[0-9]{1,12}")
 
 #: Put into a page the owner comments on; see the comments in it.
 POINT_SCRIPT = (Path(__file__).parent / "point.js").read_text(encoding="utf-8")
@@ -104,7 +106,7 @@ class OutputFiles:
         """Write a version from an upload; ``folder`` says it is a tar of a
         web page with its files."""
         name = clean_name(name)
-        target = self.folder(output_id, version)
+        target = self._cleared(output_id, version)
         target.mkdir(parents=True)
         try:
             upload = target.parent / "upload" if folder else target / name
@@ -117,7 +119,7 @@ class OutputFiles:
                     out.write(chunk)
             if not folder:
                 return Stored(kind_of(upload), name, name, size)
-            size = _unpack(upload, target)
+            size = await asyncio.to_thread(_unpack, upload, target)
             upload.unlink()
             if not (target / "index.html").is_file():
                 raise ValueError("a folder needs an index.html; hand other files over one by one")
@@ -127,7 +129,14 @@ class OutputFiles:
             raise
 
     def copy(self, output_id: str, version: int, new_version: int) -> None:
-        shutil.copytree(self.folder(output_id, version), self.folder(output_id, new_version))
+        shutil.copytree(self.folder(output_id, version), self._cleared(output_id, new_version))
+
+    def _cleared(self, output_id: str, version: int) -> Path:
+        """The folder of a version about to be written. Files there are of one
+        that was never recorded: the server stopped in between."""
+        target = self.folder(output_id, version)
+        shutil.rmtree(target.parent, ignore_errors=True)
+        return target
 
     def remove(self, output_id: str) -> None:
         shutil.rmtree(self.root / output_id, ignore_errors=True)
@@ -155,8 +164,9 @@ class OutputFiles:
 
     def signed(self, output_id: str, version: int, path: str) -> str:
         """The path below ``/files/`` that serves ``path`` of a version, and
-        everything next to it, for an hour."""
-        expires = int(time.time()) + SIGNED_SECONDS
+        everything next to it, for one to two hours. It stays the same within an
+        hour: a page that is open reloads when its address changes."""
+        expires = (int(time.time()) // SIGNED_SECONDS + 2) * SIGNED_SECONDS
         signature = self._signature(output_id, version, expires)
         return f"{expires}-{signature}/{output_id}/{version}/{urllib.parse.quote(path)}"
 
@@ -164,17 +174,22 @@ class OutputFiles:
         """The file a signed path names; None when it names none or has
         expired."""
         expires, _, signature = token.partition("-")
-        if not expires.isdigit() or not version.isdigit() or int(expires) < time.time():
+        if not _NUMBER.fullmatch(expires) or not _NUMBER.fullmatch(version):
             return None
-        if not hmac.compare_digest(
-            signature, self._signature(output_id, int(version), int(expires))
+        wanted = self._signature(output_id, int(version), int(expires))
+        if int(expires) < time.time() or not hmac.compare_digest(
+            signature.encode(errors="replace"), wanted.encode()
         ):
             return None
-        root = (self.root / output_id / version).resolve()
-        file = (root / path).resolve()
-        if not file.is_relative_to(root) or path.split("/")[0] not in ("files", "work"):
-            return None
-        if not file.is_file():
+        try:
+            root = (self.root / output_id / version).resolve()
+            file = (root / path).resolve()
+            if not file.is_relative_to(root) or path.split("/")[0] not in ("files", "work"):
+                return None
+            if not file.is_file():
+                return None
+        except (OSError, ValueError):
+            # A name no file can have.
             return None
         page = file.suffix.lower() in PAGES
         media_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"

@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, tzinfo
 from typing import Any
@@ -63,6 +63,10 @@ _LOCAL_URL = re.compile(
     r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?(?![^/?#\s\"'<>)])[^\s\"'<>)]*"
 )
 _CONTINUATION = re.compile(r"^(.*)\.(\d+)$")
+
+
+async def _as_it_is(session: dict[str, Any]) -> dict[str, Any]:
+    return session
 
 
 def _iso(at: datetime | None) -> str | None:
@@ -164,6 +168,7 @@ class Sessions(Facade):
         self.routing = routing
         self.usage = usage
         self.live = live
+        self._completed: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] = _as_it_is
         self.plugins = plugins
         self.outputs = outputs
         self.poll_interval = poll_interval
@@ -180,6 +185,12 @@ class Sessions(Facade):
         things.register_source(self)
         things.add_listener(self._on_edge)
         outputs.add_listener(self._on_outputs)
+
+    def complete_with(
+        self, complete: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
+    ) -> None:
+        """What the API adds to a session goes into the published ones too."""
+        self._completed = complete
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -1411,8 +1422,9 @@ class Sessions(Facade):
             elif entry != old[index]:
                 await self.live.publish_now(topic, "upsert", {"entry": entry})
         if self._published_session.get(session_id) != session:
-            await self.live.publish_now(topic, "upsert", {"session": session})
-            await self.live.publish_now("sessions", "upsert", {"session": session})
+            shown = await self._completed(dict(session))
+            await self.live.publish_now(topic, "upsert", {"session": shown})
+            await self.live.publish_now("sessions", "upsert", {"session": shown})
         self._published[session_id] = items
         self._published_session[session_id] = session
 

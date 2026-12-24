@@ -229,6 +229,70 @@ async def test_failure_is_recorded_and_reported(world: World) -> None:
     assert report.endswith(f"（Worker 对话 {session_id}）")
 
 
+async def test_a_worker_that_cannot_start_owes_no_report(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def missing(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("claude: command not found")
+
+    monkeypatch.setattr(world.worker, "start", missing)
+    workers = world.workers()
+    with pytest.raises(RuntimeError, match="command not found"):
+        await workers.start("replay", project_id="shop", prompt="hi", conversation_id="conv-main")
+    [session] = await workers.list_sessions(conversation_id="conv-main")
+    assert (session["state"], session["handed_back"]) == ("failed", True)
+    assert await workers.reconcile_handbacks() == 0 and world.routing.reports == []
+
+
+async def test_a_worker_whose_events_break_off_is_reported(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workers = world.workers()
+    start = world.worker.start
+
+    async def broken(*args: Any, **kwargs: Any) -> Any:
+        run = await start(*args, **kwargs)
+
+        def stream(_after: int) -> Any:
+            raise RuntimeError("bad line")
+
+        monkeypatch.setattr(run, "stream", stream)
+        return run
+
+    monkeypatch.setattr(world.worker, "start", broken)
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    session = await workers.wait_idle(session_id, timeout=20)
+    assert (session["state"], session["handed_back"]) == ("failed", True)
+    assert "bad line" in world.routing.reports[-1][1]
+
+
+async def test_a_report_that_did_not_get_through_is_tried_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("prakta.workers.facade.HANDBACK_RETRIES", (0.0, 0.0))
+    deliver, tries = world.routing.deliver_report, []
+
+    async def flaky(*args: Any) -> Any:
+        tries.append(args)
+        if len(tries) < 3:
+            raise RuntimeError("database is away")
+        return await deliver(*args)
+
+    monkeypatch.setattr(world.routing, "deliver_report", flaky)
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-error-429"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    await workers.wait_idle(session_id, timeout=20)
+    async with asyncio.timeout(10):
+        while not (await workers.get_session(session_id))["handed_back"]:
+            await asyncio.sleep(0.01)
+    assert len(tries) == 3 and len(world.routing.reports) == 1
+
+
 async def test_send_continues_an_ended_session(world: World) -> None:
     workers = world.workers()
     world.worker.queue.append(transcript("cc-error-401"))

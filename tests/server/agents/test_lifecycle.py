@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import cast
+from unittest.mock import AsyncMock
 
 import psycopg
 import pytest
@@ -73,6 +74,29 @@ async def test_a_copy_has_the_files_and_a_name_of_its_own(made: Agents) -> None:
     assert (main.id, main.name, main.is_owner_assistant) == ("main-2", "another", False)
     with pytest.raises(KeyError):
         await made.copy_agent("nobody")
+
+
+async def test_a_copy_that_fails_leaves_nothing(
+    made: Agents, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept: set[str] = set()
+
+    async def copied(_: str, target: str) -> None:
+        kept.add(target)
+
+    async def deleted(target: str) -> None:
+        kept.discard(target)
+
+    made.register_copy(copied)
+    made.register_delete(deleted)
+    await made.create_agent("cs", name="客服", body="Be brief.\n")
+    with monkeypatch.context() as patched:
+        patched.setattr(made.repo, "commit", AsyncMock(side_effect=OSError("disk full")))
+        with pytest.raises(OSError):
+            await made.copy_agent("cs")
+    assert kept == set() and not made.agent_dir("cs-2").exists()
+    assert (await made.copy_agent("cs")).id == "cs-2"
+    assert kept == {"cs-2"}
 
 
 async def test_pausing_is_kept_by_the_server(made: Agents, db: Database, tmp_path: Path) -> None:

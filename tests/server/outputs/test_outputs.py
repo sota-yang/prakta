@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import io
 import tarfile
-import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -160,11 +159,37 @@ async def test_a_signed_path_serves_one_version_for_an_hour(
         url.replace("files/a.md", "files"),
         url.replace("-", "-0", 1),
         url.replace("/files/", "/files/9", 1),
+        url.replace("/1/", "/²/"),
+        url.replace("-", "-é", 1),
+        url.replace("a.md", "a\0.md"),
+        url.replace("a.md", "a" * 300),
     ):
         assert read(world, other) is None, other
-    now = time.time()
-    monkeypatch.setattr("prakta.outputs.files.time.time", lambda: now + 3601)
+
+    clock = [1_700_000_000.0 // 3600 * 3600]
+    monkeypatch.setattr("prakta.outputs.files.time.time", lambda: clock[0])
+    url = (await world.outputs.get(made["id"]))["versions"][1]["url"]
+    clock[0] += 3599
+    # A page that is open reloads when its address changes.
+    assert (await world.outputs.get(made["id"]))["versions"][1]["url"] == url
+    clock[0] += 3599
+    assert read(world, url) == b"one"
+    clock[0] += 3600
     assert read(world, url) is None
+
+
+async def test_files_of_a_version_never_recorded_are_in_nobodys_way(world: World) -> None:
+    await world.routing.owner_dm("cs")
+    made = await world.outputs.add("dm-cs", "a.md", data(b"one"))
+    for version in (2, 3):
+        # What a server stopped in between leaves behind.
+        left = world.outputs.files.folder(made["id"], version)
+        left.mkdir(parents=True)
+        (left / "half.md").write_text("half")
+    await world.outputs.add("dm-cs", "a.md", data(b"two"), replaces=made["id"])
+    await world.outputs.restore(made["id"], 1)
+    latest = world.outputs.files.folder(made["id"], 3)
+    assert [f.name for f in latest.iterdir()] == ["a.md"]
 
 
 async def test_comments_reach_the_bot_as_one_message(world: World) -> None:

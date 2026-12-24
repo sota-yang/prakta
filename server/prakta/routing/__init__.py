@@ -2,7 +2,14 @@
 
 from .extension import PLACE_KEY
 from .facade import Routing
-from .framing import task_brief, task_done, task_done_note, task_project, without_notes
+from .framing import (
+    QUOTED_EVENT,
+    task_brief,
+    task_done,
+    task_done_note,
+    task_project,
+    without_notes,
+)
 from .store import conversation_id
 from .values import (
     BACKGROUND_CAP,
@@ -20,6 +27,7 @@ __all__ = [
     "MAX_AGENT_HOPS",
     "OWNER_ACCOUNT_SIGNATURE",
     "PLACE_KEY",
+    "QUOTED_EVENT",
     "Cause",
     "CauseKind",
     "Delivery",

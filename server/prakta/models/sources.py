@@ -21,6 +21,8 @@ log = logging.getLogger("prakta.models")
 
 #: How hard a model can be asked to think, lowest first.
 STRENGTHS: tuple[str, ...] = get_args(Effort)
+#: The highest strength of a model that takes none.
+NO_STRENGTH = "none"
 
 #: ``factory(source) -> noeta Provider``, instead of the one its ``api`` names.
 ProviderFactory = Callable[[ModelSource], Any]
@@ -29,12 +31,14 @@ ProviderFactory = Callable[[ModelSource], Any]
 @dataclass(frozen=True, slots=True)
 class Source:
     """One place models come from, as it describes itself right now;
-    ``error`` says why ``found`` is missing."""
+    ``error`` says why ``found`` is missing, ``given`` changes with what it
+    was asked with (address, key)."""
 
     id: str
     title: str
     plugin: str = ""
     icon: str = ""
+    given: str = ""
     found: ModelSource | None = None
     error: str = ""
     factory: ProviderFactory | None = None
@@ -140,7 +144,9 @@ class SourceProvider:
         model = request.model
         sent = msgspec.structs.replace(request, model=self._name_of(model))
         highest = self._highest_of(model)
-        if sent.effort and highest and STRENGTHS.index(sent.effort) > STRENGTHS.index(highest):
+        if highest == NO_STRENGTH:
+            sent = msgspec.structs.replace(sent, effort=None)
+        elif sent.effort and highest and STRENGTHS.index(sent.effort) > STRENGTHS.index(highest):
             sent = msgspec.structs.replace(sent, effort=highest)
         refusal: ModelError | None = None
         while True:
@@ -156,7 +162,8 @@ class SourceProvider:
                 lower = STRENGTHS[level - 1] if level else None
                 sent = msgspec.structs.replace(sent, effort=lower)
                 continue
-            if refusal is not None and sent.effort:
-                log.info("model %s takes strengths up to %s: %s", model, sent.effort, refusal)
-                await self._refused(model, sent.effort)
+            if refusal is not None:
+                highest = sent.effort or NO_STRENGTH
+                log.info("model %s takes strengths up to %s: %s", model, highest, refusal)
+                await self._refused(model, highest)
             return response

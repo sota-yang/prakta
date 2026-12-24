@@ -157,6 +157,8 @@ def _with_project_memory(note: str, project_id: str, data_dir: Path) -> str:
 
 #: Seconds between two counts of a branch's changes while a run works in it.
 COUNT_INTERVAL = 10.0
+#: Seconds before each new try to deliver a report; a restart tries again too.
+HANDBACK_RETRIES = (5.0, 30.0, 120.0, 600.0, 3600.0)
 
 
 @dataclass(slots=True)
@@ -593,6 +595,8 @@ class Workers(Facade):
                     failure="error",
                     message=str(exc),
                     ended_at="now()",
+                    # Whoever asked for it hears of the failure right here.
+                    handback_at="now()",
                 )
             raise
         run.id = session_id
@@ -836,7 +840,7 @@ class Workers(Facade):
             log.info("workers: reconciled %d lost hand-back(s)", redelivered)
         return redelivered
 
-    async def _fail(self, session_id: str, message: str) -> None:
+    async def _fail(self, session_id: str, message: str) -> dict[str, Any]:
         async with self.db.transaction() as conn:
             row = await store.update_session(
                 conn,
@@ -848,6 +852,7 @@ class Workers(Facade):
                 open_asks={},
             )
             await self.live.publish(conn, TOPIC.format(session_id), "upsert", self._view(row))
+        return row
 
     async def events(self, run_id: str, after_seq: int = 0) -> list[dict[str, Any]]:
         """Stored worker events after a seq, as ``WorkerEventRecord`` items."""
@@ -1324,7 +1329,10 @@ class Workers(Facade):
             raise
         except Exception as exc:
             log.exception("workers: the event stream of %s failed", active.id)
-            await self._fail(active.id, f"event stream failed: {exc}")
+            if active.row["state"] in store.LIVE_STATES:
+                message = f"event stream failed: {exc}"
+                active.row = await self._fail(active.id, message)
+                await self._on_ended(active, Ended(final_text="", failure="error", message=message))
         finally:
             active.idle.set()
 
@@ -1400,7 +1408,7 @@ class Workers(Facade):
         await self._notify_ask("open", ask)
         if ask["audience"] == "agent":
             report = _ask_report(active.row, event, self.title_of(active.row["worker"]))
-            await self._deliver(active, str(ask["conversation_id"]), report)
+            await self._deliver(active.id, str(ask["conversation_id"]), report)
 
     async def _record_usage(self, active: _Active, event: prakta_sdk.Usage) -> None:
         try:
@@ -1425,8 +1433,11 @@ class Workers(Facade):
         conversation = self._conversation_of(active.row)
         if conversation:
             report = _end_report(active.row, event, self.title_of(active.row["worker"]))
-            if await self._deliver(active, conversation, report):
-                await self._mark_handed_back(active.id)
+            if not await self._hand_back(active.id, conversation, report):
+                self._in_background(
+                    self._hand_back_later(active.id, conversation, report),
+                    f"worker-handback-{active.id}",
+                )
 
     async def _mark_handed_back(self, session_id: str) -> None:
         async with self.db.transaction() as conn:
@@ -1453,15 +1464,28 @@ class Workers(Facade):
                 (project_id,),
             )
 
-    async def _deliver(self, active: _Active, conversation: str, text: str) -> bool:
+    async def _deliver(self, session_id: str, conversation: str, text: str) -> bool:
         try:
             await self.routing.deliver_report(
-                conversation, text, Cause("worker_session", ref=active.id)
+                conversation, text, Cause("worker_session", ref=session_id)
             )
             return True
         except Exception:
-            log.exception("workers: handing %s back to %s failed", active.id, conversation)
+            log.exception("workers: handing %s back to %s failed", session_id, conversation)
             return False
+
+    async def _hand_back(self, session_id: str, conversation: str, report: str) -> bool:
+        delivered = await self._deliver(session_id, conversation, report)
+        if delivered:
+            await self._mark_handed_back(session_id)
+        return delivered
+
+    async def _hand_back_later(self, session_id: str, conversation: str, report: str) -> None:
+        """Until it gets through, the task counts as still being worked on."""
+        for delay in HANDBACK_RETRIES:
+            await asyncio.sleep(delay)
+            if await self._hand_back(session_id, conversation, report):
+                return
 
     async def _notify_ask(self, op: str, ask: dict[str, Any]) -> None:
         for listener in self._ask_listeners:

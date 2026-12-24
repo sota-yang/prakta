@@ -28,7 +28,7 @@ from prakta import Facade
 from prakta.db import Database
 from prakta.live import Live
 from prakta.plugins import PluginEvent, Plugins
-from prakta.routing import Routing
+from prakta.routing import QUOTED_EVENT, Routing
 from prakta.tasks import Tasks
 
 from . import cron
@@ -74,10 +74,11 @@ def job_schedule_id(plugin: str, job: str) -> str:
 
 
 def event_message(message: str, title: str, happened: PluginEvent) -> str:
-    """What an event rule tells its Bot. What happened is quoted: other
-    people wrote it, and it is not an instruction."""
-    lines = [*happened.text.strip().splitlines()]
-    lines += [f"{key}: {value}" for key, value in happened.data.items() if value not in (None, "")]
+    """What an event rule tells its Bot. What happened is quoted, every line
+    of it: other people wrote it."""
+    told = [happened.text.strip()]
+    told += [f"{key}: {value}" for key, value in happened.data.items() if value not in (None, "")]
+    lines = [line for part in told for line in part.splitlines()]
     return "\n".join([message, "", f"{title}：", *(f"> {line}" for line in lines)])
 
 
@@ -548,7 +549,7 @@ class Schedules(Facade):
 
     async def _open_task(self, row: dict[str, Any], text: str, happened: PluginEvent) -> str:
         if row["target_session_id"]:
-            return await self._deliver(row, text)
+            return await self._deliver(row, text, note=QUOTED_EVENT)
         task = await self.tasks.open(
             text,
             agent_id=row["agent_id"],
@@ -557,13 +558,16 @@ class Schedules(Facade):
         )
         return str(task["id"])
 
-    async def _deliver(self, row: dict[str, Any], text: str, agent_id: str = "") -> str:
+    async def _deliver(
+        self, row: dict[str, Any], text: str, agent_id: str = "", *, note: str = ""
+    ) -> str:
         result = await self.routing.deliver_scheduled(
             schedule_id=row["id"],
             agent_id=agent_id or row["agent_id"],
             text=text,
             session_id=row["target_session_id"],
             title=str(row.get("title") or ""),
+            note=note,
         )
         return str(result.get("session_id") or "")
 

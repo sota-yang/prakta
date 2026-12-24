@@ -28,6 +28,10 @@ async def broken(ctx, target):
     return prakta_sdk.Rows(rows=(prakta_sdk.Row(text=3),))
 
 
+async def blank(ctx, target):
+    return prakta_sdk.Number(None)
+
+
 async def lost(ctx, target):
     return prakta_sdk.Markdown(text="", actions=(prakta_sdk.Button("remove"),))
 
@@ -58,6 +62,7 @@ def _notes(write_plugin: Any, root: Path, view: Any) -> Path:
             "views": [
                 view("notes", "notes_parts:notes", "page"),
                 view("broken", "notes_parts:broken", "page"),
+                view("blank", "notes_parts:blank", "page"),
                 view("lost", "notes_parts:lost", "page"),
                 view("with_key", "notes_parts:with_key", "page"),
             ],
@@ -105,6 +110,7 @@ def test_a_new_plugin_starts_out_working(
     [
         (["action", "add"], "text: is required"),
         (["view", "broken"], "rows/0/text"),
+        (["view", "blank"], "value: None is not of type 'number'"),
         (["view", "lost"], "declares no action 'remove'"),
         (["view", "with_key"], "once the owner has filled it in"),
         (["view", "nothing"], "declares no view 'nothing'"),
