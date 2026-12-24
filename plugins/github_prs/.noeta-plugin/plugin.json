@@ -3,14 +3,10 @@
   "title": "GitHub",
   "icon": "gh",
   "version": "0.1.0",
-  "description": "查看和处理 GitHub 上的 PR、检查和评审",
+  "description": "查看和处理 GitHub 上的 PR",
   "examples": ["列出检查未通过的 PR", "这个 PR 的检查通过后通知我"],
-  "abilities": [
-    "列出与你有关的 PR 和检查结果",
-    "合并 PR、重跑检查、发表评论",
-    "PR 有变化时触发自动化"
-  ],
-  "limits": ["权限与这台机器上 gh 的登录相同"],
+  "abilities": ["列出与你有关的 PR，以及检查和评审的结果", "合并 PR、重跑检查、发表评论", "检查未通过、收到评审请求时，可以自动交给 Bot 处理"],
+  "limits": ["使用这台机器上 gh 的登录，权限与它相同"],
   "enabled_by_default": false,
   "kind": "connection",
   "api": 2,
@@ -41,7 +37,7 @@
       "type": "boolean",
       "default": false
     },
-    { "key": "limit", "title": "显示数量", "type": "number", "default": 10 }
+    { "key": "limit", "advanced": true, "title": "显示数量", "type": "number", "default": 10 }
   ],
   "actions": [
     {

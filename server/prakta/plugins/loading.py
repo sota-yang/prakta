@@ -141,10 +141,10 @@ async def _any_account(loaded: Loaded, context: prakta_sdk.PluginContext) -> pra
     if not checks:
         raise next(r for r in results if isinstance(r, BaseException))
     works = [c for c in checks if c.ok]
+    if not works:
+        return prakta_sdk.Check(False, next((c.text for c in checks if c.text), "尚未登录"))
     named = list(dict.fromkeys(c.account for c in works if c.account))
-    return prakta_sdk.Check(
-        bool(works), (works or checks)[0].text if len(works) < 2 else "", "、".join(named)
-    )
+    return prakta_sdk.Check(True, works[0].text if len(works) < 2 else "", "、".join(named))
 
 
 async def run_check(loaded: Loaded, context: prakta_sdk.PluginContext) -> prakta_sdk.Check:

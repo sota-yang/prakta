@@ -72,8 +72,8 @@ says first what it is good for.
      Signing in again adds to the same app what is missing;
    - *the owner*, signed in with `lark-cli`, which is the tool Bots use for
      everything else in Feishu. A login the machine already has is used as it is.
-9. **`lark-cli` is not a plugin** and is named to the owner nowhere but in the
-   advanced settings: it is to Feishu what `gh` is to GitHub. One skill says whose
+9. **`lark-cli` is not a plugin** and is named to the owner only in the advanced
+   settings and where it is not installed: it is to Feishu what `gh` is to GitHub. One skill says whose
    account to use and what needs asking, and leaves the rest to its own guides.
 10. **Every message of a group** is a switch, because an administrator has to
     approve that permission. Everything else needs nobody's approval.
@@ -86,13 +86,13 @@ says first what it is good for.
 
 ## Plan
 
-- [ ] Bots' tools, first line, what they are told
-- [ ] Engines' tools
-- [ ] Home hidden from conversations with others
-- [ ] Accounts: manifest, server, command, page
-- [ ] Feishu: one plugin, sign-in, permissions, skill
-- [ ] Feishu: Markdown out, pictures and files in
-- [ ] Plugin page, and the texts of every plugin
+- [x] Bots' tools, first line, what they are told
+- [x] Engines' tools
+- [x] Home hidden from conversations with others
+- [x] Accounts: manifest, server, command, page
+- [x] Feishu: one plugin, sign-in, permissions, skill
+- [x] Feishu: Markdown out, pictures and files in
+- [x] Plugin page, and the texts of every plugin
 - [ ] Demo world, docs, review
 
 ## Acceptance criteria
@@ -118,3 +118,17 @@ says first what it is good for.
 
 - 2026-12-24: measured what each conversation is offered; read the platform's
   page for creating an app and `lark-cli`'s own guides.
+- 2026-12-24: Bots' and engines' tools cut; the main chat has 12 tools and a task
+  13, their definitions 15,000 to 16,000 characters instead of 24,000. Claude Code
+  has 13 instead of 22.
+- 2026-12-24: before this change a conversation with others could read the home
+  folder, `lark-cli`'s login among it. Shown closed with a real sandbox.
+- 2026-12-24: accounts built. A check of a plugin that is off shares the code that
+  is loaded for it, since a page asks for all accounts at once.
+- 2026-12-24: Feishu merged. The formats of posts and cards come from
+  `lark-cli`'s own documentation; nothing was sent for real.
+- 2026-12-24: page built. On a machine without any login both buttons showed the
+  platform's real address in about two seconds; nothing was confirmed there.
+- 2026-12-24: friction: ending a sign-in inside the query that follows it asked
+  again without end, which a test showed by hanging. The demo world can only be
+  recorded in the afternoon of its time zone; a shifted clock did it at night.

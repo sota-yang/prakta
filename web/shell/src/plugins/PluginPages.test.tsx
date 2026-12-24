@@ -77,7 +77,7 @@ describe("a plugin's page is drawn from its manifest", () => {
     expect(page().getByText("单位")).toBeInTheDocument();
 
     expect(await page().findByRole("switch", { name: "允许 relaydesk 客服使用天气" })).toBeInTheDocument();
-    expect(page().getByText("打开天气图")).toBeInTheDocument();
+    expect(page().getByText("天气图")).toBeInTheDocument();
     expect(left().getByRole("button", { name: "今天天气" })).toBeInTheDocument();
     await click(page().getByRole("switch", { name: "今天天气显示在左侧栏" }));
     await waitFor(() => expect(left().queryByRole("button", { name: "今天天气" })).not.toBeInTheDocument());
@@ -214,10 +214,38 @@ describe("a plugin's page is drawn from its manifest", () => {
   });
 
   test("one that works is turned on without a word to anyone", async () => {
-    const r = await open("#/plugins/feishu_own");
+    const r = await open("#/plugins/news", (world) => world.change<Plugin>("/api/plugins/news", { enabled: false }));
     await click(page().findByRole("button", { name: "启用" }));
-    expect(await screen.findByText("已启用 飞书本人号")).toBeInTheDocument();
-    expect(r.world.writes).toEqual([{ method: "POST", path: "/api/plugins/feishu_own/connect", body: {} }]);
+    expect(await screen.findByText("已启用 资讯")).toBeInTheDocument();
+    expect(r.world.writes).toEqual([{ method: "POST", path: "/api/plugins/news/connect", body: {} }]);
+  });
+
+  test("an account is signed in to on a page of the service, which turns the plugin on", async () => {
+    const off = (world: MockWorld) => void world.change<Plugin>("/api/plugins/feishu", { enabled: false });
+    const r = await open("#/plugins/feishu", off);
+    // The machine's own login is good for one of the two.
+    expect(await page().findByText("演示账号")).toBeInTheDocument();
+    expect(page().getByRole("button", { name: "启用" })).toBeInTheDocument();
+    await click(page().getByRole("button", { name: "创建机器人" }));
+    expect(await page().findByRole("link", { name: "前往确认" })).toHaveAttribute("href", "https://example.com/confirm");
+    expect(page().getByRole("img", { name: "登录二维码" })).toBeInTheDocument();
+    expect(await screen.findByText("已连接机器人")).toBeInTheDocument();
+    expect(page().getByText("Prakta")).toBeInTheDocument();
+    expect(page().queryByRole("link", { name: "前往确认" })).not.toBeInTheDocument();
+    await waitFor(() => expect(page().queryByRole("button", { name: "启用" })).not.toBeInTheDocument());
+    expect(r.world.writes).toEqual([{ method: "POST", path: "/api/plugins/feishu/accounts/bot/sign-in", body: {} }]);
+  });
+
+  test("without any account there is nothing to turn on, and what went wrong is said", async () => {
+    const r = await open("#/new");
+    const bot = { name: "bot", title: "机器人", description: "", action: "创建机器人", ok: false, text: "", incomplete: false, account: null };
+    const failed = { state: "failed", url: null, text: "已在飞书中取消", expires_at: null };
+    r.server.use(http.get("*/api/plugins/feishu/accounts", () => HttpResponse.json({ items: [{ ...bot, sign_in: failed }] } as never)));
+    await act(async () => void r.world.change<Plugin>("/api/plugins/feishu", { enabled: false }));
+    await visit("#/plugins/feishu");
+    expect(await page().findByText("已在飞书中取消")).toBeInTheDocument();
+    expect(page().getByRole("button", { name: "创建机器人" })).toBeEnabled();
+    expect(page().queryByRole("button", { name: "启用" })).not.toBeInTheDocument();
   });
 
   test("one from a source is trusted first; saying no installs nothing", async () => {

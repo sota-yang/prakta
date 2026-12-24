@@ -12,6 +12,7 @@ import pytest
 from prakta_plugin_feishu import bot_check, bot_sign_in, me_check, me_sign_in
 from prakta_plugin_feishu.api import FeishuError
 from prakta_plugin_feishu.scopes import ALL_MESSAGES, NEEDS
+from prakta_sdk import Check
 
 KEYS = {"FEISHU_APP_ID": "cli_test", "FEISHU_APP_SECRET": "s3cret"}
 OWNER = {"owner_id": "ou_owner"}
@@ -78,7 +79,7 @@ async def test_a_bot_that_works_and_what_it_lacks(plugin_context: Any) -> None:
 
 
 async def test_a_bot_that_is_not_there_or_not_active(plugin_context: Any) -> None:
-    assert not (await bot_check(plugin_context())).ok
+    assert await bot_check(plugin_context()) == Check(False)
     draft = Platform({"app_name": "Prakta", "activate_status": 3})
     result = await bot_check(plugin_context(OWNER, **KEYS), api=draft)
     assert not result.ok and "尚未启用" in result.text
@@ -182,7 +183,7 @@ elif "--device-code" in argv:
 elif "status" in argv:
     out = {{"identities": {{"user": {{"scope": state["scope"]}}}}}}
 elif state["signed_in"] != profile:
-    print(json.dumps({{"ok": False, "error": {{"code": 99991677, "message": "expired"}}}}), file=sys.stderr)
+    print(json.dumps({{"ok": False, "error": state["why_not"]}}), file=sys.stderr)
     code = 1
 elif "/open-apis/authen/v1/user_info" in argv:
     out = {{"ok": True, "data": {{"name": "Ada", "open_id": "ou_ada"}}}}
@@ -210,6 +211,7 @@ class LarkCli:
             no_chats=False,
             refuse_app=0,
             refuse_login=0,
+            why_not={"type": "authentication", "subtype": "token_missing", "message": "log in"},
             calls=[],
         )
 
@@ -252,7 +254,11 @@ async def test_a_login_of_the_owners_own_is_used(lark_cli: LarkCli, plugin_conte
     ctx, links = plugin_context({"lark_cli": str(lark_cli.command)}), Links()
     assert (await me_check(ctx)).account == "Ada"
     chosen = plugin_context({"lark_cli": str(lark_cli.command), "lark_cli_profile": "other"})
-    assert not (await me_check(chosen)).ok
+    assert await me_check(chosen) == Check(False)
+    lark_cli.set(why_not={"code": 99991677, "message": "expired"})
+    assert "过期" in (await me_check(chosen)).text
+    lark_cli.set(why_not={"type": "network", "message": "no route"})
+    assert "无法连接" in (await me_check(chosen)).text
 
     lark_cli.set(no_chats=True)
     narrow = await me_check(ctx)
@@ -287,5 +293,5 @@ async def test_what_keeps_the_owner_from_signing_in(
         await me_sign_in(ctx, Links())
     missing = plugin_context({"lark_cli": str(tmp_path / "nothing")})
     for asked in (me_check(missing), me_sign_in(missing, Links())):
-        with pytest.raises(RuntimeError, match="没有安装 lark-cli"):
+        with pytest.raises(RuntimeError, match="没有安装飞书的命令行工具"):
             await asked

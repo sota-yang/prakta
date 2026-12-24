@@ -2930,9 +2930,11 @@ export interface components {
             name: string;
             title: string;
             description: string;
+            /** @description What the button to sign in says. */
+            action: string;
             /** @description It is signed in and works. */
             ok: boolean;
-            /** @description What is in the way, or worth knowing when it works. */
+            /** @description What is in the way, or worth knowing when it works. Empty when nobody has signed in yet. */
             text: string;
             /** @description It works, but signing in again gives it something it lacks, such as a permission. */
             incomplete: boolean;

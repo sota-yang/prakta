@@ -3,7 +3,7 @@
   "title": "飞书",
   "icon": "fs",
   "version": "0.0.0",
-  "description": "在飞书里和 Bot 对话，也让 Bot 查找和处理你的飞书内容",
+  "description": "在飞书里和 Bot 对话，让 Bot 处理你的飞书内容",
   "examples": ["总结今天群里提到我的消息", "看看我明天有哪些会", "找到上周的评审文档，列出待办"],
   "abilities": ["在飞书私聊和群聊中回答问题", "查看发给机器人的图片和文件", "查找你的消息、文档、日程和任务", "在飞书中处理待确认事项"],
   "limits": ["机器人只能看到它所在的群"],
@@ -15,6 +15,7 @@
       "name": "bot",
       "title": "机器人",
       "description": "你和同事可以私聊它，或在群里 @ 它",
+      "action": "创建机器人",
       "check": "prakta_plugin_feishu:bot_check",
       "sign_in": "prakta_plugin_feishu:bot_sign_in"
     },

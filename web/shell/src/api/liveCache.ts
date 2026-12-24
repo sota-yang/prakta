@@ -59,6 +59,7 @@ export const qk = {
   skillFile: (id: string, path: string) => ["skillFile", id, path] as const,
   plugin: (id: string) => ["plugin", id] as const,
   pluginSettings: (id: string) => ["pluginSettings", id] as const,
+  pluginAccounts: (id: string) => ["pluginAccounts", id] as const,
   marketSources: ["marketSources"] as const,
   marketEntries: ["marketEntries"] as const,
   schedules: ["schedules"] as const,
@@ -581,7 +582,7 @@ function keysForTopic(kind: string, id: string): ReadonlyArray<readonly unknown[
       return [qk.projects, ...["branches", "branchDiff", "branchStatus", "branchFiles", "branchFile"].map((read) => [read, ...project]), ["outputs"]];
     }
     case "plugins":
-      return [["plugins"], ["plugin"], ["pluginSettings"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
+      return [["plugins"], ["plugin"], ["pluginSettings"], ["pluginAccounts"], ["channels"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
     case "setup":
       return [["setup"], qk.agents, qk.tree, ["agent"], ["botHistory"], ["skillFile"], qk.bindings, qk.schedules, ...keysForTopic("plugins", "")];
     case "thing":

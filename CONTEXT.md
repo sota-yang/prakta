@@ -63,7 +63,8 @@ compares it when the turn ends. The difference is a change with before and
 after, and undo writes `before` back where nothing changed since. So no command
 reports what it did, and a new field to show or undo goes into
 `server/prakta/setup/subjects.py`. Values of secrets are never part of a state.
-A plugin is turned on by `POST …/connect`, which first runs its own check.
+A plugin is turned on by `POST …/connect`, which first runs its own check;
+signing in to one of its accounts ends with the same step.
 
 ## Models come from plugins, strengths are five
 
@@ -133,11 +134,11 @@ The only memory coding workers get is `<data_dir>/project-memory/<project>.md`,
 appended once at start (12,000 chars max, links refused). The API refuses an
 outsider `conversation_id` on worker starts; outsiders go through the owner
 approval ask. Such a conversation sees of the machine the system's directories
-and what `Sight` names; nothing is hidden by a list of secrets. In a group, a channel answer must match the `ask_notifications`
-binding and be the owner's reply to the bound message; unbound answers work only
-in the verified owner DM. Plugins run in the server process with the owner's reach;
-an MCP server's `audience` defaults to `owner`, and outsiders get only `all`
-servers. A failed market update restores the previous version.
+and what `Sight` names, of received files its own; nothing is hidden by a list of
+secrets. In a group, a channel answer must match the `ask_notifications` binding
+and be the owner's reply to the bound message; unbound answers work only in the
+verified owner DM. Plugins run in the server process with the owner's reach; an
+MCP server's `audience` defaults to `owner`, and outsiders get only `all` servers.
 
 ## Local deployment
 

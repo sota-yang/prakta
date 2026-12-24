@@ -3,10 +3,10 @@
   "title": "模型中转站",
   "icon": "relay",
   "version": "0.1.0",
-  "description": "通过一个 Base URL 使用多个模型",
-  "examples": ["把默认模型换成最新的"],
-  "abilities": ["自动读取模型列表，每小时更新", "供 Bot 和 noeta 使用"],
-  "limits": ["Claude Code 和 Codex 使用各自的模型设置"],
+  "description": "用一个地址和 API Key 接入多个模型",
+  "examples": ["列出可用的模型，把默认模型换成最新的"],
+  "abilities": ["自动读取可用的模型，每小时更新一次", "供 Bot 和 noeta 使用"],
+  "limits": ["Claude Code 和 Codex 不使用这里的模型"],
   "enabled_by_default": true,
   "kind": "connection",
   "api": 2,
@@ -22,6 +22,7 @@
     },
     {
       "key": "format",
+      "advanced": true,
       "title": "接口协议",
       "type": "choice",
       "options": [
@@ -34,6 +35,7 @@
     },
     {
       "key": "extra_models",
+      "advanced": true,
       "title": "其他模型",
       "description": "模型列表中没有的模型名。",
       "type": "list",

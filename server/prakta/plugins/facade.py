@@ -757,6 +757,7 @@ class Plugins(Facade):
             "name": entry["name"],
             "title": entry["title"],
             "description": str(entry.get("description") or ""),
+            "action": str(entry.get("action") or "登录"),
             "sign_in": under_way.view() if under_way is not None else None,
         }
         if under_way is not None and under_way.state in ("starting", "waiting"):

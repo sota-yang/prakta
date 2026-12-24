@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { usePluginEvents } from "../api/plugins";
-import { useModels, usePluginSettings, useSavePluginSettings, useSchedules, useSkills, useUpdateSchedule } from "../api/queries";
+import { useChannels, useModels, usePluginSettings, useSavePluginSettings, useSchedules, useSkills, useUpdateSchedule } from "../api/queries";
 import { cjkSpace, type PluginDetail, type PluginSettings } from "../api/types";
 import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
@@ -10,6 +10,7 @@ import { Button, Switch } from "../ui/controls";
 import { FieldRow, initialValues, type Field } from "../ui/fields";
 import { BotMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
+import { Accounts } from "./Accounts";
 import { ChannelRows } from "./ChannelRows";
 import { EngineMachines, EngineModel } from "./EngineRows";
 import { GrantRow } from "./GrantRow";
@@ -24,17 +25,33 @@ import { useShownViews } from "./useShownViews";
  */
 export function PluginBody({ manifest, plugin }: { manifest: Manifest; plugin?: PluginDetail }) {
   const live = plugin && stateOf(plugin) !== "off" ? plugin : undefined;
+  // Its author's words are enough for one that is here; what is still being written shows all it declares.
+  const told = !!plugin && !!manifest.abilities?.length;
+  const accounts = manifest.accounts ?? [];
+  // What it cannot do without stands first, and stays there while it is filled in.
+  const [first] = useState(() => !accounts.length && !!plugin?.needs_configuration);
+  const settings = plugin ? <Settings manifest={manifest} plugin={plugin} /> : <DraftSettings manifest={manifest} />;
   return (
     <>
-      {plugin ? <Settings manifest={manifest} plugin={plugin} /> : <DraftSettings manifest={manifest} />}
+      {first ? settings : null}
+      {plugin && accounts.length ? <Accounts declared={accounts} pluginId={plugin.id} /> : null}
       {live?.worker ? <EngineMachines plugin={live} /> : null}
-      {live?.channels?.length ? <ChannelRows channels={live.channels} /> : null}
-      <Abilities manifest={manifest} />
+      <Abilities abilities={manifest.abilities} limits={manifest.limits} />
+      {live?.examples?.length ? <Examples examples={live.examples} /> : null}
+      {told ? null : <Actions manifest={manifest} />}
       {live ? <Access pluginId={live.id} /> : null}
-      <Brings manifest={manifest} plugin={live} />
-      <Events manifest={manifest} pluginId={live?.id} />
-      <Views manifest={manifest} pluginId={live?.id} />
+      {live?.channels?.length ? <Channels channels={live.channels} /> : null}
+      {live || !told ? (
+        <>
+          <Events manifest={manifest} pluginId={live?.id} />
+          <Views manifest={manifest} pluginId={live?.id} />
+          <Openers manifest={manifest} />
+        </>
+      ) : null}
       {live ? <Chores pluginId={live.id} /> : null}
+      <Skills manifest={manifest} plugin={plugin} />
+      <Models manifest={manifest} plugin={live} />
+      {first ? null : settings}
     </>
   );
 }
@@ -55,9 +72,7 @@ function Settings({ manifest, plugin }: { manifest: Manifest; plugin: PluginDeta
     ...ofPlugin(manifest).filter((f) => !plugin.worker || (f.key !== "model" && f.key !== "effort")),
     ...secretFields(manifest, settings?.secrets_configured),
   ];
-  // One that finds out by itself whether it works needs nobody to fill in what is optional.
-  const quiet = plugin.included || !!plugin.worker || !!manifest.setup?.check;
-  const folded = fields.filter((f) => !f.required && (f.advanced || quiet));
+  const folded = fields.filter((f) => !f.required && f.advanced);
   const model = plugin.enabled && !!plugin.worker;
   if (!settings || !(fields.length || model)) return null;
   const set = (f: Setting, value: unknown) =>
@@ -107,27 +122,74 @@ function whoMay(action: NonNullable<Manifest["actions"]>[number]): string {
   return [by.length > 1 ? "" : by[0] === "owner" ? "仅手动执行" : "仅 Bot 执行", action.ask && by.includes("bot") ? "需确认" : ""].filter(Boolean).join("，");
 }
 
-/** What can be done with it. */
-function Abilities({ manifest }: { manifest: Manifest }) {
-  const actions = manifest.actions ?? [];
-  const told = manifest.abilities ?? [];
-  const limits = manifest.limits ?? [];
-  if (!actions.length && !told.length && !limits.length) return null;
+/** What it is good for, in its author's words. */
+export function Abilities({ abilities = [], limits = [] }: { abilities?: string[]; limits?: string[] }) {
+  if (!abilities.length && !limits.length) return null;
   return (
     <Section title="功能">
+      <Card className="does">
+        {abilities.length ? (
+          <ul>
+            {abilities.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        ) : null}
+        {limits.length ? (
+          <ul className="less">
+            {limits.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
+    </Section>
+  );
+}
+
+function Examples({ examples }: { examples: string[] }) {
+  const shell = useShell();
+  return (
+    <Section title="使用示例">
+      <div className="tries v">
+        {examples.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => {
+              shell.drafts.set("new", t);
+              go("new");
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function Actions({ manifest }: { manifest: Manifest }) {
+  const actions = manifest.actions ?? [];
+  if (!actions.length) return null;
+  return (
+    <Section title="操作">
       <Card>
         {actions.map((a) => (
           <Row key={a.name} title={a.title}>
             <span className="v">{whoMay(a)}</span>
           </Row>
         ))}
-        {actions.length ? null : told.map((t) => <Row key={t} title={t} />)}
-        {limits.map((t) => (
-          <Row key={t} className="less" title={t} />
-        ))}
       </Card>
     </Section>
   );
+}
+
+/** Only those that run: a chat service somebody has not signed in to has no chats. */
+function Channels({ channels }: { channels: readonly string[] }) {
+  const running = useChannels().data?.items ?? [];
+  const shown = channels.filter((id) => running.some((c) => c.id === id));
+  return shown.length ? <ChannelRows channels={shown} /> : null;
 }
 
 /** Which Bots may use it, and how far. */
@@ -145,44 +207,58 @@ function Access({ pluginId }: { pluginId: string }) {
   );
 }
 
-/** Models, skills and file kinds it adds. */
-function Brings({ manifest, plugin }: { manifest: Manifest; plugin?: PluginDetail }) {
-  const sources = useModels().data?.sources.filter((s) => plugin && s.plugin_id === plugin.id) ?? [];
+function Skills({ manifest, plugin }: { manifest: Manifest; plugin?: PluginDetail }) {
   const skills = useSkills().data?.items.filter((s) => plugin && s.plugin_id === plugin.id) ?? [];
-  const rows: ReactNode[] = [];
-  if (sources.length) {
-    for (const s of sources) {
-      rows.push(
-        <Row key={s.id} title={`${s.model_count} 个模型`} about={s.error ? <span className="bad">{s.error}</span> : null}>
-          <Button kind="quiet" onClick={() => go("set/model")}>
-            查看
-          </Button>
-        </Row>,
-      );
-    }
-  } else if (manifest.brings?.models?.length) rows.push(<Row key="models" title="模型" />);
-  if (skills.length) {
-    for (const s of skills) {
-      rows.push(
-        <Row key={s.id} title={cjkSpace(`技能：${s.title}`)} about={s.description}>
-          <Button kind="quiet" onClick={() => go(fromHere(path("skills", s.id)))}>
-            查看
-          </Button>
-        </Row>,
-      );
-    }
-  } else for (const name of manifest.brings?.skills ?? []) rows.push(<Row key={name} title={cjkSpace(`技能：${name}`)} />);
-  for (const o of manifest.brings?.openers ?? []) {
-    rows.push(
-      <Row key={o.name} title={cjkSpace(`打开${o.title}`)}>
-        <span className="v">{(o.extensions ?? []).map((e) => `.${e}`).join(" ")}</span>
-      </Row>,
-    );
-  }
-  if (!rows.length) return null;
+  // One that is off has only the folders' names to show.
+  const named = plugin ? [] : (manifest.brings?.skills ?? []);
+  if (!skills.length && !named.length) return null;
   return (
-    <Section title="提供的能力">
-      <Card>{rows}</Card>
+    <Section title="技能">
+      <Card>
+        {skills.length
+          ? skills.map((s) => (
+              <Row key={s.id} title={s.title} about={s.description}>
+                <Button kind="quiet" onClick={() => go(fromHere(path("skills", s.id)))}>
+                  查看
+                </Button>
+              </Row>
+            ))
+          : named.map((name) => <Row key={name} title={name} />)}
+      </Card>
+    </Section>
+  );
+}
+
+function Models({ manifest, plugin }: { manifest: Manifest; plugin?: PluginDetail }) {
+  const sources = useModels().data?.sources.filter((s) => plugin && s.plugin_id === plugin.id) ?? [];
+  if (!sources.length && !manifest.brings?.models?.length) return null;
+  return (
+    <Section title="模型">
+      <Card empty="启用并连接后显示">
+        {sources.map((s) => (
+          <Row key={s.id} title={`${s.model_count} 个模型`} about={s.error ? <span className="bad">{s.error}</span> : null}>
+            <Button kind="quiet" onClick={() => go("set/model")}>
+              查看
+            </Button>
+          </Row>
+        ))}
+      </Card>
+    </Section>
+  );
+}
+
+function Openers({ manifest }: { manifest: Manifest }) {
+  const openers = manifest.brings?.openers ?? [];
+  if (!openers.length) return null;
+  return (
+    <Section title="支持的文件">
+      <Card>
+        {openers.map((o) => (
+          <Row key={o.name} title={cjkSpace(o.title)}>
+            <span className="v">{(o.extensions ?? []).map((e) => `.${e}`).join(" ")}</span>
+          </Row>
+        ))}
+      </Card>
     </Section>
   );
 }

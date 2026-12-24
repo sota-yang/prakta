@@ -10,7 +10,8 @@ functions return.
   themselves follow, `server/prakta/agents/seed/skills/prakta/plugin-writing.md`.
 - **Examples:** `plugins/`. `news` is a view and a job, `github_prs` has views,
   actions and events, `model_relay` is a source of models, `slides` opens a
-  kind of file, `claude_code` is a coding engine, `telegram` a channel.
+  kind of file, `claude_code` is a coding engine, `telegram` a channel, `feishu`
+  has accounts, two channels and a skill.
 
 ## Start
 
@@ -33,6 +34,12 @@ job to a Bot (插件 → 创建插件).
   runs while the plugin is still off, so it must work from settings and secrets
   alone, change nothing and make one real request. A plugin with Workers needs
   none: its engine's `check` is asked.
+- `accounts`, beside `setup`, for a service with a login of its own. Each has a
+  `check` and a `sign_in(ctx, show)`: it shows the owner an address to confirm at,
+  waits, and returns `prakta_sdk.SignedIn` with what to save. Its page gets a
+  button for each, and `prakta plugin login` does the same. One account that works
+  is enough, and turns the plugin on. `feishu` has two; ask for ids and keys only
+  where a service offers no such page.
 - `guide`, a Markdown file for the main Bot: what is needed, where to get it,
   which command to run, how to tell that it works. Settings that hardly anyone
   touches get `"advanced": true`.
@@ -40,6 +47,14 @@ job to a Bot (插件 → 创建插件).
 A plugin that needs nothing filled in may ship with `"enabled_by_default": true`;
 one that needs an account ships off. If the check of a plugin that is off
 succeeds, the shell offers it as found on this machine.
+
+## What its page says
+
+The page shows `description`, `abilities`, `limits` and `examples` as they are
+written. Write them for somebody deciding whether to turn it on: what they can do
+afterwards, in whole short phrases, and every one true. A limit is what will
+surprise them: whose account it uses, what it costs, what it cannot see. Parts of
+the plugin (commands, files, scopes) are not abilities.
 
 ## Rules worth knowing before writing code
 
@@ -52,6 +67,9 @@ succeeds, the shell offers it as found on this machine.
   each time.
 - An exception's message is shown to the owner: say what to do about it, and
   never put a secret in it.
+- A channel that is brought but has nothing to work with says so in `wanted`, and
+  is not run. Files that come with a message are named in `InboundMessage.files`
+  and fetched when a Bot is called.
 - The code runs in the server process with the owner's reach. Grants limit what
   a Bot may start, not what the code can do.
 

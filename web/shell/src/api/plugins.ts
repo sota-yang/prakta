@@ -1,7 +1,8 @@
-import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, must } from "./client";
 import { pluginsChanged, qk } from "./liveCache";
-import type { ActionMode, AgentPlugin, ViewData } from "./types";
+import type { ActionMode, AgentPlugin, PluginAccount, ViewData } from "./types";
 
 /** Plugins' views on 今天 and on pages of their own. */
 export function useViews() {
@@ -129,6 +130,62 @@ export function useReloadPlugin() {
     mutationFn: async (pluginId: string) =>
       must(await api.POST("/api/plugins/{pluginId}/reload", { params: { path: { pluginId } } })),
     onSuccess: () => pluginsChanged(qc),
+  });
+}
+
+type Accounts = { items: PluginAccount[] };
+
+/** The accounts a plugin signs in to. Each service is asked how it stands, which can take a while. */
+export function usePluginAccounts(pluginId: string, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: qk.pluginAccounts(pluginId),
+    enabled,
+    staleTime: 60_000,
+    queryFn: async (): Promise<Accounts> => must(await api.GET("/api/plugins/{pluginId}/accounts", { params: { path: { pluginId } } })),
+  });
+}
+
+const putAccount = (qc: QueryClient, pluginId: string, now: PluginAccount) =>
+  qc.setQueryData<Accounts>(qk.pluginAccounts(pluginId), (d) => d && { items: d.items.map((a) => (a.name === now.name ? now : a)) });
+
+export function useSignIn(pluginId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (accountName: string) =>
+      must(await api.POST("/api/plugins/{pluginId}/accounts/{accountName}/sign-in", { params: { path: { pluginId, accountName } } })),
+    onSuccess: (now) => {
+      putAccount(qc, pluginId, now);
+      if (now.sign_in?.state === "done") pluginsChanged(qc);
+    },
+  });
+}
+
+/** Looks after a sign-in until the owner confirmed it or it failed, wherever it was started. */
+export function useFollowSignIn(pluginId: string, account: PluginAccount | undefined, ended: (now: PluginAccount) => void) {
+  const qc = useQueryClient();
+  const state = account?.sign_in?.state;
+  const underWay = state === "starting" || state === "waiting";
+  const was = useRef(underWay);
+  const tell = useEffectEvent(() => {
+    if (account) ended(account);
+    pluginsChanged(qc);
+  });
+  useEffect(() => {
+    if (was.current && !underWay) tell();
+    was.current = underWay;
+  }, [underWay]);
+  useQuery({
+    queryKey: [...qk.pluginAccounts(pluginId), account?.name],
+    enabled: underWay,
+    refetchInterval: 2000,
+    gcTime: 0,
+    queryFn: async () => {
+      const now = must(
+        await api.GET("/api/plugins/{pluginId}/accounts/{accountName}", { params: { path: { pluginId, accountName: account!.name } } }),
+      );
+      putAccount(qc, pluginId, now);
+      return now;
+    },
   });
 }
 

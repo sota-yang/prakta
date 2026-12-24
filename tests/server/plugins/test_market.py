@@ -220,7 +220,7 @@ async def test_check_update_shows_what_changed_and_update_installs_it(
     # The trust prompt for the update lists the new version's declarations,
     # not the installed ones.
     assert gives == update["gives"]
-    assert {"what": "Secret", "detail": "Token、Extra token"} in gives
+    assert {"what": "密钥", "detail": "Token、Extra token"} in gives
     assert "Extra token" not in json.dumps(listed["sections"], ensure_ascii=False)
     assert await shown(plugins, "hello") == "v1"
 

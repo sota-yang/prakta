@@ -62,6 +62,7 @@ export type Plugin = S["Plugin"];
 export type PluginDetail = S["PluginDetail"];
 export type PluginSettings = S["PluginSettings"];
 export type MarketEntry = S["MarketEntry"];
+export type PluginAccount = S["PluginAccount"];
 export type PluginCheck = S["PluginCheck"];
 export type AskFields = S["AskFields"];
 export type Skill = S["Skill"];

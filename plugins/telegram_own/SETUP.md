@@ -1,4 +1,4 @@
-# 连接 Telegram 本人号
+# 连接 Telegram 个人账号
 
 `$B` 是 `prakta` 所在的目录：`B=$(dirname "$(readlink -f "$(command -v prakta)")")`。
 

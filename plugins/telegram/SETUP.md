@@ -49,4 +49,4 @@ prakta plugin update telegram owner_user_id=<last_sender_id>
   `https://api.telegram.org/bot<Token>/deleteWebhook`，或换一个机器人。
 - 日志里反复出现 409：另一个程序也在用同一个 Token 收消息，停掉它或换一个机器人。
 - 提示隐私模式已开启：不影响私聊和 @；要看全部群消息按上面第 3 步关闭。
-- 机器人读不到它启动前的历史消息，需要历史和搜索时用「Telegram 本人号」。
+- 机器人读不到它启动前的历史消息，需要历史和搜索时用「Telegram 个人账号」。

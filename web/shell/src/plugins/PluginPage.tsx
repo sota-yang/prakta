@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useReloadPlugin } from "../api/plugins";
+import { usePluginAccounts, useReloadPlugin } from "../api/plugins";
 import {
   useCheckPluginUpdate,
   useMarketEntries,
@@ -22,7 +22,7 @@ import { Button } from "../ui/controls";
 import { PluginMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
 import type { Manifest } from "./manifest";
-import { PluginBody } from "./PluginBody";
+import { Abilities, PluginBody } from "./PluginBody";
 import { isForeign, isOwn, problemOf, stateOf } from "./state";
 import { TrustNote, useConnect } from "./useConnect";
 
@@ -64,6 +64,10 @@ function Installed({ plugin, known }: { plugin: PluginDetail; known: boolean }) 
   const starting = useSendingSetup({ kind: "plugin", id: plugin.id });
   const toggle = useSetPluginEnabled();
   const state = stateOf(plugin);
+  // Signing in turns it on; without any login there is nothing to turn on.
+  const accounts = !!(plugin.manifest as Manifest | undefined)?.accounts?.length;
+  const signedIn = usePluginAccounts(plugin.id, { enabled: accounts }).data?.items.some((a) => a.ok);
+  const ready = known && (!accounts || signedIn);
   const disable = async () => {
     try {
       const now = await toggle.mutateAsync({ pluginId: plugin.id, enabled: false });
@@ -75,7 +79,7 @@ function Installed({ plugin, known }: { plugin: PluginDetail; known: boolean }) 
   return (
     <>
       <Head icon={plugin.icon} id={plugin.id} name={plugin.name} about={plugin.desc} problem={state === "problem" ? problemOf(plugin) : null}>
-        {state === "on" ? null : (
+        {state === "on" || !ready ? null : (
           <Button size="md" kind="pri" busy={busy} disabled={starting} onClick={() => void connect(plugin)}>
             {state === "problem" ? "重试" : "启用"}
           </Button>
@@ -95,24 +99,6 @@ function Installed({ plugin, known }: { plugin: PluginDetail; known: boolean }) 
         </p>
       ) : null}
       {plugin.enabled && plugin.update ? <NewVersion plugin={plugin} /> : null}
-      {state === "on" && plugin.examples?.length ? (
-        <Section title="使用示例">
-          <div className="tries v">
-            {plugin.examples.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  shell.drafts.set("new", t);
-                  go("new");
-                }}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-        </Section>
-      ) : null}
       {known ? <PluginBody manifest={plugin.manifest as unknown as Manifest} plugin={plugin} /> : null}
       {known ? <Origin plugin={plugin} /> : null}
     </>
@@ -255,16 +241,9 @@ function InMarket({ entry }: { entry: MarketEntry }) {
           {entry.installed ? "已安装" : "安装"}
         </Button>
       </Head>
-      {entry.abilities?.length || entry.limits?.length ? (
-        <Section title="功能">
-          <Card>
-            {entry.abilities?.map((t) => <Row key={t} title={t} />)}
-            {entry.limits?.map((t) => <Row key={t} className="less" title={t} />)}
-          </Card>
-        </Section>
-      ) : null}
+      <Abilities abilities={entry.abilities} limits={entry.limits} />
       {entry.gives?.length ? (
-        <Section title="提供的能力">
+        <Section title="包含内容">
           <Card>
             {entry.gives.map((g, i) => (
               <Row key={i} title={g.what} about={g.detail} />

@@ -22,6 +22,17 @@ Prakta 按清单生成，插件不写界面。
 `check` 是 `async def check(ctx) -> prakta_sdk.Check(ok, text, account)`，实际请求一次对方的接口，失败时
 `text` 写原因和处理方法；`SETUP.md` 写给 Bot 看：需要什么、在哪里获取、怎样算成功。
 
+对方支持在网页上确认登录（OAuth 设备授权一类）时，用 `accounts` 代替密钥，主人只需要打开网址并确认：
+
+```json
+"accounts": [{"name": "me", "title": "你的账号", "description": "用来做什么",
+              "check": "模块:me_check", "sign_in": "模块:me_sign_in"}]
+```
+
+`async def me_sign_in(ctx, show)` 调用 `show(网址, text="确认什么", seconds=600)`，等主人确认，返回
+`prakta_sdk.SignedIn(settings={…}, secrets={…})`，键名要在清单里声明过。没有登录时 `check` 返回
+`prakta_sdk.Check(False)`，不用写 `text`。
+
 ## 清单
 
 `.noeta-plugin/plugin.json`。`name` 必须等于文件夹名，`api` 是 2。函数写成 `"run": "模块:函数"`，
@@ -30,7 +41,7 @@ Prakta 按清单生成，插件不写界面。
 | 字段 | 写什么 |
 |---|---|
 | `title` `description` `icon` | 名称、一句话描述、图标名 |
-| `examples` `abilities` `limits` | 使用示例、提供的能力、限制，各写几条短句 |
+| `examples` `abilities` `limits` | 使用示例、功能、限制，原样显示在插件页。写启用后能做什么，每条都要属实；限制写会让人意外的事：用谁的账号、是否计费、看不到什么 |
 | `settings` | 设置：`key` `title` `type`，可选 `default` `required` `description`。`"scope": "bot"` 表示每个 Bot 单独设置，`"advanced": true` 收进高级设置 |
 | `secrets` | 密钥：`key`（全大写）`title` |
 | `views` | 视图：`name` `title` `places` `run`。`home` 首页，`page` 左侧栏的独立页面，`side` 对话右侧（`"needs": "branch"` 只在有分支时，`"chat"` 只在跟外人的聊天旁） |

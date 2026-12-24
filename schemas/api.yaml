@@ -5454,6 +5454,7 @@ components:
       - name
       - title
       - description
+      - action
       - ok
       - text
       - incomplete
@@ -5466,12 +5467,15 @@ components:
           type: string
         description:
           type: string
+        action:
+          type: string
+          description: What the button to sign in says.
         ok:
           type: boolean
           description: It is signed in and works.
         text:
           type: string
-          description: What is in the way, or worth knowing when it works.
+          description: What is in the way, or worth knowing when it works. Empty when nobody has signed in yet.
         incomplete:
           type: boolean
           description: It works, but signing in again gives it something it lacks, such as a permission.

@@ -3,14 +3,10 @@
   "title": "整理记忆",
   "icon": "mem",
   "version": "0.1.0",
-  "description": "每天整理各个 Bot 的记忆，并更新 USER.md",
+  "description": "每天整理各个 Bot 的记忆，并更新你的个人资料",
   "examples": ["现在整理一次记忆"],
-  "abilities": [
-    "从前一天的对话中提取你的偏好和习惯，写入 USER.md",
-    "为记忆分类，合并重复内容，删除过期内容",
-    "标记互相矛盾的记忆，由你选择"
-  ],
-  "limits": ["不读取群聊和他人的私聊", "跳过记忆没有变化的 Bot"],
+  "abilities": ["从前一天的对话中找出你的偏好和习惯，写入个人资料", "合并重复的记忆，删除过期的记忆", "记忆互相矛盾时，由你选择保留哪一条"],
+  "limits": ["不读取群聊和他人的私聊"],
   "enabled_by_default": true,
   "kind": "capability",
   "api": 2,

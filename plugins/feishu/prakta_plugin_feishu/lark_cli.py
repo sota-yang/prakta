@@ -19,6 +19,8 @@ log = logging.getLogger("prakta_plugin_feishu")
 Runner = Callable[[list[str], str], Awaitable[tuple[int, str, str]]]
 #: Open Platform codes for "too many requests".
 RATE_LIMIT_CODES = frozenset({99991400, 230020})
+#: Open Platform codes for a user's login that is no longer good.
+EXPIRED_CODES = frozenset({99991668, 99991677})
 #: Exit code of a program that is not there.
 NOT_FOUND = 127
 #: The bot's credentials; its skill passes it, the owner's own stays active.
@@ -27,6 +29,14 @@ BOT_PROFILE = "prakta-feishu"
 
 class RateLimited(FeishuError):
     """The platform asked us to slow down."""
+
+
+class SignedOut(FeishuError):
+    """The owner is not signed in; ``expired`` when they were."""
+
+    def __init__(self, code: int, msg: str, *, expired: bool) -> None:
+        super().__init__(code, msg)
+        self.expired = expired
 
 
 class OpenApi(Protocol):
@@ -67,6 +77,8 @@ async def run_command(argv: list[str], stdin: str) -> tuple[int, str, str]:
 
 
 def _error(code: int, msg: str, kind: str = "") -> FeishuError:
+    if code in EXPIRED_CODES or kind.startswith("authentication"):
+        return SignedOut(code, msg, expired="missing" not in kind)
     limited = code in RATE_LIMIT_CODES or code == 429 or "rate" in kind
     return (RateLimited if limited else FeishuError)(code, msg)
 

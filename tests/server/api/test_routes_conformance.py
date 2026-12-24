@@ -700,7 +700,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     # 带来的 and 装上以后要填 on the market detail come from the manifest.
     assert r.json()["gives"] == [
         {"what": "技能", "detail": "mp-history"},
-        {"what": "Secret", "detail": "令牌"},
+        {"what": "密钥", "detail": "令牌"},
     ]
     assert [n["label"] for n in r.json()["needs_after_install"]] == ["令牌"]
     r = await http.post(f"/api/market/entries/{entry_id}/install")

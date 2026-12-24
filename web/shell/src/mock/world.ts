@@ -15,6 +15,7 @@ import type {
   OutputDetail,
   Overview,
   Plugin,
+  PluginAccount,
   PluginCheck,
   PluginDetail,
   PluginSettings,
@@ -63,7 +64,9 @@ function load(): Recording {
 }
 
 /** Who the machine is signed in as, for the plugins that find that out. */
-const SIGNED_IN: Record<string, string> = { claude_code: "demo@example.com", codex: "demo@example.com", github_prs: "demo", feishu_own: "演示账号" };
+const SIGNED_IN: Record<string, string> = { claude_code: "demo@example.com", codex: "demo@example.com", github_prs: "demo", feishu: "演示账号" };
+/** The account that login is, for a plugin that has more than one. */
+const MACHINE_ACCOUNT = "me";
 
 const json = (body: unknown, status = 200) => HttpResponse.json(body as Row, { status });
 const refuse = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
@@ -100,6 +103,8 @@ export class MockWorld {
   /** How to take back a setup change, unless it was changed again since. */
   private readonly undos = new Map<string, () => boolean>();
   private made = 0;
+  private readonly signIns: Record<string, PluginAccount[]> = {};
+  private readonly looked = new Set<string>();
 
   constructor(opts: MockOptions = {}) {
     const { answers, files } = load();
@@ -221,6 +226,8 @@ export class MockWorld {
     }
     if (path === "/api/tasks") return json({ items: this.tasks(query), next_cursor: null });
     if (path === "/api/plugins/found") return json({ items: this.found() });
+    const accounts = /^\/api\/plugins\/([^/]+)\/accounts(?:\/([^/]+))?$/.exec(path);
+    if (accounts) return this.readAccounts(accounts[1]!, accounts[2]);
     if (path.startsWith("/api/setup/")) return json(this.answers[path] ?? { session_id: null, changes: [] });
     if (path === "/api/search") {
       const q = query.get("q") ?? "";
@@ -303,6 +310,8 @@ export class MockWorld {
         return json(this.lay(`/api/plugins/${id}`, { error: false, sub: null }));
       case "POST plugins/connect":
         return json(this.connect(id));
+      case "POST plugins/accounts":
+        return json(this.signIn(id, rest[0]!));
     }
     if (method === "DELETE") return this.remove(path);
     if ((method === "PUT" || method === "PATCH") && this.read(path, new URLSearchParams()).status === 200) {
@@ -331,6 +340,35 @@ export class MockWorld {
     const missing = this.missing(pluginId);
     const plugin = missing.length ? this.get<PluginDetail>(`/api/plugins/${pluginId}`) : this.lay<Plugin>(`/api/plugins/${pluginId}`, { enabled: true });
     return { plugin, ok: !missing.length, text: missing.length ? `未填写：${missing.join("、")}` : "可用", missing };
+  }
+
+  private accountsOf(pluginId: string): PluginAccount[] {
+    const { manifest } = this.get<PluginDetail>(`/api/plugins/${pluginId}`);
+    const declared = ((manifest as Row).accounts ?? []) as Array<{ name: string; title: string; description?: string; action?: string }>;
+    return (this.signIns[pluginId] ??= declared.map(({ name, title, description = "", action = "登录" }) => {
+      const account = (name === MACHINE_ACCOUNT && SIGNED_IN[pluginId]) || null;
+      return { name, title, description, action, ok: !!account, text: "", incomplete: false, account, sign_in: null };
+    }));
+  }
+
+  /** Whoever looks at one that waits finds it confirmed the second time. */
+  private readAccounts(pluginId: string, name?: string) {
+    const accounts = this.accountsOf(pluginId);
+    if (name === undefined) return json({ items: accounts });
+    const one = accounts.find((a) => a.name === name)!;
+    const asked = `${pluginId}/${name}`;
+    if (one.sign_in?.state === "waiting" && !this.looked.delete(asked)) this.looked.add(asked);
+    else if (one.sign_in?.state === "waiting") {
+      Object.assign(one, { ok: true, account: "Prakta", sign_in: { state: "done", url: null, text: "", expires_at: null } });
+      this.lay<Plugin>(`/api/plugins/${pluginId}`, { enabled: true });
+    }
+    return json(one);
+  }
+
+  private signIn(pluginId: string, name: string): PluginAccount {
+    const one = this.accountsOf(pluginId).find((a) => a.name === name)!;
+    one.sign_in = { state: "waiting", url: "https://example.com/confirm", text: "确认名称和权限", expires_at: Date.now() / 1000 + 600 };
+    return one;
   }
 
   private found(): PluginCheck[] {

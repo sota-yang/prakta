@@ -173,6 +173,12 @@
             "maxLength": 120,
             "description": "What this account is used for."
           },
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12,
+            "description": "What its button says while nobody is signed in; `登录` when left out."
+          },
           "check": {
             "$ref": "#/$defs/Target",
             "description": "`async def check(ctx) -> prakta_sdk.Check`: whether it is signed in, and as whom. It also runs while the plugin is off."

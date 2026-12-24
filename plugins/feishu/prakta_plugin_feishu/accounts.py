@@ -19,6 +19,7 @@ from .lark_cli import (
     LarkCliApi,
     OpenApi,
     Runner,
+    SignedOut,
     follow_command,
     run_command,
 )
@@ -43,7 +44,7 @@ async def bot_check(ctx: PluginContext, *, api: FeishuApi | None = None) -> Chec
     allowed."""
     app_id, app_secret = await _credentials(ctx)
     if not (app_id and app_secret):
-        return Check(False, "尚未创建")
+        return Check(False)
     api = api or LarkApi(app_id, app_secret, domain=str(ctx.settings.get("domain") or "feishu"))
     try:
         async with asyncio.timeout(SECONDS):
@@ -65,7 +66,7 @@ async def bot_check(ctx: PluginContext, *, api: FeishuApi | None = None) -> Chec
     if lacking:
         return Check(True, f"缺少权限：{'、'.join(lacking)}", name, incomplete=True)
     if not str(ctx.settings.get("owner_id") or "").strip():
-        return Check(True, "无法识别你的消息，请重新登录", name, incomplete=True)
+        return Check(True, "无法识别哪些消息是你发的", name, incomplete=True)
     return Check(True, "", name)
 
 
@@ -156,7 +157,7 @@ DOMAINS = "im,contact,docs,drive,wiki,sheets,base,slides,calendar,task,minutes,v
 SEND_AS_OWNER = "im:message.send_as_user"
 #: The lark-cli profile made when the owner has none of their own.
 OWN_PROFILE = "prakta-user"
-MISSING = "这台机器上没有安装 lark-cli（{command}），它是飞书官方的命令行工具"
+MISSING = "这台机器上没有安装飞书的命令行工具 {command}，可以让主 Bot 安装"
 _LINK = re.compile(r"https://\S+")
 
 
@@ -169,7 +170,7 @@ async def me_check(
     if api is None:
         profile = await _own_profile(ctx, run)
         if profile is None:
-            return Check(False, "尚未登录")
+            return Check(False)
         api = LarkCliApi(command=command, profile=profile, run=run)
     name = ""
     try:
@@ -180,10 +181,12 @@ async def me_check(
             lacks = ctx.settings.get("own_channel") and SEND_AS_OWNER not in await _scopes(ctx, run)
     except TimeoutError:
         return Check(False, "飞书没有响应，请检查网络", name)
+    except SignedOut as exc:
+        return Check(False, "登录已过期" if exc.expired else "")
     except FeishuError:
         if name:
             return Check(True, "缺少权限：读取消息", name, incomplete=True)
-        return Check(False, "尚未登录")
+        return Check(False, "无法连接飞书，请检查网络")
     if lacks:
         return Check(True, "缺少权限：以你的身份发送消息", name, incomplete=True)
     return Check(True, "", name)

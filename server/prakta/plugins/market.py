@@ -55,7 +55,7 @@ def capability_gives(
             out.append({"what": mf.LABELS.get(kind, kind), "detail": "、".join(names)})
     for _kind, fields, label in (
         ("settings", mf.setting_fields(manifest), "设置"),
-        ("secrets", mf.secret_fields(manifest), "Secret"),
+        ("secrets", mf.secret_fields(manifest), "密钥"),
     ):
         if fields:
             names = [str(f.get("title") or f.get("key") or "") for f in fields]
@@ -256,8 +256,8 @@ async def _entry(repo: Path, market_url: str, data: dict[str, Any], raw: dict[st
     if not manifest_read:
         entry["gives"].append(
             {
-                "what": "清单范围",
-                "detail": "Listing metadata only; the full manifest is checked after download",
+                "what": "其他",
+                "detail": "安装时再检查完整清单",
             }
         )
     entry["needs"] = [

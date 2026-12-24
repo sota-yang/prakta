@@ -41,12 +41,12 @@ test("a new instance takes an address and a key, turns on what the machine is si
   expect(page().getByRole("heading", { name: "完成设置" })).toHaveFocus();
   await choose(page().getByRole("button", { name: /^模型 example-large/ }), "example-code");
   // What acts as the owner in their chats is only turned on by hand.
-  expect(await page().findByRole("switch", { name: "启用 飞书本人号" })).toHaveAttribute("aria-checked", "false");
+  expect(await page().findByRole("switch", { name: "启用 飞书" })).toHaveAttribute("aria-checked", "false");
   await click(page().getByRole("switch", { name: "启用 Codex" }));
   await click(page().getByRole("button", { name: "完成" }));
   await waitFor(() => expect(window.location.hash).toBe("#/b/main"));
   expect(r.world.get<ModelsConfig>("/api/models")).toMatchObject({ default_model: "example-code", default_picked: true });
-  expect(["claude_code", "github_prs", "codex", "feishu_own"].map((id) => enabled(r.world, id))).toEqual([true, true, false, false]);
+  expect(["claude_code", "github_prs", "codex", "feishu"].map((id) => enabled(r.world, id))).toEqual([true, true, false, false]);
   expect(screen.getByRole("navigation", { name: "左栏" })).toBeInTheDocument();
 });
 

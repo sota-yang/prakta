@@ -9,6 +9,7 @@ export interface Manifest {
   examples?: string[];
   abilities?: string[];
   limits?: string[];
+  accounts?: Array<{ name: string; title: string; description?: string; action?: string }>;
   settings?: Array<Field & { scope?: "plugin" | "bot"; advanced?: boolean }>;
   secrets?: Array<{ key: string; title: string; description?: string; required?: boolean; advanced?: boolean }>;
   actions?: Array<{ name: string; title: string; by?: Array<"owner" | "bot">; ask?: boolean }>;
@@ -28,7 +29,7 @@ type ViewPlace = "home" | "page" | "side";
 
 export const PLACES: Record<ViewPlace, string> = { page: "左侧栏", home: "今天", side: "对话右侧" };
 
-const LISTS = ["settings", "secrets", "actions", "events", "views"] as const;
+const LISTS = ["accounts", "settings", "secrets", "actions", "events", "views"] as const;
 const BROUGHT = ["workers", "channels", "models", "skills", "openers"] as const;
 const FIELD_TYPES = ["string", "text", "number", "boolean", "choice", "time", "list", "bot", "project", "machine", "model", "chat"];
 
