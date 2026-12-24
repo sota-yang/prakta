@@ -123,8 +123,9 @@ through `seeded-skills.json`, never over an owner edit.
 
 Nobody is there to ask, so an engine that judges commands by their text refuses
 most of what only reads. Where the engine has a command sandbox (Codex, noeta
-from the version in `CONFINES`) the sandbox is what holds: any command runs, and
-only its temporary folder can be written. The others keep their plan mode.
+from the version in `CONFINES`) the sandbox is what holds: any command runs,
+writes only to its temporary folder and has no network. The others keep their
+plan mode.
 
 ## Trust boundaries
 

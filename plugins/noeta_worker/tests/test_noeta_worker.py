@@ -271,7 +271,13 @@ async def test_a_read_only_run_reads_with_any_command_and_writes_nothing(
     (repo / "a.py").write_text("x = 1\n")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     reads = ("git for-each-ref | awk '{print $1}'", "find . -name '*.py' -printf '%f\\n' | sort")
-    writes = ("echo hi > made.txt", 'python3 -c \'open("made.txt", "w")\'', "git config a.b c")
+    send = "import urllib.request as u; u.urlopen('http://127.0.0.1:9/', b'x', 3)"
+    writes = (
+        "echo hi > made.txt",
+        'python3 -c \'open("made.txt", "w")\'',
+        "git config a.b c",
+        f'python3 -c "{send}"',
+    )
     calls = [
         {"calls": [{"name": "Bash", "input": {"command": c, "description": "x"}}]}
         for c in (*reads, *writes)
@@ -281,7 +287,7 @@ async def test_a_read_only_run_reads_with_any_command_and_writes_nothing(
     events = await run_all(run)
     assert not any(isinstance(e, Asked) for e in events)
     ended = [e for e in events if isinstance(e, Tool) and e.phase == "end"]
-    assert [e.is_error for e in ended] == [False, False, True, True, True]
+    assert [e.is_error for e in ended] == [False, False, True, True, True, True]
     assert sorted(p.name for p in repo.iterdir()) == [".git", "a.py"]
 
 

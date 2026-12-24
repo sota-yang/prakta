@@ -57,7 +57,9 @@ similar product"):
    its temporary folder, in `default` mode instead of `plan`, as Codex's do.
    This needs a noeta that lets settings close the working folder (1.2.7); an
    older one keeps plan mode. Where a machine has no sandbox, what needs asking
-   is refused as before. Reading the web counts as reading.
+   is refused as before. Its commands have no network either: with the owner's
+   logins on the machine a request can merge or post. The engine's own web tools
+   read the web.
 6. **Running includes sub-agents**: a conversation is busy while an agent it
    started in the background is.
 7. **Both side columns can be dragged**, by mouse and by keyboard; the width is

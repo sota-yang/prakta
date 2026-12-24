@@ -6,8 +6,8 @@ worker drives it with the shared :class:`prakta_sdk.StreamJsonClient`
 (``dialect="noeta"``: queued mid-turn messages, 32-hex session ids). The
 permission mode is always explicit because noeta defaults to
 ``bypassPermissions``. A read-only run is never offered the file-editing tools,
-and its commands run in a sandbox that writes to their temporary directory only;
-a noeta too old for that runs them in ``plan`` mode.
+and its commands run in a sandbox without a network that writes to their temporary
+directory only; a noeta too old for that runs them in ``plan`` mode.
 
 It runs on the models connected to Prakta: each launch looks up where the
 picked one is reached and hands noeta its address, format and key in the
@@ -151,11 +151,13 @@ READ_ONLY_SANDBOX: Mapping[str, Any] = {
     "autoAllowBashIfSandboxed": True,
     "allowUnsandboxedCommands": False,
     "filesystem": {"denyWrite": ["."]},
-    "network": {"allowedDomains": ["*"]},
+    # With the owner's logins at hand (``gh``), a request can write as well as a file can.
+    "network": {"deniedDomains": ["*"]},
 }
 READ_ONLY_PROMPT = (
-    "In this session you only read and report. Commands can write to $TMPDIR and nowhere else, "
-    "and nobody is asked to allow more. Your last message is the report."
+    "In this session you only read and report. Commands can write to $TMPDIR and nowhere else and "
+    "have no network; WebFetch reads the web. Nobody is asked to allow more. Your last message is "
+    "the report."
 )
 
 
