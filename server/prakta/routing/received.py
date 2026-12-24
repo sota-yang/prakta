@@ -14,8 +14,8 @@ from prakta_sdk import Channel, InboundFile, InboundMessage
 
 log = logging.getLogger(__name__)
 
-#: For all files of one message. What is said next in its chat waits as long,
-#: as it may be about them.
+#: For all files of one message. The Bot hears what is said next in the chat
+#: only after them, as it may be about them.
 FETCH_TIMEOUT = 30.0
 #: Files kept of one conversation; the oldest go first, the chat still has them.
 KEPT = 200

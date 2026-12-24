@@ -464,14 +464,54 @@ async def test_a_stop_while_a_file_is_fetched_loses_no_message(
     asked = world.msg(
         "@bot read this", "s1", mentions_bot=True, files=(InboundFile("slow", "plan.pdf"),)
     )
-    coming = asyncio.create_task(world.routing.inbound(asked))
+    coming = [asyncio.create_task(world.routing.inbound(asked))]
     async with asyncio.timeout(5):
         while not channel.fetched:
             await asyncio.sleep(0.01)
-    coming.cancel()
-    await asyncio.gather(coming, return_exceptions=True)
+    # What comes meanwhile waits for it, and is kept as well.
+    for text, message_id in (("@bot by noon", "s2"), ("not for the Bot", "s3")):
+        msg = world.msg(text, message_id, mentions_bot=text.startswith("@bot"))
+        coming.append(asyncio.create_task(world.routing.inbound(msg)))
+        async with asyncio.timeout(5):
+            while len(await statuses(world)) < len(coming):
+                await asyncio.sleep(0.01)
+    assert await statuses(world) == ["delivering", "delivering", "buffered"]
+    for one in coming:
+        one.cancel()
+    await asyncio.gather(*coming, return_exceptions=True)
     assert world.noeta.sends == []
 
-    assert await world.routing.recover_inbound() == 1
-    [(_, told, *_)] = world.noeta.sends
-    assert "read this\n[plan.pdf could not be fetched]" in told
+    assert await world.routing.recover_inbound() == 2
+    first, second = (told for _, told, *_ in world.noeta.sends)
+    assert "read this\n[plan.pdf could not be fetched]" in first and "by noon" not in first
+    assert "by noon" in second
+    assert await statuses(world) == ["delivered", "delivered", "buffered"]
+
+
+async def test_what_nobody_asked_a_bot_wakes_none_after_a_stop(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _bind_group(world)
+    world.script("cs", reply("", ("hold", {})), reply("ok"))
+    await world.routing.inbound(world.msg("@bot go", "n1", mentions_bot=True))
+    await asyncio.wait_for(world.noeta.hold.entered.wait(), 10)
+
+    async def stopped(*_args: object, **_kw: object) -> None:
+        raise RuntimeError("stopped")
+
+    with monkeypatch.context() as stop:
+        stop.setattr(world.noeta, "send", stopped)
+        with pytest.raises(RuntimeError, match="stopped"):
+            await world.routing.inbound(world.msg("bob, lunch?", "n2"))
+    world.noeta.hold.release()
+    await world.settle()
+    sent = len(world.noeta.sends)
+    await world.routing.recover_inbound()
+    assert len(world.noeta.sends) == sent
+    assert await statuses(world) == ["delivered", "buffered"]
+
+
+async def statuses(world: World) -> list[str]:
+    async with world.routing.db.transaction() as conn:
+        rows = await conn.execute("SELECT status FROM prakta.routing_messages ORDER BY seq")
+        return [status for (status,) in await rows.fetchall()]

@@ -468,8 +468,11 @@ class Routing(Facade):
             await self._deliver_owner_dm(conv, msg, route, current)
         elif await self._mid_turn(conv):
             await self._deliver_injection(conv, msg, route, current)
-        else:
+        elif current["asked"]:
             await self._deliver_wake(conv, msg, route, current)
+        else:
+            async with self.db.transaction() as conn:
+                await store.mark_messages(conn, [current["seq"]], "buffered", None)
 
     def is_outsider(self, task: Any) -> bool:
         """Whether a task runs in an outsider conversation (a chat with
@@ -531,36 +534,33 @@ class Routing(Facade):
                 )
                 return False
             conv = await self._ensure_place(conn, route, msg)
+        asked = route.place_kind == "owner_dm" or route.wakes
+        channel = self._channels.get(msg.channel)
+        sender = channel and channel.sender
+        # Kept before anything is waited for: its channel does not send it again
+        # after a stop. One that calls a Bot is found by the recovery at a start,
+        # or by the channel's repeat.
+        async with self.db.transaction() as conn:
+            stored = await store.insert_message(
+                conn,
+                {
+                    "channel": msg.channel,
+                    "chat_id": msg.chat_id,
+                    "message_id": msg.message_id,
+                    "conversation_id": conv["id"],
+                    "sender_id": msg.sender_id,
+                    "sender_name": msg.sender_name,
+                    "is_owner": msg.is_owner,
+                    "text": before_files(msg, sender, route.text),
+                    "reply_to_id": msg.reply_to_id,
+                    "quoted_text": msg.quoted_text,
+                    "topic_id": msg.topic_id,
+                    "sent_at": msg.at,
+                    "status": "delivering" if asked else "buffered",
+                    "asked": asked,
+                },
+            )
         async with self._lock(conv["id"]):
-            async with self.db.transaction() as conn:
-                conv = await store.get_conversation(conn, conv["id"]) or conv
-            waking = route.place_kind == "owner_dm" or route.wakes
-            mid_turn = not waking and await self._mid_turn(conv)
-            channel = self._channels.get(msg.channel)
-            sender = channel and channel.sender
-            # A row that will be delivered commits as ``delivering`` in its first
-            # write: if the process dies right after intake, startup recovery or
-            # the provider's redelivery must still find it, not a buffered repeat.
-            async with self.db.transaction() as conn:
-                stored = await store.insert_message(
-                    conn,
-                    {
-                        "channel": msg.channel,
-                        "chat_id": msg.chat_id,
-                        "message_id": msg.message_id,
-                        "conversation_id": conv["id"],
-                        "sender_id": msg.sender_id,
-                        "sender_name": msg.sender_name,
-                        "is_owner": msg.is_owner,
-                        "text": before_files(msg, sender, route.text),
-                        "reply_to_id": msg.reply_to_id,
-                        "quoted_text": msg.quoted_text,
-                        "topic_id": msg.topic_id,
-                        "sent_at": msg.at,
-                        "status": "delivering" if waking or mid_turn else "buffered",
-                        "asked": waking,
-                    },
-                )
             if stored is None:
                 async with self.db.transaction() as conn:
                     first = await store.find_message(conn, msg.channel, msg.chat_id, msg.message_id)
@@ -568,15 +568,21 @@ class Routing(Facade):
                     await self._recover_stored_locked(first)
                 log.info("routing: repeated %s message %s dropped", msg.channel, msg.message_id)
                 return False
-            if msg.files:
-                text = await with_files(conv["id"], msg, sender, route.text)
-                # The turn it came into may have ended meanwhile.
-                mid_turn = not waking and await self._mid_turn(conv)
-                status = "delivering" if waking or mid_turn else "buffered"
-                async with self.db.transaction() as conn:
+            text = await with_files(conv["id"], msg, sender, route.text)
+            async with self.db.transaction() as conn:
+                conv = await store.get_conversation(conn, conv["id"]) or conv
+            mid_turn = not asked and await self._mid_turn(conv)
+            async with self.db.transaction() as conn:
+                now = await store.find_message(conn, msg.channel, msg.chat_id, msg.message_id)
+                # The recovery at a start, or a message that woke the Bot, was faster.
+                taken = now is None or now["status"] != stored["status"]
+                if not taken and (msg.files or mid_turn):
+                    status = "delivering" if asked or mid_turn else "buffered"
                     await store.set_message(conn, stored["seq"], text=text, status=status)
-                route, stored = replace(route, text=text), {**stored, "text": text}
-            if route.place_kind == "owner_dm":
+            route, stored = replace(route, text=text), {**stored, "text": text}
+            if taken:
+                log.info("routing: %s message %s went along", msg.channel, msg.message_id)
+            elif route.place_kind == "owner_dm":
                 await self._deliver_owner_dm(conv, msg, route, stored)
             elif route.wakes:
                 await self._deliver_wake(conv, msg, route, stored)
@@ -585,7 +591,7 @@ class Routing(Facade):
         if route.place_kind == "chat" and not msg.is_owner:
             for listener in self._chat_listeners:
                 listener(conv["id"], msg.sender_id)
-        return waking
+        return asked
 
     async def send(self, msg: OutboundMessage) -> str:
         """Send through the channel registered as ``msg.channel``; returns
@@ -1407,7 +1413,7 @@ class Routing(Facade):
     ) -> Delivery:
         async with self.db.transaction() as conn:
             waiting = [
-                r for r in await store.buffered(conn, conv["id"]) if r["seq"] != stored["seq"]
+                r for r in await store.buffered(conn, conv["id"]) if r["seq"] < stored["seq"]
             ]
         shown = waiting[-BACKGROUND_CAP:]
         dropped = waiting[: len(waiting) - len(shown)]
