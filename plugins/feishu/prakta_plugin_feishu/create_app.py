@@ -63,7 +63,7 @@ async def create(
         return 1
     app_id, user = str(app["client_id"]), app.get("user_info") or {}
     domain = "lark" if user.get("tenant_brand") == "lark" else "feishu"
-    command = [cli or os.environ.get("PRAKTA_CLI") or "prakta", "plugin", "set", "feishu"]
+    command = [cli or os.environ.get("PRAKTA_CLI") or "prakta", "plugin", "update", "feishu"]
     values = [f"domain={domain}"]
     if user.get("open_id"):
         values.append(f"owner_id={user['open_id']}")

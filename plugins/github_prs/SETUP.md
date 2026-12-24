@@ -1,7 +1,5 @@
 # 连接 GitHub
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 - Prakta 所在的机器上有 `gh` 命令，并且登录了主人的 GitHub 账号。插件直接用这个登录，不需要填 Token。
@@ -11,7 +9,7 @@
 
 ```sh
 gh auth status
-$P plugin connect github_prs
+prakta plugin enable github_prs
 ```
 
 已登录就能连接成功，接着设置仓库，不要再问登录的事。
@@ -45,7 +43,7 @@ https://github.com/settings/tokens 创建 classic Token，勾选 `repo`、`read:
 ```sh
 gh repo list --limit 10 --json nameWithOwner --jq '.[].nameWithOwner'
 gh search prs --involves=@me --limit 30 --json repository --jq '[.[].repository.nameWithOwner]|unique|.[]'
-$P plugin set github_prs repos=owner/a,owner/b
+prakta plugin update github_prs repos=owner/a,owner/b
 ```
 
 其他设置有默认值：`merge_method`（`merge`、`squash`、`rebase`，看仓库的合并记录决定），`include_comments`（是否报告
@@ -53,9 +51,9 @@ $P plugin set github_prs repos=owner/a,owner/b
 
 ## 怎样算成功
 
-`$P plugin connect github_prs` 返回成功和账号名。想让某个 Bot 在 PR 变化时自动处理，用
-`$P schedule events` 看事件名，再 `$P schedule create --agent <Bot> --event github_prs.checks_failed --message "…"`。
-合并 PR 默认需要主人确认；要改就用 `$P plugin allow github_prs --bot <Bot> --action merge=ask`。
+`prakta plugin enable github_prs` 返回成功和账号名。想让某个 Bot 在 PR 变化时自动处理，用
+`prakta automation events` 看事件名，再 `prakta automation create --bot <Bot> --event github_prs.checks_failed --message "…"`。
+合并 PR 默认需要主人确认；要改就用 `prakta plugin allow github_prs --bot <Bot> --action merge=ask`。
 
 ## 常见问题
 

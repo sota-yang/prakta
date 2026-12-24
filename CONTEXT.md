@@ -29,13 +29,13 @@ closes it.
 ## Workspace operations
 
 Commit, PR, merge, delete, rename and status are `Projects` operations behind
-`/api/projects/{p}/branches/{b}/…` and `prakta workspace …` (`worker merge` is
-an alias). The display title lives in `prakta.workspace_titles` and goes with the
-branch row; the git branch name never changes. On a GitHub project, merge goes
-through an open PR (recorded, found or created), so protection and required
-checks apply; a refusal is `merge_refused` (409) and removes nothing. Every
-delete/merge path shares the busy-worker guard, with no force. Diff-review
-comments go to one chosen run as a single message; there is no review store.
+`/api/projects/{p}/branches/{b}/…`. The display title lives in
+`prakta.workspace_titles` and goes with the branch row; the git branch name
+never changes. On a GitHub project, merge goes through an open PR (recorded,
+found or created), so protection and required checks apply; a refusal is
+`merge_refused` (409) and removes nothing. Every delete/merge path shares the
+busy-worker guard, with no force. Diff-review comments go to one chosen run as
+a single message; there is no review store.
 
 Changed-file and line counts sit on the branch row; the workers block refreshes
 them while a run works and when it ends.
@@ -62,7 +62,7 @@ compares it when the turn ends. The difference is a change with before and
 after, and undo writes `before` back where nothing changed since. So no command
 reports what it did, and a new field to show or undo goes into
 `server/prakta/setup/subjects.py`. Values of secrets are never part of a state.
-A plugin is turned on by `connect`, which first runs its own check.
+A plugin is turned on by `POST …/connect`, which first runs its own check.
 
 ## Models come from plugins, strengths are five
 
@@ -88,24 +88,24 @@ UI words: 指令 = `SOUL.md`, 个人资料 = `USER.md`, 执行过程 = trace, �
 
 ## Outputs are handed over, not found
 
-A file counts as the result of a task once `prakta output add` hands it over;
+A file counts as the result of a task once the Bot hands it over;
 each change is a new version and comments go to the Bot as one message. A page
 is served from a signed path under `/files/` with a `sandbox` policy in the
 response itself, so it cannot use the shell's session even when opened on its
 own. An opener plugin for a file's extension goes before the built-in viewers.
 `changes-<worker session>` is computed from its branch and never stored.
 
-## Agent control plane is the CLI
+## One table of commands
 
-Coding agents drive tasks, outputs, workers, projects, schedules and plugins via
-`prakta` verbs and the seed skills. A Bot in a chat with others has no command
-line and gets tools instead. `worker answer` resolves
-blocking asks; `tell` steers/continues; `wait`/`collect` return terminal state
-and the full result while `read` pages events. Shell commands inherit
-`PRAKTA_CONVERSATION_ID` (or `--conversation`) for hand-back; it is metadata,
-not authorization. `WorkersExtension` survives only as the canned demo adapter.
-The outsider bwrap sandbox is net-isolated and secret-denied and cannot run the
-CLI. Seed skills refresh through `seeded-skills.json`, never over an owner edit.
+What can be done by command is declared once, in `server/prakta/commands/`; the
+`prakta` command line, its help and the Bots' tools are made from it. A noun is
+the word the shell uses. A Bot has tools for what it does every day (`tools.py`
+there says in which conversations) and the command line for the rest; both use
+the HTTP API with the owner's token. With others present it has neither:
+`ask_for_task` asks the owner. `PRAKTA_CONVERSATION_ID` in a shell says where
+results go and authorizes nothing. Skills, prompts and guides say how to judge
+and leave the syntax to the help; `tests/server/commands` checks what they name.
+Seed skills refresh through `seeded-skills.json`, never over an owner edit.
 
 ## Trust boundaries
 

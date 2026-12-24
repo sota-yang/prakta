@@ -5,7 +5,7 @@ It does two jobs inside each routing conversation's task:
 * outbound (Decision 28): it learns what woke each turn from the delivery
   that opened it, sends what the agent says in a chat-woken turn back to the
   chat, and returns a "tell agent" turn's answer to the asking conversation;
-* agent tools: tell another agent, post to this chat, change a binding.
+* tools: tell another Bot, post to the chat this conversation belongs to.
 
 What woke the current turn is recorded in the task's own log (``turn``
 records), so tools and redelivery after a crash read the same answer.
@@ -13,7 +13,6 @@ records), so tools and redelivery after a crash read the same answer.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -34,6 +33,9 @@ EXTENSION_NAME = "prakta_routing"
 CONVERSATION_KEY = "prakta_conversation"
 #: And the kind of place it is (``owner_dm``, ``task``, …).
 PLACE_KEY = "prakta_place"
+#: Kinds of place that belong to a chat outside: a group or a DM with someone,
+#: and the owner's own when they write from one.
+WITH_CHAT = ("chat", "owner_dm")
 
 
 def current_turn(state: Any) -> dict[str, Any]:
@@ -49,7 +51,8 @@ class RoutingExtension(OutboundChannelExtension):
 
     def __init__(self, routing: Routing) -> None:
         self._routing = routing
-        self._tools = (_TellAgent(routing), _PostToChat(routing), _ChangeBinding(routing))
+        self._tell = _TellBot(routing)
+        self._post = _PostToChat(routing)
 
     # -- state ------------------------------------------------------------
 
@@ -73,7 +76,10 @@ class RoutingExtension(OutboundChannelExtension):
     # -- tools ------------------------------------------------------------
 
     def tools(self, view: TaskView) -> list[Any]:
-        return list(self._tools) if view.state.config.get(CONVERSATION_KEY) else []
+        if not view.state.config.get(CONVERSATION_KEY):
+            return []
+        has_chat = view.state.config.get(PLACE_KEY) in WITH_CHAT
+        return [self._tell, self._post] if has_chat else [self._tell]
 
     # -- events -----------------------------------------------------------
 
@@ -210,20 +216,19 @@ class _RoutingTool:
         return current_turn(ctx.state.get(EXTENSION_NAME))
 
 
-class _TellAgent(_RoutingTool):
-    name = "tell_agent"
+class _TellBot(_RoutingTool):
+    name = "tell_bot"
     description = (
-        "Send a message to another agent. It goes into your conversation with that agent; its "
-        "answer comes back to this conversation later as a new message (it is not posted to any "
-        "chat: use post_to_chat to pass it on)."
+        "Say something to another Bot, or ask it. It goes into your conversation with that Bot; "
+        "its answer comes back here later as a new message, which nobody else sees."
     )
     input_schema: ClassVar[dict[str, Any]] = {
         "type": "object",
         "properties": {
-            "agent": {"type": "string", "description": "The other agent's id."},
+            "bot": {"type": "string", "description": "The other Bot's id."},
             "message": {"type": "string", "description": "What to tell it."},
         },
-        "required": ["agent", "message"],
+        "required": ["bot", "message"],
     }
 
     async def run(self, input: dict[str, Any], ctx: ToolContext) -> ToolOutput:
@@ -231,7 +236,7 @@ class _TellAgent(_RoutingTool):
         hop = (int(turn.get("hop") or 0) if turn.get("kind") == "agent_message" else 0) + 1
         if hop > MAX_AGENT_HOPS:
             return text_output(
-                f"Not sent: this exchange between agents already took {hop - 1} hops "
+                f"Not sent: this exchange between Bots already took {hop - 1} hops "
                 f"(limit {MAX_AGENT_HOPS}). Answer with what you have.",
                 is_error=True,
             )
@@ -239,14 +244,14 @@ class _TellAgent(_RoutingTool):
             conversation = await self._routing._conversation_of_task(ctx.task_id)
             await self._routing.agent_message(
                 from_conversation=conversation["id"],
-                to_agent=str(input["agent"]),
+                to_agent=str(input["bot"]),
                 text=str(input["message"]),
                 hop=hop,
                 outsider=self._routing.is_outsider(ctx),
             )
         except (KeyError, LookupError, ValueError) as exc:
             return text_output(f"Not sent: {exc}", is_error=True)
-        return text_output(f"Sent to {input['agent']}; its answer will arrive here as a message.")
+        return text_output(f"Sent to {input['bot']}; its answer will arrive here as a message.")
 
 
 class _PostToChat(_RoutingTool):
@@ -254,7 +259,7 @@ class _PostToChat(_RoutingTool):
     description = (
         "Post a message into the outside chat this conversation belongs to. Replies in a turn "
         "started by a chat message are sent there by themselves; use this in other turns (a "
-        "worker's report, another agent's answer) or for an extra message. reply_to is a "
+        "Worker's report, another Bot's answer) or for an extra message. reply_to is a "
         "message_id from the chat; mention lists sender ids to @mention."
     )
     input_schema: ClassVar[dict[str, Any]] = {
@@ -284,43 +289,3 @@ class _PostToChat(_RoutingTool):
         except (KeyError, LookupError, ValueError) as exc:
             return text_output(f"Not posted: {exc}", is_error=True)
         return text_output(f"Posted (message_id {message_id or 'unknown'}).")
-
-
-class _ChangeBinding(_RoutingTool):
-    name = "change_binding"
-    description = (
-        "Change which agent answers a chat and how: wake mode 'at' (only @-mentions or replies "
-        "wake the agent) or 'all' (every message), the owner's note for the chat, or turn the "
-        "binding off or remove it. Name the binding by binding_id or by channel + chat_id "
-        "(created if it does not exist); with neither, this conversation's binding. Only on "
-        "your owner's request."
-    )
-    input_schema: ClassVar[dict[str, Any]] = {
-        "type": "object",
-        "properties": {
-            "binding_id": {"type": "string"},
-            "channel": {"type": "string"},
-            "chat_id": {"type": "string"},
-            "chat_title": {"type": "string"},
-            "agent": {"type": "string", "description": "The agent id that should answer."},
-            "wake_mode": {"enum": ["at", "all"]},
-            "note": {"type": "string", "description": "The owner's note for the chat."},
-            "enabled": {"type": "boolean"},
-            "remove": {"type": "boolean"},
-        },
-    }
-
-    async def run(self, input: dict[str, Any], ctx: ToolContext) -> ToolOutput:
-        try:
-            conversation = await self._routing._conversation_of_task(ctx.task_id)
-            if self._routing.is_outsider(ctx):
-                return text_output(
-                    "Not changed: bindings change only in your owner's own conversations, and "
-                    "this one carries other people's words. Ask your owner to change it from the "
-                    "web or their DM with you.",
-                    is_error=True,
-                )
-            result = await self._routing._change_binding(conversation, input)
-        except (KeyError, LookupError, ValueError) as exc:
-            return text_output(f"Not changed: {exc}", is_error=True)
-        return text_output(json.dumps(result, ensure_ascii=False))

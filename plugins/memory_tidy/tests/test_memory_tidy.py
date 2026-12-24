@@ -68,7 +68,7 @@ async def test_what_the_prompts_rely_on() -> None:
     # The job's conversation sees nothing else: the prompt has the Bot read the
     # day's conversations through the command the built-in skill teaches.
     assert "USER.md" in DAY and "prakta-conversations" in DAY
-    assert '"${PRAKTA_CLI:-prakta}" conversations list --since 1d' in DAY
+    assert "prakta conversation list --since 1d" in DAY
     # The fields the memory page reads.
     assert "`folder`" in MEMORIES and "`contradicts: <" in MEMORIES
 

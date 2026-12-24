@@ -1,7 +1,5 @@
 # 连接 Claude Code
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 - 运行 Worker 的机器上有 `claude` 命令。
@@ -13,7 +11,7 @@
 ```sh
 claude --version                 # 没有就装：npm install -g @anthropic-ai/claude-code@latest
 claude auth status --json        # 看 loggedIn 和 authMethod
-$P plugin connect claude_code
+prakta plugin enable claude_code
 ```
 
 `loggedIn` 是 `true`，连接就会成功，到此结束，不要再问主人。在 Claude Code 自己的会话里查时，先去掉继承
@@ -51,7 +49,7 @@ Key 在 https://platform.claude.com/settings/keys 创建。
 
 ## 怎样算成功
 
-`$P plugin connect claude_code` 返回成功，`$P plugin show claude_code` 里能看到版本和模型列表。
+`prakta plugin enable claude_code` 返回成功，`prakta plugin show claude_code` 里能看到版本和模型列表。
 
 ## 常见问题
 

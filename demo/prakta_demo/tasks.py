@@ -37,7 +37,7 @@ def _queue(seed: Seed, task: dict[str, Any]) -> None:
             "title": str(session["title"]),
             "prompt": str(session["events"][0]["text"]),
         }
-        MODEL.call("WorkerStart", start, str(task.get("start_say") or ""), agent=agent)
+        MODEL.call("start_worker", start, str(task.get("start_say") or ""), agent=agent)
     MODEL.say(str(task["say"]), agent=agent)
     if ask := task.get("ask"):
         # Asked in the turn the Worker's report wakes.

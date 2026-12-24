@@ -1,6 +1,6 @@
 # 连接 Telegram 本人号
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`，`$B` 是它所在的目录：`B=$(dirname "$(readlink -f "$(command -v "$P")")")`。
+`$B` 是 `prakta` 所在的目录：`B=$(dirname "$(readlink -f "$(command -v prakta)")")`。
 
 ## 需要什么
 
@@ -14,9 +14,9 @@
 ## 先自己查
 
 ```sh
-$P plugin show telegram_own
+prakta plugin show telegram_own
 ls "${PRAKTA_DATA_DIR:-$HOME/.prakta/data}/plugin-data/telegram_own/account.session"    # 有就登录过
-$P plugin connect telegram_own
+prakta plugin enable telegram_own
 ```
 
 ## 请主人申请 API
@@ -34,17 +34,17 @@ $P plugin connect telegram_own
 
 ```sh
 d=/tmp/prakta-telegram-login; mkdir -m 700 $d && mkfifo $d/in; (sleep 900 > $d/in &)
-nohup $P plugin run telegram_own -- "$B/prakta-telegram-login" < $d/in > $d/out 2>&1 &
+nohup prakta plugin run telegram_own -- "$B/prakta-telegram-login" < $d/in > $d/out 2>&1 &
 printf '%s\n' '+86…' > $d/in; sleep 5; cat $d/out     # 要求输入 code 时，验证码已发到主人的 Telegram
 printf '%s\n' '<验证码>' > $d/in; sleep 5; cat $d/out   # 提示密码错误时，请主人重新填 TELEGRAM_PASSWORD，再登录一次
 ```
 
-出现 `Session saved to …` 就完成了：删掉这个目录，再运行 `$P plugin set telegram_own --clear TELEGRAM_PASSWORD`。
+出现 `Session saved to …` 就完成了：删掉这个目录，再运行 `prakta plugin update telegram_own --clear TELEGRAM_PASSWORD`。
 验证码几分钟内有效，拿到就立刻写入。请主人把验证码发在 Prakta 里，不要发在 Telegram 的聊天里，那样会立即失效。
 
 ## 怎样算成功
 
-`$P plugin connect telegram_own` 返回成功和 `@用户名`。用法告诉主人：在任意聊天里写 `/ai` 加要求来叫 Bot。
+`prakta plugin enable telegram_own` 返回成功和 `@用户名`。用法告诉主人：在任意聊天里写 `/ai` 加要求来叫 Bot。
 
 ## 常见问题
 

@@ -9,6 +9,7 @@ route is exercised through the ASGI app with an authenticated cookie.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import subprocess
@@ -21,6 +22,7 @@ import httpx
 import psycopg
 import pytest
 import pytest_asyncio
+import uvicorn
 from noeta.testing import ScriptedProvider, reply
 
 import prakta_sdk
@@ -29,6 +31,7 @@ from prakta.config import Config
 from prakta_sdk import CheckResult, ModelInfo, Run, Worker
 from prakta_sdk.events import Said
 from tests import scripted_models
+from tests.server.machines.harness import free_port
 
 
 class ScriptedRun(Run):
@@ -203,6 +206,29 @@ def git(repo: Path, *args: str) -> str:
     return done.stdout
 
 
+@contextlib.asynccontextmanager
+async def served(container: Any) -> AsyncIterator[str]:
+    """The app on a port of its own, for what must come over the network."""
+    port = free_port()
+    app = container.api.create_app()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    serving = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        await serving
+
+
+class Sender:
+    """A channel that takes everything."""
+
+    async def send(self, msg: Any) -> str:
+        return "out-1"
+
+
 @pytest_asyncio.fixture
 async def world(
     database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -290,6 +316,7 @@ async def world(
     await container.api.start()
 
     app = container.api.create_app()
+    container.commands.serve(app, container.auth.token)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://prakta") as http:
         login = await http.post("/api/auth/login", json={"token": token})

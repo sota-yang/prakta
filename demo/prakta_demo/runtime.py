@@ -14,14 +14,13 @@ import json
 import shlex
 from collections import deque
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, ClassVar
 
-from noeta import Extension, ToolOutput
+from noeta import Extension, TaskView, ToolContext, ToolOutput, text_output
 from noeta.core.types import Text
 
 import prakta_sdk
 from prakta.app import Container
-from prakta.workers.extension import WorkersExtension
 from prakta_demo.demo_worker import DemoWorker, demo_workers
 from prakta_demo.replay import MODEL
 from prakta_demo.setup import demo_models
@@ -80,6 +79,44 @@ class ReplayTools(Extension):
         return ToolOutput(content=[Text(text=recorded or "(no output)")])
 
 
+class StartsWorkers(Extension):
+    """The world's Bots start Workers right in their chats, as Prakta once
+    let them; there ``start_worker`` is not offered, so they get this."""
+
+    name = "demo_workers"
+
+    def __init__(self, container: Container) -> None:
+        self._tool = StartWorker(container)
+
+    def tools(self, view: TaskView) -> list[Any]:
+        return [self._tool]
+
+
+class StartWorker:
+    name = "demo_start_worker"
+    description = "Start a Worker from a chat of the demo world."
+    input_schema: ClassVar[dict[str, Any]] = {"type": "object"}
+    read_only = False
+    clearable = False
+
+    def __init__(self, container: Container) -> None:
+        self._container = container
+
+    async def run(self, input: dict[str, Any], ctx: ToolContext) -> ToolOutput:
+        conversation = await self._container.routing.conversation(ctx.task_id)
+        started_by = {
+            "kind": "agent",
+            "id": conversation["agent_id"],
+            "task_id": ctx.task_id,
+            "call_id": ctx.call_id,
+            "text": str(input["prompt"]),
+        }
+        session_id = await self._container.workers.start(
+            **input, started_by=started_by, conversation_id=conversation["id"]
+        )
+        return text_output(f"started {session_id}")
+
+
 class ReplayEnv:
     """Runs a replayed shell command as ``printf`` of its world output, so a
     world command (``lark-cli im +send …``) never reaches a real CLI."""
@@ -126,11 +163,7 @@ def prepare(container: Container, *, hold_ends: bool = False) -> dict[str, DemoW
     """Wire the demo into a container that has not started yet; returns the
     replaying workers by world worker id."""
     container.models.add_source(demo_models(load()))
-    # The canned demo narrative is recorded as WorkerStart tool calls; the
-    # production agent drives workers through the `prakta` CLI instead and
-    # does not register this extension. The demo replay still needs the real
-    # tool handler so its scripted starts reach the demo worker engines.
-    container.noeta_host.register_extension(lambda: WorkersExtension(container.workers))
+    container.noeta_host.register_extension(lambda: StartsWorkers(container))
     container.noeta_host.register_extension(lambda: ReplayTools(STEPS))
     container.noeta_host.wrap_exec_env(lambda _state, env: ReplayEnv(env, STEPS))
     workers = demo_workers(hold_ends=hold_ends)

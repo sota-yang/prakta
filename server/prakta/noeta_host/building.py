@@ -330,11 +330,23 @@ class SwitchedOff(Extension):
         self.continue_state = base.continue_state
 
 
-class PluginGate(Extension):
-    """Loaded into every agent: a sub-agent type is shared by all Bots, so
-    the tools of plugins its Bot does not use are withheld from it task by
-    task."""
+#: noeta's tools that work around Prakta: a worktree it does not know, and
+#: messages into any other conversation of this server.
+NOT_FOR_BOTS = {
+    name: "Not in Prakta: changing code is a Worker's job, on a branch of its own."
+    for name in ("EnterWorktree", "ExitWorktree")
+} | {
+    name: "Not in Prakta: a sub-agent ends with its result; start another one."
+    for name in ("SendMessage", "ListAgents")
+}
 
+
+class ToolGate(Extension):
+    """Loaded into every agent. Withholds what no Bot is to use, and task by
+    task the tools of plugins its Bot does not use: a sub-agent type is shared
+    by all Bots."""
+
+    #: As in the conversations that already ran with it.
     name = "prakta_plugin_gate"
 
     def __init__(self, extensions: Sequence[tuple[str, Extension]], reach: Reach) -> None:
@@ -343,13 +355,13 @@ class PluginGate(Extension):
 
     def tool_changes(self, view: TaskView, offered: Sequence[Any]) -> ToolChanges | None:
         bot_id = agent_of(view.state)
-        withheld = {
+        withheld = NOT_FOR_BOTS | {
             tool.name: f"The {plugin} plugin is switched off for this Bot."
             for plugin, ext in self._extensions
             if not self._reach.uses(bot_id, plugin)
             for tool in ext.tools(view)
         }
-        return ToolChanges(withhold=withheld) if withheld else None
+        return ToolChanges(withhold=withheld)
 
 
 def _within_reach(

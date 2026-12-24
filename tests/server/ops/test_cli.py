@@ -6,7 +6,7 @@ import pytest
 from starlette.requests import Request
 
 from prakta.api import ApiError, server_url_from_request
-from prakta.cli import build_parser
+from prakta.server_cli import build_parser
 
 
 def test_restore_defaults_to_a_confirmation_gate() -> None:

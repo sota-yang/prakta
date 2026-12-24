@@ -3,14 +3,12 @@ a real server."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-from tests.server.api.test_control_cli_http import _run_cli, _serve
+from tests.server.api.conftest import served
 from tests.spec.contract import assert_matches
 
 pytestmark = pytest.mark.asyncio
@@ -64,9 +62,7 @@ async def test_an_output_over_the_api(world: dict[str, Any]) -> None:
     assert (await http.get(output)).status_code == 404
 
 
-async def test_a_page_is_served_apart_from_the_shell(
-    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_page_is_served_apart_from_the_shell(world: dict[str, Any]) -> None:
     container = world["container"]
     await container.routing.owner_dm("main")
     made = await world["http"].post(
@@ -74,81 +70,22 @@ async def test_a_page_is_served_apart_from_the_shell(
     )
     detail = (await world["http"].get(f"/api/outputs/{made.json()['id']}")).json()
     url = detail["versions"][0]["url"]
-    server, serving = await _serve(container, monkeypatch)
-    try:
-        base = f"http://127.0.0.1:{server.config.port}"
-        async with httpx.AsyncClient(base_url=base, trust_env=False) as stranger:
-            page = await stranger.get(url)
-            assert (page.status_code, page.content) == (200, b"<h1>hi</h1>")
-            assert page.headers["content-type"].startswith("text/html")
-            policy = page.headers["content-security-policy"]
-            assert policy.startswith("sandbox ") and "allow-same-origin" not in policy
-            assert "frame-ancestors 'self'" in policy
-            assert page.headers["x-frame-options"] == "SAMEORIGIN"
-            assert page.headers["referrer-policy"] == "no-referrer"
-            assert "set-cookie" not in page.headers
-            commented = await stranger.get(url, params={"comment": ""})
-            assert commented.text.startswith("<h1>hi</h1>") and "postMessage" in commented.text
-            assert commented.headers["content-security-policy"] == policy
-            assert (await stranger.get(url.replace("a.html", "b.html"))).status_code == 404
-            assert (await stranger.get(url.replace("/files/", "/files/1", 1))).status_code == 404
-            assert (await stranger.get(f"/api/outputs/{detail['id']}")).status_code == 401
-    finally:
-        server.should_exit = True
-        await serving
-
-
-async def test_output_verbs(
-    world: dict[str, Any],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-) -> None:
-    container = world["container"]
-    await container.routing.owner_dm("main")
-    monkeypatch.setenv("PRAKTA_CONVERSATION_ID", "dm-main")
-    site = tmp_path / "site"
-    (site / "img").mkdir(parents=True)
-    (site / "index.html").write_text("<img src=img/a.png>")
-    (site / "img" / "a.png").write_bytes(b"png")
-    note = tmp_path / "note.md"
-    note.write_text("one")
-    server, serving = await _serve(container, monkeypatch)
-    try:
-        code, out, err = await _run_cli(
-            capsys, "output", "add", str(note), "--title", "Note", "--json"
-        )
-        assert code == 0, err
-        output_id = json.loads(out)["id"]
-        note.write_text("two")
-        code, out, err = await _run_cli(capsys, "output", "add", str(note), "--replaces", output_id)
-        assert code == 0 and f"{output_id}  v2" in out, err
-        code, out, err = await _run_cli(capsys, "output", "add", str(site))
-        assert code == 0 and "page" in out, err
-        page_id = out.split()[2]
-
-        code, out, err = await _run_cli(capsys, "output", "list")
-        assert code == 0 and [page_id, output_id] == [x.split()[0] for x in out.splitlines()], err
-        code, out, err = await _run_cli(capsys, "output", "show", output_id)
-        assert code == 0 and "Note" in out and "agent main" in out, err
-        saved = tmp_path / "saved"
-        code, out, err = await _run_cli(
-            capsys, "output", "get", output_id, str(saved), "--version", "1"
-        )
-        assert code == 0 and (saved / "note.md").read_text() == "one", err
-        code, out, err = await _run_cli(capsys, "output", "get", page_id, str(saved / "site"))
-        assert code == 0 and (saved / "site" / "img" / "a.png").read_bytes() == b"png", err
-
-        for wrong in (
-            ("add", str(tmp_path / "none.md")),
-            ("add", str(tmp_path / "saved")),
-            ("get", output_id, str(saved), "--version", "9"),
-        ):
-            code, _, err = await _run_cli(capsys, "output", *wrong)
-            assert code == 1 and err.startswith("prakta: "), wrong
-        monkeypatch.delenv("PRAKTA_CONVERSATION_ID")
-        code, _, err = await _run_cli(capsys, "output", "list")
-        assert code == 1 and "--conversation" in err
-    finally:
-        server.should_exit = True
-        await serving
+    async with (
+        served(container) as base,
+        httpx.AsyncClient(base_url=base, trust_env=False) as stranger,
+    ):
+        page = await stranger.get(url)
+        assert (page.status_code, page.content) == (200, b"<h1>hi</h1>")
+        assert page.headers["content-type"].startswith("text/html")
+        policy = page.headers["content-security-policy"]
+        assert policy.startswith("sandbox ") and "allow-same-origin" not in policy
+        assert "frame-ancestors 'self'" in policy
+        assert page.headers["x-frame-options"] == "SAMEORIGIN"
+        assert page.headers["referrer-policy"] == "no-referrer"
+        assert "set-cookie" not in page.headers
+        commented = await stranger.get(url, params={"comment": ""})
+        assert commented.text.startswith("<h1>hi</h1>") and "postMessage" in commented.text
+        assert commented.headers["content-security-policy"] == policy
+        assert (await stranger.get(url.replace("a.html", "b.html"))).status_code == 404
+        assert (await stranger.get(url.replace("/files/", "/files/1", 1))).status_code == 404
+        assert (await stranger.get(f"/api/outputs/{detail['id']}")).status_code == 401

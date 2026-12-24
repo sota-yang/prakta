@@ -1,7 +1,5 @@
 # 连接模型中转站
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 - `address`：中转站或模型厂商的 Base URL，如 `https://relay.example.com/v1`。
@@ -12,15 +10,15 @@
 ## 先自己查
 
 ```sh
-$P plugin show model_relay
+prakta plugin show model_relay
 env | grep -oE '^(OPENAI|ANTHROPIC)_[A-Z_]*(URL|KEY|TOKEN)='     # 只看变量名，不显示值
 ```
 
 已经填好就直接连接。环境变量里有现成的地址和 Key 时，告诉主人并直接用，不要把值显示出来：
 
 ```sh
-$P plugin set model_relay address="$OPENAI_BASE_URL"
-printf %s "$OPENAI_API_KEY" | $P plugin set model_relay --secret API_KEY
+prakta plugin update model_relay address="$OPENAI_BASE_URL"
+printf %s "$OPENAI_API_KEY" | prakta plugin update model_relay --secret API_KEY
 ```
 
 ## 问主人
@@ -45,7 +43,7 @@ printf %s "$OPENAI_API_KEY" | $P plugin set model_relay --secret API_KEY
 
 ## 怎样算成功
 
-`$P plugin connect model_relay` 返回成功和可用模型的数量。Bot 和 noeta 之后都能选这些模型；默认模型在
+`prakta plugin enable model_relay` 返回成功和可用模型的数量。Bot 和 noeta 之后都能选这些模型；默认模型在
 设置 → 模型 里选。模型列表每小时更新一次。
 
 ## 常见问题

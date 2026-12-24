@@ -1688,38 +1688,3 @@ class Routing(Facade):
                 speaker={"kind": "agent", "id": source["agent_id"]},
                 hop=hop,
             )
-
-    async def _change_binding(self, conv: store.Row, args: dict[str, Any]) -> dict[str, Any]:
-        """For the change-binding tool."""
-        changes: dict[str, Any] = {}
-        for key, column in (
-            ("agent", "agent_id"),
-            ("wake_mode", "wake_mode"),
-            ("note", "group_note"),
-            ("enabled", "enabled"),
-            ("chat_title", "chat_title"),
-        ):
-            if args.get(key) is not None:
-                changes[column] = args[key]
-        binding_id = args.get("binding_id")
-        if not binding_id and args.get("channel") and args.get("chat_id"):
-            found = await self._find_binding(str(args["channel"]), str(args["chat_id"]), "group")
-            if found is None:
-                if args.get("remove"):
-                    raise LookupError("no such binding")
-                return await self.create_binding(
-                    {
-                        "channel": args["channel"],
-                        "chat_id": args["chat_id"],
-                        "agent_id": changes.get("agent_id") or conv["agent_id"],
-                        **{k: v for k, v in changes.items() if k != "agent_id"},
-                    }
-                )
-            binding_id = found["id"]
-        binding_id = binding_id or conv["binding_id"]
-        if not binding_id:
-            raise LookupError("this conversation has no binding; name one")
-        if args.get("remove"):
-            await self.delete_binding(str(binding_id))
-            return {"removed": binding_id}
-        return await self.update_binding(str(binding_id), changes)

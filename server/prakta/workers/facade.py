@@ -3,9 +3,8 @@
 
 Discovers ``prakta.workers`` entry points (Decision 16), runs engine adapters
 through machine handles (Decisions 4/18/21), persists worker sessions/events,
-and exposes start/tell/merge/approval operations used by the HTTP API and the
-``prakta`` CLI. The agent no longer holds in-process worker tools; it drives
-these operations through the CLI (see the ``prakta-cli`` skill).
+and exposes the operations behind the HTTP API, which commands and the Bots'
+tools go through as well.
 """
 
 from __future__ import annotations
@@ -50,7 +49,6 @@ from prakta_sdk import (
 from prakta_sdk.codec import to_json
 
 from . import store
-from .extension import WorkersExtension
 
 log = logging.getLogger("prakta.workers")
 
@@ -99,14 +97,8 @@ TOPIC = "session:{}"
 WORKER_TAIL = "（Worker 对话 {}）"
 
 AskListener = Callable[[str, dict[str, Any]], Awaitable[None]]
-#: Records an owner approval ask and returns its id (``Asks.create_action_ask``,
-#: installed by the composition root: asks depends on workers).
-ApprovalRequester = Callable[..., Awaitable[str]]
 #: ``complete(system, text, schema=..., timeout=...) -> reply text``: one model call.
 Completion = Callable[..., Awaitable[str]]
-#: Actions of the approval asks this block applies.
-START_ACTION = "worker_start"
-MERGE_ACTION = "worker_merge"
 #: How long a new branch waits for the model to name it before using ``work``.
 BRANCH_NAME_TIMEOUT = 5.0
 BRANCH_NAME_PROMPT = (
@@ -222,14 +214,10 @@ class Workers(Facade):
       owner-started sessions just end. :meth:`send` continues the session.
     * Open ``asked`` events are kept on the session until answered or the
       session ends (:meth:`open_asks`). One a conversation started goes to
-      that conversation's agent first (its ``prakta worker answer`` answers it); an
+      that conversation's agent first (what it sends the Worker answers it); an
       owner-started one waits for the owner, and so does a permission
       prompt of a session an outsider conversation started
       (:meth:`ask_audience`).
-    * An outsider conversation's agent starts a worker that may write, or
-      merges, only with the owner's approval: :meth:`request_start` /
-      :meth:`request_merge` store the request in an approval ask and
-      :meth:`apply_start` / :meth:`apply_merge` carry it out on approval.
     * Server shutdown detaches without stopping engines: the daemon keeps
       them (Decision 4) and :meth:`resume_sessions` re-attaches after the
       last stored output line.
@@ -265,7 +253,6 @@ class Workers(Facade):
         self._active: dict[str, _Active] = {}
         self._attaching: dict[str, asyncio.Lock] = {}
         self._ask_listeners: list[AskListener] = []
-        self._request_approval: ApprovalRequester | None = None
         self._complete: Completion | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         #: What each engine last listed, worker -> machine -> models.
@@ -1055,261 +1042,11 @@ class Workers(Facade):
                 {"session_id": row["id"], "state": row["state"]},
             )
 
-    # ------------------------------------------------------------ approvals
-
-    def register_approval_requester(self, requester: ApprovalRequester) -> None:
-        """Record approval asks with ``requester(action=, spec=, session_id=,
-        title=, question=, facts=, refusal=, task_id=, root_task_id=)``."""
-        self._request_approval = requester
-
-    async def request_start(
-        self,
-        worker: str,
-        *,
-        project_id: str,
-        prompt: str,
-        conversation_id: str,
-        started_by: Mapping[str, Any],
-        branch: str = "",
-        base: str | None = None,
-        title: str = "",
-        model: str = "",
-        effort: str | None = None,
-        read_only: bool = False,
-        task_id: str = "",
-        root_task_id: str = "",
-        in_place: bool = False,
-    ) -> str:
-        """Ask the owner to approve a start an outsider conversation's agent
-        wants; returns the ask id. Approving runs :meth:`apply_start` on
-        exactly this request, so the session still belongs to (and hands
-        back to) ``conversation_id``."""
-        await self._worker(worker)
-        await self._check_reach(worker, conversation_id)
-        project = await self.projects.get_project(project_id)
-        if in_place and not read_only:
-            # Mirror start(): never create an approval ask that can only fail at
-            # apply, and don't show a contradictory read-only/writable question.
-            raise ProjectError("invalid", "本地目录只支持只读的 Worker；修改代码请新建分支工作区")
-        # Resolve where the run will actually land so the approval discloses the
-        # real directory. A base-checkout ref with no branch row is the owner's
-        # main checkout, not a worktree, and normalizes to the in-place target.
-        target_path = ""
-        base_checkout = False
-        if in_place:
-            live_branch = await self.projects.live_checkout_branch(project)
-            try:
-                existing = await self.projects.get_branch(f"{project_id}/{live_branch}")
-            except ProjectError:
-                existing = None
-            if existing is not None:
-                raise ProjectError(
-                    "conflict",
-                    f"{live_branch} 已在另一个工作区 {existing['worktree_path']} 检出；"
-                    "请在该工作区启动 Worker，或新建分支工作区",
-                )
-            base_checkout = True
-            branch = live_branch
-            target_path = str(project["path"])
-        elif branch:
-            try:
-                workspace = await self.projects.resolve_workspace(f"{project_id}/{branch}")
-            except ProjectError:
-                workspace = None  # a brand-new branch created at apply time
-            if workspace is not None:
-                target_path = str(workspace["cwd"])
-                if workspace["main_checkout"]:
-                    base_checkout = True
-                    in_place = True
-                    branch = str(workspace.get("live_branch") or workspace["name"])
-        spec = {
-            "worker": worker,
-            "project_id": project_id,
-            "prompt": prompt,
-            "branch": branch,
-            "base": base,
-            "title": title,
-            "model": model,
-            "effort": effort,
-            "read_only": read_only,
-            "in_place": in_place,
-            "started_by": dict(started_by),
-            "conversation_id": conversation_id,
-        }
-        name = self.title_of(worker)
-        if base_checkout:
-            where = f"本地 {target_path}（分支 {branch}，不新建 worktree）"
-        elif branch:
-            suffix = f"（{target_path}）" if target_path else "（新建 worktree）"
-            where = f"分支 {branch}{suffix}"
-        else:
-            where = "新分支（新建 worktree）"
-        target_warning = (
-            f"\n\n目标是你的本地目录 `{target_path}`，不是隔离 worktree："
-            "只读的 Worker 也能看到该目录里未提交的变更。"
-            if base_checkout
-            else ""
-        )
-        facts = [
-            {"label": "Worker", "text": name},
-            {"label": "项目", "text": project_id},
-            {"label": "目标", "text": where},
-            {"label": "方式", "text": "只读" if read_only else "读写"},
-        ]
-        if target_path:
-            facts.insert(2, {"label": "目录", "text": target_path})
-        return await self._approval(
-            START_ACTION,
-            spec,
-            conversation_id=conversation_id,
-            title="启动 Worker",
-            question=(
-                f"**{started_by.get('id') or 'Bot'} 请求在 {project_id} 启动 {name}（{where}）。**"
-                + target_warning
-                + (
-                    "\n\n该对话中有其他人。只读模式也能读取这台机器上的文件，批准前请确认任务内容：\n\n"
-                    if read_only
-                    else "\n\n该对话中有其他人，批准后它将以你的权限修改代码。任务内容：\n\n"
-                )
-                + "\n".join(f"> {line}" for line in prompt.strip().splitlines())
-            ),
-            facts=facts,
-            refusal=f"主人拒绝启动 Worker（{name}，{project_id}，{where}）。",
-            task_id=task_id,
-            root_task_id=root_task_id,
-        )
-
-    async def apply_start(self, spec: Mapping[str, Any]) -> str:
-        """Start an approved :meth:`request_start`; returns what to tell its
-        conversation."""
-        name = self.title_of(str(spec["worker"]))
-        try:
-            session_id = await self.start(
-                str(spec["worker"]),
-                project_id=str(spec["project_id"]),
-                prompt=str(spec["prompt"]),
-                branch=str(spec.get("branch") or ""),
-                base=spec.get("base") or None,
-                title=str(spec.get("title") or ""),
-                model=str(spec.get("model") or ""),
-                effort=spec.get("effort") or None,
-                read_only=bool(spec.get("read_only")),
-                in_place=bool(spec.get("in_place")),
-                started_by=dict(spec.get("started_by") or {}),
-                conversation_id=str(spec["conversation_id"]),
-            )
-        except (LookupError, ValueError, RuntimeError, OSError, ProjectError, MachineError) as exc:
-            return f"主人批准了启动 Worker，但 {name} 启动失败：{exc}"
-        session = await self.get_session(session_id)
-        return (
-            f"主人批准了启动 Worker：{name} 已在 {session['branch']} 上运行，对话 {session_id}。"
-            "完成后结果会发到这里。"
-        )
-
-    async def request_merge(
-        self,
-        session_id: str,
-        *,
-        method: str = "squash",
-        task_id: str = "",
-        root_task_id: str = "",
-    ) -> str:
-        """Ask the owner to approve merging the branch of a session an
-        outsider conversation started; returns the ask id. Approving runs
-        :meth:`apply_merge`, whose result goes to that conversation."""
-        session = await self.get_session(session_id)
-        conversation_id = str(session["conversation_id"] or "")
-        if session.get("workspace_gone") or not session.get("branch_id"):
-            raise ProjectError("workspace_gone", "该对话的工作区已删除或分离，无法请求合并")
-        if not conversation_id:
-            raise ValueError(f"{session_id} was not started from a conversation")
-        branch = await self.projects.sync_branch_facts(str(session["branch_id"]))
-        base = str(branch.get("base") or "")
-        head = str(branch.get("head_sha") or "")
-        return await self._approval(
-            MERGE_ACTION,
-            {
-                "session_id": session_id,
-                "branch_id": session["branch_id"],
-                "method": method,
-                "head_sha": head,
-            },
-            conversation_id=conversation_id,
-            title="合并分支",
-            question=(
-                f"**{session['started_by'].get('id') or 'Bot'} 请求将 {session['branch']} "
-                f"合并到 {base or '基础分支'}（{session['project_id']}）。**\n\n"
-                "该对话中有其他人，合并需要你确认。"
-            ),
-            facts=[
-                {"label": "分支", "text": str(session["branch"])},
-                {"label": "目标分支", "text": base},
-                {"label": "方式", "text": method},
-                {"label": "提交", "text": head[:12]},
-                {"label": "Worker", "text": f"{self.title_of(session['worker'])}（{session_id}）"},
-            ],
-            refusal=f"主人拒绝合并 {session['branch']}。",
-            extra_actions=[
-                {"label": "查看变更", "open_pane": {"tab": "diff", "session_id": session_id}}
-            ],
-            task_id=task_id,
-            root_task_id=root_task_id,
-        )
-
-    async def apply_merge(self, spec: Mapping[str, Any]) -> str:
-        """Merge an approved :meth:`request_merge`; returns what to tell its
-        conversation (the merge, or why it did not happen)."""
-        try:
-            session = await self.get_session(str(spec["session_id"]))
-            approved = str(spec.get("head_sha") or "")
-            if session.get("workspace_gone") or not session.get("branch_id"):
-                return "该对话的工作区已删除或分离，无法合并；历史记录仍可查看。"
-            if session["branch_id"] != str(spec["branch_id"]):
-                return "该对话属于已删除的工作区，无法合并同名的新分支。"
-            if approved:
-                current = await self.projects.sync_branch_facts(str(spec["branch_id"]))
-                if current.get("head_sha") != approved:
-                    return (
-                        f"主人批准的是 {session['branch']} 的 {approved[:12]}，分支之后有新的变更"
-                        "（或有未提交的变更），未合并。如需合并请重新请求批准。"
-                    )
-                if current.get("dirty"):
-                    return f"{session['branch']} 有未提交的变更，不在批准的版本之内，未合并。"
-            result = await self.merge_branch(
-                str(spec["branch_id"]), method=str(spec.get("method") or "squash")
-            )
-        except (KeyError, LookupError, ValueError, RuntimeError, ProjectError) as exc:
-            return f"主人批准了合并，但合并失败：{exc}"
-        branch = session["branch"]
-        if not result.get("merged"):
-            conflicts = "、".join(str(c) for c in result.get("conflicts") or [])
-            return f"主人批准了合并，但 {branch} 与基础分支有冲突，未合并：{conflicts}"
-        via, commit = result.get("via"), result.get("commit")
-        return f"主人批准了合并：{branch} 已合并（{via}，{commit}）。"
-
-    async def _approval(
-        self, action: str, spec: dict[str, Any], *, conversation_id: str, **ask: Any
-    ) -> str:
-        if self._request_approval is None:
-            raise RuntimeError("owner approvals are not available")
-        return await self._request_approval(
-            action=action, spec=spec, session_id=conversation_id, **ask
-        )
-
     async def wait_idle(self, run_id: str, timeout: float | None = None) -> dict[str, Any]:
         """Wait until the session's current stretch of work has ended."""
         active = await self._tracked(run_id)
         await asyncio.wait_for(active.idle.wait(), timeout)
         return await self.get_session(run_id)
-
-    def agent_tools_extension(self) -> WorkersExtension:
-        """The worker tool Extension.
-
-        The live agent is driven through the ``prakta`` CLI and does not
-        register this; the canned demo replay registers it so its recorded
-        ``WorkerStart`` calls reach the demo engines.
-        """
-        return WorkersExtension(self)
 
     async def shutdown(self) -> None:
         """Detach from every tracked run; the engines keep running on their
@@ -1650,10 +1387,7 @@ def _ask_report(row: Mapping[str, Any], event: Asked, worker: str) -> str:
         lines.append(f"问题：{question.question}")
         if question.options:
             lines.append("选项：" + " / ".join(o.label for o in question.options))
-    lines.append(
-        f'用 CLI 回答它（session {row["id"]}）："${{PRAKTA_CLI:-prakta}}" worker answer '
-        f'{row["id"]} --text "你的回答"；不确定时询问主人。',
-    )
+    lines.append(f"用 `send_message` 回答它（{row['id']}）；不确定时询问主人。")
     return "\n".join(lines)
 
 
@@ -1664,7 +1398,7 @@ def _never_started(row: Mapping[str, Any]) -> bool:
 
 def _end_report(row: Mapping[str, Any], event: Ended, worker: str) -> str:
     """The hand-back: a headline, the worker's report, then the session id
-    (``WORKER_TAIL``) that ``prakta worker read/tell/merge`` take."""
+    (``WORKER_TAIL``) by which it is told more."""
     where = f"{worker}（{row['branch']}）"
     if event.failure is None:
         body = event.final_text.strip()

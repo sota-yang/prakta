@@ -1,7 +1,5 @@
 # 连接飞书本人号
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 Prakta 所在的机器上有 `lark-cli`，并且以主人本人的身份登录。不需要填任何密钥，登录由 `lark-cli` 保管。
@@ -13,7 +11,7 @@ Prakta 所在的机器上有 `lark-cli`，并且以主人本人的身份登录�
 
 ```sh
 lark-cli auth status             # identities.user.status 是 ready 就已登录
-$P plugin connect feishu_own
+prakta plugin enable feishu_own
 ```
 
 连接成功就到此结束。没有 `lark-cli` 时：`npm install -g @larksuite/cli`。
@@ -46,7 +44,7 @@ lark-cli auth login --device-code '<device code>'            # 主人确认后�
 
 ## 怎样算成功
 
-`$P plugin connect feishu_own` 返回成功和主人的名字。用法告诉主人：在任意聊天里写 `/ai` 加要求来叫 Bot；
+`prakta plugin enable feishu_own` 返回成功和主人的名字。用法告诉主人：在任意聊天里写 `/ai` 加要求来叫 Bot；
 收到消息最多晚一个检查间隔（默认 20 秒）。
 
 ## 常见问题

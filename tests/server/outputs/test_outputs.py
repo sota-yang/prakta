@@ -209,7 +209,7 @@ async def test_comments_reach_the_bot_as_one_message(world: World) -> None:
         "别的都好。"
     )
     assert asked.startswith(text)
-    assert f"--replaces {made['id']}" in asked and "1: body > h1" in asked
+    assert f"`hand_over`, as what replaces {made['id']}" in asked and "1: body > h1" in asked
     entries = (await world.sessions.entry_page(task_id))["items"]
     assert [e["text"] for e in entries if e["speaker"]["kind"] == "owner"][-1] == text
     with pytest.raises(ValueError, match="what to change"):
@@ -276,13 +276,14 @@ async def test_what_workers_make_belongs_to_their_task(world: World) -> None:
     await world.outputs.comment(changes["id"], [place])
     await world.settle()
     asked = [m.text for m in world.models["cs"].requests[-1].messages if m.role == "user"][-1]
-    assert "app.py 第 3 行" in asked and "worker tell w-task" in asked
+    assert "app.py 第 3 行" in asked and "the Worker w-task. Pass them on" in asked
 
     own = await world.outputs.add("w-own", "b.md", data(b"x"), title="B")
     assert own["session_id"] == "w-own"
     await world.outputs.comment(own["id"], [place])
     [(to, text)] = world.workers.sent
-    assert to == "w-own" and text.startswith("对「B」第 1 版的意见") and "--replaces" in text
+    assert to == "w-own" and text.startswith("对「B」第 1 版的意见")
+    assert f'"$PRAKTA_CLI" output add <path> --replaces {own["id"]}`' in text
 
 
 async def test_a_plugin_opens_what_nothing_built_in_shows(world: World) -> None:

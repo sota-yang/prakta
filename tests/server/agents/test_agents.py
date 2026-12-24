@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import shutil
 import subprocess
 from collections.abc import Sequence
 from importlib import resources
@@ -97,8 +98,8 @@ async def test_first_start_creates_the_assistant_and_the_repo(
 
 async def test_first_start_lays_out_the_shipped_skills(setup: tuple[Agents, SpyHost]) -> None:
     agents, _ = setup
-    shipped = resources.files("prakta.agents").joinpath("seed/skills/prakta-cli/SKILL.md")
-    installed = agents.data_dir / "skills/prakta-cli/SKILL.md"
+    shipped = resources.files("prakta.agents").joinpath("seed/skills/prakta-bots/SKILL.md")
+    installed = agents.data_dir / "skills/prakta-bots/SKILL.md"
     assert installed.read_text() == shipped.read_text("utf-8")
     assert (agents.data_dir / "seeded-skills.json").exists()
 
@@ -172,6 +173,33 @@ async def test_unrecorded_seed_skill_is_refreshed_only_when_a_shipped_version(
 
     assert (skills / "tool" / "SKILL.md").read_text() == "new tool\n"
     assert (skills / "other" / "SKILL.md").read_text() == "an owner's own text\n"
+
+
+async def test_a_skill_prakta_no_longer_brings_goes_unless_edited(
+    tmp_path: Path, seed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed.write_text("v1\n")
+    (seed.parent.parent / "old").mkdir()
+    (seed.parent.parent / "old" / "SKILL.md").write_text("old\n")
+    agents = await _start(tmp_path)
+    old = agents.data_dir / "skills" / "old"
+    assert old.is_dir()
+
+    shutil.rmtree(seed.parent.parent / "old")
+    monkeypatch.setattr("prakta.agents.facade.RETIRED_SKILLS", ("old/SKILL.md",))
+    (old / "SKILL.md").write_text("mine\n")
+    await agents.initialize()
+    await agents.initialize()
+    assert (old / "SKILL.md").read_text() == "mine\n"
+
+    # Back to what Prakta wrote, from an install that kept no record of it.
+    (old / "SKILL.md").write_text("old\n")
+    monkeypatch.setattr(
+        "prakta.agents.facade.SHIPPED_SKILL_HASHES",
+        frozenset({hashlib.sha256(b"old\n").hexdigest()}),
+    )
+    await agents.initialize()
+    assert not old.exists() and (agents.data_dir / "skills/tool/SKILL.md").exists()
 
 
 async def test_soul_is_parsed_with_noeta_and_named_by_directory(

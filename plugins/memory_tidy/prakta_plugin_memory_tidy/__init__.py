@@ -4,7 +4,7 @@ conversations showed about the owner.
 
 The job only sends messages, into conversations of their own that hold none
 of the day's talk: the main Bot reads the day's conversations with the
-``prakta conversations`` command (the built-in ``prakta-conversations``
+``prakta conversation`` command (the built-in ``prakta-conversations``
 skill). A Bot edits its files in its own turn, so the change is the Bot's
 (committed and revertible like any of its edits) and goes through the same
 permissions.

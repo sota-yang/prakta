@@ -1,7 +1,5 @@
 # 连接 noeta
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 什么都不用填。noeta 使用 Prakta 里已连接的模型：每次运行时取所选模型的地址、API Key 和接口协议。Prakta 所在的
@@ -10,8 +8,8 @@
 ## 先自己查
 
 ```sh
-$P plugin show model_relay       # 有没有已连接的模型服务
-$P plugin connect noeta_worker
+prakta plugin show model_relay       # 有没有已连接的模型服务
+prakta plugin enable noeta_worker
 ```
 
 - 连接成功：到此结束。
@@ -36,11 +34,11 @@ $P plugin connect noeta_worker
 
 ## 怎样算成功
 
-`$P plugin connect noeta_worker` 返回成功并给出可用模型的数量，`$P plugin show noeta_worker` 里能看到模型列表。
+`prakta plugin enable noeta_worker` 返回成功并给出可用模型的数量，`prakta plugin show noeta_worker` 里能看到模型列表。
 
 ## 常见问题
 
-- 提示默认模型没有连接：`model` 填的模型已经没有了，清空它：`$P plugin set noeta_worker model=`。
+- 提示默认模型没有连接：`model` 填的模型已经没有了，清空它：`prakta plugin update noeta_worker model=`。
 - 只在另一台机器上连不上模型：模型服务的地址从那台机器访问不到（例如 `127.0.0.1` 或内网地址），换一个两边都能
   访问的地址。
 - 运行时报 401：模型服务的 API Key 失效，去 `model_relay` 更新，noeta 这边不用改。

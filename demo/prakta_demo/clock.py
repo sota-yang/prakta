@@ -188,5 +188,18 @@ async def backdate(seed: Seed, marks: list[tuple[float, str]]) -> None:
         await _backdate_messages(conn, noeta, parts, shift)
 
 
+async def _read_by_owner(seed: Seed) -> None:
+    """The owner has read everything but the main Bot's last answer. Said
+    outright: the cutoff a new instance starts with is the hour it was made."""
+    now, _ = moved(seed.world)
+    async with seed.container.db.transaction() as conn:
+        await conn.execute(
+            "UPDATE prakta.session_reads SET read_at = %s WHERE session_id = '*'", (now,)
+        )
+    chat = await seed.container.routing.owner_dm("main")
+    await seed.container.sessions.mark_read(chat["id"], read=False)
+
+
 async def seed(seed: Seed) -> None:
     await backdate(seed, sorted(seed.marks))
+    await _read_by_owner(seed)

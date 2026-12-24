@@ -22,7 +22,7 @@ prakta plugin reload my-notes                   # make the server look again
 ```
 
 A folder under `<data dir>/plugins/` starts switched off. The owner connects it
-on its page, or `prakta plugin connect` does. The shell can also hand the whole
+on its page, or `prakta plugin enable` does. The shell can also hand the whole
 job to a Bot (插件 → 创建插件).
 
 ## Setting it up

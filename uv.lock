@@ -739,6 +739,7 @@ name = "prakta"
 version = "0.0.0"
 source = { editable = "server" }
 dependencies = [
+    { name = "httpx" },
     { name = "jsonschema" },
     { name = "noeta", extra = ["postgres"] },
     { name = "prakta-sdk" },
@@ -749,6 +750,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx" },
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "noeta", extras = ["postgres"], specifier = "==1.2.6" },
     { name = "prakta-sdk", editable = "sdk" },

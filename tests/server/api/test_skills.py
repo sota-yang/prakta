@@ -53,7 +53,7 @@ async def test_a_bots_own_skill_is_only_for_it(world: dict[str, Any]) -> None:
     listed = {s["id"]: s for s in (await http.get("/api/skills")).json()["items"]}
     own = listed["cs:refund"]
     assert (own["author"], own["available_to"], own["used_by"]) == ("bot", ["cs"], ["cs"])
-    assert listed["shared:prakta-cli"]["author"] == "prakta"
+    assert listed["shared:prakta-conversations"]["author"] == "prakta"
     refused = await http.patch("/api/agents/main/skills/cs:refund", json={"on": True})
     assert refused.status_code == 422
 

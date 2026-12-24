@@ -1,7 +1,5 @@
 # 设置资讯
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 至少一个订阅源：RSS 或 Atom 的地址（`sources`）。不需要账号和密钥。
@@ -41,9 +39,9 @@ curl -sSL -m 15 <订阅地址> | head -c 200
 ## 设置
 
 ```sh
-$P plugin show news                                   # 先看已有的订阅源
-$P plugin set news sources=https://sspai.com/feed,https://news.ycombinator.com/rss
-$P plugin connect news
+prakta plugin show news                                   # 先看已有的订阅源
+prakta plugin update news sources=https://sspai.com/feed,https://news.ycombinator.com/rss
+prakta plugin enable news
 ```
 
 `sources` 会替换整个列表，新增时把原有的一起写上。地址里有逗号时用 JSON：`sources='["https://…"]'`。
@@ -53,7 +51,7 @@ $P plugin connect news
 
 ## 怎样算成功
 
-`$P plugin connect news` 返回成功和可用的数量，今天页出现资讯。
+`prakta plugin enable news` 返回成功和可用的数量，今天页出现资讯。
 
 ## 常见问题
 

@@ -695,29 +695,6 @@ async def test_in_place_write_worker_is_refused(world: World) -> None:
     assert world.worker.started == []
 
 
-async def test_request_start_refuses_in_place_write_before_asking(world: World) -> None:
-    workers = world.workers()
-    asked: list[dict] = []
-
-    async def request(**ask: object) -> str:
-        asked.append(ask)
-        return "a-1"
-
-    workers.register_approval_requester(request)
-    with pytest.raises(ProjectError) as exc:
-        await workers.request_start(
-            "replay",
-            project_id="shop",
-            prompt="edit",
-            conversation_id="conv-outsider",
-            started_by={"kind": "agent", "id": "cs"},
-            in_place=True,
-            read_only=False,
-        )
-    assert exc.value.code == "invalid"
-    assert asked == []
-
-
 async def test_in_place_refused_when_default_branch_lives_in_another_worktree(
     world: World,
 ) -> None:
@@ -731,43 +708,6 @@ async def test_in_place_refused_when_default_branch_lives_in_another_worktree(
         )
     assert exc.value.code == "conflict"
     assert world.worker.started == []
-
-
-async def test_outsider_start_approval_discloses_base_checkout(world: World) -> None:
-    workers = world.workers()
-    checkout = world.projects.root / "shop"
-    checkout.mkdir(parents=True, exist_ok=True)
-    world.projects.missing.add("main")
-    asked: list[dict] = []
-
-    async def request(**ask: object) -> str:
-        asked.append(ask)
-        return "a-1"
-
-    workers.register_approval_requester(request)
-    # The agent names the default branch but omits in_place: it must be
-    # normalized to the base checkout and disclose the real directory.
-    await workers.request_start(
-        "replay",
-        project_id="shop",
-        prompt="Review the pool code",
-        conversation_id="conv-outsider",
-        started_by={"kind": "agent", "id": "cs"},
-        branch="main",
-        read_only=True,
-    )
-    [ask] = asked
-    assert str(checkout) in ask["question"]
-    assert "未提交" in ask["question"]
-    assert ask["spec"]["in_place"] is True
-    assert any(f["label"] == "目录" and str(checkout) in f["text"] for f in ask["facts"])
-
-    # Approving starts the in-place session in the owner checkout.
-    world.worker.queue.append(transcript("cc-error-401"))
-    told = await workers.apply_start(ask["spec"])
-    [session] = await workers.list_sessions(conversation_id="conv-outsider")
-    assert session["branch_id"] is None and session["cwd"] == str(checkout)
-    assert session["id"] in told
 
 
 async def test_a_bot_starts_only_the_engines_it_may_use(world: World) -> None:

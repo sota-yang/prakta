@@ -108,3 +108,6 @@ async def test_history_lands_on_the_world_timeline(seeded: Seed) -> None:
     page = await seeded.container.sessions.entry_page(seeded.ids["cs-group"])
     said = [e["at"] for e in page["items"] if e["kind"] == "message"]
     assert said == sorted(said)
+    # One chat has something new, whatever the hour the world was seeded at.
+    tree = await seeded.container.sessions.tree()
+    assert [a["agent"]["id"] for a in tree["agents"] if a["dm_unread"]] == ["main"]

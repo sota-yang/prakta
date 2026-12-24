@@ -55,6 +55,7 @@ async def seed(
     MODEL.reset()
     STEPS.clear()
     workers = runtime.prepare(container, hold_ends=True)
+    container.commands.serve(container.api.create_app(), container.auth.token)
     await container.start()
     await runtime.connect(container)
     try:

@@ -40,6 +40,7 @@ EXPECTED_BLOCKS = frozenset(
         "plugins",
         "noeta_host",
         "workers",
+        "commands",
         "api",
     }
 )

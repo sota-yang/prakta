@@ -96,7 +96,7 @@ async def test_a_confirmed_app_is_saved_into_the_plugin(capsys: Any) -> None:
     prakta, registration = Prakta(), Registration(APP)
     code = await create(name="Prakta", register=registration, run=prakta, cli="/bin/prakta")
     assert code == 0
-    command = ["/bin/prakta", "plugin", "set", "feishu"]
+    command = ["/bin/prakta", "plugin", "update", "feishu"]
     assert prakta.calls == [
         ([*command, "domain=lark", "owner_id=ou_me"], ""),
         ([*command, "--secret", "FEISHU_APP_ID"], "cli_new"),

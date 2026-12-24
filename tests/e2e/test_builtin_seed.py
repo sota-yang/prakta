@@ -4,6 +4,7 @@ brought back after the owner deleted them."""
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import uuid
@@ -56,7 +57,9 @@ async def started(config: Config) -> tuple[list[str], list[dict[str, object]]]:
     return agents, schedules
 
 
-async def test_the_reviewer_and_its_schedule_are_seeded_once(config: Config) -> None:
+async def test_the_reviewer_and_its_schedule_are_seeded_once(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db = Database(config.database_url, min_size=1, max_size=1)
     await db.open()
     try:
@@ -68,18 +71,29 @@ async def test_the_reviewer_and_its_schedule_are_seeded_once(config: Config) -> 
     agents, schedules = await started(config)
     assert agents == ["main", "review"]
     soul = (config.data_dir / "agents" / "review" / "SOUL.md").read_text()
-    assert "name: 评审" in soul and "prakta-conversations" in soul and "--read-only" in soul
-    # The CLI control-plane skill is seeded into the shared skills dir.
-    cli_skill = config.data_dir / "skills" / "prakta-cli" / "SKILL.md"
-    assert cli_skill.exists() and "worker answer" in cli_skill.read_text()
+    assert "name: 评审" in soul and "prakta-conversations" in soul and "只读的 Worker" in soul
+    # So are the skills of Prakta itself, into the shared folder.
+    assert (config.data_dir / "skills" / "prakta-bots" / "SKILL.md").exists()
     # Edits grounded in conversations with outsiders go through the owner.
-    assert "--include-outsider" in soul and "ask_owner" in soul
+    assert "--include-outsiders" in soul and "ask_owner" in soul
     [weekly] = schedules
     assert weekly["id"] == REVIEW_SCHEDULE_ID
     assert (weekly["cron"], weekly["kind"], weekly["enabled"]) == ("0 10 * * 1", "message", True)
     assert weekly["timezone"] == "Asia/Tokyo"
     assert weekly["session_id"] == "dm-review"
     assert "prakta-conversations" in str(weekly["message"])
+
+    # Instructions nobody changed follow Prakta's; the owner's own stay.
+    file = config.data_dir / "agents" / "review" / "SOUL.md"
+    former, own = f"{soul}\nFormer.\n", f"{soul}\nMine.\n"
+    monkeypatch.setattr(
+        "prakta.agents.facade.FORMER_SOULS",
+        frozenset({hashlib.sha256(former.encode()).hexdigest()}),
+    )
+    for was, becomes in ((former, soul), (own, own)):
+        file.write_text(was)
+        await started(config)
+        assert file.read_text() == becomes
 
     # The owner deletes both; a restart does not bring them back.
     container = build_container(config=config)

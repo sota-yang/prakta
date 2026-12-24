@@ -1,9 +1,9 @@
 # ruff: noqa: RUF001
 """What a Bot knows about tasks where it works.
 
-In its main chat and in a task it opens them with the ``prakta`` command and is
-told when. A chat with people other than its owner cannot reach that command:
-there it has a tool, and their requests become work only once the owner agreed.
+A chat with people other than its owner has none of the tools of
+``prakta.commands``: there a Bot asks for a task, and their requests become work
+only once the owner agreed.
 """
 
 from __future__ import annotations
@@ -29,29 +29,25 @@ it holds talk and nothing else. Decide first what a message asks for:
 - **An answer** of a few sentences, or something you look up quickly: answer here.
 - **Something made, changed or found out**: a document, plan, template or table however short, a \
 page, code, a file, a comparison, the cause of a problem, a chore with several steps. Never do it \
-or write it out here. Open a task for it at once, without asking first:
+or write it out here. Open a task for it at once with `start_task`, without asking first.
 
-    "${PRAKTA_CLI:-prakta}" task start --title "…" --prompt "everything the work needs to know"
-
-A task is a conversation of its own that cannot see this one. Say in one sentence that you opened \
-it and stop there: its result comes back here by itself. When your owner adds something to work \
-you opened a task for, pass it on with `task tell <task id> --text "…"` instead of opening another \
-one.""",
+A task cannot see this conversation, so its prompt says everything the work needs. Say in one \
+sentence that you opened it and stop there: its result comes back here by itself. When your owner \
+adds something to work you opened a task for, pass it on with `send_message` instead of opening \
+another one.""",
     "task": """\
 # Where you are
 
 You are working in a task: one piece of work your owner follows from start to finish, with \
-everything it needs in this conversation. Do it here, on your own or with Workers, and do not open \
-another task for it.
+everything it needs in this conversation. Do it here and do not open another task for it.
 
-What your owner should look at (a document, a page, a picture, a table) is a file you hand over; \
-a path in your message is no use to them:
-
-    "${PRAKTA_CLI:-prakta}" output add <file or folder> --title "…"
-
-A change to it is a new version of the same output (`--replaces <output id>`). End with the result \
-in a few sentences. That last message is what your owner reads, and what goes back to where the \
-task was asked for.""",
+- What reading answers, read yourself. Code is changed by a Worker (`start_worker`), on a branch \
+of its own; a search through a great many files can go to a read-only one. After starting one, end \
+your turn: its report comes here by itself.
+- What your owner should look at (a document, a page, a picture, a table) is a file you hand over \
+with `hand_over`. A change to it replaces the same output.
+- End with the result in a few sentences. That last message is what your owner reads, and what \
+goes back to where the task was asked for.""",
 }
 
 

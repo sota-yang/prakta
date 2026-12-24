@@ -62,6 +62,8 @@ SEEDED_KEY = "agents.seeded"
 BUILTIN_SKILLS = resources.files(__package__).joinpath("seed/skills")
 #: Data-dir file with the sha256 of each seed skill file as Prakta last wrote it.
 SEEDED_SKILLS_FILE = "seeded-skills.json"
+#: Of a skill Prakta no longer brings: removed unless the owner edited it.
+RETIRED_SKILLS = ("prakta-cli/SKILL.md",)
 #: sha256 of every seed skill file version shipped before installs kept
 #: :data:`SEEDED_SKILLS_FILE`; a file with no record is unedited only when it
 #: matches one. Frozen: later versions are always recorded when written.
@@ -76,6 +78,16 @@ SHIPPED_SKILL_HASHES = frozenset(
         "7d2a52758e009e06061bff6fb34ec650af71993a93cdc39ae181a4cc373416d0",
         "3a7a4d4888f6010f82a6c8cb37249acd06c950f3daa44528782f68a8189fe5fa",
         "aa6e0cb7f7db00a9f2c4dfd13ab91f655a9babaf4b1e2cc65b30c497c4914836",
+    }
+)
+#: sha256 of the first SOUL.md of a built-in agent in every version before this
+#: one: a file that matches was never edited and follows the new text.
+FORMER_SOULS = frozenset(
+    {
+        # review
+        "89c981bd39ed9224fd3801ddfa41d048ccf9e302b188b33879aa02f5831cddc9",
+        "e7beae4a70985b076d522ca45b8e52f960265ddd32152e93164c3f89e1c6b847",
+        "3cc08fde9e54ba51e5653730c20456a7abfd12a1bc51e036e7dab9468a967358",
     }
 )
 
@@ -196,7 +208,8 @@ class Agents(Facade):
 
     async def seed_builtin(self) -> list[str]:
         """Create each built-in agent this instance never had (an agent of
-        the same id already there counts as had); returns the ids created."""
+        the same id already there counts as had), and give one whose SOUL.md
+        the owner never edited the new text; returns the ids created."""
         async with self.db.transaction() as conn:
             cursor = await conn.execute(
                 "SELECT value FROM prakta.settings WHERE key = %s", (SEEDED_KEY,)
@@ -206,6 +219,7 @@ class Agents(Facade):
         created = []
         for agent_id, source in BUILTIN_AGENTS.items():
             if agent_id in seeded:
+                await self._refresh_soul(agent_id, source.read_text("utf-8"))
                 continue
             if not (self.agent_dir(agent_id) / "SOUL.md").exists():
                 path = f"agents/{agent_id}/SOUL.md"
@@ -230,10 +244,38 @@ class Agents(Facade):
                 )
         return created
 
+    async def _refresh_soul(self, agent_id: str, text: str) -> None:
+        path = f"agents/{agent_id}/SOUL.md"
+        current = _read_bytes(self.data_dir / path)
+        if current is None or _sha256(current) not in FORMER_SOULS:
+            return
+        try:
+            await self._change({path: text}, author=OWNER, message=f"Update {path}")
+        except InvalidAgentFile as exc:
+            log.warning("built-in agent %s keeps its former SOUL.md: %s", agent_id, exc)
+
+    def _retire_skills(self, record: dict[str, dict[str, str]]) -> bool:
+        """Remove the files of skills Prakta stopped bringing; whether
+        ``record`` changed."""
+        changed = False
+        for key in RETIRED_SKILLS:
+            written = record.pop(key, {}).get("written")
+            changed = changed or written is not None
+            target = self.data_dir / "skills" / key
+            current = _read_bytes(target)
+            if current is None:
+                continue
+            on_disk = _sha256(current)
+            if on_disk == written if written else on_disk in SHIPPED_SKILL_HASHES:
+                target.unlink()
+                if not any(target.parent.iterdir()):
+                    target.parent.rmdir()
+        return changed
+
     def _seed_skills(self) -> None:
         record_path = self.data_dir / SEEDED_SKILLS_FILE
         record = _read_record(record_path)
-        changed = False
+        changed = self._retire_skills(record)
         for skill in BUILTIN_SKILLS.iterdir():
             if not skill.is_dir():
                 continue

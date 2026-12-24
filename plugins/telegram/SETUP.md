@@ -1,7 +1,5 @@
 # 连接 Telegram 机器人
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 - 机器人的 `TELEGRAM_BOT_TOKEN`，只能由主人在 Telegram 里向 @BotFather 要。
@@ -11,7 +9,7 @@
 ## 先自己查
 
 ```sh
-$P plugin show telegram                                             # 看哪些已经填了
+prakta plugin show telegram                                             # 看哪些已经填了
 curl -s -m 10 -o /dev/null -w '%{http_code}\n' https://api.telegram.org
 ```
 
@@ -30,19 +28,19 @@ curl -s -m 10 -o /dev/null -w '%{http_code}\n' https://api.telegram.org
 先填占位值并连接，请主人给机器人发一条私聊消息，再读发送者：
 
 ```sh
-$P plugin set telegram owner_user_id=0; $P plugin connect telegram
-$P binding list --unbound --channel telegram --json     # last_sender_name 是主人的那条，取 last_sender_id
-$P plugin set telegram owner_user_id=<last_sender_id>
+prakta plugin update telegram owner_user_id=0; prakta plugin enable telegram
+prakta channel list     # telegram 开头、最后是主人发的那条，取括号里的 id
+prakta plugin update telegram owner_user_id=<last_sender_id>
 ```
 
 列表里有不止一个人时，先向主人核对名字。这个 ID 决定谁被当成主人，不能填错。
 
 ## 怎样算成功
 
-`$P plugin connect telegram` 返回成功和 `@机器人名`，主人私聊机器人能得到回复。
+`prakta plugin enable telegram` 返回成功和 `@机器人名`，主人私聊机器人能得到回复。
 
-把 Bot 放进群：请主人把机器人加进群并说一句话，`$P binding list --unbound --channel telegram` 会列出这个群，再执行
-`$P binding set --channel telegram --chat <chat_id> --agent <Bot> --wake mention`。
+把 Bot 放进群：请主人把机器人加进群并说一句话，`prakta channel list` 会列出这个群，再执行
+`prakta channel update telegram/<chat_id> --bot <Bot> --wake mention`。
 
 ## 常见问题
 

@@ -342,6 +342,7 @@ class Outputs(Facade):
             raise ValueError("say what to change")
         output = await self.get(output_id)
         session_id = str(output["session_id"])
+        bot = await self._is_conversation(session_id)
         if output["kind"] == "changes":
             made = output["changes"]
             about = messages.about_change_comments(
@@ -351,9 +352,9 @@ class Outputs(Facade):
         else:
             on = version or output["version"]
             await self._row(output_id, on)
-            about = messages.about_comments(output_id, on, output["name"], places)
+            about = messages.about_comments(output_id, on, output["name"], places, bot=bot)
             text = messages.comments(output["title"], on, places, more)
-        if await self._is_conversation(session_id):
+        if bot:
             await self.routing.note(session_id, about)
             await self.routing.owner_message(text, conversation_id=session_id)
         else:

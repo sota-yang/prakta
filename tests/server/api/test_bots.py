@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 
 from prakta_sdk import InboundMessage
-from tests.server.api.test_control_cli_http import _Sender
+from tests.server.api.conftest import Sender
 from tests.spec.contract import assert_matches
 
 pytestmark = pytest.mark.asyncio
 
 
-class Kept(_Sender):
+class Kept(Sender):
     def __init__(self) -> None:
         self.sent: list[Any] = []
 
@@ -84,7 +84,7 @@ async def test_what_is_left_of_a_deleted_bot(world: dict[str, Any]) -> None:
     http, container = world["http"], world["container"]
     routing = container.routing
     await http.post("/api/agents", json={"name": "cs", "id": "cs"})
-    await routing.register_channel("bot", _Sender())
+    await routing.register_channel("bot", Sender())
     binding = await routing.create_binding(
         {"channel": "bot", "chat_id": "g1", "agent_id": "cs", "wake_mode": "all"}
     )

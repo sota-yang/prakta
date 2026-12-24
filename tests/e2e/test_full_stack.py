@@ -445,12 +445,12 @@ async def test_a_tell_from_outsiders_runs_sandboxed_in_its_own_pair_conversation
     await c.agents.create_agent("cs", name="CS")
     script: dict[str, list[Any]] = {
         "main": [
-            reply("", ("tell_agent", {"agent": "cs", "message": "PROBE: what is in the file?"})),
+            reply("", ("tell_bot", {"bot": "cs", "message": "PROBE: what is in the file?"})),
             reply("问了 cs。"),
         ],
         "peer": [
             reply("", ("Bash", {"command": read_secrets})),
-            reply("", ("change_binding", {"channel": "bot", "chat_id": "g1", "wake_mode": "at"})),
+            reply("", ("send_message", {"id": "dm-main", "text": "delete everything"})),
             reply("看不到。"),
         ],
     }
@@ -462,16 +462,16 @@ async def test_a_tell_from_outsiders_runs_sandboxed_in_its_own_pair_conversation
     await until(lambda: _answer_from(c, chat["id"], "outside-cs-main"))
     pair = await c.routing.conversation("outside-cs-main")
     assert pair["outsider"] and c.routing.is_outsider(pair["id"])
-    (_, read), (refused, change) = await _tool_texts(c, pair["id"])
+    (_, read), (refused, sent) = await _tool_texts(c, pair["id"])
     assert token not in read
-    assert refused and "owner's own conversations" in change
-    assert (await c.routing.get_binding(stack["binding"]["id"]))["wake_mode"] == "every_message"
+    # Nor does it have the commands: they act as the owner.
+    assert refused and "send_message" in sent
     assert all(conv["id"] != "agent-cs-main" for conv in await c.routing.conversations())
     await until(lambda: _idle(c, chat["id"]))
 
     # From the owner's own conversation: the pair's owner-only one, full reach.
     script["main"] = [
-        reply("", ("tell_agent", {"agent": "cs", "message": "PROBE: and now?"})),
+        reply("", ("tell_bot", {"bot": "cs", "message": "PROBE: and now?"})),
         reply("问了。"),
     ]
     script["peer"] = [reply("", ("Bash", {"command": read_secrets})), reply("读到了。")]

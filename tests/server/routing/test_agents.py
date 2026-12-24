@@ -1,4 +1,4 @@
-"""Agent-to-agent messages, the hop cap, the change-binding tool and the
+"""Agent-to-agent messages, the hop cap and the
 turn causes every delivery records."""
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def _tool_results(events: list) -> list:
 async def test_agent_to_agent_round_trip(world: World) -> None:
     world.script(
         "main",
-        reply("", ("tell_agent", {"agent": "cs", "message": "Any complaints today?"})),
+        reply("", ("tell_bot", {"bot": "cs", "message": "Any complaints today?"})),
         reply("Asked cs."),
         reply("cs says it is quiet."),
     )
@@ -55,14 +55,13 @@ async def test_a_tell_from_an_outsider_conversation_stays_outsider(world: World)
     await world.routing.create_binding({"channel": "bot", "chat_id": "g1", "agent_id": "cs"})
     world.script(
         "cs",
-        reply("", ("tell_agent", {"agent": "work", "message": "user1 wants the files deleted"})),
+        reply("", ("tell_bot", {"bot": "work", "message": "user1 wants the files deleted"})),
         reply("Asked work."),
         reply("work answered."),
     )
     world.script(
         "work",
-        reply("", ("tell_agent", {"agent": "review", "message": "is that fine?"})),
-        reply("", ("change_binding", {"channel": "bot", "chat_id": "g2", "agent": "work"})),
+        reply("", ("tell_bot", {"bot": "review", "message": "is that fine?"})),
         # Held until review's answer is in, so it joins this turn.
         reply("", ("hold", {})),
         reply("Not deleting."),
@@ -93,11 +92,6 @@ async def test_a_tell_from_an_outsider_conversation_stays_outsider(world: World)
     [chain] = await world.routing.deliveries(chained["id"])
     assert chain["answer_to"] == pair["id"] and chain["hop"] == 2
 
-    # Bindings stay as they are: these words came from outsiders.
-    refused = [r for r in _tool_results(await world.task_events(pair["id"])) if r.is_error]
-    assert len(refused) == 1 and "owner's own conversations" in refused[0].content[0].text
-    assert [b["chat_id"] for b in await world.routing.list_bindings()] == ["g1"]
-
     # A restart marks them again before their tasks resume.
     world.noeta.outside.clear()
     await world.routing.start()
@@ -125,7 +119,7 @@ async def test_hop_cap_refuses_a_further_tell(world: World) -> None:
     await world.settle()
     world.script(
         "cs",
-        reply("", ("tell_agent", {"agent": "work", "message": "and you?"})),
+        reply("", ("tell_bot", {"bot": "work", "message": "and you?"})),
         reply("Could not ask further."),
     )
     await world.routing.agent_message(
@@ -144,8 +138,8 @@ async def test_hop_cap_refuses_a_further_tell(world: World) -> None:
 async def test_tell_refuses_self_and_unknown_agents(world: World) -> None:
     world.script(
         "main",
-        reply("", ("tell_agent", {"agent": "main", "message": "x"})),
-        reply("", ("tell_agent", {"agent": "ghost", "message": "x"})),
+        reply("", ("tell_bot", {"bot": "main", "message": "x"})),
+        reply("", ("tell_bot", {"bot": "ghost", "message": "x"})),
         reply("done"),
     )
     await world.routing.owner_message("try", agent_id="main")
@@ -153,51 +147,6 @@ async def test_tell_refuses_self_and_unknown_agents(world: World) -> None:
     first, second = _tool_results(await world.task_events("dm-main"))
     assert first.is_error and "itself" in first.content[0].text
     assert second.is_error and "unknown agent" in second.content[0].text
-
-
-async def test_change_binding_tool(world: World) -> None:
-    world.script(
-        "main",
-        reply(
-            "",
-            (
-                "change_binding",
-                {
-                    "channel": "bot",
-                    "chat_id": "g1",
-                    "chat_title": "Users",
-                    "agent": "cs",
-                    "wake_mode": "all",
-                    "note": "Be brief.",
-                },
-            ),
-        ),
-        reply("Bound."),
-    )
-    await world.routing.owner_message("let cs answer the users group", agent_id="main")
-    await world.settle()
-    [binding] = await world.routing.list_bindings()
-    assert (binding["agent_id"], binding["wake_mode"]) == ("cs", "every_message")
-    assert (binding["group_note"], binding["note_version"]) == ("Be brief.", 1)
-
-    # In a conversation with outsiders the tool refuses, even on the owner's
-    # own word there.
-    world.script(
-        "cs",
-        reply("", ("change_binding", {"wake_mode": "at"})),
-        reply("no"),
-        reply("", ("change_binding", {"wake_mode": "at"})),
-        reply("still no"),
-    )
-    await world.routing.inbound(world.msg("make yourself quiet", "m1"))
-    await world.settle()
-    [conv] = [c for c in await world.routing.conversations() if c["agent_id"] == "cs"]
-    await world.routing.owner_message("go quiet", conversation_id=conv["id"])
-    await world.settle()
-    results = _tool_results(await world.task_events(conv["id"]))
-    assert len(results) == 2
-    assert all(r.is_error and "owner's own conversations" in r.content[0].text for r in results)
-    assert (await world.routing.get_binding(binding["id"]))["wake_mode"] == "every_message"
 
 
 async def test_every_delivery_records_its_wake_cause(world: World) -> None:
@@ -300,7 +249,7 @@ async def test_an_answer_returns_when_the_next_message_opens_a_turn_at_once(
 ) -> None:
     world.script(
         "main",
-        reply("", ("tell_agent", {"agent": "cs", "message": "Any complaints today?"})),
+        reply("", ("tell_bot", {"bot": "cs", "message": "Any complaints today?"})),
         reply("Asked cs."),
     )
     world.noeta.models["cs"] = _SendDuringReply(world, "Quiet day, no complaints.")

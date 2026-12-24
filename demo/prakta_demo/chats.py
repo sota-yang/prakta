@@ -24,7 +24,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import prakta_sdk
-from prakta.workers import START_ACTION
 from prakta_demo.demo_worker import DemoWorker
 from prakta_demo.replay import MODEL
 from prakta_demo.runtime import STEPS
@@ -169,10 +168,10 @@ class Replay:
                     self.live.add(conversation)
                     return
             elif kind == "spawn":
-                MODEL.call("WorkerStart", self.worker_start(message), text, agent=agent)
+                MODEL.call("demo_start_worker", self.worker_start(message), text, agent=agent)
             elif kind == "send":
-                arguments = {"agent": str(message["to_agent"]), "message": str(message["text"])}
-                MODEL.call("tell_agent", arguments, text, agent=agent)
+                arguments = {"bot": str(message["to_agent"]), "message": str(message["text"])}
+                MODEL.call("tell_bot", arguments, text, agent=agent)
                 self.queue_exchange(conversation, message)
             elif kind == "wait":
                 # The question returns at once; the turn ends quietly after it
@@ -212,7 +211,7 @@ class Replay:
         world_worker = str(session.get("worker") or "cc")
         return {
             "worker": self.workers[world_worker].name,
-            "project": self.seed.real(str(session["project_id"])),
+            "project_id": self.seed.real(str(session["project_id"])),
             "branch": str(session["branch"]),
             "title": str(session.get("title") or session["branch"]),
             # No marker: the demo worker selects the world session by its
@@ -433,23 +432,6 @@ async def replay_wake(replay: Replay, wake: Wake) -> None:
         SETTLE_TIMEOUT,
         f"{wake.conversation} at {wake.message.get('id', wake.kind)}",
     )
-    if real and await _approve_starts(replay, real, agent_id):
-        await _until(lambda: _settled(replay), SETTLE_TIMEOUT, f"{wake.conversation} approval")
-
-
-async def _approve_starts(replay: Replay, conversation_id: str, agent_id: str) -> bool:
-    """The owner approves the workers an agent asked to start from a chat
-    with outsiders, as the world shows them started. The approval wakes the
-    agent once more; it stays silent."""
-    asks = replay.seed.container.asks
-    approved = False
-    for ask in await asks.list_open(session_id=conversation_id):
-        if (await asks.raw(ask["id"]))["detail"].get("kind") != START_ACTION:
-            continue
-        MODEL.say("", agent=agent_id)
-        await asks.answer(ask["id"], picked_index=0)
-        approved = True
-    return approved
 
 
 async def seed(seed: Seed) -> None:

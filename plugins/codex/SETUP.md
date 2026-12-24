@@ -1,7 +1,5 @@
 # 连接 Codex
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 - 运行 Worker 的机器上有 `codex` 命令。
@@ -13,7 +11,7 @@
 ```sh
 codex --version          # 没有就装：npm install -g @openai/codex@latest
 codex login status       # 退出码 0 是已登录
-$P plugin connect codex
+prakta plugin enable codex
 ```
 
 连接成功就到此结束，不要再问主人。`~/.codex/config.toml` 里配了自己的 `model_provider` 时，`login status` 可能说
@@ -52,7 +50,7 @@ Key 在 https://platform.openai.com/api-keys 创建，按 API 用量计费。
 
 ## 怎样算成功
 
-`$P plugin connect codex` 返回成功，`$P plugin show codex` 里能看到版本和模型列表。
+`prakta plugin enable codex` 返回成功，`prakta plugin show codex` 里能看到版本和模型列表。
 
 ## 常见问题
 

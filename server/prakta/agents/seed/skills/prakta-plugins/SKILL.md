@@ -4,29 +4,16 @@ description: 连接、配置、安装或编写 Prakta 插件：接入外部服�
 ---
 # 插件
 
-下面的 `$P` 是 `"${PRAKTA_CLI:-prakta}"`。直接做，不用先给方案等同意；主人看得到改动，可以撤销。
+直接做，不用先给方案等同意；主人看得到改动，可以撤销。命令都在 `prakta plugin` 下，只写这两个词就能看到用法。
 
 ## 连接和配置
 
-```sh
-$P plugin list                              # 全部插件和状态
-$P plugin show <id>                         # 设置、密钥填了没有、问题、配置说明文件的路径
-$P plugin set <id> key=value …              # 改设置；key= 恢复默认
-$P plugin set <id> --secret KEY < <存有密钥的文件>    # --clear KEY 删除
-$P plugin run <id> -- <命令>    # 命令的环境变量里有这个插件的密钥
-$P plugin connect <id>                      # 检查能不能用，能用就启用
-$P plugin disable <id>
-$P plugin allow <id> --bot <bot> [--action 名称=allow|ask|off] [--off]
-$P plugin search [关键词]                    # 插件源里有什么
-$P plugin install <条目 id>
-```
-
-1. `plugin show <id>`，有配置说明就先读它。
+1. `prakta plugin show <id>`，有配置说明就先读它。
 2. 能自己查到的自己查：命令装了没有、登录的是谁、文件里写了什么。要在这台机器上安装命令或改配置，直接做。
 3. 只有主人才有的（密钥、账号），用 `ask_owner` 的 `fields` 一次问完：他在卡片上填，填的内容直接存进插件。
-   他把密钥发在对话里也可以：用写文件的工具存成文件，用 `--secret` 读入，再删掉文件，不要重复它。
-   命令里不要出现密钥。
-4. `plugin connect <id>`。失败时按它给出的原因处理，再试，直到可用。
+   他把密钥发在对话里也可以：用写文件的工具存成文件，再从文件存进插件
+   （`prakta plugin update <id> --secret KEY < <文件>`），然后删掉文件，不要重复它。命令里不要出现密钥。
+4. `prakta plugin enable <id>`：它检查能不能用，能用就启用。失败时按它给出的原因处理，再试，直到可用。
 5. 用一两句话说明现在能用什么、还缺什么。
 
 列表和插件源里都没有的，再自己写一个。
@@ -37,14 +24,14 @@ $P plugin install <条目 id>
 Prakta 按清单生成，插件不写界面。
 
 1. 确定三件事，能推断的不问：接入什么、在哪里显示什么、Bot 或主人可以执行什么操作。
-2. `$P plugin new <id> --title "名称"` 生成一个可运行的插件并打印文件夹，在它上面改。id 用小写英文，之后不能改。
+2. `prakta plugin new <id> --title "名称"` 生成一个可运行的插件并打印文件夹，在它上面改。id 用小写英文，之后不能改。
 3. 改清单和代码。每改一轮运行：
-   - `$P plugin check <文件夹>`：清单和代码能否加载
-   - `$P plugin try <文件夹> view <名称>`、`… action <名称> --input '{"text":"…"}'`、
+   - `prakta plugin check <文件夹>`：清单和代码能否加载
+   - `prakta plugin try <文件夹> view <名称>`、`… action <名称> --input '{"text":"…"}'`、
      `… opener <名称> --file <文件>`，设置用 `--settings '{"key":值}'`：实际运行并打印结果。
      这里密钥为空，需要密钥的部分先用假数据测试。
-4. `$P plugin reload <id>` 让它出现在插件页；改了代码也用它生效。
-5. 按上面的步骤要密钥、`plugin connect <id>`，再说明在哪里看、能执行什么操作。
+4. `prakta plugin reload <id>` 让它出现在插件页；改了代码也用它生效。
+5. 按上面的步骤要密钥、`prakta plugin enable <id>`，再说明在哪里看、能执行什么操作。
 
 需要账号或密钥的插件，在清单里写 `setup`：
 

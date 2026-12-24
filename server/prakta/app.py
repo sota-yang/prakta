@@ -5,9 +5,8 @@ their hard constructor dependencies as ``dependencies`` (an acyclic graph
 enforced by ``tests/arch/test_facade_graph.py``); runtime seams that would
 otherwise form a cycle are installed here with explicit ``register_*`` calls:
 
-* worker/project/schedule control verbs live in the ``prakta`` CLI (taught by
-  the ``prakta-cli`` skill); workers hand reports back through
-  routing/things/asks, so no worker noeta extension is registered;
+* the commands block runs over the finished app -> :func:`create_app` gives it
+  the app; its tools are a noeta extension like the other blocks';
 * agents commit what an agent changed on disk when its turn ends -> register
   ``agents.on_turn_end`` as noeta_host's turn-end hook;
 * channel plugins call ``prakta_sdk.inbound`` -> install routing as the SDK
@@ -40,6 +39,7 @@ from prakta.api import Api
 from prakta.asks import FILE_CHANGE, Asks
 from prakta.auth import Auth
 from prakta.chats import Chats
+from prakta.commands import Commands
 from prakta.config import Config
 from prakta.db import Database
 from prakta.live import Live
@@ -58,7 +58,7 @@ from prakta.setup import Setup, SetupExtension
 from prakta.tasks import OPEN_TASK, Tasks, TaskTools
 from prakta.things import Things
 from prakta.usage import Usage
-from prakta.workers import MERGE_ACTION, START_ACTION, Workers
+from prakta.workers import Workers
 
 log = logging.getLogger("prakta.app")
 
@@ -89,6 +89,7 @@ class Container:
     noeta_host: NoetaHost
     workers: Workers
     ops: Ops
+    commands: Commands
     api: Api
     channel_senders: ChannelSenders
 
@@ -236,14 +237,14 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     schedules = Schedules(db, routing, plugins, tasks, live=live)
     setup = Setup(db, live, agents, plugins, things, routing, schedules, asks)
     ops = Ops(db, auth, config=config)
+    commands = Commands()
 
     # Runtime seams: noeta loads the agent-tool extensions owned by blocks
     # that themselves depend on noeta_host; channel plugins reach routing
-    # through the SDK host; plugin contexts resolve the main machine. The
-    # worker/project/schedule control verbs live in the `prakta` CLI and are
-    # taught by the prakta-cli skill; they are no longer in-process tools.
+    # through the SDK host; plugin contexts resolve the main machine.
     noeta_host.register_extension(routing.agent_tools_extension)
     noeta_host.register_extension(asks.agent_tools_extension)
+    noeta_host.register_extension(lambda: commands.agent_tools_extension(noeta_host.is_outsider))
     noeta_host.register_turn_end(agents.on_turn_end)
     # After the agents block has the files the Bot changed.
     noeta_host.register_turn_end(setup.on_turn_end)
@@ -284,9 +285,6 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         )
 
     asks.register_action_applier(FILE_CHANGE, _apply_file_change)
-    workers.register_approval_requester(asks.create_action_ask)
-    asks.register_action_applier(START_ACTION, workers.apply_start)
-    asks.register_action_applier(MERGE_ACTION, workers.apply_merge)
     machines.add_connect_listener(workers.on_machine_connected)
     routing.register_callback_handler(asks.handle_callback)
     projects.register_branch_deleted_listener(workers.detach_branch)
@@ -509,6 +507,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         noeta_host=noeta_host,
         workers=workers,
         ops=ops,
+        commands=commands,
         api=api,
         channel_senders=channel_senders,
     )
@@ -544,4 +543,5 @@ def create_app(dsn: str | None = None, config: Config | None = None) -> Starlett
     container = build_container(dsn, config)
     app = container.api.create_app(lifespan=lifespan)
     app.state.container = container
+    container.commands.serve(app, container.auth.token)
     return app

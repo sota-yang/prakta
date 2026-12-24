@@ -1,0 +1,221 @@
+# ruff: noqa: RUF001
+"""The commands as a Bot has them: which tools where, and what they do."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from noeta.core.events import ToolFinished
+from noeta.testing import reply
+
+from prakta_sdk import Asked, AskOption, AskQuestion, Ended
+from tests.server.api.conftest import Sender
+
+from .test_commands import in_group, project, until
+
+IN_MAIN_CHAT = {"start_task", "send_message", "check_progress", "stop_work"}
+IN_TASK = {"start_worker", "send_message", "check_progress", "stop_work", "hand_over"}
+THE_REST = "# The rest of Prakta"
+
+
+def _text(request: Any) -> str:
+    return "\n".join(str(part) for part in (request.system, *request.messages))
+
+
+class Bot:
+    """The scripted model behind every Bot. Conversations run side by side, so
+    each has a script of its own, found by something said in it."""
+
+    def __init__(self, world: dict[str, Any]) -> None:
+        self.c = world["container"]
+        self.model = world["model"]
+        self.scripts: list[tuple[str, list[Any]]] = []
+        self.model.steps[:] = [self._next] * 40
+
+    def does(self, heard: str, *steps: Any) -> None:
+        self.scripts.append((heard, list(steps)))
+
+    def _next(self, request: Any) -> Any:
+        said = _text(request)
+        for heard, steps in self.scripts:
+            if heard in said and steps:
+                step = steps.pop(0)
+                return step(request) if callable(step) else step
+        return reply("ok")
+
+    async def offered(self, heard: str) -> tuple[set[str], bool]:
+        """What the first turn that hears ``heard`` has of the commands' tools,
+        and whether it is told of the ``prakta`` command."""
+
+        async def there() -> Any:
+            return next((r for r in self.model.requests if heard in _text(r)), None)
+
+        request = await until(there)
+        return {t.name for t in request.tools} & (IN_MAIN_CHAT | IN_TASK), THE_REST in _text(
+            request
+        )
+
+    async def results(self, conversation: str) -> list[tuple[str, bool]]:
+        task = (await self.c.routing.conversation(conversation))["current_task_id"]
+        return [
+            (
+                "".join(b.get("text", "") for b in e.data["result"]["content"]),
+                bool(e.data["result"].get("is_error")),
+            )
+            for e in await self.c.noeta_host.events(task)
+            if e.type == ToolFinished.__name__
+        ]
+
+    async def idle(self, conversation: str) -> None:
+        async def there() -> bool:
+            return (await self.c.sessions.get(conversation))["status"] == "idle"
+
+        await until(there)
+
+
+async def test_each_kind_of_conversation_has_its_own(world: dict[str, Any]) -> None:
+    bot, c = Bot(world), world["container"]
+    look = {"description": "look", "prompt": "ONLY LOOK", "subagent_type": "general-purpose"}
+
+    bot.does("IN A TASK", reply("", ("Agent", look)))
+    await c.routing.owner_message("IN THE CHAT", agent_id="main")
+    assert await bot.offered("IN THE CHAT") == (IN_MAIN_CHAT, True)
+    await c.tasks.open("IN A TASK", agent_id="main", title="t")
+    assert await bot.offered("IN A TASK") == (IN_TASK, True)
+    # A sub-agent works for its Bot, which has them.
+    [seen] = await until(lambda: _sub_agents(bot))
+    assert not {t.name for t in seen.tools} & (IN_MAIN_CHAT | IN_TASK)
+    assert THE_REST not in _text(seen)
+
+    # Beside a page the commands stand in what it is told there.
+    setup = await c.routing.setup_conversation("plugin-demo_card", "Demo")
+    await c.routing.owner_message("BESIDE A PAGE", conversation_id=setup["id"])
+    assert await bot.offered("BESIDE A PAGE") == (set(), False)
+
+    # With other people it gets nothing that acts as the owner.
+    await c.routing.register_channel("bot", Sender())
+    await c.routing.create_binding({"channel": "bot", "chat_id": "g1", "agent_id": "main"})
+    await in_group(world, "g1", "IN A GROUP", called=True)
+    assert await bot.offered("IN A GROUP") == (set(), False)
+
+
+async def _sub_agents(bot: Bot) -> list[Any]:
+    return [
+        r for r in bot.model.requests if "ONLY LOOK" in _text(r) and "IN A TASK" not in _text(r)
+    ]
+
+
+async def test_a_main_chat_hands_work_to_a_task(world: dict[str, Any]) -> None:
+    bot, c = Bot(world), world["container"]
+    await c.agents.create_agent("cs", name="客服")
+    bot.does(
+        "要周报",
+        reply("", ("check_progress", {})),
+        reply("", ("start_task", {"title": "周报", "prompt": "写三行", "bot": "cs"})),
+        reply("开好了。"),
+    )
+    # It does not get far: what it runs does not end by itself.
+    bot.does("写三行", reply("", ("Bash", {"command": "tail -f /dev/null"})))
+    await c.routing.owner_message("要周报", agent_id="main")
+
+    async def works() -> Any:
+        items = (await c.tasks.list_tasks())["items"]
+        return items and any("tail -f" in str(e) for e in await _said(c, items[0])) and items[0]
+
+    task = await until(works)
+    assert (task["title"], task["bot_id"], task["asked_in"]) == ("周报", "cs", "dm-main")
+    await bot.idle("dm-main")
+    nothing, opened = await bot.results("dm-main")
+    assert nothing == ("nothing is at work for this conversation", False)
+    assert opened[0].startswith(f"opened {task['id']}") and "by itself" in opened[0]
+
+    bot.scripts.insert(
+        0,
+        (
+            "先停下",
+            [
+                reply("", ("check_progress", {})),
+                reply("", ("check_progress", {"id": task["id"], "steps": 1})),
+                reply("", ("stop_work", {"id": task["id"]})),
+                reply("", ("send_message", {"id": task["id"], "text": "短点", "ask": "a-1"})),
+                reply("", ("check_progress", {"id": "task-none"})),
+                reply("停了。"),
+            ],
+        ),
+    )
+    await c.routing.owner_message("先停下", agent_id="main")
+
+    async def told() -> Any:
+        results = await bot.results("dm-main")
+        return results[2:] if len(results) == 7 else None
+
+    all_, one, stopped, refused, missing = await until(told)
+    assert all_[0].startswith(f"{task['id']}  running  cs  周报")
+    assert "tail -f" in one[0] and "写三行" in one[0]
+    assert stopped[0].startswith(f"stopped {task['id']}")
+    assert refused == ("a task takes no ask", True)
+    assert missing[1] and missing[0].startswith("not found")
+
+
+async def _said(c: Any, task: dict[str, Any]) -> list[dict[str, Any]]:
+    return (await c.sessions.entry_page(task["id"]))["items"]
+
+
+async def test_a_task_does_its_work_by_tools_alone(world: dict[str, Any], tmp_path: Path) -> None:
+    bot, c, http = Bot(world), world["container"], world["http"]
+    pid = await project(world)
+    await http.put("/api/settings/general", json={"default_coder": "scripted"})
+    note = tmp_path / "note.md"
+    note.write_text("改了什么")
+
+    def answer(request: Any) -> Any:
+        worker = re.findall(r"w-[\w-]+", _text(request))[-1]
+        return reply("", ("send_message", {"id": worker, "text": "2"}))
+
+    work = {"title": "重试改成退避", "prompt": "改 app.py", "branch": "retry-backoff"}
+    bot.does(
+        "改重试",
+        reply("", ("start_worker", work)),
+        reply("在改了。"),
+        # Its question opens a turn, answered by an option's number.
+        answer,
+        reply("答了。"),
+        # And its report the next.
+        reply("", ("check_progress", {})),
+        reply("", ("hand_over", {"path": str(note), "title": "说明"})),
+        reply("改好了。"),
+    )
+    task = (await c.tasks.open("改重试", agent_id="main", project_id=pid, title="改重试"))["id"]
+    runs = world["worker"].runs
+    await until(lambda: _some(runs))
+    await bot.idle(task)
+    which = AskQuestion(
+        question="退避到多久？", options=(AskOption(label="30 秒"), AskOption(label="5 分钟"))
+    )
+    runs[0].add(Asked(ask_id="q1", questions=(which,)))
+    await until(lambda: _some(runs[0].answers))
+    assert "5 分钟" in runs[0].answers[0][1]
+    heard = _text(next(r for r in bot.model.requests if "退避到多久？" in _text(r)))
+    assert "30 秒 / 5 分钟" in heard and "send_message" in heard
+    await bot.idle(task)
+    runs[0].add(Ended(final_text="改完了"))
+    runs[0].close()
+
+    async def done() -> Any:
+        found = await c.tasks.get(task)
+        return found if (found["state"], found["result"]) == ("done", "改好了。") else None
+
+    finished = await until(done)
+    assert [(o["title"], o["version"]) for o in finished["outputs"]] == [("说明", 1)]
+    started, answered, all_, handed = await bot.results(task)
+    [worker] = finished["workers"]
+    assert started[0].startswith(f"started {worker['id']} on {pid}/retry-backoff")
+    assert answered[0].startswith(f"answered {worker['id']}: ")
+    assert all_[0] == f"{worker['id']}  done  scripted  重试改成退避"
+    assert handed[0].startswith("handed over ") and not any(failed for _, failed in (started, all_))
+
+
+async def _some(items: list[Any]) -> bool:
+    return bool(items)

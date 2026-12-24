@@ -20,13 +20,17 @@ def comments(
 
 
 def about_comments(
-    output_id: str, version: int, name: str, places: Sequence[Mapping[str, str]]
+    output_id: str, version: int, name: str, places: Sequence[Mapping[str, str]], *, bot: bool
 ) -> str:
-    """What the Bot has to know about them and the owner need not read."""
+    """What the ``bot``, or a Worker the owner started, has to know about them
+    and the owner need not read."""
+    # A Worker has the command line only, and not by its name.
+    cli = "prakta" if bot else '"$PRAKTA_CLI"'
+    hand_over = "`hand_over`, as what replaces " if bot else f"`{cli} output add <path> --replaces "
     parts = [
         f'The comments are on version {version} of the output {output_id} ("{name}"). Get it '
-        f"with `prakta output get {output_id} <folder>`, change what they ask for and nothing "
-        f"else, and hand the result over with `prakta output add <path> --replaces {output_id}`."
+        f"with `{cli} output get {output_id} <folder>`, change what they ask for and nothing "
+        f"else, and hand the result over with {hand_over}{output_id}{'' if bot else '`'}."
     ]
     paths = [f"{n}: {p['path']}" for n, p in enumerate(places, 1) if p.get("path")]
     if paths:
@@ -37,7 +41,7 @@ def about_comments(
 def about_change_comments(session_id: str, project_id: str, branch: str) -> str:
     return (
         f"The comments are on the code changes on branch {branch} of project {project_id}, made "
-        f"by the Worker session {session_id}. Pass them on with `prakta worker tell {session_id}`."
+        f"by the Worker {session_id}. Pass them on to it with `send_message`."
     )
 
 

@@ -203,8 +203,8 @@ async def test_a_bot_is_told_whether_it_is_in_its_main_chat_or_a_task(world: Wor
     await world.tasks.open("写周报", agent_id="cs", title="周报")
     await world.settle()
     main, cs = system(world, "main"), system(world, "cs")
-    assert "This is your main chat" in main and 'prakta}" task start' in main
-    assert "You are working in a task" in cs and 'prakta}" output add' in cs
+    assert "This is your main chat" in main and "`start_task`" in main
+    assert "You are working in a task" in cs and "`hand_over`" in cs
     assert "main chat with your owner" not in cs
 
     await world.group_message("有人吗", "m1")

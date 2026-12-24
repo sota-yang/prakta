@@ -1,13 +1,13 @@
 # 连接飞书机器人
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`，`$B` 是它所在的目录：`B=$(dirname "$(readlink -f "$(command -v "$P")")")`。
+`$B` 是 `prakta` 所在的目录：`B=$(dirname "$(readlink -f "$(command -v prakta)")")`。
 
 ## 需要什么
 
 一个飞书自建应用的 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`，和主人在这个应用下的 open_id（`owner_id`）。
 这三样可以由一条命令拿到，主人只要打开网址确认一次。
 
-先看有没有填过：`$P plugin show feishu`。都有了就直接 `$P plugin connect feishu`。
+先看有没有填过：`prakta plugin show feishu`。都有了就直接 `prakta plugin enable feishu`。
 
 ## 推荐：创建一个新应用
 
@@ -25,7 +25,7 @@ open_id 直接存进插件，文件里出现「已保存到插件」就完成了
 
 用 `ask_owner` 带 `fields: {plugin_id: "feishu", keys: ["FEISHU_APP_ID", "FEISHU_APP_SECRET"]}`。它们在
 https://open.feishu.cn/app 打开那个应用后的「凭证与基础信息」页（Lark 是 https://open.larksuite.com/app，并执行
-`$P plugin set feishu domain=lark`）。再请主人在同一个应用里确认：
+`prakta plugin update feishu domain=lark`）。再请主人在同一个应用里确认：
 
 1. 添加应用能力：机器人。
 2. 权限管理：`im:message.p2p_msg:readonly`、`im:message.group_at_msg:readonly`、`im:message:send_as_bot`、
@@ -37,17 +37,17 @@ https://open.feishu.cn/app 打开那个应用后的「凭证与基础信息」�
 然后取得 `owner_id`：先填占位值并连接，请主人给机器人发一条私聊消息，再读发送者：
 
 ```sh
-$P plugin set feishu owner_id=0; $P plugin connect feishu
-$P binding list --unbound --channel feishu --json     # last_sender_name 是主人的那条，取 last_sender_id
-$P plugin set feishu owner_id=ou_xxx
+prakta plugin update feishu owner_id=0; prakta plugin enable feishu
+prakta channel list     # feishu 开头、最后是主人发的那条，取括号里的 id
+prakta plugin update feishu owner_id=ou_xxx
 ```
 
 ## 怎样算成功
 
-`$P plugin connect feishu` 返回成功和机器人的名字，主人私聊机器人能得到回复。
+`prakta plugin enable feishu` 返回成功和机器人的名字，主人私聊机器人能得到回复。
 
-把 Bot 放进群：请主人在群设置里添加这个机器人并说一句话，`$P binding list --unbound --channel feishu` 会列出这个
-群，再执行 `$P binding set --channel feishu --chat <chat_id> --agent <Bot> --wake mention`。
+把 Bot 放进群：请主人在群设置里添加这个机器人并说一句话，`prakta channel list` 会列出这个
+群，再执行 `prakta channel update feishu/<chat_id> --bot <Bot> --wake mention`。
 
 ## 常见问题
 

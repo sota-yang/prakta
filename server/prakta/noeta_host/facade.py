@@ -44,7 +44,7 @@ from .building import (
     ExecPolicy,
     HostHooks,
     OutsiderFence,
-    PluginGate,
+    ToolGate,
     agent_of,
     build,
     conversation_of,
@@ -149,7 +149,7 @@ class NoetaHost(Facade):
         self._default_effort: str | None = None
         #: Agent -> the model and strength it was built with.
         self._runs_on: dict[str, dict[str, str]] = {}
-        self._gate = PluginGate((), EVERYTHING)
+        self._gate = ToolGate((), EVERYTHING)
         self._made: dict[Any, Extension] = {}
         self._hooks = HostHooks(
             self._report_turn_end,
@@ -197,7 +197,7 @@ class NoetaHost(Facade):
         self._default_model = default_model
         self._default_effort = default_effort
         self._extensions = [(plugin, factory()) for plugin, factory in self._extension_factories]
-        self._gate = PluginGate(self._extensions, self._reach)
+        self._gate = ToolGate(self._extensions, self._reach)
         self._specs = {spec.id: spec for spec in agents}
         built = self._build(self._specs.values(), default_model or _CHECK_MODEL)
         store = PostgresStore(self.db.dsn, schema=self.schema)

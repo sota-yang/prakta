@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from prakta.cli import local_join
 from prakta.machines import MachineError, MachineHandle, MachineOffline, Machines
+from prakta.server_cli import local_join
 from prakta_sdk import Line, Machine
 from tests.server.machines.harness import DaemonHarness, ServerHarness, start_daemon
 

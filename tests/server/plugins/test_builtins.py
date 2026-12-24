@@ -76,7 +76,7 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     assert no_machine["error"] == "主机器离线"
     settings = await plugins.settings("memory_tidy")
     assert "USER.md" in settings["values"]["prompt"]
-    assert "不要加 `--include-outsider`" in settings["values"]["prompt"]
+    assert "不要加 `--include-outsiders`" in settings["values"]["prompt"]
 
     with pytest.raises(PluginConflict):
         await plugins.uninstall("news")

@@ -1,7 +1,5 @@
 # 幻灯片和 PDF
 
-`$P` 是 `"${PRAKTA_CLI:-prakta}"`。
-
 ## 需要什么
 
 不需要填写，默认启用。Prakta 所在的机器上装有两个程序时，预览和原文件一致：
@@ -15,7 +13,7 @@
 
 ```sh
 command -v soffice pdftoppm
-$P plugin connect slides         # 缺少哪一个会写在结果里
+prakta plugin enable slides         # 缺少哪一个会写在结果里
 ```
 
 ## 安装
@@ -39,7 +37,7 @@ ln -s /Applications/LibreOffice.app/Contents/MacOS/soffice /usr/local/bin/soffic
 
 ## 怎样算成功
 
-`$P plugin connect slides` 返回成功，没有提到缺少的程序。装好后不用重启，已经打开的文件重新打开一次。
+`prakta plugin enable slides` 返回成功，没有提到缺少的程序。装好后不用重启，已经打开的文件重新打开一次。
 
 ## 常见问题
 

@@ -19,8 +19,8 @@ import uvicorn
 from starlette.applications import Starlette
 
 from prakta.app import Container, build_container
-from prakta.cli import WS_MAX_SIZE, owner_auth
 from prakta.config import Config
+from prakta.server_cli import WS_MAX_SIZE, owner_auth
 from prakta_demo import agents, chats, clock, extras, projects, runtime, setup, tasks, work
 from prakta_demo.record import record
 from prakta_demo.world import Seed, load
@@ -150,6 +150,7 @@ def serve(host: str, port: int, *, reset: bool) -> None:
 
     app = container.api.create_app(lifespan=lifespan)
     app.state.container = container
+    container.commands.serve(app, container.auth.token)
     token = asyncio.run(owner_auth(config).token())
     print(f"Prakta demo on http://{host}:{port}  owner token: {token}", flush=True)
     uvicorn.run(app, host=host, port=port, ws_max_size=WS_MAX_SIZE)

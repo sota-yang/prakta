@@ -238,8 +238,8 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
             raise ApiError(
                 422, "invalid", f"conversation {conversation_id!r} does not exist"
             ) from None
-        # An outsider conversation's worker starts go through the owner-approval
-        # ask (Workers.request_start); naming one here would skip it.
+        # There a Bot asks its owner for a task (``ask_for_task``); naming one
+        # here would skip that.
         if conversation["outsider"]:
             raise ApiError(
                 422,
@@ -251,8 +251,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
             raise ApiError(
                 422,
                 "needs_task",
-                "work is done in a task of its own: open one with "
-                "`prakta task start --title ... --prompt ...` and start the Worker there",
+                "work is done in a task of its own: open one, and start the Worker there",
             )
         conversation_id = str(conversation["id"])
         # A Bot asked for it with the owner's token: the work is its task's.
