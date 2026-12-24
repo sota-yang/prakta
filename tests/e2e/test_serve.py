@@ -184,7 +184,10 @@ def test_serve_shuts_down_fast_while_a_channel_batch_is_in_flight(
                     break
                 time.sleep(0.05)
             else:
-                raise AssertionError("the slow channel batch never started")
+                process.kill()
+                raise AssertionError(
+                    f"the slow channel batch never started\n{process.communicate()[0]}"
+                )
 
             started = time.monotonic()
             process.terminate()
