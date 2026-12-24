@@ -17,7 +17,7 @@ import prakta_sdk
 from . import manifest as mf
 from .discovery import NAME, Found, from_directory
 from .loading import Loaded, LoadError, Made, load, unload
-from .parts import action_result, shape_json, starters
+from .parts import result_shape, said, shape_json, starters
 from .settings import InvalidSettings, check_input, resolve, split
 
 _STARTER = resources.files(__package__).joinpath("starter")
@@ -131,10 +131,9 @@ async def try_part(
         run = loaded.get(kind)[name]
         try:
             if kind == "actions":
-                text, shape = action_result(
-                    await run(context, check_input(entry.get("input") or (), values))
-                )
-                return {"text": text, "shape": _checked(shape, found.manifest)}
+                result = await run(context, check_input(entry.get("input") or (), values))
+                shape = _checked(result_shape(result), found.manifest)
+                return {"text": said(result), "shape": shape}
             if kind == "models":
                 source = await run(context)
                 if not isinstance(source, prakta_sdk.ModelSource):

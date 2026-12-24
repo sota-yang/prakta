@@ -178,8 +178,8 @@ class Tasks(Facade):
                 speaker={"kind": "agent", "id": str(source["agent_id"])},
             )
         elif rule_id:
-            await self.routing.note(task_id, QUOTED_EVENT)
-            await self.routing.deliver(task_id, text, Cause("schedule", ref=rule_id))
+            cause = Cause("schedule", ref=rule_id)
+            await self.routing.deliver(task_id, text, cause, note=QUOTED_EVENT)
         else:
             await self.routing.owner_message(text, conversation_id=task_id)
         if not named:
@@ -375,7 +375,7 @@ class Tasks(Facade):
     async def _report(self, task_id: str) -> None:
         """Tell the conversation a task was asked for in what came of it,
         once. Marked only when told: a server that stops in between tells at
-        its next start, unless the message had gone out."""
+        its next start."""
         async with self._reporting:
             async with self.db.transaction() as conn:
                 row = await store.get(conn, task_id)
@@ -385,9 +385,6 @@ class Tasks(Facade):
                 await self._tell(row)
             except Exception:
                 log.exception("tasks: reporting %s to %s failed", task_id, row["asked_in"])
-                return
-            async with self.db.transaction() as conn:
-                await store.update(conn, task_id, reported_at=datetime.now(UTC))
 
     async def _tell(self, row: store.Row) -> None:
         task_id = str(row["id"])
@@ -399,18 +396,22 @@ class Tasks(Facade):
         }
         source = await self.routing.conversation(row["asked_in"])
         if source["place_kind"] == "owner_dm" and not asked.get("reply_target"):
-            await self.routing.note(source["id"], task_done_note(**told))
+            async with self.db.transaction() as conn:
+                await self.routing.note(source["id"], task_done_note(**told), conn=conn)
+                await store.update(conn, task_id, reported_at=datetime.now(UTC))
             return
-        if await self.routing.delivered_cause_refs(
+        if not await self.routing.delivered_cause_refs(
             "task", [task_id], conversation_id=str(source["id"])
         ):
-            return
-        await self.routing.deliver(
-            source["id"],
-            task_done(**told),
-            Cause("task", ref=task_id, metadata={"what": "done", "text": row["title"]}),
-            answer=asked,
-        )
+            await self.routing.deliver(
+                source["id"],
+                task_done(**told),
+                Cause("task", ref=task_id, metadata={"what": "done", "text": row["title"]}),
+                answer=asked,
+                once=f"task-done:{task_id}",
+            )
+        async with self.db.transaction() as conn:
+            await store.update(conn, task_id, reported_at=datetime.now(UTC))
 
     async def _snapshot(self, _topic: str) -> dict[str, Any]:
         return {"items": (await self.list_tasks(following=True, limit=200))["items"]}

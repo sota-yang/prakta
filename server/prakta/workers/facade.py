@@ -20,6 +20,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -673,12 +674,23 @@ class Workers(Facade):
                 # several events and the watermark advances with the first. The
                 # line's events are de-duplicated by (process, line, line_seq).
                 after_line = max(0, int(row["last_line"]) - 1) if same else 0
-            run = await engine.attach(machine, row["run_id"], after_line, state=state)
+            lost = False
+            try:
+                run = await engine.attach(machine, row["run_id"], after_line, state=state)
+            except MachineError as exc:
+                if exc.code != "not_found":
+                    raise
+                # Without a process it is picked up idle: the next message starts one.
+                state["process_id"] = ""
+                run = await engine.attach(machine, row["run_id"], after_line, state=state)
+                lost = row["state"] in store.LIVE_STATES
             run.id = row["run_id"]
             active = _Active(
                 row, engine, run, seq=seq, state_json=json.dumps(state, sort_keys=True)
             )
             self._active[session_id] = active
+            if lost:
+                await self._break_off(active, "机器上已经没有它的进程了，再发一条消息可以接着做")
             self._ensure_pump(active)
             return active
 
@@ -1330,11 +1342,14 @@ class Workers(Facade):
         except Exception as exc:
             log.exception("workers: the event stream of %s failed", active.id)
             if active.row["state"] in store.LIVE_STATES:
-                message = f"event stream failed: {exc}"
-                active.row = await self._fail(active.id, message)
-                await self._on_ended(active, Ended(final_text="", failure="error", message=message))
+                await self._break_off(active, f"event stream failed: {exc}")
         finally:
             active.idle.set()
+
+    async def _break_off(self, active: _Active, message: str) -> None:
+        """End a run whose engine did not say that it ended."""
+        active.row = await self._fail(active.id, message)
+        await self._on_ended(active, Ended(final_text="", failure="error", message=message))
 
     async def _on_event(self, active: _Active, item: RunEvent) -> None:
         event = item.event
@@ -1433,9 +1448,10 @@ class Workers(Facade):
         conversation = self._conversation_of(active.row)
         if conversation:
             report = _end_report(active.row, event, self.title_of(active.row["worker"]))
+            ended_at = active.row["ended_at"]
             if not await self._hand_back(active.id, conversation, report):
                 self._in_background(
-                    self._hand_back_later(active.id, conversation, report),
+                    self._hand_back_later(active.id, conversation, report, ended_at),
                     f"worker-handback-{active.id}",
                 )
 
@@ -1480,10 +1496,21 @@ class Workers(Facade):
             await self._mark_handed_back(session_id)
         return delivered
 
-    async def _hand_back_later(self, session_id: str, conversation: str, report: str) -> None:
-        """Until it gets through, the task counts as still being worked on."""
+    async def _hand_back_later(
+        self, session_id: str, conversation: str, report: str, ended_at: datetime
+    ) -> None:
+        """Until it gets through, the task counts as still being worked on.
+        Given up once the worker went on: that end has its own report."""
         for delay in HANDBACK_RETRIES:
             await asyncio.sleep(delay)
+            try:
+                async with self.db.connection() as conn:
+                    row = await store.get_session(conn, session_id)
+            except Exception:
+                log.exception("workers: looking %s up to hand it back failed", session_id)
+                continue
+            if row["state"] not in store.TERMINAL_STATES or row["ended_at"] != ended_at:
+                return
             if await self._hand_back(session_id, conversation, report):
                 return
 

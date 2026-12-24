@@ -411,8 +411,11 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         with contextlib.suppress(LookupError):
             noeta_host.set_defaults(await models.default_model(), models.default_effort)
 
+    models_read_with: dict[str, Any] = {}
+
     async def _model_sources() -> list[Source]:
-        return [
+        inputs = await plugins.model_inputs()
+        found = [
             Source(
                 id=s.plugin if s.name == s.plugin else f"{s.plugin}.{s.name}",
                 title=s.title,
@@ -424,16 +427,14 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
             )
             for s in await plugins.model_sources()
         ]
-
-    models_read_with: dict[str, Any] = {}
+        models_read_with.clear()
+        models_read_with.update(inputs)
+        return found
 
     async def _refresh_models() -> None:
         # Asking takes as long as the slowest source: only when it can matter.
-        inputs = await plugins.model_inputs()
-        if inputs != models_read_with:
+        if await plugins.model_inputs() != models_read_with:
             await models.refresh()
-            models_read_with.clear()
-            models_read_with.update(inputs)
 
     models.register_sources(_model_sources)
     models.on_change(_apply_default_model)

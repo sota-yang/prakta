@@ -147,8 +147,8 @@ class Projects(Facade):
         self._project_deleted_listeners: list[Any] = []
         #: Async callbacks ``(project_id, branch_id|None)`` before deletion.
         self._deletion_guards: list[Any] = []
-        #: Branch id -> (monotonic read time, GitHub-ready, its pull request or None).
         self._reading_facts: dict[str, asyncio.Lock] = {}
+        #: Branch id -> (monotonic read time, GitHub-ready, its pull request or None).
         self._pr_cache: dict[str, tuple[float, bool, dict[str, Any] | None]] = {}
 
     def register_branch_deleted_listener(self, listener: Any) -> None:

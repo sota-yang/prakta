@@ -130,16 +130,24 @@ def shape_json(value: Any, plugin: str = "") -> Any:
     return shape
 
 
-def action_result(value: Any, plugin: str = "") -> tuple[str, Any]:
-    """What an action returned as (text, shape JSON); ``plugin`` as in
-    :func:`shape_json`."""
-    if isinstance(value, prakta_sdk.ActionResult):
-        return value.text, None if value.shape is None else shape_json(value.shape, plugin)
+def said(value: Any) -> str:
+    """The text in what an action returned."""
+    text = value.text if isinstance(value, prakta_sdk.ActionResult) else value
+    return text if isinstance(text, str) else ""
+
+
+def result_shape(value: Any, plugin: str = "") -> Any:
+    """The shape in what an action returned, as JSON; ``plugin`` and what is
+    raised as in :func:`shape_json`."""
     if value is None or isinstance(value, str):
-        return value or "", None
+        return None
+    if isinstance(value, prakta_sdk.ActionResult):
+        if not isinstance(value.text, str):
+            raise TypeError(f"the text of its ActionResult is {type(value.text).__name__}")
+        return None if value.shape is None else shape_json(value.shape, plugin)
     if not isinstance(value, _SHAPES):
         raise TypeError(f"returned {type(value).__name__}, not text, a shape or an ActionResult")
-    return "", shape_json(value, plugin)
+    return shape_json(value, plugin)
 
 
 def checked_source(source: Any) -> prakta_sdk.ModelSource:

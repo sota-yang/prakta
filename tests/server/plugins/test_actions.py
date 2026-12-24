@@ -35,7 +35,10 @@ async def peek(ctx, input):
 
 
 async def odd(ctx, input):
-    return 7
+    RUNS.append("odd")
+    if input["what"] == "number":
+        return 7
+    return prakta_sdk.ActionResult(text="sent", shape=prakta_sdk.Rows(rows=(prakta_sdk.Row(9),)))
 
 
 async def relay(ctx):
@@ -73,7 +76,13 @@ MANIFEST = {
             "run": "post_parts:send",
         },
         {"name": "peek", "title": "Peek", "by": ["bot"], "run": "post_parts:peek"},
-        {"name": "odd", "title": "Odd", "by": ["owner"], "run": "post_parts:odd"},
+        {
+            "name": "odd",
+            "title": "Odd",
+            "by": ["owner"],
+            "input": [{"key": "what", "title": "What", "type": "string", "required": True}],
+            "run": "post_parts:odd",
+        },
     ],
     "events": [{"name": "message", "title": "New message", "data": {"who": "Sender"}}],
     "brings": {
@@ -127,8 +136,15 @@ async def test_a_failing_action_is_recorded_without_its_secret(plugins: Plugins)
         await plugins.run_action("post.send", {"to": "nobody"}, caller="owner", task_id="c1")
     (run,) = await plugins.action_runs("c1")
     assert (run["status"], run["text"], run["shape"]) == ("failed", "no such chat ***", None)
-    with pytest.raises(ActionFailed, match="returned int"):
-        await plugins.run_action("post.odd", {}, caller="owner")
+
+
+async def test_an_action_that_worked_is_done_whatever_it_returned(
+    plugins: Plugins, caplog: pytest.LogCaptureFixture
+) -> None:
+    for what, text, problem in (("number", "", "returned int"), ("row", "sent", "rows/0/text")):
+        run = await plugins.run_action("post.odd", {"what": what}, caller="owner")
+        assert (run["status"], run["text"], run["shape"]) == ("done", text, None)
+        assert problem in caplog.text
 
 
 async def test_a_run_the_last_process_left_open_ends_failed(

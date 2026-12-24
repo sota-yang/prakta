@@ -148,12 +148,12 @@ class CodexClient(BufferedRun):
         """Resume after a server restart from :meth:`state`."""
         self._spec = spec
         self.session_id = str(state.get("session_id") or "")
-        self._asks = {str(k): dict(v) for k, v in (state.get("asks") or {}).items()}
         self._next_id = int(state.get("next_id") or 1) + 1000  # never reuse an in-flight id
         process_id = str(state.get("process_id") or "")
         if not process_id or state.get("idle"):
             self.finish()
             return
+        self._asks = {str(k): dict(v) for k, v in (state.get("asks") or {}).items()}
         self.turn_id = str(state.get("turn_id") or "")
         self._turn_open = bool(state.get("turn_open"))
         self._stdin_closed = bool(state.get("stdin_closed"))

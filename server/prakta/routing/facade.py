@@ -22,6 +22,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
+from psycopg import AsyncConnection
+
 from prakta import Facade
 from prakta.agents import Agents
 from prakta.db import Database
@@ -774,12 +776,17 @@ class Routing(Facade):
             return {}
         return {key: asked[key] for key in ("reply_target", "answer_to", "hop") if asked[key]}
 
-    async def note(self, conversation_id: str, text: str) -> None:
+    async def note(
+        self, conversation_id: str, text: str, *, conn: AsyncConnection[Any] | None = None
+    ) -> None:
         """Tell a conversation something with its next message, without
-        waking it."""
-        async with self.db.transaction() as conn:
-            conv = await self._conversation(conn, conversation_id)
-            await store.add_note(conn, conv["id"], text)
+        waking it; with ``conn``, as part of the caller's transaction."""
+        if conn is None:
+            async with self.db.transaction() as conn:
+                await self.note(conversation_id, text, conn=conn)
+            return
+        conv = await self._conversation(conn, conversation_id)
+        await store.add_note(conn, conv["id"], text)
 
     # -- deliveries for other blocks ------------------------------------
 
@@ -791,16 +798,25 @@ class Routing(Facade):
         *,
         speaker: dict[str, Any] | None = None,
         answer: Mapping[str, Any] | None = None,
+        note: str = "",
+        once: str = "",
     ) -> Delivery:
         """Put ``text`` into a conversation (a session id or one of its noeta
         task ids) and record ``cause``; mid-turn it joins the running turn.
         Nothing is posted outside for a turn this wakes, unless ``answer``
-        (from :meth:`asked_from`) says where."""
+        (from :meth:`asked_from`) says where. ``note`` goes along for the Bot
+        alone. Repeated with the same ``once``, the Bot reads it one time."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
         async with self._lock(conv["id"]):
             return await self._put(
-                conv, text, cause, speaker=speaker or self._default_speaker(cause), **(answer or {})
+                conv,
+                text,
+                cause,
+                speaker=speaker or self._default_speaker(cause),
+                note=note,
+                once=once,
+                **(answer or {}),
             )
 
     async def deliver_report(self, conversation_id: str, text: str, cause: Cause) -> Delivery:
@@ -845,9 +861,8 @@ class Routing(Facade):
         else:
             job = await self.job_conversation(agent_id, f"schedule-{schedule_id}", title=title)
             conversation_id = job["id"]
-        if note:
-            await self.note(conversation_id, note)
-        delivery = await self.deliver(conversation_id, text, Cause("schedule", ref=schedule_id))
+        cause = Cause("schedule", ref=schedule_id)
+        delivery = await self.deliver(conversation_id, text, cause, note=note)
         return {"session_id": conversation_id, "delivery_id": delivery.id}
 
     async def agent_message(
@@ -1447,14 +1462,17 @@ class Routing(Facade):
         message_seqs: Sequence[int] = (),
         skipped_seqs: Sequence[int] = (),
         note_version: int | None = None,
+        note: str = "",
+        once: str = "",
     ) -> Delivery:
         """Send ``text`` into the conversation's inbox (``when="now"``),
         record the delivery and its turn cause. Callers hold the
         conversation lock, which the extension also takes to read the
         delivery back, so it is never read before it is written."""
         mid_turn = await self._mid_turn(conv)
-        dedupe_key = f"routing-message:{cause.ref}" if message_seqs and cause.ref else None
-        if dedupe_key is not None:
+        dedupe_key = once or None
+        if message_seqs and cause.ref:
+            dedupe_key = f"routing-message:{cause.ref}"
             async with self.db.transaction() as conn:
                 previous = await store.delivery_by_ref(conn, cause.kind, cause.ref)
                 if previous is not None:
@@ -1462,11 +1480,12 @@ class Routing(Facade):
                     return await self._delivery_by_id(conn, previous["id"])
         async with self.db.transaction() as conn:
             notes = await store.notes(conn, conv["id"])
+        told = [*(n["text"] for n in notes), *([note] if note else [])]
         while True:
             task_id = await self._current_task(conv)
             seq = await self.noeta_host.send(
                 task_id,
-                framing.with_notes(text, [n["text"] for n in notes]),
+                framing.with_notes(text, told),
                 when="now",
                 dedupe_key=dedupe_key,
             )

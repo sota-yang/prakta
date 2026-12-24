@@ -11,6 +11,7 @@ from typing import Any, cast
 
 import pytest
 
+from prakta.machines import MachineError
 from prakta.projects import ProjectError
 from prakta.workers import Workers
 from prakta_sdk import ModelInfo
@@ -291,6 +292,63 @@ async def test_a_report_that_did_not_get_through_is_tried_again(
         while not (await workers.get_session(session_id))["handed_back"]:
             await asyncio.sleep(0.01)
     assert len(tries) == 3 and len(world.routing.reports) == 1
+
+
+async def test_an_old_report_is_not_handed_back_once_the_worker_goes_on(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("prakta.workers.facade.HANDBACK_RETRIES", (0.3,))
+    deliver, tries = world.routing.deliver_report, []
+
+    async def flaky(conversation: str, text: str, cause: Any) -> Any:
+        tries.append(text)
+        if len(tries) == 1:
+            raise RuntimeError("database is away")
+        return await deliver(conversation, text, cause)
+
+    monkeypatch.setattr(world.routing, "deliver_report", flaky)
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-error-429"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    await workers.wait_idle(session_id, timeout=20)
+    world.worker.next_turn(transcript("cc-askuserquestion"))
+    await workers.send(session_id, "go on")
+    await wait_state(world, workers, session_id, "waiting")
+    await asyncio.sleep(0.4)
+    assert len(tries) == 2 and "Which color" in tries[1]
+    assert (await workers.get_session(session_id))["handed_back"] is False
+
+
+async def test_a_worker_whose_process_is_gone_ends_and_can_go_on(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="ask", conversation_id="conv-main"
+    )
+    await wait_state(world, workers, session_id, "waiting")
+    await workers.shutdown()
+
+    async def unknown(process_id: str) -> Any:
+        raise MachineError("not_found", f"unknown process {process_id}")
+
+    monkeypatch.setattr(world.machine, "reattach", unknown)
+    again = world.workers()
+    assert await again.resume_sessions() == [session_id]
+    session = await again.get_session(session_id)
+    assert (session["state"], session["open_asks"]) == ("failed", [])
+    assert (session["handed_back"], await again.open_asks()) == (True, [])
+    assert "没有它的进程" in world.routing.reports[-1][1]
+    await again.stop(session_id)
+    await again.shutdown()
+
+    later = world.workers()
+    await later.send(session_id, "go on")
+    session = await later.wait_idle(session_id, timeout=20)
+    assert session["failure"] == "auth_expired"  # what the replayed engine says
 
 
 async def test_send_continues_an_ended_session(world: World) -> None:

@@ -55,8 +55,9 @@ from .parts import (
     PluginModels,
     PluginWorker,
     ViewFailed,
-    action_result,
     checked_source,
+    result_shape,
+    said,
     shape_json,
 )
 from .settings import check_input, missing, resolve, split
@@ -785,11 +786,17 @@ class Plugins(Facade):
         self, plugin: str, what: str, run: Awaitable[Any], timeout: float = DATA_TIMEOUT
     ) -> Any:
         try:
-            return shape_json(await asyncio.wait_for(run, timeout), plugin)
+            value = await asyncio.wait_for(run, timeout)
         except Exception as exc:  # noqa: BLE001 -- a plugin may fail in any way
             message = await self._scrub(plugin, str(exc) or type(exc).__name__)
             log.warning("plugin %s %s failed: %s: %s", plugin, what, type(exc).__name__, message)
             raise ViewFailed(message) from None
+        try:
+            return await asyncio.to_thread(shape_json, value, plugin)
+        except Exception as exc:  # noqa: BLE001 -- a plugin may return anything
+            problem = await self._scrub(plugin, str(exc) or type(exc).__name__)
+            log.warning("plugin %s %s cannot be drawn: %s", plugin, what, problem)
+            raise ViewFailed("它给的内容显示不了") from None
 
     def _declared(self, kind: str) -> dict[str, tuple[str, dict[str, Any], Any]]:
         """``<plugin>.<name>`` -> (plugin, its manifest entry, its function)
@@ -922,14 +929,26 @@ class Plugins(Facade):
                 return (await self._action_runs(conn, "id = %s", run_id))[0]
         function = self._declared("actions")[action_id][2]
         context = self.context(action.plugin, bot_id=bot_id, task_id=task_id, caller=caller)
+        shape = None
         try:
             result = await asyncio.wait_for(function(context, checked), ACTION_TIMEOUT)
-            text, shape = action_result(result, action.plugin)
-            status = "done"
         except Exception as exc:  # noqa: BLE001 -- the plugin's failure is recorded and passed on
-            detail = str(exc) or type(exc).__name__
-            text, shape, status = await self._scrub(action.plugin, detail), None, "failed"
+            text = await self._scrub(action.plugin, str(exc) or type(exc).__name__)
+            status = "failed"
             log.warning("plugin %s action %s failed: %s", action.plugin, action.name, text)
+        else:
+            text, status = said(result), "done"
+            try:
+                shape = await asyncio.to_thread(result_shape, result, action.plugin)
+            except Exception as exc:  # noqa: BLE001 -- a plugin may return anything
+                # Not a failure: what was done must not be done again.
+                problem = await self._scrub(action.plugin, str(exc) or type(exc).__name__)
+                log.warning(
+                    "plugin %s action %s returned nothing to draw: %s",
+                    action.plugin,
+                    action.name,
+                    problem,
+                )
         async with self.db.transaction() as conn:
             await conn.execute(
                 "UPDATE prakta.action_runs SET status = %s, text = %s, shape = %s, "

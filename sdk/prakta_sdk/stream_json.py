@@ -201,11 +201,11 @@ class StreamJsonClient(BufferedRun):
         self._spec = spec
         self.session_id = str(state.get("session_id") or spec.session_id)
         self.model = str(state.get("model") or "")
-        self._asks = {str(k): dict(v) for k, v in (state.get("asks") or {}).items()}
         process_id = str(state.get("process_id") or "")
         if not process_id or state.get("idle"):
             self.finish()
             return
+        self._asks = {str(k): dict(v) for k, v in (state.get("asks") or {}).items()}
         self._prompts = int(state.get("prompts") or 0)
         self._echoes = int(state.get("echoes", self._prompts) or 0)
         self._results = int(state.get("results") or 0)
