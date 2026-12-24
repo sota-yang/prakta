@@ -37,8 +37,8 @@ async def start(
     model: str = "",
     effort: str = "",
 ) -> Reply:
-    project = project or await _task_project(here)
     known = [p["id"] for p in (await here.api.get("/api/projects"))["items"]]
+    project = project or await _task_project(here) or await _usual_project(here, known)
     if project not in known:
         what = f"no project {project!r}" if project else "say which project"
         raise CommandError(f"{what}; there are: {', '.join(known) or 'none yet'}")
@@ -73,6 +73,19 @@ async def _task_project(here: Here) -> str:
             return ""
         raise
     return task["project_id"] or ""
+
+
+async def _usual_project(here: Here, known: Sequence[str]) -> str:
+    """The only one there is, else where this conversation's last Worker is."""
+    if len(known) == 1:
+        return known[0]
+    if not here.conversation:
+        return ""
+    items = (await here.api.get("/api/sessions", kind="worker", include_old="true"))["items"]
+    return next(
+        (s["project_id"] or "" for s in items if s.get("parent_session_id") == here.conversation),
+        "",
+    )
 
 
 async def _branch(here: Here, project: str, name: str) -> dict[str, Any]:
@@ -204,7 +217,7 @@ async def send(here: Here, id: str, text: str, ask: str = "") -> Reply:
         each = "\n".join(map(waiting, chosen))
         raise CommandError(f"{id} waits for {len(chosen)} answers; name one with `ask`:\n{each}")
     if not chosen:
-        await here.api.post(f"/api/sessions/{part(id)}/messages", {"text": text})
+        await _tell(here, id, text)
         return Reply(f"sent to {id}. {COMES_BACK}", {"answered": None})
     [open_ask] = chosen
     reply, more = _answer(open_ask, text)
@@ -212,12 +225,17 @@ async def send(here: Here, id: str, text: str, ask: str = "") -> Reply:
         f"/api/sessions/{part(id)}/answer", {"ask_id": open_ask["id"], "text": reply}
     )
     if more:
-        await here.api.post(f"/api/sessions/{part(id)}/messages", {"text": more})
+        await _tell(here, id, more)
     said = f"answered {id}: {open_ask['title']} -> {reply}\n{COMES_BACK}"
     left = [a for a in asks if a is not open_ask]
     if left:
         said += "\nIt still waits for:\n" + "\n".join(map(waiting, left))
     return Reply(said, {"answered": open_ask["id"]})
+
+
+async def _tell(here: Here, id: str, text: str) -> None:
+    sender = {"conversation_id": here.conversation} if here.conversation else {}
+    await here.api.post(f"/api/sessions/{part(id)}/messages", {"text": text, **sender})
 
 
 def _answer(ask: Mapping[str, Any], text: str) -> tuple[str, str]:
@@ -256,7 +274,11 @@ START = Command(
             required=True,
             from_file=True,
         ),
-        Param("project", "The project; without it, the task's.", shown="PROJECT"),
+        Param(
+            "project",
+            "The project; without it, the task's, or the only one there is.",
+            shown="PROJECT",
+        ),
         Param(
             "branch",
             "The branch to work on, made when there is none of that name: two to four English "

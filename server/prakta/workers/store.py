@@ -169,7 +169,7 @@ async def insert_event(
 async def events(conn: AsyncConnection[Any], run_id: str, after_seq: int = 0) -> list[Row]:
     cur = conn.cursor(row_factory=dict_row)
     await cur.execute(
-        "SELECT seq, at, type, payload FROM prakta.worker_events "
+        "SELECT seq, at, type, payload, speaker FROM prakta.worker_events "
         "WHERE run_id = %s AND seq > %s ORDER BY seq",
         (run_id, after_seq),
     )

@@ -177,6 +177,8 @@ class _Active:
     wakes: bool = True
     #: Clear from its end until whoever started it was told.
     reported: asyncio.Event = field(default_factory=asyncio.Event)
+    #: Held while an event gets the next ``seq``.
+    numbering: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:
         self.reported.set()
@@ -877,11 +879,21 @@ class Workers(Facade):
         return row
 
     async def events(self, run_id: str, after_seq: int = 0) -> list[dict[str, Any]]:
-        """Stored worker events after a seq, as ``WorkerEventRecord`` items."""
+        """Stored worker events after a seq, as ``WorkerEventRecord`` items; among
+        them what the worker was told since it started, as ``told`` with its
+        ``speaker`` on the record."""
         async with self.db.connection() as conn:
             row = await store.get_session(conn, run_id)
             rows = await store.events(conn, row["run_id"], after_seq)
-        return [{"seq": r["seq"], "at": r["at"].isoformat(), "event": r["payload"]} for r in rows]
+        return [
+            {
+                "seq": r["seq"],
+                "at": r["at"].isoformat(),
+                "event": r["payload"],
+                **({"speaker": r["speaker"]} if r["speaker"] else {}),
+            }
+            for r in rows
+        ]
 
     async def get_session(self, session_id: str) -> dict[str, Any]:
         async with self.db.connection() as conn:
@@ -904,9 +916,18 @@ class Workers(Facade):
             )
         return [self._view(r) for r in rows]
 
-    async def send(self, run_id: str, text: str, *, live_only: bool = False) -> None:
-        """Mid-turn or next-turn input; continues an ended session unless
-        ``live_only`` (then raises ``ValueError`` once it has ended)."""
+    async def send(
+        self,
+        run_id: str,
+        text: str,
+        *,
+        speaker: Mapping[str, Any] | None = None,
+        aside: str = "",
+        live_only: bool = False,
+    ) -> None:
+        """Mid-turn or next-turn input from ``speaker`` (the owner without
+        one); continues an ended session unless ``live_only`` (then raises
+        ``ValueError`` once it has ended). ``aside`` goes to the engine only."""
         async with self.db.connection() as conn:
             stored = await store.get_session(conn, run_id)
         if stored.get("workspace_gone_at") is not None:
@@ -922,8 +943,18 @@ class Workers(Facade):
             raise ValueError(f"{run_id} has finished")
         if _never_started(active.row):
             raise ValueError(NEVER_STARTED)
-        await active.run.say(text)
-        async with self.db.transaction() as conn:
+        await active.run.say(f"{text}\n\n({aside})" if aside else text)
+        told = {"type": "told", "text": text}
+        async with active.numbering, self.db.transaction() as conn:
+            active.seq += 1
+            await store.insert_event(
+                conn,
+                active.row["run_id"],
+                active.seq,
+                told["type"],
+                told,
+                dict(speaker) if speaker else {"kind": "owner", "id": "owner"},
+            )
             current = await store.get_session(conn, active.id, lock=True)
             active.row = await store.update_session(
                 conn,
@@ -1183,7 +1214,7 @@ class Workers(Facade):
                 ended_at="now()",
                 open_asks={},
             )
-        async with self.db.transaction() as conn:
+        async with active.numbering, self.db.transaction() as conn:
             seq = active.seq + 1
             at = await store.insert_event(
                 conn,
@@ -1213,7 +1244,7 @@ class Workers(Facade):
             )
             if active.row["state"] != before or isinstance(event, Asked):
                 await self.live.publish(conn, topic, "upsert", self._view(active.row))
-        active.seq = seq
+            active.seq = seq
         active.state_json = state_json
         if isinstance(event, Asked):
             await self._on_asked(active, event, payload)
@@ -1453,8 +1484,13 @@ FAILURES = {
 }
 
 
+def _named(row: Mapping[str, Any], worker: str) -> str:
+    title = f"「{row['title']}」" if row["title"] else ""
+    return f"{worker}{title}（{row['branch']}）"
+
+
 def _ask_report(row: Mapping[str, Any], event: Asked, worker: str, *, by_tool: bool) -> str:
-    lines = [f"{worker}（{row['branch']}）等待回答。"]
+    lines = [f"{_named(row, worker)}等待回答。"]
     if event.kind == "permission":
         lines.append(f"请求权限：{event.title}")
         if event.arg:
@@ -1477,7 +1513,7 @@ def _never_started(row: Mapping[str, Any]) -> bool:
 def _end_report(row: Mapping[str, Any], event: Ended, worker: str) -> str:
     """The hand-back: a headline, the worker's report, then the session id
     (``WORKER_TAIL``) by which it is told more."""
-    where = f"{worker}（{row['branch']}）"
+    where = _named(row, worker)
     if event.failure is None:
         body = event.final_text.strip()
         head = f"{where}已完成。" if body else f"{where}已完成，没有返回内容。"

@@ -200,8 +200,8 @@ async def test_start_events_end_and_hand_back(world: World) -> None:
     assert kinds[-1] == "ended" and "asked" in kinds and kinds.count("usage") == 3
     _, report, cause = world.routing.reports[-1]
     assert (
-        report
-        == f"Claude Code（{session['branch']}）已完成。\n\ndone\n\n（Worker 对话 {session_id}）"
+        report == f"Claude Code「{session['title']}」（{session['branch']}）已完成。\n\ndone\n\n"
+        f"（Worker 对话 {session_id}）"
     )
     assert cause.kind == "worker_session"
     assert world.projects.touched[-1] == (session["branch_id"], False)
@@ -243,6 +243,25 @@ async def test_a_message_does_not_answer_what_a_worker_waits_for(world: World) -
     await workers.stop(session_id)
 
 
+async def test_what_a_worker_is_told_is_kept_with_who_said_it(world: World) -> None:
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start("replay", project_id="shop", branch="main", prompt="ask")
+    await wait_state(world, workers, session_id, "waiting")
+    before = len(await workers.events(session_id))
+    said = [("faster", None), ("and tests", {"kind": "agent", "id": "main"})]
+    await asyncio.gather(
+        *(workers.send(session_id, text, speaker=by, aside="for you only") for text, by in said)
+    )
+    told = [r for r in await workers.events(session_id) if r["event"]["type"] == "told"]
+    assert {(r["event"]["text"], r["speaker"]["id"]) for r in told} == {
+        ("faster", "owner"),
+        ("and tests", "main"),
+    }
+    assert [r["seq"] for r in told] == [before + 1, before + 2]
+    await workers.stop(session_id)
+
+
 async def test_a_message_sees_an_answer_given_at_the_same_moment(world: World) -> None:
     workers = world.workers()
     world.worker.queue.append(transcript("cc-askuserquestion"))
@@ -270,7 +289,8 @@ async def test_failure_is_recorded_and_reported(world: World) -> None:
     session = await workers.wait_idle(session_id, timeout=20)
     assert session["state"] == "failed" and session["failure"] == "quota"
     report = world.routing.reports[-1][1]
-    assert report.startswith(f"Claude Code（{session['branch']}）已停止：额度已用尽。\n\n")
+    named = f"Claude Code「{session['title']}」（{session['branch']}）"
+    assert report.startswith(f"{named}已停止：额度已用尽。\n\n")
     assert report.endswith(f"（Worker 对话 {session_id}）")
 
 

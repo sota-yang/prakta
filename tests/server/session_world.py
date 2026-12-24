@@ -222,11 +222,15 @@ class FakeWorkers:
         self.records.setdefault(session["run_id"], [])
         return session
 
-    def emit(self, session_id: str, event: dict[str, Any]) -> dict[str, Any]:
+    def emit(
+        self, session_id: str, event: dict[str, Any], *, speaker: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         session = self.sessions[session_id]
         records = self.records[session["run_id"]]
         now = datetime.now().astimezone()
         record = {"seq": len(records) + 1, "at": now.isoformat(), "event": event}
+        if speaker:
+            record["speaker"] = speaker
         records.append(record)
         session["last_activity_at"] = now
         if event["type"] == "asked":
@@ -289,8 +293,8 @@ class FakeWorkers:
             if session["run_id"] == run_id and session["state"] == "waiting":
                 session["state"] = "running"
 
-    async def send(self, run_id: str, text: str) -> None:
-        self.sent.append((run_id, text))
+    async def send(self, run_id: str, text: str, *, aside: str = "", **_: Any) -> None:
+        self.sent.append((run_id, f"{text}\n\n({aside})" if aside else text))
 
     async def list_workers(self) -> list[dict[str, Any]]:
         return [{"id": k, "name": n, "icon": i} for k, (n, i) in WORKERS.items()]

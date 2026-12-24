@@ -581,6 +581,41 @@ async def test_owner_started_worker_shows_its_brief_once_and_is_a_thing(world: W
     assert (done["status"], done["result"]) == ("done", "改好了，加了 /healthz。")
 
 
+async def test_a_worker_shows_what_it_was_told_and_which_replies_are_answers(
+    world: World,
+) -> None:
+    world.workers.add("w-own", branch="health")
+    await world.things.record_start("w-own", {"kind": "owner", "text": "加个检查"})
+    call = {"type": "tool", "phase": "start", "call_id": "c", "name": "Bash", "arg": {}}
+    for event, speaker in (
+        ({"type": "said", "text": "先看看。"}, None),
+        (call, None),
+        ({"type": "said", "text": "加好了。"}, None),
+        ({"type": "ended", "final_text": "加好了。"}, None),
+        ({"type": "told", "text": "测试呢？"}, {"kind": "agent", "id": "main"}),
+        ({"type": "said", "text": "补上了。"}, None),
+        ({"type": "ended", "final_text": "补上了。"}, None),
+        ({"type": "told", "text": "谢谢"}, {"kind": "owner", "id": "owner"}),
+        ({"type": "told", "text": "请继续"}, {"kind": "system"}),
+    ):
+        world.workers.emit("w-own", event, speaker=speaker)
+    page = await world.sessions.entry_page("w-own")
+    assert_matches("listSessionEntries", 200, page)
+    assert [
+        (e["speaker"]["name"], e["text"], e.get("answer"))
+        for e in page["items"]
+        if e["kind"] != "tool"
+    ] == [
+        ("你", "加个检查", None),
+        ("Claude Code", "先看看。", False),
+        ("Claude Code", "加好了。", True),
+        ("主 Bot", "测试呢？", None),
+        ("Claude Code", "补上了。", True),
+        ("你", "谢谢", None),
+        ("Prakta", "请继续", None),
+    ]
+
+
 async def test_a_chat_only_turn_is_no_thing_but_counts_as_a_conversation(world: World) -> None:
     world.script(
         "cs",

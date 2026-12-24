@@ -333,6 +333,27 @@ async def test_finding_tasks(world: World) -> None:
     assert {t["id"] for t in first["items"] + rest["items"]} == set(ids)
 
 
+async def test_a_report_is_the_result_though_the_bot_took_notes_after_it(world: World) -> None:
+    memory = world.host.memory_dir("cs")
+    assert memory is not None
+    report = "## 结论\n\n重试太密，改成退避即可。"
+    note = {"file_path": str(memory / "retry.md"), "content": "重试要退避"}
+    world.script(
+        "cs",
+        reply("先看日志。", ("Bash", {"command": "echo 502"})),
+        reply(report, ("Write", note)),
+        reply("已记下。"),
+    )
+    task = await finished(world, (await world.tasks.open("查 502", agent_id="cs"))["id"])
+    assert task["result"] == f"{report}\n\n已记下。"
+    page = await world.sessions.entry_page(task["id"])
+    assert [(e["text"], e["answer"]) for e in page["items"] if "answer" in e] == [
+        ("先看日志。", False),
+        (report, True),
+        ("已记下。", True),
+    ]
+
+
 async def test_another_bot_goes_on_with_the_history(world: World) -> None:
     world.script("cs", reply("查到是重试太密。"))
     world.script("main", reply("接手了，改好了。"))

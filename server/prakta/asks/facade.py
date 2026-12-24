@@ -1277,7 +1277,7 @@ class Asks(Facade):
                 return
             run_id = str(worker_row.get("run_id") or row.get("run_id") or worker_id)
             try:
-                await self.workers.send(run_id, nudge)
+                await self.workers.send(run_id, nudge, speaker={"kind": "system"})
             except Exception as exc:
                 raise ValueError(f"could not continue worker {worker_id}: {exc}") from exc
             return

@@ -167,6 +167,17 @@ async def test_a_worker_belongs_to_the_task_it_is_started_in(
     assert task.data["state"] == "running" and worker["id"] in task.text
     assert [w["id"] for w in (await typed(f"worker list --task {task_id}")).data] == [worker["id"]]
     assert (await typed("worker list --task task-none")).text == "no Workers"
+    # Of several projects, one a conversation used before is the one meant again.
+    other = world["repo"].parent / "other"
+    git(world["repo"].parent, "clone", "-q", str(world["repo"]), str(other))
+    await c.projects.create_project({"machine_id": world["daemon"].machine_id, "path": str(other)})
+    loose = (await c.tasks.open("看看", agent_id="main"))["id"]
+    line = "worker start --title x --prompt x --read-only"
+    with pytest.raises(CommandError, match="say which project; there are"):
+        await typed(line, conversation=loose)
+    named = await typed(f"{line} --project {worker['project_id']}", conversation=loose)
+    again = await typed(line, conversation=loose)
+    assert again.data["project_id"] == named.data["project_id"]
     assert "stopped" in (await typed(f"worker stop {worker['id']}")).text
 
 
@@ -198,8 +209,8 @@ async def test_a_worker_on_a_branch_of_the_wanted_name(world: dict[str, Any], ty
     assert looking.data["read_only"] is True
     with pytest.raises(CommandError, match=f"no project 'nope'; there are: {pid}"):
         await typed("worker start --project nope --title x --prompt x")
-    with pytest.raises(CommandError, match="say which project"):
-        await typed("worker start --title x --prompt x")
+    # There is only one it can be.
+    assert (await typed("worker start --title x --prompt x")).data["project_id"] == pid
 
 
 async def test_how_far_a_worker_is(world: dict[str, Any], typed: Type) -> None:

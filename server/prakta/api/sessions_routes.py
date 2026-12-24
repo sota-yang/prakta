@@ -205,6 +205,19 @@ async def sent_entry(api: Api, session_id: str, sent: str, before: set[str]) -> 
     }
 
 
+async def _bot_of(api: Api, conversation_id: str) -> dict[str, Any]:
+    """The Bot a conversation is with, as whoever asks a Worker for something."""
+    try:
+        conversation = await api.routing.conversation(conversation_id)
+    except KeyError:
+        raise ApiError(422, "invalid", f"conversation {conversation_id!r} does not exist") from None
+    return {
+        "kind": "agent",
+        "id": str(conversation["agent_id"]),
+        "session_id": str(conversation["id"]),
+    }
+
+
 def check_model(api: Api, model: str | None) -> str | None:
     if model and model not in {m.id for m in api.models.list_models()}:
         raise ApiError(422, "invalid", f"no model {model!r}")
@@ -393,11 +406,9 @@ def routes(api: Api) -> list[BaseRoute]:
         if session["kind"] == "worker":
             await api.workers.stop(session_id)
         else:
-            conversation = await api.routing.conversation(session_id)
-            task_id = conversation.get("current_task_id")
-            if not task_id or session["status"] not in ("running", "waiting"):
+            if session["status"] not in ("running", "waiting"):
                 raise ApiError(409, "not_running", "the session is not running")
-            await api.noeta_host.cancel(str(task_id), "stopped by the owner", turn_only=True)
+            await api.routing.stop_turn(session_id)
         return ok(await session_view(api, session_id))
 
     async def mark_read(request: Request) -> Response:
@@ -434,7 +445,9 @@ def routes(api: Api) -> list[BaseRoute]:
             raise ApiError(409, "read_only", session.get("read_only_reason") or "view only")
         before = {e["id"] for e in await timeline(api, session_id)}
         if session["kind"] == "worker":
-            await api.workers.send(session_id, message)
+            sender = text(data, "conversation_id")
+            speaker = await _bot_of(api, sender) if sender else None
+            await api.workers.send(session_id, message, speaker=speaker)
         else:
             await api.routing.owner_message(message, conversation_id=session_id)
         return created({"entry": await sent_entry(api, session_id, message, before)})
@@ -444,7 +457,8 @@ def routes(api: Api) -> list[BaseRoute]:
         session = await api.sessions.get(session_id)
         if session["kind"] != "worker":
             return ok({"items": []})
-        return ok({"items": await api.workers.events(session_id)})
+        records = await api.workers.events(session_id)
+        return ok({"items": [r for r in records if r["event"]["type"] != "told"]})
 
     async def session_diff(request: Request) -> Response:
         branch = await worker_branch(api, path(request, "sessionId"))

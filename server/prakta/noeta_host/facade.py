@@ -157,7 +157,7 @@ class NoetaHost(Facade):
             self.is_outsider,
             self.runs_on,
             self._report_memory_use,
-            self._memory_dir,
+            self.memory_dir,
         )
         self._fence = OutsiderFence(
             self.is_outsider, lambda: secrets_deny_rules(self.secrets_path, self._private_dirs)
@@ -166,7 +166,7 @@ class NoetaHost(Facade):
             work_dir=self.work_dir,
             secrets=self.secrets_path,
             outsider=self.is_outsider,
-            memory_dir=self._memory_dir,
+            memory_dir=self.memory_dir,
             private_dirs=lambda: tuple(self._private_dirs),
         )
         self.app: LocalApp | None = None
@@ -347,7 +347,8 @@ class NoetaHost(Facade):
         """The working directory an agent's tools run in."""
         return self._policy.cwd_for(agent_id)
 
-    def _memory_dir(self, agent_id: str) -> Path | None:
+    def memory_dir(self, agent_id: str) -> Path | None:
+        """Where an agent's memories are; None for one there is not."""
         spec = self._specs.get(agent_id)
         return spec.memory_dir if spec is not None else None
 
@@ -619,6 +620,26 @@ class NoetaHost(Facade):
     async def cancel(self, task_id: str, reason: str = "", *, turn_only: bool = False) -> None:
         """End the task, or stop only its current turn."""
         await self._client().cancel(task_id, reason, turn_only=turn_only)
+
+    async def sub_agents(self) -> dict[str, list[TaskInfo]]:
+        """The sub-agents still at work, by the root task they work for."""
+        out: dict[str, list[TaskInfo]] = {}
+        for status in ("ready", "running", "waiting"):
+            for row in await self._client().tasks(status=status, limit=10_000):
+                if row.parent_id is not None and row.waiting_on != "input":
+                    out.setdefault(row.root_id, []).append(_info(row))
+        return out
+
+    async def stop_sub_agents(self, task_id: str, reason: str = "") -> bool:
+        """End the root task's sub-agents and wait until they have; says
+        whether there were any. Their ends wake the task."""
+        there = (await self.sub_agents()).get(task_id, ())
+        for child in there:
+            if child.parent_id == task_id:
+                await self._client().cancel(child.task_id, reason)
+        while (await self.sub_agents()).get(task_id):
+            await asyncio.sleep(0.05)
+        return bool(there)
 
     async def archive(self, task_id: str, archived: bool = True) -> None:
         """Mark a root task archived (or not) for resume lists."""

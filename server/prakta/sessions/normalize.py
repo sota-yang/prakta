@@ -13,7 +13,7 @@ from __future__ import annotations
 import html
 import re
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -25,6 +25,8 @@ from prakta.noeta_host import TaskEvent
 from prakta.routing import without_notes
 from prakta.things import Cause, Start
 from prakta.workers import WORKER_TAIL
+
+from .answers import OPENS, REPLY, WAKES
 
 OWNER: dict[str, Any] = {"kind": "owner", "id": "owner", "name": "你"}
 SYSTEM: dict[str, Any] = {"kind": "system", "id": "system", "name": "Prakta"}
@@ -446,7 +448,7 @@ class ConversationTimeline:
     ) -> None:
         text = without_notes(text)
         if text.startswith(NOTICE_GUARD):
-            self._note(turn, at, _background_note(text), icon="clock")
+            self._note(turn, at, _background_note(text), icon="clock").extra[WAKES] = True
             return
         kind = cause.kind if cause else str((delivery or {}).get("cause_kind") or "")
         speaker = (delivery or {}).get("speaker") or (cause.speaker if cause else None)
@@ -475,6 +477,7 @@ class ConversationTimeline:
                         "visible_in_chat": True,
                         "side_talk": False,
                     },
+                    **{OPENS: True},
                 )
         elif kind == "agent_message":
             frames = parse_frames(text)
@@ -482,6 +485,7 @@ class ConversationTimeline:
             from_agent = (frames[-1][0].get("sender_id") if frames else "") or str(
                 (speaker or {}).get("id") or ""
             )
+            answer = bool(cause and cause.metadata.get("answer"))
             self._add(
                 turn,
                 at,
@@ -496,7 +500,8 @@ class ConversationTimeline:
                     },
                     "side_talk": True,
                 },
-                answer=bool(cause and cause.metadata.get("answer")),
+                answer=answer,
+                **{WAKES if answer else OPENS: True},
             )
         elif kind == "worker_session":
             child = cause.ref if cause else ""
@@ -521,9 +526,10 @@ class ConversationTimeline:
                     },
                     "side_talk": True,
                 },
+                **{WAKES: True},
             )
         elif kind == "schedule":
-            self._note(turn, at, text, icon="clock")
+            self._note(turn, at, text, icon="clock").extra[OPENS] = True
         elif kind == "task":
             self._about_task(turn, at, cause)
         elif kind == "ask_answer" and (asked := self._asked(cause, delivery)) is not None:
@@ -538,6 +544,7 @@ class ConversationTimeline:
                     "ask_id": asked["id"],
                 },
                 ask_answer=asked["id"],
+                **{OPENS: True},
             )
         else:
             via = None
@@ -557,6 +564,7 @@ class ConversationTimeline:
                     "signature": None,
                     "side_talk": chat or self._agent_side(),
                 },
+                **{OPENS: True},
             )
 
     def _about_task(self, turn: _Turn, at: datetime, cause: Cause | None) -> None:
@@ -569,6 +577,7 @@ class ConversationTimeline:
                 turn,
                 at,
                 {"speaker": self.agent, "kind": "brief", "text": said, "side_talk": False},
+                **{OPENS: True},
             )
         elif what == "done":
             self._add(
@@ -581,9 +590,10 @@ class ConversationTimeline:
                     "task_id": cause.ref if cause else None,
                     "side_talk": self.conv.chat,
                 },
+                **{OPENS: True},
             )
         elif what == "handed_over":
-            self._note(turn, at, f"已转交 {self.agent['name']}")
+            self._note(turn, at, f"已转交 {self.agent['name']}").extra[OPENS] = True
 
     def _asked(
         self, cause: Cause | None, delivery: Mapping[str, Any] | None
@@ -602,7 +612,7 @@ class ConversationTimeline:
                 entry["via"] = self.conv.channel
         else:
             entry["side_talk"] = self._agent_side()
-        self._add(turn, at, entry)
+        self._add(turn, at, entry, **{REPLY: True})
 
     def _tool_started(
         self, turn: _Turn, task_id: str, at: datetime, call: Mapping[str, Any], started: float
@@ -709,8 +719,10 @@ class ConversationTimeline:
             **ask_extra(ask),
         )
 
-    def _note(self, turn: _Turn, at: datetime, text: str, icon: str | None = None) -> None:
-        self._add(turn, at, {"speaker": dict(SYSTEM), "kind": "note", "text": text, "icon": icon})
+    def _note(self, turn: _Turn, at: datetime, text: str, icon: str | None = None) -> Item:
+        return self._add(
+            turn, at, {"speaker": dict(SYSTEM), "kind": "note", "text": text, "icon": icon}
+        )
 
     def _thought(self, turn: _Turn, at: datetime, text: str) -> None:
         if turn.card is not None:
@@ -759,6 +771,8 @@ class WorkerContext:
     start: Start | None
     starter: dict[str, Any] | None
     asks: Sequence[Mapping[str, Any]]
+    #: Who a Bot is, by its id.
+    bot: Callable[[str], dict[str, Any]] = lambda agent_id: {"kind": "agent", "id": agent_id}
 
 
 def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) -> list[Item]:
@@ -778,9 +792,12 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                     "side_talk": False,
                 },
                 _at(ctx.start.created_at),
+                extra={OPENS: True},
             )
         )
     asks = {a["id"]: a for a in ctx.asks}
+    #: Where the runs after the first begin.
+    runs: list[int] = []
     card: Item | None = None
     said: Item | None = None
     calls: dict[str, dict[str, Any]] = {}
@@ -801,8 +818,18 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                     "side_talk": False,
                 },
                 at,
+                extra={REPLY: True},
             )
             items.append(said)
+        elif kind == "told":
+            card = said = None
+            by = as_dict(record.get("speaker"))
+            entry = {"speaker": dict(OWNER), "kind": "message", "side_talk": False}
+            if by.get("kind") == "agent":
+                entry["speaker"] = ctx.bot(str(by.get("id") or ""))
+            elif by.get("kind") == "system":
+                entry = {"speaker": dict(SYSTEM), "kind": "note"}
+            items.append(Item({**entry, "text": event["text"]}, at, extra={OPENS: True}))
         elif kind == "thought" and not event.get("partial"):
             text = str(event.get("text") or "").strip()
             if text and card is not None:
@@ -881,10 +908,10 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                 if report:
                     said.entry["report"] = report
             elif text:
-                entry: dict[str, Any] = {"speaker": ctx.actor, "kind": "message", "text": text}
+                final: dict[str, Any] = {"speaker": ctx.actor, "kind": "message", "text": text}
                 if report:
-                    entry["report"] = report
-                items.append(Item(entry, at))
+                    final["report"] = report
+                items.append(Item(final, at, extra={REPLY: True}))
             said = None
             if event.get("failure"):
                 items.append(
@@ -897,6 +924,10 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                         at,
                     )
                 )
+            runs.append(len(items))
+    for index in runs:
+        if index < len(items):
+            items[index].extra[OPENS] = True
     placed = {i.entry.get("ask_id") for i in items}
     for ask in ctx.asks:
         if ask["id"] not in placed:

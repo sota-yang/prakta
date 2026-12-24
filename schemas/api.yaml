@@ -4908,6 +4908,9 @@ components:
           type: array
           items:
             type: string
+        conversation_id:
+          type: string
+          description: The conversation whose Bot says it to a Worker; without it the owner does.
     ToolCall:
       type: object
       required:
@@ -4979,6 +4982,10 @@ components:
           - output
           description: '`thought`: the model''s reasoning (`text`), shown folded. `task`: a task opened here (`task_id`, its
             title as `text`). `brief`: what a Bot opened this task with. `output`: a file handed over (`output`).'
+        answer:
+          type: boolean
+          description: On a reply of the conversation's own Bot or Worker, whether it was said to be read (the round's result,
+            what an ask is about, or anything at length) and not in passing between two steps.
         session_id:
           type:
           - string

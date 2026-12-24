@@ -2683,6 +2683,8 @@ export interface components {
             /** @example web */
             via?: string | null;
             mentions?: string[];
+            /** @description The conversation whose Bot says it to a Worker; without it the owner does. */
+            conversation_id?: string;
         };
         ToolCall: {
             /** @example Bash */
@@ -2715,6 +2717,8 @@ export interface components {
              * @enum {string}
              */
             kind: "message" | "tool" | "thought" | "ask" | "note" | "handoff" | "divider" | "task" | "brief" | "output";
+            /** @description On a reply of the conversation's own Bot or Worker, whether it was said to be read (the round's result, what an ask is about, or anything at length) and not in passing between two steps. */
+            answer?: boolean;
             /** @description The session this entry belongs to; present on every entry returned through a session route or an answer result. */
             session_id?: string | null;
             /** @description True when the item is invisible to the external chat (the grey band). */

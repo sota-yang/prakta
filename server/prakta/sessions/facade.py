@@ -33,6 +33,7 @@ from prakta.things import Participant, Things, TimelineEntry
 from prakta.usage import Usage
 from prakta.workers import Workers
 
+from .answers import mark_answers, only_touches
 from .normalize import (
     OWNER,
     Conversation,
@@ -55,6 +56,8 @@ TREE_ROWS = 3
 BRANCH_SESSIONS_CAP = 30
 #: Full ask syncs happen every this many bridge rounds (sub-agent asks).
 ASK_SYNC_ROUNDS = 10
+#: Places where every reply is a message sent to somebody.
+SENT_PLACES = ("chat", "agent")
 OWN_TERMINAL_REASON = "正在终端中使用，此处只读"
 WORKER_STATES = ("running", "waiting", "done", "failed", "cancelled", "interrupted")
 #: The host must end where the URL's authority does: ``localhost.evil.com``
@@ -97,6 +100,8 @@ class _Context:
     worker_names: dict[str, tuple[str, str]]
     branch_bases: dict[str, str]
     open_asks: list[dict[str, Any]]
+    #: How many sub-agents are at work for a noeta task.
+    helpers: dict[str, int]
     #: ``session_reads`` rows; ``"*"`` is the cutoff for sessions without one.
     reads: dict[str, datetime | None]
 
@@ -241,8 +246,15 @@ class Sessions(Facade):
             worker_names=await self._worker_names(),
             branch_bases=branch_bases,
             open_asks=await self.asks.list_open(),
+            helpers=await self._helpers(),
             reads=await self._reads(),
         )
+
+    async def _helpers(self) -> dict[str, int]:
+        try:
+            return {t: len(rows) for t, rows in (await self.noeta_host.sub_agents()).items()}
+        except RuntimeError:  # the host is not started
+            return {}
 
     async def _reads(self) -> dict[str, datetime | None]:
         async with self.db.transaction() as conn:
@@ -346,10 +358,13 @@ class Sessions(Facade):
         row = await self._task(str(conv.get("current_task_id") or ""))
         causes = await self.things.causes(conv["id"])
         open_asks = [a["id"] for a in ctx.open_asks if _shown_in(a, conv["id"])]
+        now = None
         if open_asks or (row is not None and _waits_on_person(row)):
             status = "waiting"
-        elif row is not None and _busy(row):
+        elif row is not None and (_busy(row) or ctx.helpers.get(row.task_id)):
             status = "running"
+            helpers = 0 if _busy(row) else ctx.helpers[row.task_id]
+            now = f"等待 {helpers} 个子 Agent" if helpers else await self._conversation_now(conv)
         else:
             status = "idle"
         first = causes[0] if causes else None
@@ -405,7 +420,7 @@ class Sessions(Facade):
             "can_continue": True,
             "can_merge": False,
             "base": None,
-            "now": await self._conversation_now(conv) if status == "running" else None,
+            "now": now,
         }
 
     async def _worker_view(self, ctx: _Context, ws: dict[str, Any]) -> dict[str, Any]:
@@ -763,12 +778,14 @@ class Sessions(Facade):
                     start=start,
                     starter=starter,
                     asks=await self.asks.rows(session_id=session_id),
+                    bot=lambda agent_id: self._agent_actor(ctx, agent_id),
                 ),
                 records,
             )
             if handed_over := await self._handed_over(ctx, session_id):
                 items += [Item(output_entry(o), o["created_at"]) for o in handed_over]
                 items.sort(key=lambda item: item.at)
+            mark_answers(items, is_note=lambda _: False, shown=True)
             return number(session_id, items)
         conv = ctx.conversations.get(session_id)
         if conv is None:
@@ -811,7 +828,14 @@ class Sessions(Facade):
             # A conversation handed over keeps showing who said what.
             timeline.agent = self._agent_actor(ctx, spoke)
             timeline.fold(task_id, events)
-        return number(conv["id"], timeline.finish())
+        items = timeline.finish()
+        memory = self.noeta_host.memory_dir(agent_id)
+        mark_answers(
+            items,
+            is_note=lambda item: memory is not None and only_touches(item, memory),
+            shown=conv.get("place_kind") not in SENT_PLACES,
+        )
+        return number(conv["id"], items)
 
     async def entries(
         self,
@@ -899,7 +923,7 @@ class Sessions(Facade):
             actor=self._agent_actor(ctx, str(conv["agent_id"])),
             title=title,
             subtitle=place.get("chat_title") if place["kind"] == "chat" else None,
-            busy=row is not None and _busy(row),
+            busy=row is not None and (_busy(row) or bool(ctx.helpers.get(row.task_id))),
             last_at=_epoch(row.updated_at) if row is not None else None,
             is_group=group,
         )
@@ -1351,7 +1375,7 @@ class Sessions(Facade):
                 on = event.data.get("on") if event.type == "Waiting" else None
                 if on in ("approval", "question", "children"):
                     await self.asks.sync_noeta_tree(task_id)
-                if on == "input" or event.type == "TaskEnded":
+                if event.type == "TaskEnded" or (on == "input" and not await self._waits(task_id)):
                     break
             await self.things.refresh(session_id, "conversation")
         except (KeyError, RuntimeError):
@@ -1361,6 +1385,13 @@ class Sessions(Facade):
         finally:
             self._watchers.pop(session_id, None)
             self._mark(session_id)
+
+    async def _waits(self, task_id: str) -> bool:
+        """Whether an idle task goes on by itself: a sub-agent wakes it."""
+        if (await self._helpers()).get(task_id):
+            return True
+        row = await self._task(task_id)
+        return row is not None and _busy(row)
 
     async def _run_bridge(self) -> None:
         rounds = 0

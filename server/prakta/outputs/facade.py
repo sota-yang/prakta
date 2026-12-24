@@ -365,7 +365,7 @@ class Outputs(Facade):
             await self.routing.owner_message(text, conversation_id=session_id)
         else:
             own = output["kind"] == "changes"
-            await self.workers.send(session_id, text if own else f"{text}\n\n({about})")
+            await self.workers.send(session_id, text, aside="" if own else about)
         return output
 
     async def correct(self, output_id: str, text: str, *, base: int) -> dict[str, Any]:

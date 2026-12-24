@@ -627,7 +627,7 @@ class Things(Facade):
             "created_at": trace.iso(first) or trace.iso(datetime.now().astimezone()),
             "started_at": trace.iso(first),
             "ended_at": trace.iso(last) if status == "done" else None,
-            "result": _result_text(timeline),
+            "result": _result_text([trace.Item(session_id, entry) for entry in timeline]),
             "session_ids": [session_id],
         }
         return {
@@ -723,7 +723,7 @@ class Things(Facade):
             "created_at": trace.iso(row["created_at"]),
             "started_at": trace.iso(row["created_at"]),
             "ended_at": trace.iso(ended),
-            "result": _result_text([item.entry for item in ordered]),
+            "result": _result_text(ordered),
             "session_ids": list(dict.fromkeys(m["session_id"] for m in members)),
         }
         await self._save(row, view, ended)
@@ -798,15 +798,24 @@ def _said(item: TimelineEntry) -> bool:
     )
 
 
-def _result_text(timeline: Sequence[TimelineEntry]) -> str | None:
-    """The last words an agent or worker said; when none (a worker that
-    stopped on an error), the last note explaining why."""
-    for entry in reversed(timeline):
-        if _said(entry):
-            return str(entry.entry.get("text"))
-    for entry in reversed(timeline):
-        if entry.entry.get("kind") == "note" and entry.entry.get("text"):
-            return str(entry.entry["text"])
+def _result_text(items: Sequence[trace.Item]) -> str | None:
+    """The result of the round an agent or worker last said something in;
+    when none did (a worker that stopped on an error), the last note
+    explaining why."""
+    said = [item for item in items if _said(item.entry)]
+    if said:
+        last = said[-1]
+        whole = [
+            item
+            for item in said
+            if item.session_id == last.session_id
+            and item.entry.extra.get("round") == last.entry.extra.get("round")
+            and item.entry.extra.get("result")
+        ]
+        return "\n\n".join(str(item.entry.entry["text"]) for item in whole or [last])
+    for item in reversed(items):
+        if item.entry.entry.get("kind") == "note" and item.entry.entry.get("text"):
+            return str(item.entry.entry["text"])
     return None
 
 

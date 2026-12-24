@@ -409,7 +409,7 @@ async def test_model_failure_retry_send_failure_reopens_the_ask(
         run_id="run-w-own",
     )
 
-    async def broken_send(run_id: str, text: str) -> None:
+    async def broken_send(run_id: str, text: str, **_: Any) -> None:
         raise RuntimeError("engine offline")
 
     monkeypatch.setattr(world.workers, "send", broken_send)
