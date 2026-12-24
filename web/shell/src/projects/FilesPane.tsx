@@ -93,7 +93,7 @@ function OpenFile({ projectId, branch, file }: { projectId: string; branch: stri
   const [typed, setTyped] = useState<string | null>(null);
   const store = async (content: string) => {
     const write = (force: boolean) =>
-      save.mutateAsync({ project: projectId, branch, path: file.path, content, baseSha: typed === null ? file.sha256 : base, force });
+      save.mutateAsync({ project: projectId, branch, path: file.path, content, baseSha: base, force });
     try {
       await write(false);
     } catch (error) {
@@ -104,13 +104,16 @@ function OpenFile({ projectId, branch, file }: { projectId: string; branch: stri
         confirm: "存我的",
         danger: true,
       });
-      if (!over) return;
+      if (!over) return false;
       await write(true);
     }
     shell.toast("存好了");
     setTyped(null);
+    return true;
   };
-  if (/\.(md|markdown|mdx)$/i.test(file.path)) return <EditableDoc text={file.content} name={file.path} onSave={store} />;
+  if (/\.(md|markdown|mdx)$/i.test(file.path)) {
+    return <EditableDoc text={file.content} name={file.path} onEdit={() => setBase(file.sha256)} onSave={store} />;
+  }
   const dirty = typed !== null && typed !== file.content;
   const submit = () => {
     if (dirty) void store(typed).catch((error: unknown) => shell.failed(error, "没存上，请重试"));

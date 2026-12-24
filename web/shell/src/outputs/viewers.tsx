@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNod
 import { useOpenedOutput, useOutputText } from "../api/outputs";
 import { ApiError } from "../api/client";
 import type { OutputVersion } from "../api/types";
+import { reasonOf } from "../frame/shell";
 import { ShapeView } from "../plugins/ShapeView";
 import { Markdown } from "../ui/Markdown";
 import type { Note } from "./notes";
@@ -148,7 +149,7 @@ export function OpenedViewer({ outputId, version, notes, marking, onSpot }: View
   if (opened.isError) {
     return (
       <div className="pb">
-        <p className="none">没能打开{opened.error instanceof ApiError && opened.error.message ? `：${opened.error.message}` : ""}。可以下载下来看。</p>
+        <p className="none">没能打开{opened.error instanceof ApiError ? `：${reasonOf(opened.error, "插件出错了")}` : ""}。可以下载下来看。</p>
       </div>
     );
   }

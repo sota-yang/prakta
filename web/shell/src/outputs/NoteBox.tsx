@@ -16,7 +16,20 @@ export interface Spot {
  * Takes what the owner has to say about a place. `asking` shows a small button
  * first, for places that were only selected and maybe not to say anything.
  */
-export function NoteBox({ spot, asking, onAdd, onClose }: { spot: Spot; asking?: boolean; onAdd: (text: string) => void; onClose: () => void }) {
+export function NoteBox({
+  spot,
+  asking,
+  onWriting,
+  onAdd,
+  onClose,
+}: {
+  spot: Spot;
+  asking?: boolean;
+  /** Whether something is written that is not added yet. */
+  onWriting?: (on: boolean) => void;
+  onAdd: (text: string) => void;
+  onClose: () => void;
+}) {
   const [open, setOpen] = useState(!asking);
   const [text, setText] = useState("");
   const [place, setPlace] = useState({ left: spot.x, top: spot.y });
@@ -31,6 +44,12 @@ export function NoteBox({ spot, asking, onAdd, onClose }: { spot: Spot; asking?:
     });
     box.querySelector("textarea")?.focus({ preventScroll: true });
   }, [open, spot]);
+
+  const writing = !!text.trim();
+  useEffect(() => {
+    onWriting?.(writing);
+    return () => onWriting?.(false);
+  }, [onWriting, writing]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {

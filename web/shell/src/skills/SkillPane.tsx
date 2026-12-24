@@ -35,7 +35,7 @@ function OneSkill({ skill, back }: { skill: Skill; back?: () => void }) {
   const shell = useShell();
   const bots = useAgents().data?.items;
   const plugins = usePlugins().data?.items;
-  const file = useSkillFile(skill.id, MAIN).data;
+  const { data: file, isError } = useSkillFile(skill.id, MAIN);
   const save = useSaveSkill().mutateAsync;
   const remove = useDeleteSkill().mutateAsync;
   const give = useSetBotSkill().mutateAsync;
@@ -105,9 +105,7 @@ function OneSkill({ skill, back }: { skill: Skill; back?: () => void }) {
           </p>
         </EditableDoc>
       ) : (
-        <div className="pb">
-          <span className="spin" />
-        </div>
+        <div className="pb">{isError ? <p className="none">读不到它的步骤，文件可能已经不在了</p> : <span className="spin" />}</div>
       )}
     </>
   );

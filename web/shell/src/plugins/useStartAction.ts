@@ -16,16 +16,28 @@ export function useStartAction() {
     async (button: ShapeButton, sessionId?: string): Promise<ActionRun | null> => {
       const action = actions?.find((a) => a.id === button.action);
       const fields = (action?.input ?? []) as unknown as Field[];
-      let input = (button.input ?? {}) as Record<string, unknown>;
-      if (missingFields(fields, input).length || (!button.input && fields.length)) {
-        const filled = await shell.ask({ title: action!.title, fields, values: input, confirm: action!.title });
-        if (!filled) return null;
-        input = filled;
+      const input = (button.input ?? {}) as Record<string, unknown>;
+      const execute = async (input: Record<string, unknown>) => {
+        const done = await run({ actionId: button.action, input, sessionId });
+        if (done.status === "failed") throw new Error(done.text || "没能做到");
+        shell.toast(done.text || `${done.title}：好了`);
+        return done;
+      };
+      if (action && (missingFields(fields, input).length || (!button.input && fields.length))) {
+        let done: ActionRun | null = null;
+        await shell.ask({
+          title: action.title,
+          fields,
+          values: input,
+          confirm: action.title,
+          submit: async (filled) => {
+            done = await execute(filled);
+          },
+        });
+        return done;
       }
       try {
-        const done = await run({ actionId: button.action, input, sessionId });
-        shell.toast(done.status === "failed" ? done.text || "没能做到" : done.text || `${done.title}：好了`);
-        return done.status === "failed" ? null : done;
+        return await execute(input);
       } catch (error) {
         shell.failed(error);
         return null;

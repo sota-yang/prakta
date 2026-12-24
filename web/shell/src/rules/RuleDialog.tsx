@@ -2,7 +2,7 @@ import { useState } from "react";
 import { usePluginEvents } from "../api/plugins";
 import { useCreateSchedule, useUpdateSchedule } from "../api/queries";
 import type { Schedule } from "../api/types";
-import { useShell } from "../frame/shell";
+import { reasonOf, useShell } from "../frame/shell";
 import { Icon } from "../icons";
 import { Button, Pick } from "../ui/controls";
 import { Dialog } from "../ui/Dialog";
@@ -41,6 +41,7 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
   const [bot, setBot] = useState(botId ?? rule?.agent_id ?? "main");
   const [message, setMessage] = useState(rule?.message ?? "");
   const [asked, setAsked] = useState(false);
+  const [problem, setProblem] = useState("");
   const chosen = events.find((e) => e.id === event);
 
   const pickWhen = (at: HTMLElement) => {
@@ -71,6 +72,7 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
   };
   const save = async () => {
     if (!message.trim()) return setAsked(true);
+    setProblem("");
     const when = kept || `${day} ${time}`;
     const same = { title: titleOf(message), message: message.trim(), agent_id: bot };
     try {
@@ -81,12 +83,12 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
       }
       onClose();
     } catch (error) {
-      shell.failed(error, "没存上，请重试");
+      setProblem(reasonOf(error, "没存上，请重试"));
     }
   };
 
   return (
-    <Dialog label="什么时候，做什么" onClose={onClose}>
+    <Dialog label="什么时候，做什么" filled={message !== (rule?.message ?? "")} onClose={onClose}>
       <form
         noValidate
         onSubmit={(e) => {
@@ -124,6 +126,11 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
             onChange={(v) => setMessage(String(v))}
           />
         </div>
+        {problem ? (
+          <p className="bad" role="alert">
+            {problem}
+          </p>
+        ) : null}
         <div className="acts r">
           <Button size="md" onClick={onClose}>
             取消

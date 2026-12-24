@@ -8,10 +8,19 @@ export interface Route {
   params: URLSearchParams;
 }
 
+/** A part of an address, also one that was cut off or mistyped. */
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 export function parseRoute(hash: string): Route {
   const raw = hash.replace(/^#\/?/, "");
   const [path = "", query = ""] = raw.split(/\?(.*)/s);
-  const [page, ...args] = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const [page, ...args] = path.split("/").filter(Boolean).map(decoded);
   return { page: page ?? "today", args, params: new URLSearchParams(query) };
 }
 
@@ -37,12 +46,15 @@ export const path = (...parts: string[]) => parts.map(encodeURIComponent).join("
 /** Go to a page. `replace` leaves no step to come back to. */
 export function go(to: string, { replace = false } = {}) {
   const hash = `#/${to}`;
-  if (hash === window.location.hash) return;
-  if (!replace) {
-    window.location.hash = hash;
+  const before = window.location.hash;
+  if (hash === before) return;
+  if (replace) {
+    swap(hash, window.history.state);
     return;
   }
-  swap(hash, null);
+  window.location.hash = hash;
+  // This step opened what is beside the page, so going back closes it.
+  if (!namesPane(before) && namesPane(hash) && pageOf(before) === pageOf(hash)) window.history.replaceState(PANE_STEP, "");
 }
 
 function swap(hash: string, state: unknown) {
@@ -62,9 +74,22 @@ export function setParam(name: string, value: string | null) {
   if (hash !== window.location.hash) swap(hash, window.history.state);
 }
 
-/** Whether the address itself names what is open beside the page. */
-export const namesPane = () => parseRoute(window.location.hash).params.has("open");
+/** How many parts of an address name the page itself; the next one is open beside it. */
+const PAGE_PARTS: Record<string, number> = { skills: 0, r: 1, b: 2 };
 
+/** Whether an address itself names what is open beside the page. */
+export function namesPane(hash = window.location.hash): boolean {
+  const { page, args, params } = parseRoute(hash);
+  return params.has("open") || args.length > (PAGE_PARTS[page] ?? Infinity);
+}
+
+/** An address without what is open beside the page. */
+function pageOf(hash: string): string {
+  const { page, args } = parseRoute(hash);
+  return path(page, ...args.slice(0, PAGE_PARTS[page]));
+}
+
+const PANE_STEP = { pane: true };
 const inPane = () => (window.history.state as { pane?: boolean } | null)?.pane === true;
 
 /**
@@ -73,11 +98,5 @@ const inPane = () => (window.history.state as { pane?: boolean } | null)?.pane =
  */
 export const paneStep = {
   here: inPane,
-  take: () => inPane() || window.history.pushState({ pane: true }, ""),
-  /** False when there is no such step to undo. */
-  undo: () => {
-    if (!inPane()) return false;
-    window.history.back();
-    return true;
-  },
+  take: () => inPane() || window.history.pushState(PANE_STEP, ""),
 };

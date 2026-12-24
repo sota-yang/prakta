@@ -76,6 +76,15 @@ export function nameBareFences(text: string): string {
     .join("\n");
 }
 
+/** Pictures on the web are never loaded; noeta-ui names the link to one in English. */
+const linkPictures = (text: string) =>
+  text.includes("![")
+    ? text
+        .split(/(^ {0,3}```[\s\S]*?^ {0,3}```|^ {0,3}~~~[\s\S]*?^ {0,3}~~~|`[^`\n]+`)/m)
+        .map((part, i) => (i % 2 ? part : part.replace(/!\[([^\]\n]*)\]\((https?:[^)\s]+)[^)\n]*\)/gi, (_, alt: string, url: string) => `[图片：${alt || url}](${url})`)))
+        .join("")
+    : text;
+
 /**
  * GitHub-flavored markdown as the model writes it (noeta-ui's renderer:
  * tables, quotes, nested lists, links in a new tab, highlighted code); raw
@@ -85,7 +94,7 @@ export const Markdown = memo(function Markdown({ text, streaming }: { text: stri
   return (
     <div className="mdx">
       <SlotsContext.Provider value={codeBlocks}>
-        <NoetaMarkdown text={nameBareFences(text)} streaming={streaming} />
+        <NoetaMarkdown text={linkPictures(nameBareFences(text))} streaming={streaming} />
       </SlotsContext.Provider>
     </div>
   );

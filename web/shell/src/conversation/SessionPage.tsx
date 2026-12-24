@@ -4,6 +4,7 @@ import type { Session } from "../api/types";
 import { Page, PageWho } from "../frame/Page";
 import { go, path } from "../frame/route";
 import { SessionModel } from "../models/SessionModel";
+import { useOutputBeside } from "../outputs/useOutputBeside";
 import { ActorMark } from "../ui/marks";
 import { Conversation } from "./Conversation";
 
@@ -28,11 +29,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (home) go(home, { replace: true });
   }, [home]);
+  const beside = useOutputBeside();
   if (!session || home) return <Page>{isError ? <p className="none pad">找不到这段对话</p> : null}</Page>;
   const open = (id: string) => go(path("c", id));
   return (
-    <Page head={<PageWho mark={<ActorMark actor={session.actor} />} name={session.title} about={session.actor.name} />} scroll={false}>
-      <Conversation sessionId={sessionId} open={{ output: () => {}, worker: open }} label="接着说" model={<SessionModel session={session} />} />
+    <Page head={<PageWho mark={<ActorMark actor={session.actor} />} name={session.title} about={session.actor.name} />} pane={beside.pane} scroll={false}>
+      <Conversation sessionId={sessionId} open={{ output: beside.show, worker: open }} label="接着说" model={<SessionModel session={session} />} />
     </Page>
   );
 }

@@ -3,7 +3,7 @@ import { useMemories } from "../api/memories";
 import { useAgentDetail, useSkills, useUpdateAgent } from "../api/queries";
 import { AGENT_COLORS, type Agent } from "../api/types";
 import { go } from "../frame/route";
-import { useShell } from "../frame/shell";
+import { useSaving, useShell } from "../frame/shell";
 import { Icon, type IconName } from "../icons";
 import { BotModel } from "../models/SessionModel";
 import { Button, cx } from "../ui/controls";
@@ -31,6 +31,7 @@ const FACES: ReadonlyArray<readonly [IconName, string]> = [
 /** What a Bot is told, by its sections; every text here is in its files. */
 export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   const shell = useShell();
+  const saving = useSaving();
   const detail = useAgentDetail(bot.id).data;
   const update = useUpdateAgent().mutateAsync;
   const memories = useMemories(bot.id).data?.total;
@@ -40,13 +41,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   const body = detail?.soul?.body_md ?? "";
   const own = readSections(body).find((s) => s.title === OWNER_SECTION)?.text ?? "";
 
-  const change = async (next: Record<string, unknown>) => {
-    try {
-      await update({ agentId: bot.id, body: next });
-    } catch (error) {
-      shell.failed(error, "没存上，请重试");
-    }
-  };
+  const change = (next: Record<string, unknown>) => saving(update({ agentId: bot.id, body: next }));
   const face = (at: HTMLElement) =>
     shell.menu(at, [
       { heading: "颜色" },
@@ -81,13 +76,13 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
           <BotMark bot={bot} size="xxl" />
         </button>
         <div className="x">
-          <SavedInput className="ttl" label="名字" value={bot.name} onSave={(name) => void (name.trim() && change({ name: name.trim() }))} />
+          <SavedInput className="ttl" label="名字" value={bot.name} required onSave={(name) => change({ name: name.trim() })} />
           <SavedInput
             className="sub"
             label="一句话介绍"
             placeholder="一句话说说它负责什么"
             value={bot.description ?? ""}
-            onSave={(text) => void change({ description: text.trim() })}
+            onSave={(text) => change({ description: text.trim() })}
           />
           <div className="mdls">
             <BotModel bot={bot} />
@@ -103,7 +98,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
             except={OWNER_SECTION}
             label="说明"
             placeholder="它是谁、怎么做事、什么不做"
-            onSave={(persona) => void change({ persona })}
+            onSave={(persona) => change({ persona })}
           />
         ) : null}
         <footer>
@@ -136,7 +131,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
             label="在它这里，你是谁"
             placeholder="比如：对外只用真名"
             value={own}
-            onSave={(text) => void change({ persona: withSection(body, OWNER_SECTION, text.trim(), { drop: true }) })}
+            onSave={(text) => change({ persona: withSection(body, OWNER_SECTION, text.trim(), { drop: true }) })}
           />
         </div>
         <button type="button" className="line tr" onClick={() => go(botPath(bot.id, "memory"))}>

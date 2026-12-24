@@ -93,7 +93,7 @@ export function TasksPage() {
           )}
         </Tabs>
         {tab === "open" ? (
-          <OpenTasks tasks={open} loaded={!!followed} />
+          <OpenTasks tasks={open} loaded={!!followed} narrowed={!!(q || bot || project)} />
         ) : tab === "runs" ? (
           <Runs />
         ) : (
@@ -104,7 +104,7 @@ export function TasksPage() {
   );
 }
 
-function OpenTasks({ tasks, loaded }: { tasks: Task[]; loaded: boolean }) {
+function OpenTasks({ tasks, loaded, narrowed }: { tasks: Task[]; loaded: boolean; narrowed: boolean }) {
   const line = useTaskLine();
   const groups: Array<[string, Task[]]> = [
     ["等你定", tasks.filter((t) => t.state === "waiting")],
@@ -112,7 +112,7 @@ function OpenTasks({ tasks, loaded }: { tasks: Task[]; loaded: boolean }) {
     ["做完了，你还没看", tasks.filter((t) => t.state === "done" && !t.seen)],
     ["放在最前面的", tasks.filter((t) => t.state === "done" && t.seen)],
   ];
-  if (loaded && !tasks.length) return <p className="none pad">没有进行中的任务</p>;
+  if (loaded && !tasks.length) return <p className="none pad">{narrowed ? "没有找到" : "没有进行中的任务"}</p>;
   return groups
     .filter(([, list]) => list.length)
     .map(([title, list]) => (

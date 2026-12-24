@@ -9,12 +9,12 @@ import { useAnswer } from "./useAnswer";
 /** One question where it was asked. What is typed in the box under it answers it too. */
 export function AskCard({ ask, from, slim, say = "below" }: { ask: Ask; from?: ReactNode; slim?: boolean; say?: "field" | "below" }) {
   const card = useRef<HTMLElement>(null);
-  const { give, pending } = useAnswer();
+  const { choose, pending } = useAnswer();
   return (
     <article ref={card} className={cx("need", slim && "slim")} aria-label={`等你定：${questionLine(ask.question)}`}>
       {from}
       <b>{questionLine(ask.question)}</b>
-      <AskBody ask={ask} busy={pending} say={say} onAnswer={(how, draft) => void give(ask, how, { card: card.current, draft })} />
+      <AskBody ask={ask} busy={pending} say={say} onAnswer={(how, draft) => choose(ask, how, { card: card.current, draft })} />
     </article>
   );
 }

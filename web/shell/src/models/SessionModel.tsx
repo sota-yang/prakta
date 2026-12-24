@@ -15,8 +15,8 @@ export function SessionModel({ session }: { session: Session }) {
   if (session.worker && !engine) return null;
   return (
     <ModelPick
-      value={picked(session)}
-      above={bot ? picked(bot) : undefined}
+      value={engine ? { model: session.model, effort: session.effort } : picked(session)}
+      above={bot && !engine ? picked(bot) : undefined}
       engine={engine}
       onChange={(body) => void update({ sessionId: session.id, body }).catch((error: unknown) => shell.failed(error, "没换成，请重试"))}
     />

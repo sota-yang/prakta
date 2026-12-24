@@ -378,6 +378,11 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
     case "overview": {
       const key = kind === "tree" ? qk.tree : qk.overview;
       if ((op === "snapshot" || op === "upsert") && data && typeof data === "object" && !Array.isArray(data)) {
+        if (kind === "tree") {
+          // A Bot made, renamed or gone in another window or by another Bot.
+          const bots = (tree: Tree | undefined) => JSON.stringify(tree?.agents.map(({ agent: a }) => [a.id, a.name, a.icon, a.color, a.paused]));
+          if (bots(qc.getQueryData<Tree>(qk.tree)) !== bots(data as Tree)) invalidate(qc, [qk.agents]);
+        }
         qc.setQueryData(key, data);
       } else {
         void qc.invalidateQueries({ queryKey: key });

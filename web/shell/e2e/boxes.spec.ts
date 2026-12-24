@@ -1,0 +1,94 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Boxes, menus in them and the right column, as a browser lays them over each
+// other: a modal box takes the pointer from everything beside it.
+
+const beside = (page: Page) => page.locator("#panel");
+const main = (page: Page) => page.locator("#main");
+const box = (page: Page) => page.getByRole("dialog");
+const menu = (page: Page) => page.getByRole("menu");
+
+const newRule = async (page: Page) => {
+  await page.goto("/#/b/cs/auto");
+  await main(page).getByRole("button", { name: "添加" }).click();
+  await box(page).getByRole("textbox", { name: "做什么" }).fill("看看哪里坏了");
+};
+
+test("a menu in a box is picked from with the pointer and with the keys", async ({ page }) => {
+  await newRule(page);
+  await box(page).getByRole("button", { name: "什么时候" }).click();
+  await menu(page).getByRole("menuitem").nth(1).click();
+  await expect(menu(page)).toHaveCount(0);
+  await expect(box(page).getByRole("textbox", { name: "做什么" })).toHaveValue("看看哪里坏了");
+  await expect(box(page).getByRole("button", { name: "哪天" })).toHaveCount(0);
+
+  await box(page).getByRole("button", { name: "什么时候" }).click();
+  await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+  // Closes the menu only.
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await expect(box(page)).toBeVisible();
+  await box(page).getByRole("button", { name: "什么时候" }).click();
+  await page.keyboard.press("Enter");
+  await expect(box(page).getByRole("button", { name: "哪天" })).toBeVisible();
+});
+
+test("a slip of the pointer closes no box with something in it", async ({ page }) => {
+  await newRule(page);
+  const edges = (await box(page).boundingBox())!;
+  await page.mouse.click(edges.x + 8, edges.y + 8);
+  await page.mouse.click(edges.x - 30, edges.y + 40);
+  await expect(box(page)).toBeVisible();
+
+  // Selecting text that ends outside.
+  await page.keyboard.press("Escape");
+  await expect(box(page)).toHaveCount(0);
+  await main(page).getByRole("button", { name: "添加" }).click();
+  const again = (await box(page).boundingBox())!;
+  await page.mouse.move(again.x + 60, again.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(again.x - 40, again.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(box(page)).toBeVisible();
+  await page.mouse.click(again.x - 40, again.y + 60);
+  await expect(box(page)).toHaveCount(0);
+  await expect(main(page).getByRole("button", { name: "添加" })).toBeFocused();
+});
+
+for (const width of [1100, 390]) {
+  test(`files and branches open in one step and close in one: ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto("/#/r/relaydesk");
+    await main(page).getByRole("button", { name: "「relaydesk」的更多操作" }).click();
+    await menu(page).getByRole("menuitem", { name: "看文件" }).click();
+    await beside(page).getByRole("button", { name: "relay", exact: true }).click();
+    await beside(page).getByRole("button", { name: "config.py" }).click();
+    await expect(beside(page).getByRole("heading", { name: "config.py" })).toBeInViewport();
+    await beside(page).getByRole("button", { name: "关上右栏" }).click();
+    await expect(beside(page).getByRole("heading")).toHaveCount(0);
+
+    await main(page).getByRole("button", { name: "「relaydesk」的更多操作" }).click();
+    await menu(page).getByRole("menuitem", { name: "分支" }).click();
+    await beside(page).locator(".line").first().click();
+    await expect(beside(page).getByRole("button", { name: "返回" })).toBeInViewport();
+    await page.goBack();
+    await expect(beside(page).getByRole("heading")).toHaveCount(0);
+    expect(new URL(page.url()).hash).toBe("#/r/relaydesk");
+  });
+}
+
+test("an address that names what is beside a page shows it, also where the column was closed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/skills/cs%3Arelaydesk-ops");
+  await expect(beside(page).getByRole("heading").first()).toBeInViewport();
+  await beside(page).getByRole("button", { name: "关上右栏" }).click();
+  await expect(beside(page).getByRole("heading")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/t/k-quota");
+  await page.reload();
+  await beside(page).getByRole("button", { name: "关上右栏" }).click();
+  await main(page).getByRole("button", { name: "更多操作" }).click();
+  await menu(page).getByRole("menuitem", { name: "过程" }).click();
+  await expect(beside(page).getByRole("heading").first()).toBeVisible();
+});

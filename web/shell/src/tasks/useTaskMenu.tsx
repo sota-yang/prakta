@@ -36,12 +36,12 @@ export function useTaskMenu() {
   return useCallback(
     (task: Task, at: MenuAnchor) => {
       const rename = async () => {
-        const filled = await shell.ask({
+        await shell.ask({
           title: "改名",
           fields: [{ key: "title", title: "名字", type: "string", required: true }],
           values: { title: task.title },
+          submit: ({ title }) => update({ id: task.id, title: String(title).trim() }),
         });
-        if (filled) await change(task, { title: String(filled.title).trim() });
       };
       const others: MenuEntry[] = (bots ?? []).map((b) => ({
         label: b.name,
@@ -73,6 +73,6 @@ export function useTaskMenu() {
         { label: task.archived ? "拿回来" : "归档", icon: <Icon name="archive" />, run: archive },
       ]);
     },
-    [bots, change, shell],
+    [bots, change, shell, update],
   );
 }

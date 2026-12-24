@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cx, IconButton } from "../ui/controls";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { useShell } from "./shell";
 
 export interface PaneSpec {
@@ -49,10 +50,23 @@ export function Page({
       <aside id="panel" className={cx(open && "open", pane?.wide && "wide", open && pane?.full && "full")}>
         {open ? (
           <div className="pin came" key={pane.id}>
-            {pane.body}
+            <ErrorBoundary of={pane.id} instead={<Broken />}>
+              {pane.body}
+            </ErrorBoundary>
           </div>
         ) : null}
       </aside>
+    </>
+  );
+}
+
+function Broken() {
+  return (
+    <>
+      <PaneHead title="" />
+      <div className="pb">
+        <p className="none">这里没能显示出来</p>
+      </div>
     </>
   );
 }

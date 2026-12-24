@@ -23,12 +23,12 @@ export function AskStack({ asks }: { asks: readonly Ask[] }) {
 
 function StackedAsk({ ask, on, onOpen }: { ask: Ask; on: boolean; onOpen: () => void }) {
   const card = useRef<HTMLElement>(null);
-  const { give, pending } = useAnswer();
+  const { choose, pending } = useAnswer();
   const bots = useAgents().data?.items;
   const bot = ask.chain?.find((a) => a.kind === "agent")?.id;
   const from = ask.title || bots?.find((b) => b.id === bot)?.name;
   const line = questionLine(ask.question);
-  const answer = (how: Answer, draft?: string) => void give(ask, how, { card: card.current, draft });
+  const answer = (how: Answer, draft?: string) => choose(ask, how, { card: card.current, draft });
   return (
     <article ref={card} className={cx("dec", on && "on")} data-row={ask.id} aria-label={`等你定：${line}`}>
       <button type="button" className="dh" aria-expanded={on} onClick={onOpen}>

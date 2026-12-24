@@ -10,6 +10,7 @@ import type { OpenBeside } from "../conversation/Thread";
 import { Page, PageWho, type PaneSpec } from "../frame/Page";
 import { setParam, useRoute } from "../frame/route";
 import { useShell } from "../frame/shell";
+import { usePageVisible } from "../hooks/usePageVisible";
 import { MemoryPane } from "../memories/MemoryPane";
 import { SessionModel } from "../models/SessionModel";
 import { OutputPane } from "../outputs/OutputPane";
@@ -40,9 +41,10 @@ function OpenTask({ task }: { task: Task }) {
   const bot = useAgents().data?.items.find((b) => b.id === task.bot_id);
   const menu = useTaskMenu();
   const update = useUpdateTask().mutate;
+  const visible = usePageVisible();
   useEffect(() => {
-    if (task.state === "done" && !task.seen) update({ id: task.id, seen: true });
-  }, [task.id, task.seen, task.state, update]);
+    if (visible && task.state === "done" && !task.seen) update({ id: task.id, seen: true });
+  }, [task.id, task.seen, task.state, update, visible]);
 
   const setPane = shell.pane.set;
   const open = useMemo<OpenBeside>(() => {
@@ -106,7 +108,7 @@ function useTaskPane(task: Task, open: OpenBeside): { pane: PaneSpec | null; wor
         id: `o:${output}`,
         wide: true,
         full,
-        body: <OutputPane key={output} outputId={output} back={back} full={full} onFull={setFull} />,
+        body: <OutputPane key={output} outputId={output} back={back} full={full} onFull={setFull} onEdit={() => setParam("open", `o:${output}`)} />,
       },
     };
   }

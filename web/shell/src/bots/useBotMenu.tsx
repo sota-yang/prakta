@@ -12,7 +12,7 @@ export function useNewBot() {
   const shell = useShell();
   const create = useCreateBot().mutateAsync;
   return useCallback(async () => {
-    const filled = await shell.ask({
+    await shell.ask({
       title: "新建 Bot",
       note: "说一句它负责什么就行，说明之后都能改。",
       fields: [
@@ -20,19 +20,17 @@ export function useNewBot() {
         { key: "about", title: "它负责什么", type: "text" },
       ],
       confirm: "新建",
+      failed: "没能新建，请重试",
+      submit: async (filled) => {
+        const about = String(filled.about).trim();
+        const bot = await create({
+          name: String(filled.name).trim(),
+          ...(about ? { description: about.split("\n")[0]!.slice(0, 60) } : {}),
+          persona: `## 你是谁\n${about ? `你负责${about}` : ""}\n\n## 怎么做事\n- 拿不准的先问我\n\n## 不做的事\n`,
+        });
+        go(path("b", bot.id, "soul"));
+      },
     });
-    if (!filled) return;
-    const about = String(filled.about).trim();
-    try {
-      const bot = await create({
-        name: String(filled.name).trim(),
-        ...(about ? { description: about.split("\n")[0]!.slice(0, 60) } : {}),
-        persona: `## 你是谁\n${about ? `你负责${about}` : ""}\n\n## 怎么做事\n- 拿不准的先问我\n\n## 不做的事\n`,
-      });
-      go(path("b", bot.id, "soul"));
-    } catch (error) {
-      shell.failed(error, "没能新建，请重试");
-    }
   }, [create, shell]);
 }
 

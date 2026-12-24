@@ -1,4 +1,4 @@
-import { SavedTextArea } from "../ui/SavedText";
+import { SavedTextArea, type SaveText } from "../ui/SavedText";
 import { readSections, writeSections } from "./soulSections";
 
 /** A Markdown text shown by its headings, each part corrected where it stands. */
@@ -10,7 +10,7 @@ export function TextByHeading({
   except,
 }: {
   text: string;
-  onSave: (text: string) => void;
+  onSave: SaveText;
   /** What the text is, for a part without a heading. */
   label: string;
   placeholder: string;

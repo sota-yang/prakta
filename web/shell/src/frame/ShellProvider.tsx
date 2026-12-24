@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ApiError } from "../api/client";
 import { useAppearanceSettings, useSaveAppearance } from "../api/queries";
 import { DraftStore } from "../conversation/drafts";
 import { Menu, type MenuSpec } from "../ui/Menu";
 import { FieldDialog } from "./FieldDialog";
 import { SearchDialog } from "./SearchDialog";
 import { namesPane, paneStep } from "./route";
-import { ShellContext, type DialogSpec, type Shell, type Theme } from "./shell";
+import { reasonOf, ShellContext, type DialogSpec, type Shell, type Theme } from "./shell";
 
 const THEME_KEY = "prakta-theme";
 const LEFT_KEY = "prakta-left";
-const HAN = /[㐀-鿿]/;
 const NARROW = "(max-width: 1180px)";
 
 function useMedia(query: string): boolean {
@@ -34,11 +32,13 @@ export function savedTheme(): Theme {
 }
 
 /** Puts the theme on the document, following the system for `auto`. */
-export function useThemeOnPage(theme: Theme) {
-  const dark = useMedia("(prefers-color-scheme: dark)");
+export function useThemeOnPage(theme: Theme): { dark: boolean } {
+  const system = useMedia("(prefers-color-scheme: dark)");
+  const dark = theme === "auto" ? system : theme === "dark";
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme === "auto" ? (dark ? "dark" : "light") : theme;
-  }, [theme, dark]);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+  return { dark };
 }
 
 type OpenDialog = DialogSpec & { id: number; done: (values: Record<string, unknown> | null) => void };
@@ -60,7 +60,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const theme = appearance?.theme ?? savedTheme();
   const movement = appearance?.movement ?? true;
-  useThemeOnPage(theme);
+  const { dark } = useThemeOnPage(theme);
   useEffect(() => {
     if (appearance) localStorage.setItem(THEME_KEY, appearance.theme);
   }, [appearance]);
@@ -79,16 +79,22 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     asked.current = dialog;
   }, [dialog]);
+  // Closed by the owner, it stays closed also where the address left behind names it.
+  const closing = useRef(false);
   useEffect(() => {
     const covers = () => window.matchMedia?.(NARROW).matches;
     const onMove = () => {
       setLeftOver(false);
       asked.current?.done(null);
       setDialog(null);
-      if (covers()) setPaneOpen(paneStep.here() || namesPane());
+      const named = (paneStep.here() || namesPane()) && !closing.current;
+      if (covers()) setPaneOpen(named);
+      else if (namesPane()) setPaneOpen(true);
     };
     const onStep = () => {
       if (covers()) setPaneOpen(paneStep.here());
+      // The `hashchange` of the same step comes after this.
+      window.setTimeout(() => (closing.current = false), 50);
     };
     window.addEventListener("hashchange", onMove);
     window.addEventListener("popstate", onStep);
@@ -100,7 +106,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const setPane = useCallback((on: boolean) => {
     if (window.matchMedia?.(NARROW).matches) {
       if (on) paneStep.take();
-      else if (paneStep.undo()) return;
+      else if (paneStep.here()) {
+        closing.current = true;
+        return window.history.back();
+      }
     }
     setPaneOpen(on);
   }, []);
@@ -122,9 +131,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       menu: (at, entries, options = {}) => setMenu({ id: ++count.current, at, entries, ...options }),
       ask: (spec) => new Promise((done) => setDialog({ ...spec, id: ++count.current, done })),
       toast: setMessage,
-      failed: (error, fallback = "没能做到，请重试") =>
-        // The server's own words are for the owner only when they are in the owner's language.
-        setMessage(error instanceof ApiError && HAN.test(error.message) ? error.message : fallback),
+      failed: (error, fallback) => setMessage(reasonOf(error, fallback)),
       search: () => setSearching(true),
       drafts,
       left: {
@@ -139,11 +146,12 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       narrow,
       phone,
       theme,
+      dark,
       setTheme: (next) => save({ theme: next }),
       movement,
       setMovement: (on) => save({ movement: on }),
     }),
-    [drafts, leftOpen, leftOver, movement, narrow, paneOpen, phone, save, setPane, theme],
+    [dark, drafts, leftOpen, leftOver, movement, narrow, paneOpen, phone, save, setPane, theme],
   );
 
   return (
@@ -155,7 +163,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           key={dialog.id}
           {...dialog}
           onDone={(values) => {
-            setDialog(null);
+            setDialog((now) => (now?.id === dialog.id ? null : now));
             dialog.done(values);
           }}
         />

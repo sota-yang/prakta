@@ -1,5 +1,6 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useCommentOutput, useDeleteOutput, useOutput, useOutputText, useRenameOutput, useSaveOutput } from "../api/outputs";
+import { ApiError } from "../api/client";
 import { useMarketEntries } from "../api/queries";
 import type { OutputDetail, OutputVersion } from "../api/types";
 import { go, path } from "../frame/route";
@@ -23,16 +24,32 @@ const HINTS: Partial<Record<OutputDetail["kind"], string>> = {
   file: "打开批注，再点这一页上的任意一块",
 };
 
+interface OutputPaneProps {
+  outputId: string;
+  back?: () => void;
+  full: boolean;
+  onFull: (on: boolean) => void;
+  /** Its text is being corrected: it must stay open whatever else comes up. */
+  onEdit?: () => void;
+}
+
 /** Something a task made: looked at, commented on and corrected here. */
-export function OutputPane({ outputId, back, full, onFull }: { outputId: string; back?: () => void; full: boolean; onFull: (on: boolean) => void }) {
+export function OutputPane({ outputId, back, full, onFull, onEdit }: OutputPaneProps) {
   const { data: output, isError } = useOutput(outputId);
   const notes = useNotes(outputId);
   // Follows the newest version until an older one is picked.
   const [picked, setPicked] = useState<number | null>(null);
   const [marking, setMarking] = useState(false);
-  const [editing, setEditing] = useState(false);
+  // The version the correction starts from: a newer one that comes in meanwhile is not lost unasked.
+  const [editing, setEditing] = useState<OutputVersion | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const closeSpot = useCallback(() => setSpot(null), []);
+  // What is being written about one place is finished first.
+  const written = useRef(false);
+  const onWriting = useCallback((on: boolean) => void (written.current = on), []);
+  const point = useCallback((next: Spot) => {
+    if (!written.current) setSpot(next);
+  }, []);
 
   if (!output) {
     return (
@@ -47,7 +64,7 @@ export function OutputPane({ outputId, back, full, onFull }: { outputId: string;
   const before = version && output.versions.find((v) => v.version === version.version - 1);
   // A plugin for this kind of file goes before what Prakta shows by itself.
   const as = output.kind !== "changes" && output.opener ? "file" : (version?.kind ?? output.kind);
-  const shared = { title: output.title, notes: old ? [] : notes.list, marking: marking && !old, onSpot: setSpot };
+  const shared = { title: output.title, notes: old ? [] : notes.list, marking: marking && !old, onSpot: point };
 
   let body: ReactNode;
   let points = false;
@@ -55,8 +72,8 @@ export function OutputPane({ outputId, back, full, onFull }: { outputId: string;
     body = <ChangesViewer output={output} notes={notes} />;
   } else if (!version) {
     body = null;
-  } else if (editing && version.kind === "text") {
-    body = <TextEditor output={output} version={version} onDone={() => setEditing(false)} />;
+  } else if (editing) {
+    body = <TextEditor output={output} version={editing} onDone={() => setEditing(null)} />;
   } else if (as === "text") {
     body = <TextViewer {...shared} outputId={output.id} version={version} before={before?.kind === "text" ? before : undefined} />;
   } else if (as === "page") {
@@ -82,9 +99,16 @@ export function OutputPane({ outputId, back, full, onFull }: { outputId: string;
           shown={version}
           onPick={(v) => {
             setPicked(v === output.version ? null : v);
-            setEditing(false);
+            setEditing(null);
           }}
-          onEdit={version?.kind === "text" && !old ? () => setEditing(true) : undefined}
+          onEdit={
+            version?.kind === "text" && !old && !editing
+              ? () => {
+                  setEditing(version);
+                  onEdit?.();
+                }
+              : undefined
+          }
           onGone={back}
         />
         <IconButton icon="full" label={full ? "缩回右边" : "放大"} on={full} onClick={() => onFull(!full)} />
@@ -102,8 +126,11 @@ export function OutputPane({ outputId, back, full, onFull }: { outputId: string;
       ) : null}
       {spot ? (
         <NoteBox
+          // Another place is another note.
+          key={`${spot.path ?? ""}\n${spot.place}\n${spot.x},${spot.y}`}
           spot={spot}
           asking={!points}
+          onWriting={onWriting}
           onAdd={(text) => notes.add({ place: spot.place, text, ...(spot.path ? { path: spot.path } : {}) })}
           onClose={closeSpot}
         />
@@ -131,12 +158,12 @@ function OutputTools({
   if (output.kind === "changes" || !shown) return null;
   const download = `/api/outputs/${encodeURIComponent(output.id)}/download?version=${shown.version}`;
   const renameIt = async () => {
-    const filled = await shell.ask({
+    await shell.ask({
       title: "改名",
       fields: [{ key: "title", title: "名字", type: "string", required: true }],
       values: { title: output.title },
+      submit: ({ title }) => rename({ id: output.id, title: String(title).trim() }),
     });
-    if (filled) await rename({ id: output.id, title: String(filled.title).trim() }).catch((e: unknown) => shell.failed(e));
   };
   const erase = async () => {
     const sure = await shell.ask({ title: `删掉「${output.title}」？`, note: "每一版都会删掉，找不回来。", confirm: "删掉", danger: true });
@@ -282,13 +309,26 @@ function TextEditor({ output, version, onDone }: { output: OutputDetail; version
   const text = useOutputText(output.id, version.version, version.url).data;
   const save = useSaveOutput();
   const [typed, setTyped] = useState<string | null>(null);
+  const latest = useRef(output.version);
+  useEffect(() => {
+    latest.current = output.version;
+  }, [output.version]);
   const keep = async () => {
     if (typed === null || typed === text) return onDone();
+    const write = (base: number) => save.mutateAsync({ id: output.id, text: typed, base });
     try {
-      await save.mutateAsync({ id: output.id, text: typed, base: version.version });
-      onDone();
+      await write(version.version).catch(async (error: unknown) => {
+        if (!(error instanceof ApiError) || error.status !== 409) throw error;
+        const over = await shell.ask({
+          title: "它刚刚有了新的一版",
+          note: `你改的是第 ${version.version} 版。存你的，会成为最新的一版；那一版也留着，随时能退回去。`,
+          confirm: "存我的",
+        });
+        if (over) await write(latest.current);
+        return over;
+      }).then((saved) => saved && onDone());
     } catch (error) {
-      shell.failed(error, "没存上：它刚刚有了新的一版，先看看再改");
+      shell.failed(error, "没存上，请重试");
     }
   };
   if (text === undefined) return <div className="pb">{<span className="spin" />}</div>;

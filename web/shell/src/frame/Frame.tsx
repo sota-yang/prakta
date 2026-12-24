@@ -18,6 +18,7 @@ import { SettingsPage } from "../settings/SettingsPage";
 import { SkillsPage } from "../skills/SkillsPage";
 import { StartPage, useNotStarted } from "../start/StartPage";
 import { cx } from "../ui/controls";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { ConnectionNotice } from "./ConnectionNotice";
 import { LeftColumn } from "./LeftColumn";
 import { useNotices } from "./notices";
@@ -43,9 +44,24 @@ function Columns() {
   return (
     <div id="app" className={cx(!shell.left.open && "noside")}>
       <LeftColumn />
-      <PageAt route={route} />
+      <ErrorBoundary of={route} instead={<BrokenPage />}>
+        <PageAt route={route} />
+      </ErrorBoundary>
       <ConnectionNotice />
     </div>
+  );
+}
+
+function BrokenPage() {
+  return (
+    <Page>
+      <p className="none pad">
+        这一页没能显示出来。
+        <button type="button" className="tx" onClick={() => window.location.reload()}>
+          重新打开
+        </button>
+      </p>
+    </Page>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ApiError } from "../api/client";
 import { useLogin } from "../api/queries";
 import { Button } from "../ui/controls";
 import { Logo } from "../ui/marks";
@@ -36,7 +37,7 @@ export function Login() {
             <p className="hint">
               {login.isError ? (
                 <span className="bad" role="alert">
-                  令牌不对。
+                  {login.error instanceof ApiError && login.error.status === 401 ? "令牌不对。" : "没能登录，Prakta 可能没在运行，请重试。"}
                 </span>
               ) : null}
               在主机器的 <span className="mono">~/.prakta/secrets.json</span> 里

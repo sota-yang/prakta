@@ -4,7 +4,7 @@ import { useTaskList } from "../api/tasks";
 import type { Project } from "../api/types";
 import { Page, type PaneSpec } from "../frame/Page";
 import { go, path, useRoute } from "../frame/route";
-import { useShell } from "../frame/shell";
+import { useSaving, useShell } from "../frame/shell";
 import { NewTaskBox } from "../tasks/NewTaskBox";
 import { useTaskLine } from "../tasks/progress";
 import { TaskLine } from "../tasks/TaskLine";
@@ -117,7 +117,7 @@ function paneOf(project: Project, side: string | undefined, params: URLSearchPar
 }
 
 function NotesBox({ projectId }: { projectId: string }) {
-  const shell = useShell();
+  const saving = useSaving();
   const notes = useProjectNotes(projectId).data;
   const save = useSaveProjectNotes(projectId).mutateAsync;
   return (
@@ -129,12 +129,7 @@ function NotesBox({ projectId }: { projectId: string }) {
           rows={3}
           placeholder="比如：改完要跑测试，提交说明用英文"
           className="soul"
-          onSave={(text) =>
-            void save(text).then(
-              () => shell.toast("存好了"),
-              (error: unknown) => shell.failed(error, "没存上，请重试"),
-            )
-          }
+          onSave={(text) => saving(save(text), "存好了")}
         />
       )}
     </Section>

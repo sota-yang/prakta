@@ -34,7 +34,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog label="添加项目" onClose={onClose}>
+    <Dialog label="添加项目" filled={!!text.trim()} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

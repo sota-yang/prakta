@@ -5,6 +5,7 @@ import { PaneHead } from "../frame/Page";
 import { TaskRow } from "../frame/LeftColumn";
 import { go, path } from "../frame/route";
 import { BotModel } from "../models/SessionModel";
+import { useOutputBeside } from "../outputs/useOutputBeside";
 import { byUrgency, useTaskLine } from "../tasks/progress";
 import { useTaskMenu } from "../tasks/useTaskMenu";
 import { Button } from "../ui/controls";
@@ -15,17 +16,18 @@ const DONE_SHOWN = 6;
 /** The one long conversation with a Bot; what it was asked to do stands beside it. */
 export function BotChat({ bot }: { bot: Agent }) {
   const tasks = useTaskList({ bot: bot.id, limit: 40 }).data?.pages[0]?.items;
+  const beside = useOutputBeside();
   const sessionId = bot.dm_session_id ?? `dm-${bot.id}`;
   return (
     <BotFrame
       bot={bot}
       tab="chat"
       scroll={false}
-      pane={tasks?.length ? { id: "tasks", body: <TasksOf botId={bot.id} tasks={tasks} /> } : null}
+      pane={beside.pane ?? (tasks?.length ? { id: "tasks", body: <TasksOf botId={bot.id} tasks={tasks} /> } : null)}
     >
       <Conversation
         sessionId={sessionId}
-        open={{ output: () => {}, worker: (id) => go(path("c", id)) }}
+        open={{ output: beside.show, worker: (id) => go(path("c", id)) }}
         label={`跟${/^\w/.test(bot.name) ? " " : ""}${bot.name}${/\w$/.test(bot.name) ? " " : ""}说`}
         model={<BotModel bot={bot} />}
         empty={<p className="none">还没聊过。随便问；要它办事的话，会自动开一个任务。</p>}

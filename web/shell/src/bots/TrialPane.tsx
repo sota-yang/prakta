@@ -11,6 +11,8 @@ import { readSections, type SoulSection } from "./soulSections";
 
 /** A change the Bot worked out, to take or leave. */
 interface Proposal {
+  /** The instructions it was worked out for; it holds all of them, so it would undo what changed since. */
+  from: string;
   persona: string;
   changed: Array<{ title: string; gone: string[]; added: string[] }>;
   taken?: boolean;
@@ -43,6 +45,7 @@ export function TrialPane({ bot, persona, onChanged }: { bot: Agent; persona: st
   const shell = useShell();
   const [mode, setMode] = useState<Mode>("try");
   const [log, setLog] = useState<Line[]>([]);
+  const [taking, setTaking] = useState(false);
   const attempt = useTryBot();
   const reword = useRewordBot();
   const update = useUpdateAgent().mutateAsync;
@@ -59,7 +62,7 @@ export function TrialPane({ bot, persona, onChanged }: { bot: Agent; persona: st
       }
       const next = await reword.mutateAsync({ id: bot.id, wish: text, persona });
       const changed = sectionChanges(persona, next);
-      if (changed.length) add({ by: "change", proposal: { persona: next, changed } });
+      if (changed.length) add({ by: "change", proposal: { from: persona, persona: next, changed } });
       else add({ by: "bot", text: "说明里已经是这样了，不用改。" });
     } catch (error) {
       setLog((l) => l.slice(0, -1));
@@ -67,12 +70,16 @@ export function TrialPane({ bot, persona, onChanged }: { bot: Agent; persona: st
     }
   };
   const take = async (proposal: Proposal) => {
+    if (taking) return;
+    setTaking(true);
     try {
       await update({ agentId: bot.id, body: { persona: proposal.persona } });
       setLog((l) => l.map((x) => (x.by === "change" && x.proposal === proposal ? { by: "change", proposal: { ...proposal, taken: true } } : x)));
       onChanged();
     } catch (error) {
       shell.failed(error, "没改成，请重试");
+    } finally {
+      setTaking(false);
     }
   };
   const leave = (proposal: Proposal) => setLog((l) => l.filter((x) => x.by !== "change" || x.proposal !== proposal));
@@ -112,9 +119,11 @@ export function TrialPane({ bot, persona, onChanged }: { bot: Agent; persona: st
                   <div className="acts">
                     {l.proposal.taken ? (
                       <span className="hint">改好了，下一句就按新的来</span>
+                    ) : l.proposal.from !== persona ? (
+                      <span className="hint">说明后来又改过，这条不能直接用了。还要的话，再说一遍</span>
                     ) : (
                       <>
-                        <Button kind="pri" onClick={() => void take(l.proposal)}>
+                        <Button kind="pri" busy={taking} onClick={() => void take(l.proposal)}>
                           就这样改
                         </Button>
                         <Button onClick={() => leave(l.proposal)}>不改</Button>

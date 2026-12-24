@@ -7,14 +7,18 @@ import { Icon } from "../icons";
 import { Button, cx } from "../ui/controls";
 import { changesOfPatch } from "../ui/diff";
 import { DiffFiles } from "../ui/DiffFiles";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FieldRow, initialValues, missingFields, type Field } from "../ui/fields";
 import { Markdown } from "../ui/Markdown";
 import { useStartAction } from "./useStartAction";
 
 const TONES: Record<ShapeTone, string> = { "": "", good: "ok", wait: "wait", bad: "err" };
 
-/** Only web addresses are followed; a plugin cannot put a script behind a row. */
-const webAddress = (href: string | undefined) => (href && /^https?:\/\//i.test(href) ? href : undefined);
+/** A web address or a page of Prakta; a plugin cannot put a script behind a row. */
+function linkTo(href: string | undefined): { href: string; target?: string; rel?: string } | undefined {
+  if (href?.startsWith("#/")) return { href };
+  return href && /^https?:\/\//i.test(href) ? { href, target: "_blank", rel: "noreferrer" } : undefined;
+}
 
 interface ShapeViewProps {
   shape: Shape;
@@ -27,7 +31,15 @@ interface ShapeViewProps {
   lead?: boolean;
 }
 
-export function ShapeView({ shape, sessionId, onOpenRow, openRow, lead }: ShapeViewProps) {
+export function ShapeView(props: ShapeViewProps) {
+  return (
+    <ErrorBoundary of={props.shape} instead={<p className="none pad">它给的内容显示不了</p>}>
+      <Drawn {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function Drawn({ shape, sessionId, onOpenRow, openRow, lead }: ShapeViewProps) {
   const foot = <ShapeButtons buttons={"actions" in shape ? shape.actions : undefined} sessionId={sessionId} lead={lead} />;
   switch (shape.type) {
     case "rows":
@@ -78,12 +90,12 @@ export function ShapeView({ shape, sessionId, onOpenRow, openRow, lead }: ShapeV
         <>
           <dl className="vfacts">
             {shape.items.map((f, i) => {
-              const href = webAddress(f.href);
+              const link = linkTo(f.href);
               return [
                 <dt key={`${i}?`}>{f.label}</dt>,
                 <dd key={i} className={f.tone ? TONES[f.tone] : undefined}>
-                  {href ? (
-                    <a href={href} target="_blank" rel="noreferrer">
+                  {link ? (
+                    <a {...link}>
                       {f.value}
                     </a>
                   ) : (
@@ -125,10 +137,10 @@ export function ShapeView({ shape, sessionId, onOpenRow, openRow, lead }: ShapeV
         </div>
       );
     case "url": {
-      const href = webAddress(shape.url);
-      return href ? (
+      const link = linkTo(shape.url);
+      return link ? (
         <div className="vtext">
-          <a href={href} target="_blank" rel="noreferrer">
+          <a {...link}>
             {shape.title || shape.url}
           </a>
         </div>
@@ -187,7 +199,7 @@ function RowView({
   onOpen?: () => void;
 }) {
   const [unfolded, setUnfolded] = useState(false);
-  const href = webAddress(row.href);
+  const link = linkTo(row.href);
   const more = !!row.body || !!row.actions?.length;
   const inner = (
     <>
@@ -200,9 +212,9 @@ function RowView({
       ) : null}
     </>
   );
-  if (!more && href) {
+  if (!more && link) {
     return (
-      <a className="vrow" href={href} target="_blank" rel="noreferrer">
+      <a className="vrow" {...link}>
         {inner}
       </a>
     );
@@ -230,14 +242,14 @@ function RowView({
 
 /** All there is about one row, with what can be done with it. */
 function RowDetails({ row, sessionId }: { row: ShapeRow; sessionId?: string }) {
-  const href = webAddress(row.href);
+  const link = linkTo(row.href);
   return (
     <>
       {row.body ? <Markdown text={row.body} /> : null}
-      {href ? (
+      {link ? (
         <p>
-          <a href={href} target="_blank" rel="noreferrer">
-            打开原网页
+          <a {...link}>
+            {link.target ? "打开原网页" : "打开"}
           </a>
         </p>
       ) : null}
@@ -265,7 +277,7 @@ function AgendaView({ agenda }: { agenda: ShapeAgenda }) {
         const day = dayOf(start);
         const before = i ? dayOf(new Date(agenda.items[i - 1]!.start)) : "今天";
         const heading = day !== before ? day : null;
-        const href = webAddress(item.href);
+        const link = linkTo(item.href);
         return [
           heading ? (
             <p key={`${i}?`} className="hint">
@@ -275,8 +287,8 @@ function AgendaView({ agenda }: { agenda: ShapeAgenda }) {
           <div key={i} className={start <= now && (!end || end > now) && day === "今天" ? "now" : undefined}>
             <span className="mono">{hour(start)}</span>
             <span className="x">
-              {href ? (
-                <a href={href} target="_blank" rel="noreferrer">
+              {link ? (
+                <a {...link}>
                   {item.text}
                 </a>
               ) : (

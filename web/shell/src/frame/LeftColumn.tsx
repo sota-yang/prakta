@@ -188,8 +188,7 @@ export function LeftColumn() {
 
 function ThemeButton() {
   const shell = useShell();
-  const dark = document.documentElement.dataset.theme === "dark";
-  return <IconButton icon={dark ? "sun" : "moon"} label="切换深浅色" onClick={() => shell.setTheme(dark ? "light" : "dark")} />;
+  return <IconButton icon={shell.dark ? "sun" : "moon"} label="切换深浅色" onClick={() => shell.setTheme(shell.dark ? "light" : "dark")} />;
 }
 
 function Group({

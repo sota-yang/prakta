@@ -8,6 +8,7 @@ import { Composer } from "../conversation/Composer";
 import { go, path } from "../frame/route";
 import { PaneHead } from "../frame/Page";
 import { useShell } from "../frame/shell";
+import { OutputPane } from "../outputs/OutputPane";
 import { useShownViews } from "../plugins/useShownViews";
 import { Widget } from "../plugins/Widget";
 import { Button, Segmented } from "../ui/controls";
@@ -33,6 +34,8 @@ export function TalkPane({
   const offered = useSessionViews(sessionId).data?.items;
   const shown = useShownViews().shown;
   const [as, setAs] = useState<As>("bot");
+  const [output, setOutput] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
   const tell = useSendMessage().mutateAsync;
   const post = usePostToChat().mutateAsync;
   const clear = useClearMissed();
@@ -47,7 +50,8 @@ export function TalkPane({
   }, [entries]);
 
   const fix = async () => {
-    const filled = await shell.ask({
+    if (!answer) return;
+    await shell.ask({
       title: "应该怎么答",
       note: "它会记住，以后碰到这个问题就这样答。",
       fields: [
@@ -55,21 +59,19 @@ export function TalkPane({
         { key: "send", title: "现在就给对方发一条更正", type: "boolean", default: true },
       ],
       confirm: "告诉它",
+      submit: async ({ right, send }) => {
+        await correct.mutateAsync({
+          sessionId,
+          right: String(right).trim(),
+          send: !!send,
+          ...(answer.question ? { question: answer.question } : {}),
+          ...(answer.wrong ? { wrong: answer.wrong } : {}),
+        });
+        shell.toast(send ? "记住了，更正也发出去了" : "记住了");
+        // It is corrected already: a mark that stays can be taken off by hand.
+        if (missed) await clear.mutateAsync(missed.id).catch(() => {});
+      },
     });
-    if (!filled || !answer) return;
-    try {
-      await correct.mutateAsync({
-        sessionId,
-        right: String(filled.right).trim(),
-        send: !!filled.send,
-        ...(answer.question ? { question: answer.question } : {}),
-        ...(answer.wrong ? { wrong: answer.wrong } : {}),
-      });
-      if (missed) await clear.mutateAsync(missed.id);
-      shell.toast(filled.send ? "记住了，更正也发出去了" : "记住了");
-    } catch (error) {
-      shell.failed(error);
-    }
   };
 
   if (!session) {
@@ -80,13 +82,14 @@ export function TalkPane({
       </>
     );
   }
+  if (output) return <OutputPane outputId={output} back={() => setOutput(null)} full={full} onFull={setFull} />;
   const sides = (offered ?? []).filter((v) => shown(v.id, "side"));
   return (
     <>
       <PaneHead title={session.title} back={back} />
       <Conversation
         sessionId={sessionId}
-        open={{ output: () => {}, worker: (id) => go(path("c", id)) }}
+        open={{ output: setOutput, worker: (id) => go(path("c", id)) }}
         beside
         label=""
         top={

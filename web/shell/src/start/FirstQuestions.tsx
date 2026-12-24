@@ -44,7 +44,7 @@ interface Line {
 export function FirstQuestions() {
   const shell = useShell();
   const bot = useAgents().data?.items.find((b) => b.is_owner_assistant);
-  const profile = useOwnerProfile().data;
+  const { data: profile, refetch } = useOwnerProfile();
   const save = useSaveOwnerProfile().mutateAsync;
   const openTask = useOpenTask().mutateAsync;
   const [step, setStep] = useState<Step>("call");
@@ -68,13 +68,24 @@ export function FirstQuestions() {
     setStep(to);
   };
   const note = async (label: string, answer: string, said: string) => {
-    await save(withFact(doc, label, answer));
+    // The whole file is written: without what is in it, that would be lost.
+    const now = profile ?? (await refetch()).data;
+    if (!now) throw new Error("没读到已经记下的，请重试");
+    await save(withFact(now.body_md, label, answer));
     next(said);
   };
   const chat = () => bot && go(botPath(bot.id));
+  const begun = useRef(false);
   const begin = async (prompt: string) => {
-    const task = await openTask({ prompt, bot_id: bot?.id });
-    go(path("t", task.id));
+    if (begun.current) return;
+    begun.current = true;
+    try {
+      const task = await openTask({ prompt, bot_id: bot?.id });
+      go(path("t", task.id));
+    } catch (error) {
+      begun.current = false;
+      throw error;
+    }
   };
   const say = (text: string): Promise<unknown> => {
     if (step === "call") return note(CALL, nameIn(text) || text, text);

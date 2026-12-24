@@ -183,18 +183,15 @@ function Origin({ plugin }: { plugin: PluginDetail }) {
     }
   };
   const change = async () => {
-    const filled = await shell.ask({
+    await shell.ask({
       title: `让 Bot 改 ${plugin.name}`,
       fields: [{ key: "text", title: "要改什么", type: "text", required: true }],
       confirm: "交给它",
+      submit: async ({ text }) => {
+        const task = await openTask.mutateAsync({ prompt: `改插件「${plugin.name}」（${plugin.id}）：${String(text)}` });
+        go(path("t", task.id));
+      },
     });
-    if (!filled) return;
-    try {
-      const task = await openTask.mutateAsync({ prompt: `改插件「${plugin.name}」（${plugin.id}）：${String(filled.text)}` });
-      go(path("t", task.id));
-    } catch (error) {
-      shell.failed(error);
-    }
   };
   const look = async () => {
     try {

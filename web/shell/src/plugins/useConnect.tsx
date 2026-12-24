@@ -60,9 +60,15 @@ export function useConnect() {
       const at = { params: { path: { pluginId: plugin.id } } };
       const wanted = missingSettings(must(await api.GET("/api/plugins/{pluginId}/settings", at)));
       if (!wanted.length) return true;
-      const filled = await shell.ask({ title: `连接 ${plugin.name}`, note: "填好这些就能用。", fields: wanted, confirm: "连接" });
+      const filled = await shell.ask({
+        title: `连接 ${plugin.name}`,
+        note: "填好这些就能用。",
+        fields: wanted,
+        confirm: "连接",
+        failed: "没存上，请重试",
+        submit: async (body) => must(await api.PUT("/api/plugins/{pluginId}/settings", { ...at, body })),
+      });
       if (!filled) return false;
-      must(await api.PUT("/api/plugins/{pluginId}/settings", { ...at, body: filled }));
       void qc.invalidateQueries({ queryKey: qk.pluginSettings(plugin.id) });
       return true;
     },

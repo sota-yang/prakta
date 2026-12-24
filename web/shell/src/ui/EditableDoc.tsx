@@ -12,6 +12,7 @@ export function EditableDoc({
   label = "改字",
   children,
   acts,
+  onEdit,
   onSave,
 }: {
   text: string;
@@ -22,17 +23,20 @@ export function EditableDoc({
   /** Under the text while it is read. */
   children?: ReactNode;
   acts?: ReactNode;
+  /** Editing starts from `text` as it is now. */
+  onEdit?: () => void;
+  /** False when it was not saved after all, and editing goes on. */
   onSave?: (text: string) => Promise<unknown>;
 }) {
   const shell = useShell();
   const [typed, setTyped] = useState<string | null>(null);
+  const [from, setFrom] = useState(text);
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    if (typed === null || typed === text || !onSave) return setTyped(null);
+    if (typed === null || typed === from || !onSave) return setTyped(null);
     setBusy(true);
     try {
-      await onSave(typed);
-      setTyped(null);
+      if ((await onSave(typed)) !== false) setTyped(null);
     } catch (error) {
       shell.failed(error, "没存上，请重试");
     } finally {
@@ -71,7 +75,14 @@ export function EditableDoc({
       {onSave || acts ? (
         <div className="pdock acts">
           {onSave ? (
-            <Button icon="edit" onClick={() => setTyped(text)}>
+            <Button
+              icon="edit"
+              onClick={() => {
+                onEdit?.();
+                setFrom(text);
+                setTyped(text);
+              }}
+            >
               {label}
             </Button>
           ) : null}

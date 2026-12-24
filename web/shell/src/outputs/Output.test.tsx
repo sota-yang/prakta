@@ -5,7 +5,7 @@ import { applyLiveFrame } from "../api/liveCache";
 import type { LiveDataFrame, OutputDetail } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
-import { beside, choose, click, dialog, type, visit } from "../test/user";
+import { beside, choose, click, dialog, page, type, visit } from "../test/user";
 import { withoutHtml } from "./viewers";
 
 let cleanup: (() => void) | undefined;
@@ -56,6 +56,17 @@ describe("a document a Bot made", () => {
     await waitFor(() => expect(beside().queryByText("写短点")).not.toBeInTheDocument());
   });
 
+  test("a comment being written stays with the words it is about", async () => {
+    await open(FEEDBACK);
+    const [one, other] = (await beside().findByRole("heading", { level: 1 })).parentElement!.querySelectorAll<HTMLElement>("li, td");
+    await select(one!);
+    await click(screen.getByRole("button", { name: "写意见" }));
+    type(await screen.findByRole("textbox", { name: "这里怎么改" }), "写短点");
+    await select(other!);
+    await click(screen.getByRole("button", { name: "加上" }));
+    expect(beside().getByText("写短点").parentElement).toHaveTextContent(one!.textContent!.slice(0, 20));
+  });
+
   test("comments that did not go out are kept, also over a look at another page", async () => {
     const r = await open(FEEDBACK);
     const item = (await beside().findByRole("heading", { level: 1 })).parentElement!.querySelector<HTMLElement>("li, td")!;
@@ -68,6 +79,24 @@ describe("a document a Bot made", () => {
     await visit("#/tasks");
     await visit(FEEDBACK);
     expect(await beside().findByText("写短点")).toBeInTheDocument();
+  });
+
+  test("one made in a Bot's own chat, or in a chat with others, opens beside it", async () => {
+    const prepare = (world: MockWorld) => {
+      const made = world.get<{ items: Array<{ kind: string }> }>("/api/sessions/k-feedback/entries").items.find((e) => e.kind === "output")!;
+      for (const id of ["dm-cs", "cs-group"]) {
+        const page = world.get<{ items: object[] }>(`/api/sessions/${id}/entries`);
+        page.items.push({ ...made, id: `${id}#900`, seq: 900, session_id: id });
+      }
+    };
+    await open("#/b/cs", prepare);
+    await click(page().findByRole("button", { name: /上周用户反馈/ }));
+    expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
+    await visit("#/b/cs/talk/cs-group");
+    await click(beside().findByRole("button", { name: /上周用户反馈/ }));
+    expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
+    await click(beside().getByRole("button", { name: "返回" }));
+    expect(await beside().findByRole("button", { name: "告诉 Bot 怎么回" })).toBeInTheDocument();
   });
 
   test("a new version shows by itself; an older one can be looked at and taken back", async () => {

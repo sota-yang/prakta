@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
+import type { Agent, Tree } from "../api/types";
 import { renderApp } from "../test/renderApp";
 import { choose, click, dialog, left, page, type } from "../test/user";
 
@@ -43,7 +44,34 @@ describe("menus and boxes", () => {
   });
 });
 
+test("an address that was cut off or mistyped shows a page, not nothing", async () => {
+  await open("#/t/100%");
+  expect(await page().findByText("找不到这个任务")).toBeInTheDocument();
+});
+
+test("a Bot made in another window opens from the left column", async () => {
+  const r = await open("#/new");
+  await left().findByRole("button", { name: /评审/ });
+  const like = r.world.get<{ items: Agent[] }>("/api/agents").items[0]!;
+  const made = { ...like, id: "fresh", name: "新来的", is_owner_assistant: false };
+  r.world.set("/api/agents", { items: [...r.world.get<{ items: Agent[] }>("/api/agents").items, made] });
+  const tree = r.world.get<Tree>("/api/tree");
+  act(() => r.world.emit("tree", "upsert", { ...tree, agents: [...tree.agents, { ...tree.agents[0]!, agent: made }] }));
+  await click(left().findByRole("button", { name: /新来的/ }));
+  expect(await page().findByRole("button", { name: "「新来的」的更多操作" })).toBeInTheDocument();
+});
+
 describe("the left column", () => {
+  test("the theme is switched each time it is asked for", async () => {
+    await open("#/new");
+    const shown = () => document.documentElement.dataset.theme;
+    const first = shown();
+    for (const again of [false, true, false]) {
+      await click(left().getByRole("button", { name: "切换深浅色" }));
+      await waitFor(() => expect(shown() === first).toBe(again));
+    }
+  });
+
   test("a right click opens the same menu as the page's button", async () => {
     await open("#/new");
     fireEvent.contextMenu(await left().findByRole("button", { name: /^额度页写清楚重置时间/ }));

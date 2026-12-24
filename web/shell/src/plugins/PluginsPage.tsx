@@ -109,19 +109,17 @@ function useMarketMenu() {
   const sources = useMarketSources().data?.items ?? [];
   const add = useAddMarketSource().mutateAsync;
   const addOne = async () => {
-    const filled = await shell.ask({
+    await shell.ask({
       title: "加一个来源",
       note: "放着插件的 git 仓库。",
       fields: [{ key: "repo", title: "仓库", type: "string", required: true, placeholder: "owner/repo 或 git 地址" }],
       confirm: "加上",
+      failed: "没能加上，检查地址后重试",
+      submit: async ({ repo }) => {
+        await add(String(repo).trim());
+        shell.toast("加上了，正在读里面有什么");
+      },
     });
-    if (!filled) return;
-    try {
-      await add(String(filled.repo).trim());
-      shell.toast("加上了，正在读里面有什么");
-    } catch (error) {
-      shell.failed(error, "没能加上，检查地址后重试");
-    }
   };
   return (at: MenuAnchor) =>
     shell.menu(

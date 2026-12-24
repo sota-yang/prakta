@@ -225,14 +225,25 @@ function PlaceRow({ bot, binding: b, today }: { bot: Agent; binding: Binding; to
     }
   };
   const note = async () => {
-    const filled = await shell.ask({
+    await shell.ask({
       title: `在「${b.match}」里要注意什么`,
       note: "只在这个聊天里有效，它每次在这里开口前都会读。",
       fields: [{ key: "note", title: "注意什么", type: "text", placeholder: "比如：这里都是客户，不要提内部的事" }],
       values: { note: b.group_note ?? "" },
       confirm: "保存",
+      failed: "没存上，请重试",
+      submit: ({ note }) => update({ bindingId: b.id, body: { group_note: String(note) } }),
     });
-    if (filled) await change({ group_note: String(filled.note) });
+  };
+  const leave = async () => {
+    const sure = await shell.ask({
+      title: `离开「${b.match || b.chat_title || b.chat_id}」？`,
+      note: "它不再在那里回话，单独的注意事项也会删掉。",
+      confirm: "离开",
+      danger: true,
+      submit: () => remove(b.id),
+    });
+    if (sure) shell.toast("离开了");
   };
   const wake = WAKE.find(([id]) => id === (b.wake_mode ?? "every_message"))!;
   const others = (at: MenuAnchor) =>
@@ -287,7 +298,7 @@ function PlaceRow({ bot, binding: b, today }: { bot: Agent; binding: Binding; to
                   label: "离开这个聊天",
                   icon: <Icon name="close" />,
                   bad: true,
-                  run: () => void remove(b.id).catch((error: unknown) => shell.failed(error)),
+                  run: () => void leave(),
                 },
               ]);
             }}

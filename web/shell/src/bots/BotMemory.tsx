@@ -139,9 +139,10 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
           <Button
             kind="quiet"
             onClick={() =>
-              void navigator.clipboard?.writeText(all.path).then(
+              // No clipboard outside a secure context (plain http on another host).
+              void (navigator.clipboard?.writeText(all.path) ?? Promise.reject(new Error("no clipboard"))).then(
                 () => shell.toast("已复制路径"),
-                () => shell.toast("浏览器没让复制"),
+                () => shell.toast("浏览器没让复制，选中左边的路径自己复制"),
               )
             }
           >

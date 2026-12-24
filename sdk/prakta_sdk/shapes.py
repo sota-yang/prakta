@@ -51,7 +51,7 @@ class Row:
 
     ``text`` is the primary label; ``sub`` is the secondary line beneath it;
     ``aside`` is trailing text (status, value); ``href`` makes the row open a
-    Prakta route or external URL. ``body`` is Markdown shown once the row is
+    web address or a page of Prakta (``#/t/<task id>``). ``body`` is Markdown shown once the row is
     opened, with the row's ``actions`` beneath it.
     """
 

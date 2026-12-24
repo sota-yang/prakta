@@ -4,6 +4,7 @@ import { useOpenTask } from "../api/tasks";
 import { Composer } from "../conversation/Composer";
 import { Page } from "../frame/Page";
 import { go, path } from "../frame/route";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { PluginMark } from "../ui/marks";
 import { Hero, Section } from "../ui/rows";
 import { readManifest, type Manifest } from "./manifest";
@@ -34,10 +35,10 @@ export function WorkshopPage() {
   const own = usePlugins().data?.items.filter(isOwn) ?? [];
   const [text, setText] = useState(START_TEXT);
   const [drawn, setDrawn] = useState<Manifest>(START);
-  const read = useMemo(() => readManifest(text), [text]);
+  const read = useMemo(() => (text.trim() ? readManifest(text) : { manifest: START }), [text]);
   const edit = (next: string) => {
     setText(next);
-    const now = readManifest(next);
+    const now = next.trim() ? readManifest(next) : { manifest: START };
     if ("manifest" in now) setDrawn(now.manifest);
   };
   const problem = "problem" in read ? read.problem : "";
@@ -51,7 +52,8 @@ export function WorkshopPage() {
             label="说说要接什么，Bot 替你写"
             autoFocus
             onSend={async (said) => {
-              const sketch = text !== START_TEXT && !problem ? `\n\n照这份清单做：\n\n\`\`\`json\n${text.trim()}\n\`\`\`` : "";
+              if (problem) throw new Error(`清单还没写对：${problem}。改好再发，或者清空它`);
+              const sketch = text !== START_TEXT && text.trim() ? `\n\n照这份清单做：\n\n\`\`\`json\n${text.trim()}\n\`\`\`` : "";
               const task = await openTask({ prompt: `做一个插件：${said}${sketch}` });
               go(path("t", task.id));
             }}
@@ -85,7 +87,9 @@ export function WorkshopPage() {
                   <span className="hint">{drawn.description}</span>
                 </div>
               </div>
-              <PluginBody manifest={drawn} />
+              <ErrorBoundary of={drawn} instead={<p className="none">这份清单画不出来</p>}>
+                <PluginBody manifest={drawn} />
+              </ErrorBoundary>
             </div>
           </div>
         </div>

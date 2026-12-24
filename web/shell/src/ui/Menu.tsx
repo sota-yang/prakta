@@ -95,6 +95,8 @@ export function Menu({ at, entries, heading, find, top, onClose }: MenuSpec & { 
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     if (e.key === "Escape") {
       e.stopPropagation();
+      // Unhandled, it would close the dialog the menu is in as well.
+      e.preventDefault();
       onClose();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -145,6 +147,7 @@ export function Menu({ at, entries, heading, find, top, onClose }: MenuSpec & { 
       )}
       {words && !shown.length ? <p>没有找到</p> : null}
     </div>,
-    document.body,
+    // Beside an open dialog nothing can be clicked.
+    (at instanceof HTMLElement && at.closest("dialog")) || document.body,
   );
 }

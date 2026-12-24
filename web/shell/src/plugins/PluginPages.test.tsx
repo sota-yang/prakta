@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test } from "vitest";
 import type { AgentPlugin, Plugin, PluginDetail, PluginSettings, Shape } from "../api/types";
@@ -99,6 +99,17 @@ describe("a plugin's page is drawn from its manifest", () => {
     expect(page().getByRole("button", { name: "再试一次" })).toBeInTheDocument();
   });
 
+  test("one that hands over nonsense breaks its own card and nothing else", async () => {
+    await open("#/", (world) => {
+      withWeather({ enabled: true })(world);
+      world.set("/api/views/weather.today", { ...world.get<object>("/api/views/weather.today"), data: { type: "metrics", items: null } });
+    });
+    const card = await page().findByRole("region", { name: "今天天气" });
+    expect(await within(card).findByText("它给的内容显示不了")).toBeInTheDocument();
+    expect(left().getByRole("button", { name: "插件" })).toBeInTheDocument();
+    expect(page().getByRole("region", { name: "值得你看" })).toBeInTheDocument();
+  });
+
   test("a secret is never shown, only that there is one", async () => {
     const r = await open("#/plugins/weather", (world) => {
       withWeather()(world);
@@ -130,6 +141,12 @@ describe("the workshop", () => {
     expect(page().getByRole("status")).toHaveTextContent("格式不对");
     // The last sound one stays drawn.
     expect(page().getByRole("heading", { name: "股价" })).toBeInTheDocument();
+    // It is not left out unsaid.
+    const say = page().getByRole("textbox", { name: "说说要接什么，Bot 替你写" });
+    await send(say, "看股价");
+    expect(await screen.findByText(/^清单还没写对/)).toBeInTheDocument();
+    expect(say).toHaveValue("看股价");
+    expect(r.world.writes).toEqual([]);
     type(box, '{ "name": "stocks" }');
     await send(page().getByRole("textbox", { name: "说说要接什么，Bot 替你写" }), "看股价");
     await waitFor(() => expect(r.world.writes[0]).toMatchObject({ path: "/api/tasks" }));

@@ -35,7 +35,8 @@ export function NoticesPart() {
       type="time"
       label={label}
       value={quiet[key]}
-      onSave={(at) => void (at && change({ quiet_hours: { [key]: at } }))}
+      required
+      onSave={(at) => change({ quiet_hours: { [key]: at } })}
     />
   );
   return (

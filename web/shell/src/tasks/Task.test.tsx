@@ -1,7 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, test } from "vitest";
-import type { Session, Task } from "../api/types";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Session, Task, Worker } from "../api/types";
 import { renderApp } from "../test/renderApp";
 import { beside, choose, click, dialog, left, page, send, type, visit } from "../test/user";
 
@@ -103,6 +103,32 @@ describe("a task's page", () => {
     await click(screen.getByRole("menuitem", { name: "deep-2" }));
     const picked = r.world.writes.filter((w) => w.path === "/api/sessions/k-feedback" && w.method === "PATCH").map((w) => w.body);
     expect(picked).toEqual([{ effort: "max" }, { model: "deep-2" }]);
+  });
+
+  test("a Worker's box shows the model it runs on, not its Bot's", async () => {
+    const r = await open("#/t/k-quota?open=w:wquota", {
+      prepare: (world) => {
+        const workers = world.get<{ items: Worker[] }>("/api/workers").items;
+        const engine = workers.find((w) => w.id === "claude_code")!;
+        Object.assign(engine, { models: [{ id: "s-1", name: "S" }, { id: "o-1", name: "O" }], default_model: "s-1", default_effort: "medium" });
+        world.changeSession("wquota", { model: "s-1", effort: "medium" });
+      },
+    });
+    await choose(beside().findByRole("button", { name: /^模型 S，/ }), "O");
+    expect(await beside().findByRole("button", { name: /^模型 O，/ })).toBeInTheDocument();
+    expect(r.world.writes.at(-1)).toMatchObject({ path: "/api/sessions/wquota", body: { model: "o-1" } });
+  });
+
+  test("one that finishes in a tab behind others is not seen yet", async () => {
+    const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const r = await open("#/t/k-quota");
+    act(() => void r.world.changeTask("k-quota", { state: "done", seen: false }));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(r.world.writes).toEqual([]);
+    seen.mockReturnValue("visible");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PATCH", path: "/api/tasks/k-quota", body: { seen: true } }));
+    seen.mockRestore();
   });
 
   test("its menu renames it, hands it to another Bot and puts it away", async () => {

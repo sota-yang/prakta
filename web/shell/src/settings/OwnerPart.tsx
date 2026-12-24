@@ -3,7 +3,7 @@ import { useAgentDetail, useAgents, useUpdateAgent } from "../api/queries";
 import type { Agent } from "../api/types";
 import { OWNER_SECTION, readSections, withSection } from "../bots/soulSections";
 import { TextByHeading } from "../bots/TextByHeading";
-import { useShell } from "../frame/shell";
+import { useSaving, useShell } from "../frame/shell";
 import { Pick } from "../ui/controls";
 import { BotMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
@@ -14,6 +14,7 @@ import { hereZone, zoneName, zones } from "./zones";
 /** Who the owner is: once for every Bot, and differently for one of them. */
 export function OwnerPart() {
   const shell = useShell();
+  const saving = useSaving();
   const profile = useOwnerProfile().data;
   const save = useSaveOwnerProfile().mutateAsync;
   const bots = useAgents().data?.items ?? [];
@@ -30,7 +31,7 @@ export function OwnerPart() {
             label="所有 Bot 都知道的事"
             placeholder={"比如：\n叫我小林\n做两个产品，一个人\n先说结论，回复短一点"}
             text={profile.body_md}
-            onSave={(text) => void save(text).catch((error: unknown) => shell.failed(error, "没存上，请重试"))}
+            onSave={(text) => saving(save(text))}
           />
         ) : null}
         <footer>
@@ -72,7 +73,7 @@ export function OwnerPart() {
 }
 
 function OwnerFor({ bot }: { bot: Agent }) {
-  const shell = useShell();
+  const saving = useSaving();
   const body = useAgentDetail(bot.id).data?.soul?.body_md;
   const update = useUpdateAgent().mutateAsync;
   const own = readSections(body ?? "").find((s) => s.title === OWNER_SECTION)?.text ?? "";
@@ -85,9 +86,7 @@ function OwnerFor({ bot }: { bot: Agent }) {
         disabled={body === undefined}
         value={own}
         onSave={(text) =>
-          void update({ agentId: bot.id, body: { persona: withSection(body ?? "", OWNER_SECTION, text.trim(), { drop: true }) } }).catch(
-            (error: unknown) => shell.failed(error, "没存上，请重试"),
-          )
+          saving(update({ agentId: bot.id, body: { persona: withSection(body ?? "", OWNER_SECTION, text.trim(), { drop: true }) } }))
         }
       />
     </Row>

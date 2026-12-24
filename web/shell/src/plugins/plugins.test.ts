@@ -28,8 +28,20 @@ describe("the manifest in the workshop's box", () => {
     expect(problem({ name: "w", actions: [{ name: "go" }] })).toContain("title");
     expect(problem({ name: "w", settings: [null] })).toContain("key");
     expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "map" }] })).toBe("c 的 type 不认识");
-    expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "choice" }] })).toBe("c 要写 options");
+    expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "choice" }] })).toBe("c 的 options 每一项都要有 value 和 label");
     expect(problem({ name: "w", brings: [] })).toContain("brings");
+    // What a page could not draw, whatever half-written thing stands there.
+    for (const part of [
+      { settings: [{ key: "c", title: "城市", type: "choice", options: ["快", "慢"] }] },
+      { views: [{ name: "v", title: "天气", places: "home" }] },
+      { abilities: "看天气" },
+      { icon: 5 },
+      { actions: [{ name: "go", title: "去", by: "owner" }] },
+      { brings: { openers: {} } },
+      { brings: { openers: [{ name: "o", title: "图" }] } },
+    ]) {
+      expect(problem({ name: "w", ...part })).toMatch(/[\u4e00-\u9fff]/);
+    }
   });
 });
 

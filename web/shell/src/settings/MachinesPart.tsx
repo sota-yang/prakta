@@ -37,7 +37,7 @@ function MachineRow({ machine: m }: { machine: Machine }) {
   const engines = (m.workers ?? []).filter((w) => w.state === "installed");
   const online = m.status === "online";
   const change = async () => {
-    const filled = await shell.ask({
+    await shell.ask({
       title: m.name,
       fields: [
         { key: "name", title: "名字", type: "string", required: true },
@@ -45,11 +45,10 @@ function MachineRow({ machine: m }: { machine: Machine }) {
       ],
       values: { name: m.name, projects_root: m.projects_root ?? "" },
       confirm: "存好",
+      failed: "没存上，请重试",
+      submit: ({ name, projects_root }) =>
+        update({ machineId: m.id, body: { name: String(name).trim(), projects_root: String(projects_root).trim() } }),
     });
-    if (!filled) return;
-    await update({ machineId: m.id, body: { name: String(filled.name).trim(), projects_root: String(filled.projects_root).trim() } }).catch(
-      (error: unknown) => shell.failed(error, "没存上，请重试"),
-    );
   };
   return (
     <Row

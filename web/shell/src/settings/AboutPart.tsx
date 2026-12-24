@@ -53,7 +53,8 @@ export function AboutPart() {
             label="备份放在哪"
             spellCheck={false}
             value={general.backup_dir}
-            onSave={(dir) => void (dir.trim() && change({ backup_dir: dir.trim() }))}
+            required
+            onSave={(dir) => change({ backup_dir: dir.trim() })}
           />
         </Row>
       </Card>
