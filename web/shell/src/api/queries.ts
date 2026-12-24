@@ -113,7 +113,9 @@ export function useSessionEntries(id: string | null | undefined) {
       const joined = first != null && old.some((e) => e.seq >= first);
       const kept = joined ? old.filter((e) => e.seq < first) : [];
       if (!kept.length) qc.setQueryData(qk.olderCursor(id!), page.prev_cursor ?? null);
-      return [...kept, ...fresh];
+      // What arrived live while the page was on its way comes after it.
+      const later = old.filter((e) => e.seq > (fresh.at(-1)?.seq ?? -1));
+      return [...kept, ...later.reduce(upsertEntry, fresh)];
     },
   });
 }

@@ -331,7 +331,9 @@ async def test_protected_agent_files_follow_the_conversation(stack: dict[str, An
     assert user_md.read_text() == before
     assert c.routing.is_outsider((await _chat_conversation(c))["id"])
 
-    # On the web the same edit is the owner's own: written directly.
+    # On the web the same edit is the owner's own: written directly. The group
+    # has had its last reply, or it could take one of these.
+    await until(lambda: not model.steps)
     model.add(
         reply("", ("Write", {"file_path": str(user_md), "content": "the owner wrote this\n"})),
         reply("写好了。"),

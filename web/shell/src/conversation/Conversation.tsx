@@ -87,7 +87,10 @@ export function Conversation({
   useReadOnScreen(session);
   const running = session?.status === "running";
   const last = entries?.[entries.length - 1];
-  const { ref, measure } = useScrollPin(`${last?.id}:${last?.text?.length ?? 0}:${last?.tools?.length ?? 0}:${tail?.said.length ?? 0}:${running}`);
+  // A page of entries can bring the finished reply before the frame that ends its stream.
+  const landed = !!tail?.said && last?.speaker.kind !== "owner" && !!last?.text?.startsWith(tail.said.trimEnd());
+  const said = landed ? "" : tail?.said;
+  const { ref, measure } = useScrollPin(`${last?.id}:${last?.text?.length ?? 0}:${last?.tools?.length ?? 0}:${said?.length ?? 0}:${running}`);
 
   const mine = (asks ?? []).filter(
     (a) =>
@@ -136,9 +139,9 @@ export function Conversation({
           {top}
           <EarlierEntries sessionId={sessionId} oldestId={entries?.[0]?.id} />
           {session && entries ? <Thread session={session} entries={entries} open={open} taskId={taskId} /> : null}
-          {tail?.said ? (
+          {said ? (
             <div className="say">
-              <Markdown text={splitChanges(tail.said).text} streaming />
+              <Markdown text={splitChanges(said).text} streaming />
               <span className="cur" />
             </div>
           ) : running && session && !told ? (

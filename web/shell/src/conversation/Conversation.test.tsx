@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
+import { qk } from "../api/liveCache";
 import type { SessionEntry } from "../api/types";
 import { renderApp } from "../test/renderApp";
 import { beside, choose, click, left, page, send, type, visit } from "../test/user";
@@ -72,6 +73,33 @@ test("words stream in and give way to the recorded ones; a conversation on scree
   act(() => r.world.emit("session:dm-cs", "append", entry));
   expect(await page().findByText("今天有 6 个人找过我。")).toBeInTheDocument();
   expect(page().queryByText("今天有 6 个人")).not.toBeInTheDocument();
+});
+
+test("a page of entries and the live frames may cross on the way", async () => {
+  const r = await open("#/b/cs");
+  await page().findByRole("textbox", { name: BOX });
+  const live = (op: "upsert" | "append", data: unknown) => act(() => r.world.emit("session:dm-cs", op, data));
+  const speaker = { kind: "agent", id: "cs", name: "relaydesk 客服" } as SessionEntry["speaker"];
+  const message = (seq: number, text: string) => ({ id: `dm-cs#${seq}`, seq, at: new Date().toISOString(), session_id: "dm-cs", kind: "message", speaker, text }) as SessionEntry;
+  const serve = (...items: SessionEntry[]) => r.server.use(http.get("*/api/sessions/dm-cs/entries", () => HttpResponse.json({ items, next_cursor: null, prev_cursor: null })));
+  const reread = () =>
+    act(async () => {
+      await r.client.refetchQueries({ queryKey: qk.entries("dm-cs") });
+      await new Promise((drawn) => setTimeout(drawn));
+    });
+
+  // The page already has the reply whose stream has not ended here.
+  live("upsert", { session_id: "dm-cs", partial: { type: "said", text: "查好了，没问题。" }, reset: true });
+  expect(await page().findByText("查好了，没问题。")).toBeInTheDocument();
+  serve(message(1, "查好了，没问题。"));
+  await reread();
+  expect(page().getAllByText("查好了，没问题。")).toHaveLength(1);
+
+  // The page was read before what came live meanwhile.
+  live("append", message(1, "查好了，没问题。"));
+  live("append", message(2, "还有一件事。"));
+  await reread();
+  expect(page().getByText("还有一件事。")).toBeInTheDocument();
 });
 
 test("a new message elsewhere marks its Bot in the left column", async () => {
