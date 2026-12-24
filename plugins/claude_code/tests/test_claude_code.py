@@ -111,8 +111,55 @@ async def test_check_reports_version_and_login_with_a_scrubbed_env(
 
     logged_out = await worker(fake_claude).check(machine)
     assert logged_out.installed and not logged_out.logged_in
+    assert "claude auth login" in logged_out.detail
     missing = await worker(str(tmp_path / "nope")).check(machine)
-    assert not missing.installed
+    assert not missing.installed and missing.detail == "没有找到 claude 命令"
+
+
+async def test_without_a_key_the_cli_runs_in_the_owners_folder(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    home = f"{tmp_path}/home"
+    own = f"{home}/.prakta/workers/claude-code"
+    # The default folder is left unnamed; another one of the machine is named.
+    assert await worker("claude").environment(machine) == {"PRAKTA_KEEP": ""}
+    other = LocalMachine(tmp_path / "s2", home=home, claude_config_dir="~/cc")
+    assert (await worker("claude").environment(other))["CLAUDE_CONFIG_DIR"] == f"{home}/cc"
+
+    named = await worker("claude", config_dir="~/mine").environment(machine)
+    assert named["CLAUDE_CONFIG_DIR"] == f"{home}/mine"
+    keyed = await worker("claude", {"ANTHROPIC_API_KEY": "key"}).environment(other)
+    assert keyed["CLAUDE_CONFIG_DIR"] == own and keyed["ANTHROPIC_API_KEY"] == "key"
+    # Without a key of its own, an address does not get the owner's login.
+    relayed = await worker("claude", base_url="http://relay").environment(machine)
+    assert relayed["CLAUDE_CONFIG_DIR"] == own
+
+
+async def test_nothing_is_written_into_the_owners_folder(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    skill = tmp_path / "shared" / "notes"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: notes\n---\n")
+    engine = ClaudeCodeWorker(
+        PluginContext(
+            name="claude_code",
+            settings={"command": replay("cc-error-401")},
+            secrets=Secrets({}),
+            skills=lambda: [str(tmp_path / "shared")],
+        )
+    )
+    run = await engine.start(
+        machine, str(tmp_path), "x" * 100_001, model="", effort=None, read_only=False
+    )
+    async for _ in run.stream():
+        pass
+    argv, _cwd, env = machine.spawned[-1]
+    own = tmp_path / "home" / ".prakta" / "workers" / "claude-code"
+    assert "CLAUDE_CONFIG_DIR" not in env
+    assert argv[argv.index("--plugin-dir") + 1] == f"{own}/prakta-skills"
+    assert sorted(p.name for p in own.iterdir()) == ["prakta-skills", "prompts"]
+    assert not (tmp_path / "home" / ".claude").exists()
 
 
 async def test_found_reads_the_owner_session_dir(machine: LocalMachine, tmp_path: Path) -> None:
@@ -120,6 +167,10 @@ async def test_found_reads_the_owner_session_dir(machine: LocalMachine, tmp_path
     sessions.mkdir(parents=True)
     (sessions / "4242.json").write_text(json.dumps(LIVE_SESSION))
     (sessions / "broken.json").write_text("{")
+    # A run of Prakta's in the same folder.
+    (sessions / "4243.json").write_text(
+        json.dumps({**LIVE_SESSION, "pid": 4243, "sessionId": "s-2", "entrypoint": "sdk-cli"})
+    )
     [found] = await worker("claude").found(machine)
     assert found.run_id == LIVE_SESSION["sessionId"]
     assert found.cwd == "/work/shop" and found.status == "busy" and found.name == "fix login"
@@ -152,7 +203,7 @@ async def test_run_flags_permission_and_final_cost(machine: LocalMachine, tmp_pa
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert settings == {"permissions": {"deny": list(DENY_RULES)}}
     assert len([a for a in argv if a == "--settings"]) == 1
-    config = tmp_path / "home" / ".prakta" / "workers" / "claude-code"
+    config = tmp_path / "home" / ".claude"
     transcript_file = config / "projects" / project_dir_name(where) / f"{run.session_id}.jsonl"
     transcript_file.parent.mkdir(parents=True)
     cost = {
@@ -283,25 +334,29 @@ if "--version" in sys.argv:
 elif "auth" in sys.argv:
     print(json.dumps({"loggedIn": True, "authMethod": "oauth"}))
 else:
-    json.loads(sys.stdin.readline())
+    applied = {"model": sys.argv[1], "effort": "high"}
     models = [
         {"value": "default", "displayName": "Default", "description": "Opus 5.6 · Best"},
         {"value": "opus", "displayName": "Opus", "supportsEffort": True,
+         "resolvedModel": "claude-opus-5-6",
          "description": "Opus 5.6 · For complex work · $4/$20 per Mtok",
          "supportedEffortLevels": ["max", "low", "high", "warp"]},
         {"value": "haiku", "displayName": "Haiku", "description": "Fastest"},
     ]
     print("not json")
     print(json.dumps({"type": "system"}))
-    reply = {"subtype": "success", "request_id": "models", "response": {"models": models}}
-    print(json.dumps({"type": "control_response", "response": reply}), flush=True)
-    sys.stdin.read()
+    for line in sys.stdin:
+        asked = json.loads(line)
+        settings = asked["request"]["subtype"] == "get_settings"
+        response = {"applied": applied} if settings else {"models": models}
+        reply = {"request_id": asked["request_id"], "response": response}
+        print(json.dumps({"type": "control_response", "response": reply}), flush=True)
 """
 
 
-def script(path: Path, body: str) -> str:
+def script(path: Path, body: str, applied: str = "claude-opus-5-6") -> str:
     path.write_text(body)
-    return shlex.join([sys.executable, str(path)])
+    return shlex.join([sys.executable, str(path), applied])
 
 
 async def test_check_lists_the_models_the_cli_offers(machine: LocalMachine, tmp_path: Path) -> None:
@@ -312,6 +367,22 @@ async def test_check_lists_the_models_the_cli_offers(machine: LocalMachine, tmp_
     # Weakest first, and only efforts Prakta knows.
     assert opus.effort == ("low", "high", "max")
     assert (haiku.name, haiku.description, haiku.effort) == ("Haiku", "Fastest", ())
+
+
+async def test_the_default_is_the_one_the_cli_would_use(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    engine = worker(script(tmp_path / "claude.py", LISTING_CLI))
+    opus, haiku = (await engine.check(machine)).models
+    assert (opus.default, opus.default_effort, haiku.default) == (True, "high", False)
+    # One its list does not have, such as a relay's in the owner's settings.
+    engine = worker(script(tmp_path / "claude.py", LISTING_CLI, "relay-model"))
+    listed = (await engine.check(machine)).models
+    assert [(m.id, m.default) for m in listed] == [
+        ("relay-model", True),
+        ("opus", False),
+        ("haiku", False),
+    ]
 
 
 async def test_the_cli_is_asked_away_from_the_owners_settings(
@@ -332,6 +403,7 @@ async def test_a_cli_that_lists_nothing_reports_no_models(
     assert checked.installed and checked.logged_in
     assert checked.models == ()
     assert [m.id for m in engine.models()] == ["fable", "opus", "sonnet", "haiku"]
+    assert not any(m.default for m in engine.models())
 
 
 async def test_a_changed_model_and_effort_reach_the_next_turn(
@@ -362,4 +434,10 @@ async def test_no_model_picked_runs_the_configured_default(
     run = await engine.start(machine, str(tmp_path), "go", model="", effort=None, read_only=True)
     argv = machine.spawned[0][0]
     assert argv[argv.index("--model") + 1] == "relay-model"
+    await run.stop()
+
+    run = await worker(replay("cc-mode-plan")).start(
+        machine, str(tmp_path), "go", model="", effort=None, read_only=True
+    )
+    assert not {"--model", "--effort"} & set(machine.spawned[-1][0])
     await run.stop()

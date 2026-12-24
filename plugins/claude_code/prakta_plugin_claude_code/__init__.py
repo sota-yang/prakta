@@ -1,12 +1,15 @@
+# ruff: noqa: RUF001
 """Claude Code as a Prakta worker (Decisions 16-21).
 
 Runs ``claude -p`` in stream-json mode through the shared
 :class:`prakta_sdk.StreamJsonClient`, always with ``--permission-prompt-tool
 stdio`` (without it every prompt is silently denied) and ``--permission-mode
-auto`` (``plan`` for read-only reviews). Each run uses Prakta's own config
-dir (``CLAUDE_CONFIG_DIR``) and an environment scrubbed of the daemon's
-``CLAUDE*``/``ANTHROPIC_*`` variables except the auth set here. Read-only
-runs are also never offered the file-editing tools or ``ExitPlanMode``.
+auto`` (``plan`` for read-only reviews). A run uses the owner's config folder
+on that machine, with the login and settings in it; with a key or an address
+filled in it uses Prakta's own (:data:`OWN_DIR`). The environment is scrubbed
+of the daemon's ``CLAUDE*``/``ANTHROPIC_*`` variables except the ones set
+here. Read-only runs are also never offered the file-editing tools or
+``ExitPlanMode``.
 """
 
 from __future__ import annotations
@@ -41,10 +44,12 @@ from prakta_sdk import (
 
 DEFAULTS: dict[str, str] = {
     "command": "claude",
-    "config_dir": "~/.prakta/workers/claude-code",
-    "plugin_dirs": "",
-    "base_url": "",
 }
+#: Prakta's own config folder, for runs with a key. Skills and long prompts
+#: are written here for every run, never into the owner's folder.
+OWN_DIR = "~/.prakta/workers/claude-code"
+#: Where the CLI looks when no folder is named.
+OWNER_DIR = "~/.claude"
 #: Auth secrets, in the order they are preferred.
 AUTH_SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 #: Prompts longer than this go through a file the first message points at.
@@ -190,15 +195,26 @@ class ClaudeCodeWorker(Worker):
     def _with_configured(self, listed: Sequence[ModelInfo]) -> tuple[ModelInfo, ...]:
         """``listed`` with the configured model as the default; one the CLI
         does not list (a relay's own, with base_url set) comes first."""
-        configured = self.setting("model") or "sonnet"
+        configured = self.setting("model")
+        if not configured:
+            return tuple(listed)
         if configured in {m.id for m in listed}:
             return tuple(replace(m, default=m.id == configured) for m in listed)
         return (ModelInfo(configured, configured, CLI_EFFORTS, True, "relay"), *listed)
 
     async def listed_models(self, machine: Machine, env: dict[str, str]) -> Sequence[ModelInfo]:
-        """The models the CLI on ``machine`` offers this login, from its
-        ``initialize`` reply (no model call); none when it does not answer."""
-        reply = await ask_engine(
+        """The models the CLI on ``machine`` offers this login, the one it
+        uses by itself as the default (no model call); none when it does not
+        answer."""
+        answers: dict[str, dict[str, Any]] = {}
+
+        def complete(message: dict[str, Any]) -> bool:
+            if message.get("type") == "control_response":
+                reply = message.get("response") or {}
+                answers[str(reply.get("request_id"))] = reply.get("response") or {}
+            return len(answers) == 2
+
+        await ask_engine(
             machine,
             [
                 *self.command(),
@@ -211,31 +227,62 @@ class ClaudeCodeWorker(Worker):
                 "--no-session-persistence",
             ],
             [
-                {
-                    "type": "control_request",
-                    "request_id": "models",
-                    "request": {"subtype": "initialize"},
-                }
+                {"type": "control_request", "request_id": name, "request": {"subtype": subtype}}
+                for name, subtype in (("models", "initialize"), ("settings", "get_settings"))
             ],
-            lambda m: m.get("type") == "control_response",
+            complete,
             env=env,
         )
-        answer = ((reply or {}).get("response") or {}).get("response") or {}
-        models = [_model_info(m) for m in answer.get("models") or [] if isinstance(m, dict)]
-        listed = [m for m in models if m is not None]
-        return self._with_configured(listed) if listed else ()
+        rows = [m for m in answers.get("models", {}).get("models") or [] if isinstance(m, dict)]
+        listed = [(m, info) for m in rows if (info := _model_info(m)) is not None]
+        if not listed:
+            return ()
+        if self.setting("model"):
+            return self._with_configured([info for _, info in listed])
+        applied = answers.get("settings", {}).get("applied") or {}
+        model, effort = str(applied.get("model") or ""), str(applied.get("effort") or "")
+        if not model:
+            return tuple(info for _, info in listed)
+        default = next(
+            (info.id for m, info in listed if model in (info.id, m.get("resolvedModel"))), ""
+        )
+        if not default:
+            listed.insert(0, ({}, ModelInfo(model, model, CLI_EFFORTS, provider="anthropic")))
+            default = model
+        return tuple(
+            replace(info, default=True, default_effort=effort if effort in info.effort else "")
+            if info.id == default
+            else info
+            for _, info in listed
+        )
 
-    def config_dir(self, machine: Machine) -> str:
-        return home_path(machine, self.setting("config_dir"))
+    async def _key(self) -> tuple[str, str]:
+        """The auth secret in use, name and value; empty when none is filled in."""
+        for name in AUTH_SECRETS:
+            value = await self.context.secret(name) if self.context.secrets else ""
+            if value:
+                return name, value
+        return "", ""
+
+    async def config_dir(self, machine: Machine) -> str:
+        """The folder the CLI has its login, settings and transcripts in."""
+        folder = self.setting("config_dir")
+        # An address without a key must not get the owner's login sent to it.
+        if not folder and (self.setting("base_url") or (await self._key())[0]):
+            folder = OWN_DIR
+        return home_path(machine, folder or machine.info.claude_config_dir or OWNER_DIR)
 
     async def environment(self, machine: Machine) -> dict[str, str]:
         """What is laid over the daemon environment for a run."""
-        env = {"CLAUDE_CONFIG_DIR": self.config_dir(machine)}
-        for key in AUTH_SECRETS:
-            value = await self.context.secret(key) if self.context.secrets else ""
-            if value:
-                env[key] = value
-                break
+        env: dict[str, str] = {}
+        folder = (await self.config_dir(machine)).rstrip("/")
+        # Naming the default folder is not the same as naming none: the CLI
+        # then looks elsewhere for .claude.json and the macOS keychain entry.
+        if folder != home_path(machine, OWNER_DIR):
+            env["CLAUDE_CONFIG_DIR"] = folder
+        name, value = await self._key()
+        if name:
+            env[name] = value
         if self.setting("base_url"):
             env["ANTHROPIC_BASE_URL"] = self.setting("base_url")
         env["PRAKTA_KEEP"] = " ".join(sorted(env))
@@ -259,8 +306,9 @@ class ClaudeCodeWorker(Worker):
         env = await self.environment(machine)
         version = await capture(machine, [*self.command(), "--version"], env=env)
         if version.code != 0:
-            detail = (version.stderr or version.stdout).strip()
-            return CheckResult(installed=False, detail=detail or "claude not found")
+            said = (version.stderr or version.stdout).strip()
+            missing = version.code == 127 or not said
+            return CheckResult(installed=False, detail="没有找到 claude 命令" if missing else said)
         status = await capture(
             machine, [*self.command(), "auth", "status", "--json"], cwd=NEUTRAL_CWD, env=env
         )
@@ -268,12 +316,20 @@ class ClaudeCodeWorker(Worker):
             auth = json.loads(status.stdout)
         except ValueError:
             auth = {}
+        logged_in = bool(auth.get("loggedIn"))
+        if (await self._key())[0]:
+            detail = "使用填写的 API Key" if logged_in else "填写的 API Key 没有生效"
+        elif logged_in:
+            detail = "使用这台机器上的登录"
+        else:
+            detail = "没有登录：在这台机器上运行 claude auth login，或填写 API Key"
         return CheckResult(
             installed=True,
             version=version.stdout.strip().split(" ")[0],
-            logged_in=bool(auth.get("loggedIn")),
-            detail=str(auth.get("authMethod") or status.stderr.strip()),
+            logged_in=logged_in,
+            detail=detail,
             models=tuple(await self.listed_models(machine, env)),
+            extra={"account": str(auth.get("email") or "")},
         )
 
     async def found(self, machine: Machine) -> Sequence[TerminalSession]:
@@ -290,6 +346,9 @@ class ClaudeCodeWorker(Worker):
             except (OSError, ValueError):
                 continue  # the session ended while we read
             if not isinstance(data, dict) or not data.get("sessionId"):
+                continue
+            # Driven by a program, as Prakta's own runs in this folder are.
+            if str(data.get("entrypoint") or "").startswith("sdk"):
                 continue
             found.append(
                 TerminalSession(
@@ -324,7 +383,7 @@ class ClaudeCodeWorker(Worker):
         shared = await install_skill_plugin(
             machine,
             self.context.skill_dirs(),
-            f"{self.config_dir(machine)}/prakta-skills",
+            f"{home_path(machine, OWN_DIR)}/prakta-skills",
             exclude=SERVER_ONLY_SKILLS,
         )
         if shared:
@@ -339,8 +398,6 @@ class ClaudeCodeWorker(Worker):
             prompt=await self._deliverable(machine, prompt),
             session_id=resume or "",
             resume=bool(resume),
-            # Without --model the CLI picks its own default, which a relay
-            # may not serve.
             model=model or self.setting("model"),
             effort=effort or self.setting("effort"),
             permission_mode="plan" if read_only else "auto",
@@ -350,7 +407,7 @@ class ClaudeCodeWorker(Worker):
     async def _deliverable(self, machine: Machine, prompt: str) -> str:
         if len(prompt) <= LONG_PROMPT:
             return prompt
-        path = f"{self.config_dir(machine)}/prompts/{uuid.uuid4().hex}.md"
+        path = f"{home_path(machine, OWN_DIR)}/prompts/{uuid.uuid4().hex}.md"
         await machine.write_file(path, prompt)
         return f"Your task is in the file {path}. Read all of it first, then do it."
 
@@ -418,7 +475,7 @@ class ClaudeCodeWorker(Worker):
         if spec is None or not client.session_id:
             return None
         path = (
-            f"{self.config_dir(machine)}/projects/{project_dir_name(spec.cwd)}/"
+            f"{await self.config_dir(machine)}/projects/{project_dir_name(spec.cwd)}/"
             f"{client.session_id}.jsonl"
         )
         if not await machine.exists(path):
