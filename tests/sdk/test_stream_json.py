@@ -149,13 +149,13 @@ async def test_a_stopped_run_does_not_give_its_warnings_as_the_reason(
 
 async def asking(tool: str, machine: LocalMachine, tmp_path: Path) -> StreamJsonClient:
     """A read-only run whose engine asks to use ``tool``, keeps the reply in
-    ``reply`` and then reports."""
+    ``reply``, reports and stays until its input ends."""
     request = {"subtype": "can_use_tool", "tool_name": tool, "input": {"file_path": "/elsewhere"}}
     asked = json.dumps({"type": "control_request", "request_id": "r1", "request": request})
     result = json.dumps({"type": "result", "subtype": "success", "result": "the report"})
     engine = (
         f"read prompt; sleep 0.3; echo '{asked}'; read reply; "
-        f"echo \"$reply\" >reply; echo '{result}'"
+        f"echo \"$reply\" >reply; echo '{result}'; cat >/dev/null"
     )
     client = StreamJsonClient(machine)
     await client.start(
@@ -220,6 +220,49 @@ async def test_a_refusal_to_a_process_that_is_gone_keeps_its_report(
     assert not any(isinstance(e, Asked) for e in events)
     ended = events[-1]
     assert isinstance(ended, Ended) and ended.final_text == "the report"
+
+
+async def test_a_refusal_whose_receipt_is_lost_does_not_keep_the_run_open(
+    machine: LocalMachine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = await asking("Write", machine, tmp_path)
+    process = client._process
+    assert process is not None
+    write = process.write
+
+    async def unconfirmed(data: bytes | str) -> None:
+        await write(data)
+        raise RuntimeError("the connection broke")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(process, "write", unconfirmed)
+        asked = (await asyncio.wait_for(collect(client, until=Asked), 20))[-1]
+        await asyncio.sleep(0.5)
+    assert isinstance(asked, Asked)
+    await client.answer(asked.ask_id, "deny")
+    ended = (await run_to_end(client))[-1]
+    assert isinstance(ended, Ended) and ended.final_text == "the report"
+
+
+async def test_a_question_from_before_a_restart_is_settled_on_attach(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    before = await asking("Write", machine, tmp_path)
+    spec = before._spec
+    assert spec is not None
+    # As an older server left it: asked, stored, and not answered.
+    state = before.state() | {
+        "asks": {"r1": {"tool_name": "Write", "input": {}, "kind": "permission"}}
+    }
+    assert before._reader is not None
+    before._reader.cancel()
+    after = StreamJsonClient(machine)
+    await after.attach(spec, state)
+    events = await run_to_end(after)
+    assert not any(isinstance(e, Asked) for e in events)
+    ended = events[-1]
+    assert isinstance(ended, Ended) and ended.final_text == "the report"
+    assert after.state()["asks"] == {}
 
 
 async def test_stop_while_permission_prompt_open(machine: LocalMachine, tmp_path: Path) -> None:

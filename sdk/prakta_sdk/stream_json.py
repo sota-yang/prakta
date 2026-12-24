@@ -66,8 +66,9 @@ PROCESS_GONE = "process_dead"
 READS = frozenset({"Read", "Grep", "Glob", "LS", "NotebookRead"})
 #: What a read-only run is told about any other call it would need permission for.
 ONLY_READS = (
-    "This run only reads, and nobody is asked to allow more. Use Read, Grep or Glob, or a "
-    "command that only reads. If the work cannot be done that way, say so in your report."
+    "This run only reads, and nobody is asked to allow more. Open files with Read, wherever they "
+    "are; search and list with commands that only read, such as rg, inside your directory. If the "
+    "work cannot be done that way, say so in your report."
 )
 
 
@@ -330,6 +331,9 @@ class StreamJsonClient(BufferedRun):
         """Reply to a ``can_use_tool`` request."""
         ask = self._asks.pop(request_id, {})
         await self._write(_control_response(request_id, answer, ask.get("input")))
+        if self._results > ask.get("results", self._results):
+            # The engine had its answer all along and finished meanwhile.
+            await self._close_when_idle()
 
     async def interrupt(self) -> None:
         """Ask the engine to stop the current turn (it stays usable)."""
@@ -545,6 +549,8 @@ class StreamJsonClient(BufferedRun):
                 else:
                     decided = ControlAnswer("deny", message=ONLY_READS)
                 if await self._reply_at_once(_control_response(request_id, decided, arg)):
+                    # A run that is attached again may still have it from before.
+                    self._asks.pop(request_id, None)
                     return
             asked = Asked(
                 ask_id=request_id,
@@ -553,7 +559,12 @@ class StreamJsonClient(BufferedRun):
                 tool_name=tool,
                 arg=arg,
             )
-        self._asks[request_id] = {"tool_name": tool, "input": arg, "kind": asked.kind}
+        self._asks[request_id] = {
+            "tool_name": tool,
+            "input": arg,
+            "kind": asked.kind,
+            "results": self._results,
+        }
         self._emit(asked)
 
     async def _reply_at_once(self, payload: dict[str, Any]) -> bool:
@@ -575,7 +586,11 @@ class StreamJsonClient(BufferedRun):
         self._flush_usage()
         self._results += 1
         self._result = msg
-        if self._stdin_closed or self._process is None:
+        await self._close_when_idle()
+
+    async def _close_when_idle(self) -> None:
+        """End the input, and with it the process, when nothing is left to do."""
+        if self._stdin_closed or self._process is None or self._result is None:
             return
         async with self._lock:
             # Under the lock no write is in flight; a message written but not
@@ -585,7 +600,7 @@ class StreamJsonClient(BufferedRun):
             if self._stdin_closed or unechoed or self._asks:
                 return
             if self.dialect == "claude":
-                idle = int(msg.get("queued_turn_count") or 0) == 0
+                idle = int(self._result.get("queued_turn_count") or 0) == 0
             else:
                 idle = self._results >= self._prompts
             if idle:
