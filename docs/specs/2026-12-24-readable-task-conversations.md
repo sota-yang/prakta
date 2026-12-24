@@ -81,7 +81,7 @@ similar product"):
 - [x] Read-only noeta in the sandbox
 - [x] Column widths
 - [x] Skills among the plugins
-- [ ] Look at every page again; `CONTEXT.md`
+- [x] Look at every page again; `CONTEXT.md`
 
 ## Acceptance criteria
 
