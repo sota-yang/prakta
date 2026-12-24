@@ -1292,6 +1292,19 @@ class Routing(Facade):
         kind = kinds.get(cause.kind)
         return {"kind": kind, "id": cause.ref} if kind else _owner()
 
+    async def in_turn(self, conversation_id: str) -> bool:
+        """Whether the Bot of a conversation is in a turn there now."""
+        async with self.db.transaction() as conn:
+            conv = await self._conversation(conn, conversation_id)
+        return await self._mid_turn(conv)
+
+    async def joined_turn(self, conversation_id: str) -> bool:
+        """Whether the last message put into a conversation found its Bot in
+        a turn."""
+        async with self.db.transaction() as conn:
+            last = await store.last_delivery(conn, conversation_id)
+        return last is not None and bool(last["mid_turn"])
+
     async def _mid_turn(self, conv: store.Row) -> bool:
         """Whether the conversation's task is in a turn (running, about to
         run, or parked on an approval, question or children)."""

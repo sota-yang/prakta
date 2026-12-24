@@ -4,12 +4,14 @@ turned on, and one a login on this machine is enough for is found."""
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from prakta.db import Database
 from prakta.plugins import Plugins
 from prakta_sdk import ConnectedModel
 
@@ -112,16 +114,78 @@ async def test_what_is_missing_is_named_before_anything_is_tried(plugins: Plugin
         await plugins.connect("nothing")
 
 
-async def test_what_this_machine_is_signed_in_to_is_found(plugins: Plugins) -> None:
+async def test_what_this_machine_is_signed_in_to_is_found(plugins: Plugins, db: Database) -> None:
     assert await plugins.found() == []
     assert (await plugins.check("engine"))["text"] == "主机器离线"
 
     plugins.set_machine_provider(lambda: "here")  # type: ignore[arg-type, return-value]
     await plugins.update_settings("mailbox", {"mode": "ada@example.com"})
+    # Folders somebody put there are not run without being asked for.
+    assert await plugins.found() == []
+    assert not {"mailbox_check", "engine_worker"} & set(sys.modules)
+    async with db.transaction() as conn:
+        await conn.execute("UPDATE prakta.plugin_installs SET bundled = true")
+    await plugins.update_settings("mailbox", {"mode": "ada@example.com"})
     found = {f["plugin"]["id"]: f["account"] for f in await plugins.found()}
+    # One that works for anybody is not something somebody is signed in to.
     assert found == {"engine": "ada", "mailbox": "ada@example.com"}
     await plugins.connect("engine")
     assert [f["plugin"]["id"] for f in await plugins.found()] == ["mailbox"]
+
+
+SLOW = """\
+import prakta_sdk
+
+GO = {}
+
+
+async def check(ctx):
+    n = len(GO)
+    GO[n] = __import__("asyncio").Event()
+    await GO[n].wait()
+    import slow_late
+
+    return prakta_sdk.Check(ok=True, text=slow_late.TEXT)
+
+
+async def hello(ctx, target):
+    return prakta_sdk.Markdown(text="hi")
+"""
+
+
+async def test_checks_and_turning_on_do_not_take_the_code_from_each_other(
+    write_plugin: Any, plugins: Plugins, data_dir: Path
+) -> None:
+    view = {"name": "hello", "title": "H", "places": ["home"], "run": "slow_check:hello"}
+    write_plugin(
+        data_dir / "plugins",
+        "slow",
+        manifest={"setup": {"check": "slow_check:check"}, "views": [view]},
+        modules={"slow_check": SLOW, "slow_late": 'TEXT = "late"'},
+    )
+    await plugins.sync_installs()
+
+    async def waiting() -> Any:
+        async with asyncio.timeout(10):
+            while not (code := sys.modules.get("slow_check")) or not code.GO:
+                await asyncio.sleep(0.01)
+        return code
+
+    first, second = (asyncio.create_task(plugins.check("slow")) for _ in range(2))
+    for check in (first, second):
+        (await waiting()).GO[0].set()
+        assert (await check)["text"] == "late"
+    # What was imported on the way is gone as well.
+    assert not {"slow_check", "slow_late"} & set(sys.modules)
+
+    third = asyncio.create_task(plugins.check("slow"))
+    code = await waiting()
+    await plugins.enable("slow")
+    code.GO[0].set()
+    assert (await third)["ok"] is True
+    assert sys.modules["slow_check"] is code
+    await plugins.disable("slow")
+    assert not {"slow_check", "slow_late"} & set(sys.modules)
 
 
 async def test_a_check_that_is_none_keeps_the_plugin_from_loading(

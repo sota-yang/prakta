@@ -24,6 +24,7 @@ import re
 import shutil
 import tempfile
 import uuid
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from importlib.metadata import EntryPoint, entry_points
@@ -165,6 +166,9 @@ class Plugins(Facade):
         #: registered with the host (channels start and stop at runtime).
         self._host_channels: dict[str, dict[Any, Any]] = {}
         self._lock = asyncio.Lock()
+        #: One check of a plugin that is off at a time: it loads the plugin and
+        #: unloads it again.
+        self._checking: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._machine: Callable[[], prakta_sdk.Machine | None] = lambda: None
         self._bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]] | None = None
         self._models: Callable[[], Awaitable[Sequence[prakta_sdk.ConnectedModel]]] | None = None
@@ -623,6 +627,13 @@ class Plugins(Facade):
     async def check(self, name: str) -> dict[str, Any]:
         """Whether a plugin, on or off, works as it is set up now: ``{ok,
         text, account, missing}``."""
+        if name in self._loaded:
+            return await self._check(name)
+        self._require(name)
+        async with self._checking[name]:
+            return await self._check(name)
+
+    async def _check(self, name: str) -> dict[str, Any]:
         self._require(name)
         if problems := self._problems(name):
             return _checked(False, "；".join(problems))
@@ -640,8 +651,9 @@ class Plugins(Facade):
             context = self.context(name)
             if loaded is None:
                 async with self._lock:
-                    made = Made(context=context, data_dir=self.plugin_data_dir(name))
-                    loaded = borrowed = load(self._found[name], made)
+                    if (loaded := self._loaded.get(name)) is None:
+                        made = Made(context=context, data_dir=self.plugin_data_dir(name))
+                        loaded = borrowed = load(self._found[name], made)
             result = await asyncio.wait_for(run_check(loaded, context), CHECK_TIMEOUT)
         except TimeoutError:
             return _checked(False, f"{CHECK_TIMEOUT:.0f} 秒内没有响应")
@@ -667,23 +679,29 @@ class Plugins(Facade):
 
     async def found(self) -> list[dict[str, Any]]:
         """What is off and would work right away, because somebody is signed in
-        on the main machine; each as :meth:`connect` answers."""
+        on the main machine; each as :meth:`connect` answers. Only what came
+        with Prakta: nobody has let the code of other folders run yet."""
 
         async def look(name: str) -> dict[str, Any] | None:
             result = await self.check(name)
-            signed_in = result["account"] or self._found[name].brings().get("workers")
-            if not (result["ok"] and signed_in):
+            engine = name in self._found and self._found[name].brings().get("workers")
+            if not (result["ok"] and (result["account"] or engine)):
                 return None
             return {**result, "plugin": await self._describe(name, {})}
 
         off = [
             name
             for name, found in self._found.items()
-            if not self._rows[name]["enabled"]
+            if self._rows[name]["bundled"]
+            and not self._rows[name]["enabled"]
             and not found.problems
             and (mf.check_target(found.manifest) or found.brings().get("workers"))
         ]
-        return [r for r in await asyncio.gather(*(look(name) for name in off)) if r is not None]
+        looked = await asyncio.gather(*(look(name) for name in off), return_exceptions=True)
+        for name, result in zip(off, looked, strict=True):
+            if isinstance(result, Exception):
+                log.warning("plugin %s could not be looked at: %s", name, result)
+        return [r for r in looked if isinstance(r, dict)]
 
     def guide(self, name: str) -> str:
         """What its author tells the main Bot about setting it up."""
@@ -751,6 +769,11 @@ class Plugins(Facade):
         if not keys or set(keys) - set(known):
             raise ValueError(f"the settings and secrets of {name} are: {', '.join(known)}")
         return list(keys)
+
+    async def secret_digests(self, name: str) -> dict[str, str]:
+        """:meth:`prakta.auth.PluginSecrets.digests` of a plugin."""
+        self._require(name)
+        return await self.auth.plugin_secrets(name).digests()
 
     async def set_secret(self, name: str, key: str, value: str) -> None:
         """Store one declared secret in the secrets file."""

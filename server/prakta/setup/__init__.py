@@ -1,6 +1,6 @@
 """Public surface of the ``setup`` block."""
 
 from .extension import SetupExtension
-from .facade import KINDS, ChangedSince, Setup
+from .facade import KINDS, CannotUndo, Setup
 
-__all__ = ["KINDS", "ChangedSince", "Setup", "SetupExtension"]
+__all__ = ["KINDS", "CannotUndo", "Setup", "SetupExtension"]

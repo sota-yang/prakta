@@ -5209,6 +5209,9 @@ components:
         long:
           type: boolean
           description: A text of lines, to be compared line by line.
+        not_restored:
+          type: boolean
+          description: Undoing the change left this part as it is, because there is no copy of what was there, such as a secret.
     PluginCheck:
       type: object
       required:

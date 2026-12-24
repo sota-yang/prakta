@@ -46,6 +46,10 @@ async def thread_of(conn: Conn, conversation_id: str) -> Row | None:
     )
 
 
+async def threads(conn: Conn) -> list[Row]:
+    return await _rows(conn, "SELECT * FROM prakta.setup_threads")
+
+
 async def set_thread(conn: Conn, conversation_id: str, **values: Any) -> None:
     sets = ", ".join(f"{column} = %({column})s" for column in values)
     if "state" in values:
@@ -79,7 +83,8 @@ async def change(conn: Conn, change_id: str) -> Row | None:
     return await _row(conn, f"{_CHANGE} WHERE c.id = %s", (change_id,))
 
 
-async def mark_undone(conn: Conn, change_id: str) -> None:
+async def mark_undone(conn: Conn, change_id: str, fields: list[Row]) -> None:
     await conn.execute(
-        "UPDATE prakta.setup_changes SET undone_at = now() WHERE id = %s", (change_id,)
+        "UPDATE prakta.setup_changes SET undone_at = now(), fields = %s WHERE id = %s",
+        (Jsonb(fields), change_id),
     )

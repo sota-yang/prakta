@@ -13,28 +13,36 @@ const LINES = 12;
 export function ChangeCard({ change }: { change: SetupChange }) {
   const shell = useShell();
   const undo = useUndoSetupChange();
-  const [replaced, setReplaced] = useState(false);
+  const [refused, setRefused] = useState("");
   const takeBack = async () => {
     try {
       await undo.mutateAsync(change.id);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setReplaced(true);
+      if (error instanceof ApiError && error.status === 409) setRefused(error.message);
       else shell.failed(error, "撤销失败，请重试");
     }
   };
   return (
     <section className="chg1" aria-label="变更">
       {change.fields.map((f) => (
-        <div key={f.key} className={change.undone ? "undone" : undefined}>
-          <small>{f.title}</small>
+        <div key={f.key} className={change.undone && !f.not_restored ? "undone" : undefined}>
+          <small>
+            {f.title}
+            {f.not_restored ? "（未恢复）" : null}
+          </small>
           {f.long ? <Lines field={f} /> : <Values field={f} />}
         </div>
       ))}
       <div className="acts">
         {change.undone ? (
           <span className="hint">已撤销</span>
-        ) : replaced ? (
-          <span className="hint">已有更新的修改，无法撤销</span>
+        ) : refused ? (
+          <>
+            <span className="hint">{refused}</span>
+            <Button busy={undo.isPending} onClick={() => void takeBack()}>
+              重试
+            </Button>
+          </>
         ) : (
           <Button busy={undo.isPending} onClick={() => void takeBack()}>
             撤销

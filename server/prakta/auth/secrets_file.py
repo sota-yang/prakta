@@ -4,6 +4,7 @@ Layout::
 
     {"version": 1,
      "owner_token": "ptok_…",
+     "digest_key": "<random>",
      "plugins": {"<plugin>": {"<key>": "<value>"}},
      "providers": {"<provider id>": "<api key>"}}
 

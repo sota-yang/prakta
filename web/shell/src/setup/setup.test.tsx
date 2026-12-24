@@ -40,7 +40,7 @@ test("a change that was written over since is not undone", async () => {
   retype(page().getByRole("textbox", { name: "你是谁" }), "你只管退款。");
   await waitFor(() => expect(persona(r.world)).toContain("你只管退款。"));
   await click(beside().getByRole("button", { name: "撤销" }));
-  expect(await beside().findByText("已有更新的修改，无法撤销")).toBeInTheDocument();
+  expect(await beside().findByText("之后又改过：指令")).toBeInTheDocument();
   expect(persona(r.world)).toContain("先道歉");
 });
 

@@ -8,9 +8,11 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+import httpx
 import pytest
 from noeta.testing import reply
 
+from prakta.routing import Cause
 from tests.spec.contract import assert_matches
 
 pytestmark = pytest.mark.asyncio
@@ -18,23 +20,39 @@ pytestmark = pytest.mark.asyncio
 Act = Callable[[], Awaitable[Any]]
 
 
-async def turn(world: dict[str, Any], subject: str, act: Act, text: str = "") -> dict[str, Any]:
-    """Send ``text``, have the Bot do ``act`` in its turn, and return the
-    setup once the turn is over."""
-    http, container, model = world["http"], world["container"], world["model"]
+def does(world: dict[str, Any], *acts: Act) -> None:
+    """The Bot's next model calls: each does its act, the last one for good."""
+    model, left = world["model"], list(acts)
     model.steps.clear()
 
     async def complete(request: Any, on_delta: Any = None) -> Any:
         if not request.tools:
             return reply("名字")  # a side call, not the Bot's turn
         model.requests.append(request)
-        await act()
+        await (left.pop(0) if len(left) > 1 else left[0])()
         return reply("好了。")
 
     model.complete = complete
-    sent = await http.post(f"/api/setup/{subject}/messages", json={"text": text} if text else {})
+
+
+async def turn(world: dict[str, Any], subject: str, act: Act, text: str = "") -> dict[str, Any]:
+    """Send ``text``, have the Bot do ``act`` in its turn, and return the
+    setup once the turn is over."""
+    does(world, act)
+    sent = await send(world, subject, text)
+    assert_matches("sendSetupMessage", 200, sent)
+    return await over(world, subject)
+
+
+async def send(world: dict[str, Any], subject: str, text: str = "") -> dict[str, Any]:
+    body = {"text": text} if text else {}
+    sent = await world["http"].post(f"/api/setup/{subject}/messages", json=body)
     assert sent.status_code == 200, sent.text
-    assert_matches("sendSetupMessage", 200, sent.json())
+    return sent.json()
+
+
+async def over(world: dict[str, Any], subject: str) -> dict[str, Any]:
+    http, container = world["http"], world["container"]
     async with asyncio.timeout(20):
         while True:
             async with container.db.transaction() as conn:
@@ -46,6 +64,10 @@ async def turn(world: dict[str, Any], subject: str, act: Act, text: str = "") ->
     got = await http.get(f"/api/setup/{subject}")
     assert_matches("getSetup", 200, got.json())
     return got.json()
+
+
+async def undo(world: dict[str, Any], change: dict[str, Any]) -> httpx.Response:
+    return await world["http"].post(f"/api/setup/changes/{change['id']}/undo")
 
 
 async def nothing() -> None:
@@ -122,7 +144,7 @@ async def test_what_was_changed_again_cannot_be_taken_back(world: dict[str, Any]
 
     got = await turn(world, "bot/main", rename, "改名")
     await http.patch("/api/agents/main", json={"persona": "二。"})
-    refused = await http.post(f"/api/setup/changes/{got['changes'][0]['id']}/undo")
+    refused = await undo(world, got["changes"][0])
     assert refused.status_code == 409 and "指令" in refused.json()["error"]["message"]
     assert (await http.get("/api/agents/main")).json()["name"] == "小助"
     # What the owner changed between two turns is not the Bot's.
@@ -191,3 +213,231 @@ async def test_nothing_there_to_set_up(world: dict[str, Any]) -> None:
         sent = await http.post(f"/api/setup/{subject}/messages", json={"text": "x"})
         assert sent.status_code == 404, subject
     assert (await http.post("/api/setup/changes/none/undo")).status_code == 404
+
+
+# -- what cannot simply be put back ------------------------------------------
+
+
+async def test_a_key_is_taken_out_again_but_never_the_owners_own(world: dict[str, Any]) -> None:
+    http, plugins = world["http"], world["container"].plugins
+
+    def gives(value: str, **settings: str) -> Act:
+        async def act() -> None:
+            given = {"OPENAI_API_KEY": value, **settings}
+            await http.put("/api/plugins/codex/settings", json=given)
+
+        return act
+
+    got = await turn(world, "plugin/codex", gives("sk-1"), "用这个 key")
+    [change] = got["changes"]
+    [field] = change["fields"]
+    assert (field["before"], field["after"]) == ("未填写", "已填写")
+    await gives("sk-own")()
+    refused = await undo(world, change)
+    assert refused.status_code == 409 and field["title"] in refused.json()["error"]["message"]
+    assert await plugins.secret("codex", "OPENAI_API_KEY") == "sk-own"
+    await gives("sk-1")()
+    assert (await undo(world, change)).json()["undone"] is True
+    assert await plugins.secret("codex", "OPENAI_API_KEY") == ""
+
+    # Another key is a change to see; the one before is nowhere to be had.
+    await gives("sk-2")()
+    got = await turn(world, "plugin/codex", gives("sk-3"), "换一个")
+    [field] = got["changes"][0]["fields"]
+    assert (field["before"], field["after"]) == ("已填写", "已填写（已更改）")
+    refused = await undo(world, got["changes"][0])
+    assert refused.status_code == 409 and "不保存旧的密钥" in refused.text
+    assert await plugins.secret("codex", "OPENAI_API_KEY") == "sk-3"
+
+    # What else there is goes back, and the card says what did not.
+    got = await turn(world, "plugin/codex", gives("", model="gpt-x"), "删掉")
+    undone = await undo(world, got["changes"][0])
+    assert_matches("undoSetupChange", 200, undone.json())
+    left = {f["title"]: f.get("not_restored", False) for f in undone.json()["fields"]}
+    assert left.pop(field["title"]) is True and list(left.values()) == [False]
+    settings = (await http.get("/api/plugins/codex/settings")).json()
+    assert settings["values"]["model"] != "gpt-x"
+    async with world["container"].db.transaction() as conn:
+        cursor = await conn.execute(
+            "SELECT state::text FROM prakta.setup_threads"
+            " UNION ALL SELECT fields::text FROM prakta.setup_changes"
+        )
+        assert "sk-" not in str(await cursor.fetchall())
+
+
+async def test_an_undo_that_fails_half_way_changes_nothing(world: dict[str, Any]) -> None:
+    http = world["http"]
+    rule = {"agent_id": "main", "event": "demo_card.greeted", "message": "回礼", "title": "问候"}
+    made = (await http.post("/api/schedules", json=rule)).json()
+
+    async def act() -> None:
+        await http.patch("/api/agents/main", json={"name": "小助"})
+        await http.delete(f"/api/schedules/{made['id']}")
+
+    [change] = (await turn(world, "bot/main", act, "精简"))["changes"]
+    await http.post("/api/plugins/demo_card/disable")
+    refused = await undo(world, change)
+    assert refused.status_code == 409 and "问候" in refused.json()["error"]["message"]
+    assert (await http.get("/api/agents/main")).json()["name"] == "小助"
+    await http.post("/api/plugins/demo_card/enable")
+    assert (await undo(world, change)).status_code == 200
+    assert (await http.get("/api/agents/main")).json()["name"] != "小助"
+    rules = (await http.get("/api/schedules")).json()["items"]
+    assert "demo_card.greeted" in [r["event"] for r in rules]
+
+
+async def test_what_one_bot_took_from_another_goes_back_to_it(world: dict[str, Any]) -> None:
+    http, container = world["http"], world["container"]
+    await http.post("/api/agents", json={"name": "评审", "id": "review", "persona": "评审。"})
+    chat = {"channel": "demo", "chat_id": "c1", "chat_title": "大群", "agent_id": "main"}
+    bound = await container.routing.create_binding({**chat, "group_note": "说中文"})
+    rule = {"agent_id": "main", "cron": "0 9 * * *", "message": "看一遍", "title": "早上"}
+    made = await container.schedules.create(rule)
+
+    async def act() -> None:
+        await container.routing.delete_binding(bound["id"])
+        await container.routing.create_binding({**chat, "agent_id": "review", "wake_mode": "all"})
+        await container.schedules.update(made["id"], {"agent_id": "review", "session_id": "s-1"})
+
+    [change] = (await turn(world, "bot/review", act, "都交给它"))["changes"]
+    assert {f["title"]: f["before"] for f in change["fields"]} == {
+        "自动化「早上」": "由「主 Bot」执行",
+        "渠道「大群」": "由「主 Bot」回复",
+    }
+    assert (await undo(world, change)).status_code == 200
+    [binding] = await container.routing.list_bindings()
+    assert (binding["agent_id"], binding["wake_mode"]) == ("main", "mention")
+    assert binding["group_note"] == "说中文"
+    schedules = {row["id"]: row for row in await container.schedules.list_schedules()}
+    back = schedules[made["id"]]
+    assert (back["agent_id"], back["session_id"]) == ("main", None)
+
+
+async def test_files_come_back_as_they_were(world: dict[str, Any]) -> None:
+    folder = world["container"].agents.data_dir / "skills" / "tea"
+    (folder / "bin").mkdir(parents=True)
+    (folder / "SKILL.md").write_bytes(b"# Tea\r\nBoil.\r\n")
+    (folder / "bin" / "run").write_text("#!/bin/sh\n")
+    (folder / "bin" / "run").chmod(0o755)
+    (folder / "cup.png").write_bytes(b"\x89PNG\0")
+
+    async def act() -> None:
+        (folder / "SKILL.md").write_text("# Tea\n")
+        (folder / "bin" / "run").unlink()
+        (folder / "cup.png").write_bytes(b"\x89PNG\0\0")
+        (folder / "new").mkdir()
+        (folder / "new" / "a.md").write_text("a")
+
+    [change] = (await turn(world, "skill/shared:tea", act, "改"))["changes"]
+    undone = (await undo(world, change)).json()
+    assert [f["title"] for f in undone["fields"] if f.get("not_restored")] == ["cup.png"]
+    assert (folder / "SKILL.md").read_bytes() == b"# Tea\r\nBoil.\r\n"
+    assert (folder / "bin" / "run").stat().st_mode & 0o111
+    assert not (folder / "new").exists()
+
+
+# -- turns that overlap ---------------------------------------------------------
+
+
+async def test_a_message_during_a_turn_loses_no_change(world: dict[str, Any]) -> None:
+    http, container = world["http"], world["container"]
+    began, go = asyncio.Event(), asyncio.Event()
+
+    async def first() -> None:
+        await http.patch("/api/agents/main", json={"description": "一"})
+        began.set()
+        await go.wait()
+
+    async def second() -> None:
+        await http.patch("/api/agents/main", json={"effort": "low"})
+
+    does(world, first, second, nothing)
+    await send(world, "bot/main", "先改描述")
+    async with asyncio.timeout(20):
+        await began.wait()
+        await send(world, "bot/main", "再改强度")
+        go.set()
+        titles: list[str] = []
+        while len(titles) < 2:
+            got = await over(world, "bot/main")
+            titles = [f["title"] for c in got["changes"] for f in c["fields"]]
+            await asyncio.sleep(0.02)
+    assert sorted(titles) == ["推理强度", "描述"]
+    assert (await container.agents.get_agent("main")).effort == "low"
+
+
+async def test_an_answer_or_a_report_begins_a_turn_too(world: dict[str, Any]) -> None:
+    http, container = world["http"], world["container"]
+    session = (await turn(world, "bot/main", nothing, "你好"))["session_id"]
+    for n, kind in enumerate(("ask_answer", "worker_session"), 1):
+        # By hand in between: not what the Bot did.
+        await http.patch("/api/agents/main", json={"color": f"#00000{n}"})
+
+        async def act(n: int = n) -> None:
+            await http.patch("/api/agents/main", json={"description": f"第 {n} 次"})
+
+        does(world, act)
+        await container.routing.deliver(session, "好了", Cause(kind, ref=f"x{n}"))
+        async with asyncio.timeout(20):
+            while len(got := (await over(world, "bot/main"))["changes"]) < n:
+                await asyncio.sleep(0.02)
+        assert [f["title"] for f in got[0]["fields"]] == ["描述"]
+
+
+async def test_an_undo_meanwhile_is_not_what_the_turn_changed(world: dict[str, Any]) -> None:
+    http = world["http"]
+
+    async def rename() -> None:
+        await http.patch("/api/agents/main", json={"name": "小助"})
+
+    async def deny() -> None:
+        await http.patch("/api/agents/main/plugins/demo_card", json={"actions": {"greet": "off"}})
+
+    [renamed] = (await turn(world, "bot/main", rename, "改名"))["changes"]
+    [denied] = (await turn(world, "plugin/demo_card", deny, "主 Bot 不许用"))["changes"]
+
+    async def act() -> None:
+        await http.patch("/api/agents/main", json={"description": "新的"})
+        for change in (renamed, denied):
+            assert (await undo(world, change)).status_code == 200
+
+    got = await turn(world, "bot/main", act, "写个描述")
+    assert [f["title"] for f in got["changes"][0]["fields"]] == ["描述"]
+    assert [c["undone"] for c in got["changes"]] == [False, True]
+
+
+async def test_a_message_that_does_not_go_in_ends_no_other_turn(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http, setup = world["http"], world["container"].setup
+
+    async def act() -> None:
+        await http.patch("/api/agents/main", json={"description": "一"})
+        with monkeypatch.context() as patched:
+            patched.setattr(setup.routing, "owner_message", lambda *a, **k: 1 / 0)
+            with pytest.raises(ZeroDivisionError):
+                await setup.send("bot", "main", "再来")
+        await http.patch("/api/agents/main", json={"effort": "low"})
+
+    [change] = (await turn(world, "bot/main", act, "改"))["changes"]
+    assert sorted(f["title"] for f in change["fields"]) == ["推理强度", "描述"]
+
+
+async def test_its_conversation_is_not_sent_to_the_lists(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live, sent = world["container"].live, list[tuple[str, Any]]()
+    publish = live.publish_now
+
+    async def watched(topic: str, op: str, data: Any) -> None:
+        sent.append((topic, data))
+        await publish(topic, op, data)
+
+    monkeypatch.setattr(live, "publish_now", watched)
+    session = (await turn(world, "bot/main", nothing, "你好"))["session_id"]
+    async with asyncio.timeout(20):
+        while not any(topic == f"session:{session}" for topic, _ in sent):
+            await asyncio.sleep(0.02)
+    assert session not in str([data for topic, data in sent if topic == "sessions"])
+    _, snapshot = await live.snapshot("sessions")
+    assert session not in str(snapshot)

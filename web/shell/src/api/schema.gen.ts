@@ -2775,6 +2775,8 @@ export interface components {
             after: string;
             /** @description A text of lines, to be compared line by line. */
             long?: boolean;
+            /** @description Undoing the change left this part as it is, because there is no copy of what was there, such as a secret. */
+            not_restored?: boolean;
         };
         PluginCheck: {
             plugin: components["schemas"]["Plugin"];

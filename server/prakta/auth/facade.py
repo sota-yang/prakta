@@ -76,6 +76,23 @@ class PluginSecrets:
         plugin = data.get("plugins", {}).get(self.plugin, {})
         return sorted(k for k, v in plugin.items() if isinstance(v, str) and v)
 
+    async def digests(self) -> dict[str, str]:
+        """For each secret that is set, a value that only tells whether it is
+        still the same one. Worth nothing without the key in the secrets file."""
+
+        def change(data: dict[str, Any]) -> None:
+            data.setdefault("digest_key", secrets.token_hex(32))
+
+        if "digest_key" not in await self._store.read():
+            await self._store.update(change)
+        key = str((await self._store.read())["digest_key"]).encode()
+        return {
+            name: hmac.new(
+                key, f"{self.plugin}/{name}={await self.get(name)}".encode(), hashlib.sha256
+            ).hexdigest()
+            for name in await self.keys()
+        }
+
 
 class Auth(Facade):
     """Owns the owner token, the HttpOnly session cookie and the secrets file.

@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from prakta import Facade
@@ -35,17 +36,20 @@ KINDS = ("bot", "plugin", "skill")
 TOPIC = "setup"
 
 
-class ChangedSince(Exception):
-    """A change cannot be undone: what it changed was changed again."""
+class CannotUndo(Exception):
+    """A change stays: what it changed was changed again since, or a part of
+    it does not go back."""
 
 
 class Setup(Facade):
     """Invariants:
 
     * How a thing is gets kept when a turn about it begins and compared when
-      it ends; what the owner changed by hand in between counts as the turn's.
-    * Undoing writes back what was there before, all of it or nothing: nothing
-      when any part is no longer as the change left it.
+      it ends; what the owner changed by hand in between counts as the turn's,
+      what they undid does not.
+    * Undoing writes back what was there before: nothing when any part is no
+      longer as the change left it or refuses to go back. The one thing there
+      is no copy of is a secret; its field then says ``not_restored``.
     * The Bot is told how the thing is with the first message, and again only
       when that is different from what it was last told.
     """
@@ -121,12 +125,14 @@ class Setup(Facade):
             text = f"配置「{name}」"
             if kind == "plugin":
                 note = f"{note}\n\n{await self._checked(subject_id)}".strip()
-        await self._begin(conversation_id)
+        joins = await self.routing.in_turn(conversation_id)
+        began = await self._begin(conversation_id, joins=joins)
         self._sending.add(conversation_id)
         try:
             await self.routing.owner_message(text, conversation_id=conversation_id, note=note)
         except BaseException:
-            await self._set(conversation_id, running=False)
+            if began and not joins:
+                await self._set(conversation_id, running=False)
             raise
         finally:
             self._sending.discard(conversation_id)
@@ -154,15 +160,20 @@ class Setup(Facade):
         # An answer or a Worker's report wakes the Bot as the owner does.
         about = kind == "conversation" and session_id.startswith("setup-")
         if about and session_id not in self._sending:
-            await self._begin(session_id)
+            await self._begin(session_id, joins=await self.routing.joined_turn(session_id))
 
-    async def _begin(self, conversation_id: str) -> None:
+    async def _begin(self, conversation_id: str, *, joins: bool) -> bool:
+        """Whether it was not known yet that a turn is under way. A message
+        that ``joins`` one leaves what was kept when that turn began."""
         async with self._lock:
             thread = await self._thread(conversation_id)
             if thread is None or thread["running"]:
-                return
-            state = await self._state(thread["kind"], thread["subject_id"])
-            await self._set(conversation_id, state=state, running=True)
+                return False
+            kept: dict[str, Any] = {}
+            if not joins:
+                kept["state"] = await self._state(thread["kind"], thread["subject_id"])
+            await self._set(conversation_id, running=True, **kept)
+            return True
 
     async def on_turn_end(self, turn: TurnEnd) -> None:
         """The noeta host's end-of-turn hook, after the one that commits what
@@ -172,13 +183,14 @@ class Setup(Facade):
         conversation_id = str((await self.routing.conversation(turn.root_id))["id"])
         async with self._lock:
             thread = await self._thread(conversation_id)
-            if thread is None or not thread["running"]:
+            if thread is None:
                 return
+            # Not running: a message that waited for the last turn to end began
+            # this one, and what that turn left is kept.
             kind, subject_id = thread["kind"], thread["subject_id"]
             now = await self._state(kind, subject_id)
             fields = _difference(thread["state"], now)
             async with self.db.transaction() as conn:
-                # The next message may be waiting already: it starts from here.
                 await store.set_thread(conn, conversation_id, state=now, running=False)
                 if fields:
                     change = {
@@ -192,35 +204,60 @@ class Setup(Facade):
 
     async def undo(self, change_id: str) -> dict[str, Any]:
         """Put back what one change replaced. Raises :class:`KeyError` for an
-        unknown one and :class:`ChangedSince`."""
+        unknown one and :class:`CannotUndo`."""
         async with self._lock:
             async with self.db.transaction() as conn:
                 change = await store.change(conn, change_id)
+                threads = await store.threads(conn)
             if change is None:
                 raise KeyError(f"no change {change_id!r}")
             if change["undone_at"] is not None:
                 return _view(change)
-            kind, subject_id = change["kind"], change["subject_id"]
+            kind, subject_id, fields = change["kind"], change["subject_id"], change["fields"]
             state = await self._state(kind, subject_id)
-            again = [
-                field["title"]
-                for field in change["fields"]
-                if _value(state, field["key"]) != field["now"]
-            ]
+            again = [f["title"] for f in fields if _value(state, f["key"]) != f["now"]]
             if again:
-                raise ChangedSince(f"之后又改过：{'、'.join(again)}")
-            subject = self._subject(kind)
-            for field in change["fields"]:
-                await subject.put(subject_id, field["key"], field["was"])
-            after = await self._state(kind, subject_id)
+                raise CannotUndo(f"之后又改过：{'、'.join(again)}")
+            # What is undone while a turn is under way is not what it changed.
+            under_way = [
+                (thread, await self._state(thread["kind"], thread["subject_id"]))
+                for thread in threads
+                if thread["running"] or await self.routing.in_turn(thread["conversation_id"])
+            ]
+            await self._put_back(self._subject(kind), subject_id, fields)
+            state = await self._state(kind, subject_id)
+            for field in fields:
+                if _value(state, field["key"]) != field["was"]:
+                    field["not_restored"] = True
+            if all(field.get("not_restored") for field in fields):
+                titles = "、".join(field["title"] for field in fields)
+                raise CannotUndo(f"无法恢复：{titles}。Prakta 不保存旧的密钥")
+            for thread, before in under_way:
+                after = await self._state(thread["kind"], thread["subject_id"])
+                kept = _carried(thread["state"], before, after)
+                await self._set(thread["conversation_id"], state=kept)
             async with self.db.transaction() as conn:
-                await store.mark_undone(conn, change_id)
-                # Undoing in the middle of a turn is not what the turn changed.
-                await store.set_thread(conn, change["conversation_id"], state=after)
+                await store.mark_undone(conn, change_id, fields)
                 change = await store.change(conn, change_id)
         assert change is not None
         await self._publish(kind, subject_id)
         return _view(change)
+
+    async def _put_back(
+        self, subject: Subject, subject_id: str, fields: Sequence[dict[str, Any]]
+    ) -> None:
+        done: list[dict[str, Any]] = []
+        for field in fields:
+            try:
+                await subject.put(subject_id, field["key"], field["was"])
+            except Exception as exc:
+                for other in reversed(done):
+                    try:
+                        await subject.put(subject_id, other["key"], other["now"])
+                    except Exception:
+                        log.exception("setup: %s of %s is half undone", other["key"], subject_id)
+                raise CannotUndo(f"无法恢复「{field['title']}」：{exc}") from exc
+            done.append(field)
 
     async def _publish(self, kind: str, subject_id: str) -> None:
         if self.live is not None:
@@ -232,6 +269,19 @@ def _value(state: State, key: str) -> Any:
     return state[key]["value"] if key in state else None
 
 
+def _carried(kept: State, before: State, after: State) -> State:
+    """``kept`` with what is different between ``before`` and ``after``."""
+    out = dict(kept)
+    for key in {**before, **after}:
+        if _value(before, key) == _value(after, key):
+            continue
+        if key in after:
+            out[key] = after[key]
+        else:
+            out.pop(key, None)
+    return out
+
+
 def _difference(before: State, after: State) -> list[dict[str, Any]]:
     out = []
     # In the order of ``after``: a state read back from its table has lost its own.
@@ -240,12 +290,15 @@ def _difference(before: State, after: State) -> list[dict[str, Any]]:
         if was == now:
             continue
         known = after.get(key) or before[key]
+        shown = [side[key]["shown"] if key in side else known["absent"] for side in (before, after)]
+        if shown[0] == shown[1]:
+            shown[1] += "（已更改）"
         out.append(
             {
                 "key": key,
                 "title": known["title"],
-                "before": before[key]["shown"] if key in before else known["absent"],
-                "after": after[key]["shown"] if key in after else known["absent"],
+                "before": shown[0],
+                "after": shown[1],
                 "long": known["long"],
                 "was": was,
                 "now": now,
@@ -256,11 +309,11 @@ def _difference(before: State, after: State) -> list[dict[str, Any]]:
 
 def _view(row: store.Row) -> dict[str, Any]:
     """``SetupChange``."""
-    shown = ("key", "title", "before", "after", "long")
+    shown = ("key", "title", "before", "after", "long", "not_restored")
     return {
         "id": row["id"],
         "session_id": row["conversation_id"],
         "at": row["at"].isoformat(),
         "undone": row["undone_at"] is not None,
-        "fields": [{k: field[k] for k in shown} for field in row["fields"]],
+        "fields": [{k: field[k] for k in shown if k in field} for field in row["fields"]],
     }

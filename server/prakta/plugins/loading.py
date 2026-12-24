@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import inspect
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from noeta.core.channel import Channel as NoetaChannel
@@ -40,8 +43,8 @@ class Loaded:
     items: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: The manifest's ``setup.check``.
     check: Any = None
-    modules: tuple[str, ...] = ()
-    path_entry: str = ""
+    #: Where a directory plugin's code is; ``None`` for an installed package.
+    root: Path | None = None
 
     def get(self, kind: str) -> dict[str, Any]:
         return self.items.get(kind, {})
@@ -164,14 +167,13 @@ def load(found: Found, made: Made | None = None) -> Loaded:
     """Import and make every contribution; all or nothing (``LoadError``)."""
     made = made or Made()
     loaded = Loaded(name=found.name)
-    before = set(sys.modules)
     if found.source == "local" and found.root is not None:
         entry = str(found.root)
         if entry not in sys.path:
             # Appended: a plugin module never shadows the stdlib or an
             # installed package; a clash is reported by _import instead.
             sys.path.append(entry)
-        loaded.path_entry = entry
+        loaded.root = found.root
         importlib.invalidate_caches()
     try:
         for item in found.contributions:
@@ -188,32 +190,37 @@ def load(found: Found, made: Made | None = None) -> Loaded:
             loaded.items.setdefault(item.kind, {})[name] = instance
         loaded.check = _check(found)
     except LoadError:
-        loaded.modules = _own_modules(found, before)
         unload(loaded)
         raise
-    loaded.modules = _own_modules(found, before)
     return loaded
 
 
-def _own_modules(found: Found, before: set[str]) -> tuple[str, ...]:
-    if found.source != "local" or found.root is None:
-        return ()
-    root = found.root.resolve()
-    own = []
-    for name in set(sys.modules) - before:
-        origin = getattr(sys.modules.get(name), "__file__", None)
-        if origin and Path(origin).resolve().is_relative_to(root):
-            own.append(name)
-    return tuple(sorted(own))
+def _modules_in(root: Path) -> list[str]:
+    """The modules imported from below ``root``, an entry of ``sys.path``."""
+    below = f"{root}{os.sep}"
+    out = []
+    for name, module in list(sys.modules.items()):
+        if not isinstance(module, ModuleType):
+            continue
+        place = vars(module).get("__file__")
+        if place is None:
+            # A folder without an __init__.py: only where it looks is known.
+            with contextlib.suppress(Exception):
+                place = next(iter(vars(module).get("__path__") or ()), None)
+        if isinstance(place, str) and place.startswith(below):
+            out.append(name)
+    return out
 
 
 def unload(loaded: Loaded) -> None:
-    """Forget a directory plugin's modules and import path so a reload or an
-    update imports its code afresh. Installed packages stay imported."""
-    for name in loaded.modules:
-        sys.modules.pop(name, None)
-    if loaded.path_entry and loaded.path_entry in sys.path:
-        sys.path.remove(loaded.path_entry)
+    """Forget a directory plugin's modules, those it imported while running
+    too, and its import path so a reload or an update imports its code afresh.
+    Installed packages stay imported."""
+    if loaded.root is not None:
+        for name in _modules_in(loaded.root):
+            sys.modules.pop(name, None)
+        if str(loaded.root) in sys.path:
+            sys.path.remove(str(loaded.root))
     importlib.invalidate_caches()
     loaded.items.clear()
     loaded.check = None

@@ -606,6 +606,15 @@ async def deliveries(conn: AsyncConnection[Any], conv_id: str) -> list[Row]:
     )
 
 
+async def last_delivery(conn: AsyncConnection[Any], conv_id: str) -> Row | None:
+    return await _row(
+        conn,
+        "SELECT * FROM prakta.routing_deliveries WHERE conversation_id = %s"
+        " ORDER BY id DESC LIMIT 1",
+        (conv_id,),
+    )
+
+
 async def last_asked(conn: AsyncConnection[Any], conv_id: str) -> Row | None:
     """The delivery of the last message a person or another Bot wrote there."""
     return await _row(

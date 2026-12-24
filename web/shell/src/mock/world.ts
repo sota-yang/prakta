@@ -553,7 +553,7 @@ export class MockWorld {
   }
 
   private undoSetup(changeId: string): Response {
-    if (!this.undos.get(changeId)?.()) return refuse(409, "conflict", "changed again since");
+    if (!this.undos.get(changeId)?.()) return refuse(409, "conflict", "之后又改过：指令");
     const path = Object.keys(this.answers).find((p) => p.startsWith("/api/setup/") && this.get<Setup>(p).changes.some((c) => c.id === changeId))!;
     const changes = this.get<Setup>(path).changes.map((c) => (c.id === changeId ? { ...c, undone: true } : c));
     this.change<Setup>(path, { changes });
