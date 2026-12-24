@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-24
 owner: initxy
 branch: bot-commands
@@ -163,3 +163,5 @@ line says about itself.
   the stop up, and a Worker that had just ended still woke the Bot. All three
   mended with a test. It also found that no Bot could use a plugin's action: older
   than this branch, mended on its own.
+- 2026-12-24: the last review ended in "mergeable". The owner tried it and agreed
+  to merge, deploy and start with empty data.
