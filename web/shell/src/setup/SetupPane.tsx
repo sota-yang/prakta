@@ -14,7 +14,7 @@ import { ChangeCard } from "./ChangeCard";
 
 const EXAMPLES: Record<SetupKind, string[]> = {
   bot: ["回复更简短，先说结论", "每个工作日 9:00 汇总前一天的进展", "检查指令，补上缺少的部分"],
-  plugin: ["完成配置并启用", "检查连接，修复异常", "说明需要哪些账号和权限"],
+  plugin: ["检查连接，修复异常", "说明所需的账号和权限"],
   skill: ["精简步骤", "补充失败时的处理方法", "写明适用场景"],
 };
 

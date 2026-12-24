@@ -22,3 +22,4 @@
 /* ---------- one at a time ---------- */
 .fc{flex:1;overflow-y:auto}.fbar,.fcol{max-width:720px;margin:0 auto;padding:0 32px}.fbar{display:flex;align-items:center;padding-top:24px}.fcol{display:grid;gap:22px;padding-top:22px;padding-bottom:64px}.fh{display:flex;gap:16px;align-items:center}.fh .av{width:44px;height:44px}.fh small{font-size:15px;color:var(--fg2)}.last{display:grid;gap:14px}
 .bigtick{width:72px;height:72px;margin:0 auto 22px;border-radius:50%;display:grid;place-items:center;background:var(--accbg);color:var(--acc)}.bigtick svg{width:36px;height:36px;stroke-dasharray:24;animation:tickin .6s .15s var(--ease) backwards}
+.need form,.db form{margin-top:10px}.need form+.acts:empty,.db form+.acts:empty{display:none}.need form .row:has(.in){display:block}.need form .row .in{width:100%;max-width:none;margin-top:6px}

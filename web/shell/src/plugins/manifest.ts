@@ -14,6 +14,7 @@ export interface Manifest {
   actions?: Array<{ name: string; title: string; by?: Array<"owner" | "bot">; ask?: boolean }>;
   events?: Array<{ name: string; title: string; description?: string }>;
   views?: Array<{ name: string; title: string; places?: ViewPlace[] }>;
+  setup?: { check?: string; guide?: string };
   brings?: {
     workers?: unknown[];
     channels?: unknown[];
@@ -25,7 +26,7 @@ export interface Manifest {
 
 type ViewPlace = "home" | "page" | "side";
 
-export const PLACES: Record<ViewPlace, string> = { page: "左边栏", home: "「今天」页", side: "对话右边" };
+export const PLACES: Record<ViewPlace, string> = { page: "左侧栏", home: "今天", side: "对话右侧" };
 
 const LISTS = ["settings", "secrets", "actions", "events", "views"] as const;
 const BROUGHT = ["workers", "channels", "models", "skills", "openers"] as const;

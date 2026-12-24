@@ -37,7 +37,7 @@ test("a draft reply goes out the way the owner left it", async () => {
   const r = await renderApp("#/");
   cleanup = r.cleanup;
   const card = await screen.findByRole("article", { name: "待确认：这样回客户甲？" });
-  type(await page().findByRole("textbox", { name: "回复内容，可以直接改" }), "能来，14:30 见。");
+  type(await page().findByRole("textbox", { name: "回复内容" }), "能来，14:30 见。");
   await click(card.querySelector<HTMLElement>(".acts .pri")!);
   await waitFor(() => expect(r.world.writes.map((w) => [w.method, w.path])).toContainEqual(["POST", "/api/asks/ask-work-jia/answer"]));
   expect(r.world.writes[0]).toMatchObject({ method: "PATCH", path: "/api/asks/ask-work-jia", body: { draft: "能来，14:30 见。" } });

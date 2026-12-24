@@ -14,9 +14,9 @@ test("an address with a stray percent sign is still read", () => {
 });
 
 test("an address says whether something is open beside the page", () => {
-  const named = ["#/r/x/files", "#/b/cs/memory/a.md", "#/skills/cs%3Aops", "#/t/a?open=trace", "#/b/cs?open=o:1"];
+  const named = ["#/r/x/files", "#/b/cs/memory/a.md", "#/t/a?open=trace", "#/b/cs?open=o:1"];
   expect(named.filter((hash) => !namesPane(hash))).toEqual([]);
-  expect(["#/r/x", "#/b/cs/memory", "#/skills", "#/t/a", "#/plugins/news", ""].filter((hash) => namesPane(hash))).toEqual([]);
+  expect(["#/r/x", "#/b/cs/memory", "#/skills", "#/skills/cs%3Aops", "#/t/a", "#/plugins/news", ""].filter((hash) => namesPane(hash))).toEqual([]);
 });
 
 test("opening something beside a page is a step of its own, and stays one when it changes", () => {

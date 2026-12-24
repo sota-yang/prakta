@@ -16,6 +16,7 @@ import { WorkshopPage } from "../plugins/WorkshopPage";
 import { ProjectPage } from "../projects/ProjectPage";
 import { ProjectsPage } from "../projects/ProjectsPage";
 import { SettingsPage } from "../settings/SettingsPage";
+import { SkillPage } from "../skills/SkillPage";
 import { SkillsPage } from "../skills/SkillsPage";
 import { StartPage, useNotStarted } from "../start/StartPage";
 import { cx } from "../ui/controls";
@@ -87,7 +88,7 @@ function PageAt({ route }: { route: Route }) {
     case "b":
       return <BotPage key={`${id}/${tab ?? ""}`} botId={id} tab={tab} item={item} />;
     case "skills":
-      return <SkillsPage skillId={route.args[0]} />;
+      return id ? <SkillPage skillId={id} /> : <SkillsPage />;
     case "plugins":
       return id === "new" ? <WorkshopPage /> : id ? <PluginPage pluginId={id} /> : <PluginsPage />;
     case "projects":

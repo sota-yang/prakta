@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useSetAgentPlugin } from "../api/plugins";
-import type { ActionMode, Agent, AgentPlugin } from "../api/types";
+import { cjkSpace, type ActionMode, type Agent, type AgentPlugin } from "../api/types";
 import { useShell } from "../frame/shell";
 import { Icon } from "../icons";
 import { cx, Segmented, Switch } from "../ui/controls";
@@ -8,22 +8,22 @@ import { FieldRow, type Field } from "../ui/fields";
 import { Row } from "../ui/rows";
 
 const MODES: ReadonlyArray<readonly [ActionMode, string]> = [
-  ["allow", "直接做"],
-  ["ask", "先问我"],
-  ["off", "不让用"],
+  ["allow", "自动执行"],
+  ["ask", "需确认"],
+  ["off", "禁用"],
 ];
 
-/** `不能合并；重新跑要先问你` */
+/** `需确认：合并、重新运行；禁用：关闭` */
 function limitsOf(plugin: AgentPlugin): string {
-  const titles = (mode: ActionMode) => plugin.actions.filter((a) => a.mode === mode).map((a) => a.title);
-  const [off, ask] = [titles("off"), titles("ask")];
-  return [off.length ? `不让它：${off.join("、")}` : "", ask.length ? `先问你：${ask.join("、")}` : ""].filter(Boolean).join("；") || "都可以直接用";
+  return MODES.slice(1)
+    .flatMap(([mode, label]) => {
+      const titles = plugin.actions.filter((a) => a.mode === mode).map((a) => a.title);
+      return titles.length ? [`${label}：${titles.join("、")}`] : [];
+    })
+    .join("；");
 }
 
-function aboutOf(plugin: AgentPlugin): string {
-  if (plugin.engine) return "干活时可以派给它";
-  return plugin.actions.length ? limitsOf(plugin) : plugin.desc || "都可以直接用";
-}
+const aboutOf = (plugin: AgentPlugin) => (plugin.engine ? "编码 Agent" : plugin.actions.length ? limitsOf(plugin) || "全部自动执行" : plugin.desc);
 
 /** What one Bot may use of one plugin; the same row on the Bot's page and on the plugin's. */
 export function GrantRow({ bot, plugin, mark, title }: { bot: Agent; plugin: AgentPlugin; mark: ReactNode; title: string }) {
@@ -47,11 +47,11 @@ export function GrantRow({ bot, plugin, mark, title }: { bot: Agent; plugin: Age
           {mark}
           <span className="x">
             <span>{title}</span>
-            <small className="el">{plugin.on ? aboutOf(plugin) : "没让它用"}</small>
+            <small className="el">{plugin.on ? aboutOf(plugin) : "未启用"}</small>
           </span>
           {details ? <Icon name="chev" /> : null}
         </button>
-        <Switch on={plugin.on} label={`${bot.name}能用 ${plugin.name}`} onChange={(on) => change({ on })} />
+        <Switch on={plugin.on} label={cjkSpace(`允许${bot.name}使用${plugin.name}`)} onChange={(on) => change({ on })} />
       </div>
       {details && open ? (
         <div className="nest">

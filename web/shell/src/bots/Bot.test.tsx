@@ -109,13 +109,13 @@ describe("what a Bot may use", () => {
   test("a plugin's actions are allowed one by one, and the plugin's page shows the same", async () => {
     const r = await open("#/b/cs/tools");
     await click(page().findByRole("button", { name: /^GitHub/ }));
-    await click(page().getAllByRole("button", { name: "不让用" })[0]!);
-    expect(await page().findByText("不让它：合并 PR")).toBeInTheDocument();
+    await click(page().getAllByRole("button", { name: "禁用" })[0]!);
+    expect(await page().findByText(/禁用：合并 PR/)).toBeInTheDocument();
     expect(r.world.writes).toEqual([{ method: "PATCH", path: "/api/agents/cs/plugins/github_prs", body: { actions: { merge: "off" } } }]);
     await visit("#/plugins/github_prs");
-    expect(await page().findByRole("button", { name: /^relaydesk 客服不让它：合并 PR/ })).toBeInTheDocument();
-    await click(page().getByRole("switch", { name: "relaydesk 客服能用 GitHub" }));
-    expect(await page().findByText("没让它用")).toBeInTheDocument();
+    expect(await page().findByRole("button", { name: /^relaydesk 客服.*禁用：合并 PR/ })).toBeInTheDocument();
+    await click(page().getByRole("switch", { name: "允许 relaydesk 客服使用 GitHub" }));
+    expect(await page().findByText("未启用")).toBeInTheDocument();
   });
 });
 

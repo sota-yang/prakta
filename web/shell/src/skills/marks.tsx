@@ -7,13 +7,13 @@ import { cjkSpace } from "../api/types";
 export function authorOf(skill: Skill, bots: readonly Agent[] = [], plugins: readonly Plugin[] = []): string {
   switch (skill.author) {
     case "owner":
-      return "你写的";
+      return "个人创建";
     case "prakta":
-      return "Prakta 自带";
+      return "Prakta 内置";
     case "bot":
-      return cjkSpace(`${bots.find((b) => b.id === skill.owner_agent_id)?.name ?? "Bot"}自己写的`);
+      return cjkSpace(`${bots.find((b) => b.id === skill.owner_agent_id)?.name ?? "Bot"}创建`);
     case "plugin":
-      return cjkSpace(`${plugins.find((p) => p.id === skill.plugin_id)?.name ?? skill.plugin_id}插件带的`);
+      return cjkSpace(`${plugins.find((p) => p.id === skill.plugin_id)?.name ?? skill.plugin_id}插件提供`);
   }
 }
 

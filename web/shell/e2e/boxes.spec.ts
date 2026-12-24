@@ -67,10 +67,10 @@ test("pressing Escape again and again does not hide a box that is sending", asyn
       return Response.json({ error: { code: "x", message: "名字用过了" } }, { status: 422 });
     };
   });
-  await main(page).getByRole("button", { name: "写一个" }).click();
-  await box(page).getByRole("textbox", { name: "名字" }).fill("对账");
-  await box(page).getByRole("textbox", { name: "什么时候用" }).fill("月底");
-  await box(page).getByRole("button", { name: "写好了" }).click();
+  await main(page).getByRole("button", { name: "创建技能" }).click();
+  await box(page).getByRole("textbox", { name: "名称" }).fill("对账");
+  await box(page).getByRole("textbox", { name: "适用场景" }).fill("月底");
+  await box(page).getByRole("button", { name: "创建" }).click();
   await expect(box(page).getByRole("button", { name: "取消" })).toBeDisabled();
   for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
   await expect(box(page)).toBeVisible();
@@ -102,7 +102,7 @@ for (const width of [1100, 390]) {
 
 test("an address that names what is beside a page shows it, also where the column was closed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/skills/cs%3Arelaydesk-ops");
+  await page.goto("/#/b/cs/soul/user");
   await expect(beside(page).getByRole("heading").first()).toBeInViewport();
   await beside(page).getByRole("button", { name: "关上右栏" }).click();
   await expect(beside(page).getByRole("heading")).toHaveCount(0);

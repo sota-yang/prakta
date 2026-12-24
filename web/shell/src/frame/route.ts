@@ -81,7 +81,7 @@ export function setParam(name: string, value: string | null) {
 }
 
 /** How many parts of an address name the page itself; the next one is open beside it. */
-const PAGE_PARTS: Record<string, number> = { skills: 0, r: 1, b: 2 };
+const PAGE_PARTS: Record<string, number> = { r: 1, b: 2 };
 
 /** Whether an address itself names what is open beside the page. */
 export function namesPane(hash = window.location.hash): boolean {

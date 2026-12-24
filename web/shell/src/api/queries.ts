@@ -724,7 +724,10 @@ export function useSavePluginSettings(pluginId: string) {
   return useMutation({
     mutationFn: async (body: Record<string, unknown>) =>
       must(await api.PUT("/api/plugins/{pluginId}/settings", { params: { path: { pluginId } }, body })),
-    onSuccess: (d) => qc.setQueryData(qk.pluginSettings(pluginId), d),
+    onSuccess: (d) => {
+      qc.setQueryData(qk.pluginSettings(pluginId), d);
+      pluginsChanged(qc);
+    },
   });
 }
 

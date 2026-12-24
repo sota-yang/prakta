@@ -1,12 +1,11 @@
 import { useCallback, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { api, must } from "../api/client";
-import { qk } from "../api/liveCache";
-import { useInstallMarketEntry, useSetPluginEnabled } from "../api/queries";
-import type { MarketEntry, Plugin, PluginSettings } from "../api/types";
+import { useConnectPlugin, useReloadPlugin } from "../api/plugins";
+import { useInstallMarketEntry } from "../api/queries";
+import { cjkSpace, type MarketEntry, type Plugin, type PluginSettings } from "../api/types";
 import { useShell } from "../frame/shell";
+import { useStartSetup } from "../setup/useStartSetup";
 import type { Field } from "../ui/fields";
-import { isForeign, problemOf, stateOf } from "./state";
+import { isForeign, stateOf } from "./state";
 
 /** What a plugin cannot work without and does not have yet. */
 export function missingSettings(settings: PluginSettings): Field[] {
@@ -24,10 +23,7 @@ export function missingSettings(settings: PluginSettings): Field[] {
 export function TrustNote({ source, gives, note }: { source?: string | null; gives?: MarketEntry["gives"]; note?: string | null }) {
   return (
     <div className="trust">
-      <p>
-        {source ? `它来自 ${source}，不是 Prakta 自带的。` : "它不是 Prakta 自带的。"}
-        它的代码在 Prakta 里直接运行，能读写你的文件、用你存的密钥、上网。只连接你信得过的。
-      </p>
+      <p>{source ? `来源：${source}。` : ""}该插件的代码直接在 Prakta 中运行，可以读写文件、使用已保存的密钥、访问网络。请确认来源可信。</p>
       {note ? <p>{note}</p> : null}
       {gives?.length ? (
         <ul>
@@ -44,76 +40,60 @@ export function TrustNote({ source, gives, note }: { source?: string | null; giv
 }
 
 /**
- * Turns a plugin on, or installs one from the market: says what foreign code
- * can do, asks only for what is missing, and tells how it ended.
+ * Turns a plugin on, or installs one from a source, after saying what foreign
+ * code can do. Where it does not work yet, the main Bot takes over beside it.
  */
 export function useConnect() {
   const shell = useShell();
-  const qc = useQueryClient();
-  const enable = useSetPluginEnabled().mutateAsync;
+  const check = useConnectPlugin().mutateAsync;
+  const reload = useReloadPlugin().mutateAsync;
   const install = useInstallMarketEntry().mutateAsync;
+  const setUp = useStartSetup();
   const [busy, setBusy] = useState(false);
 
-  /** Asks for the missing settings and saves them. False when the owner put it off. */
-  const fill = useCallback(
-    async (plugin: Pick<Plugin, "id" | "name">): Promise<boolean> => {
-      const at = { params: { path: { pluginId: plugin.id } } };
-      const wanted = missingSettings(must(await api.GET("/api/plugins/{pluginId}/settings", at)));
-      if (!wanted.length) return true;
-      const filled = await shell.ask({
-        title: `连接 ${plugin.name}`,
-        note: "填好这些就能用。",
-        fields: wanted,
-        confirm: "连接",
-        failed: "没存上，请重试",
-        submit: async (body) => must(await api.PUT("/api/plugins/{pluginId}/settings", { ...at, body })),
-      });
-      if (!filled) return false;
-      void qc.invalidateQueries({ queryKey: qk.pluginSettings(plugin.id) });
-      return true;
-    },
-    [qc, shell],
-  );
-
   const run = useCallback(
-    async (work: () => Promise<Plugin | null>) => {
+    async (work: () => Promise<string>) => {
       setBusy(true);
       try {
-        const now = await work();
-        if (now) shell.toast(stateOf(now) === "on" ? `已连接 ${now.name}` : `${now.name}：${problemOf(now)}`);
-        return now;
+        const id = await work();
+        const { ok, plugin, account } = await check(id);
+        if (ok) shell.toast(cjkSpace(account ? `已启用 ${plugin.name}，账号 ${account}` : `已启用 ${plugin.name}`));
+        else void setUp({ kind: "plugin", id });
       } catch (error) {
-        shell.failed(error, "没能连接，请重试");
-        return null;
+        shell.failed(error, "连接失败，请重试");
       } finally {
         setBusy(false);
       }
     },
-    [shell],
+    [check, setUp, shell],
   );
 
   const connect = useCallback(
     async (plugin: Plugin) => {
       if (isForeign(plugin) && !plugin.enabled) {
-        const agreed = await shell.ask({ title: `连接 ${plugin.name}？`, note: <TrustNote source={plugin.source === "market" ? "市场" : null} />, confirm: "连接" });
-        if (!agreed) return null;
+        const note = <TrustNote source={plugin.source === "market" ? "插件源" : null} />;
+        if (!(await shell.ask({ title: `启用 ${plugin.name}？`, note, confirm: "启用" }))) return;
       }
-      return run(async () => ((await fill(plugin)) ? await enable({ pluginId: plugin.id, enabled: true }) : null));
+      await run(async () => {
+        // One that failed to start is read again first: its files or its settings may have changed.
+        if (stateOf(plugin) === "problem") await reload(plugin.id);
+        return plugin.id;
+      });
     },
-    [enable, fill, run, shell],
+    [reload, run, shell],
   );
 
   const add = useCallback(
-    async (entry: MarketEntry) => {
-      const agreed = await shell.ask({ title: `连接 ${entry.name}？`, note: <TrustNote source={entry.source} gives={entry.gives} />, confirm: "连接" });
-      if (!agreed) return null;
-      return run(async () => {
+    async (entry: MarketEntry, installed: (pluginId: string) => void) => {
+      const note = <TrustNote source={entry.source} gives={entry.gives} />;
+      if (!(await shell.ask({ title: `安装 ${entry.name}？`, note, confirm: "安装" }))) return;
+      await run(async () => {
         const { plugin } = await install(entry.id);
-        await fill(plugin);
-        return must(await api.GET("/api/plugins/{pluginId}", { params: { path: { pluginId: plugin.id } } }));
+        installed(plugin.id);
+        return plugin.id;
       });
     },
-    [fill, install, run, shell],
+    [install, run, shell],
   );
 
   return { busy, connect, add };

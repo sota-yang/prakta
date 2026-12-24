@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useAddMarketSource, useMarketEntries, useMarketSources, usePlugins } from "../api/queries";
-import type { Agent, Plugin } from "../api/types";
+import type { Agent } from "../api/types";
 import { Page } from "../frame/Page";
 import { go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
@@ -8,31 +8,33 @@ import { Icon } from "../icons";
 import { Button } from "../ui/controls";
 import { BotMark, PluginMark } from "../ui/marks";
 import type { MenuAnchor } from "../ui/Menu";
-import { Hero, Section } from "../ui/rows";
+import { Card, Hero, Section } from "../ui/rows";
 import { PluginTabs } from "./PluginTabs";
 import { isOwn, problemOf, stateOf } from "./state";
 import { useGrants } from "./useGrants";
 
-/** What is connected, and what can be. */
+/** What is in use, what can be, and what Prakta comes with. */
 export function PluginsPage() {
   const plugins = usePlugins().data?.items ?? [];
   const market = useMarketEntries().data?.items.filter((e) => !e.installed) ?? [];
   const grants = useGrants();
-  const sources = useMarketMenu();
-  const of = (state: ReturnType<typeof stateOf>) => plugins.filter((p) => stateOf(p) === state);
-  const [broken, live] = [of("problem"), of("on")];
-  const off = [...of("off")].sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
+  const sources = useSourcesMenu();
+  const broken = plugins.filter((p) => stateOf(p) === "problem");
+  const added = plugins.filter((p) => !p.included);
+  const live = added.filter((p) => stateOf(p) === "on");
+  const off = added.filter((p) => stateOf(p) === "off").sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
+  const included = plugins.filter((p) => p.included && stateOf(p) !== "problem");
   return (
     <Page>
       <div className="page">
         <PluginTabs on="plugins" />
         <Hero title="插件">
           <Button size="md" icon="plus" onClick={() => go("plugins/new")}>
-            做一个插件
+            创建插件
           </Button>
         </Hero>
         {broken.length ? (
-          <Section title="要处理">
+          <Section title="异常">
             <div className="pls">
               {broken.map((p) => (
                 <Tile key={p.id} id={p.id} icon={p.icon} name={p.name} about={problemOf(p)} bad />
@@ -41,10 +43,10 @@ export function PluginsPage() {
           </Section>
         ) : null}
         {live.length ? (
-          <Section title="已连接" about="右边是能用它的 Bot">
+          <Section title="已启用">
             <div className="pls">
               {live.map((p) => (
-                <Tile key={p.id} id={p.id} icon={p.icon} name={p.name} about={p.update ? `有新版本 ${p.update.version}` : p.desc}>
+                <Tile key={p.id} id={p.id} icon={p.icon} name={p.name} about={p.update ? `新版本 ${p.update.version}` : p.desc}>
                   <Faces bots={grants(p.id).flatMap((g) => (g.plugin.on ? [g.bot] : []))} />
                 </Tile>
               ))}
@@ -52,28 +54,44 @@ export function PluginsPage() {
           </Section>
         ) : null}
         <Section
-          title="可以添加"
+          title="可添加"
           right={
             <Button kind="quiet" aria-haspopup="menu" onClick={(e) => sources(e.currentTarget)}>
-              从哪里找
+              插件源
             </Button>
           }
         >
           <div className="pls">
             {off.map((p) => (
-              <Tile key={p.id} id={p.id} icon={p.icon} name={p.name} about={aboutOff(p)} />
+              <Tile key={p.id} id={p.id} icon={p.icon} name={p.name} about={p.desc}>
+                {isOwn(p) ? <span className="mut">本地创建</span> : null}
+              </Tile>
             ))}
             {market.map((e) => (
               <Tile key={e.id} id={e.id} icon={e.icon} name={e.name} about={e.desc} />
             ))}
           </div>
         </Section>
+        {included.length ? (
+          <Section title="内置">
+            <Card>
+              {included.map((p) => (
+                <button key={p.id} type="button" className="line tr" onClick={() => go(path("plugins", p.id))}>
+                  <PluginMark icon={p.icon} id={p.id} size="l" />
+                  <span className="x">
+                    <span className="el">{p.name}</span>
+                    <small className="el">{p.desc}</small>
+                  </span>
+                  <span className="mut">{stateOf(p) === "on" ? "" : p.enabled ? "未配置" : "已停用"}</span>
+                </button>
+              ))}
+            </Card>
+          </Section>
+        ) : null}
       </div>
     </Page>
   );
 }
-
-const aboutOff = (p: Plugin) => (isOwn(p) ? `刚写好，看过再连接。${p.desc ?? ""}` : p.desc);
 
 function Tile({ id, icon, name, about, bad, children }: { id: string; icon?: string; name: string; about?: string; bad?: boolean; children?: ReactNode }) {
   return (
@@ -104,31 +122,25 @@ function Faces({ bots }: { bots: Agent[] }) {
 }
 
 /** The repositories the list of plugins to add is read from. */
-function useMarketMenu() {
+function useSourcesMenu() {
   const shell = useShell();
   const sources = useMarketSources().data?.items ?? [];
   const add = useAddMarketSource().mutateAsync;
-  const addOne = async () => {
-    await shell.ask({
-      title: "加一个来源",
-      note: "放着插件的 git 仓库。",
-      fields: [{ key: "repo", title: "仓库", type: "string", required: true, placeholder: "owner/repo 或 git 地址" }],
-      confirm: "加上",
-      failed: "没能加上，检查地址后重试",
+  const addOne = () =>
+    void shell.ask({
+      title: "添加插件源",
+      fields: [{ key: "repo", title: "Git 仓库", type: "string", required: true, placeholder: "owner/repo 或 Git 地址" }],
+      confirm: "添加",
+      failed: "添加失败，请检查地址后重试",
       submit: async ({ repo }) => {
         await add(String(repo).trim());
-        shell.toast("加上了，正在读里面有什么");
+        shell.toast("已添加插件源");
       },
     });
-  };
   return (at: MenuAnchor) =>
-    shell.menu(
-      at,
-      [
-        ...sources.map((s) => ({ label: s.repo || s.url || s.id, detail: s.entries_count ? `${s.entries_count} 个插件` : undefined, run: () => {} })),
-        ...(sources.length ? (["-"] as const) : []),
-        { label: "加一个来源", icon: <Icon name="plus" />, run: () => void addOne() },
-      ],
-      { heading: sources.length ? "从这些仓库里找" : "还没有别的来源" },
-    );
+    shell.menu(at, [
+      ...sources.map((s) => ({ label: s.repo || s.url || s.id, detail: s.entries_count ? `${s.entries_count} 个插件` : undefined, run: () => {} })),
+      ...(sources.length ? (["-"] as const) : []),
+      { label: "添加插件源", icon: <Icon name="plus" />, run: addOne },
+    ]);
 }

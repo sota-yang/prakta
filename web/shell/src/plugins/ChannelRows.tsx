@@ -1,4 +1,5 @@
 import { useAgents, useBindings, useUnboundChats, useUpdateBinding } from "../api/queries";
+import { cjkSpace } from "../api/types";
 import { useShell } from "../frame/shell";
 import { go } from "../frame/route";
 import { botPath } from "../bots/BotFrame";
@@ -14,19 +15,19 @@ export function ChannelRows({ channel }: { channel: string }) {
   const waiting = useUnboundChats().data?.items.filter((c) => c.channel === channel).length ?? 0;
   const update = useUpdateBinding().mutateAsync;
   return (
-    <Section title="哪个聊天由谁回" about={waiting ? `还有 ${waiting} 个聊天没有 Bot，在 Bot 的「群和私聊」里添加` : undefined}>
-      <Card empty={rows ? "还没有聊天。在群里 @ 它一下，或私聊它一句，再到某个 Bot 的「群和私聊」里添加。" : ""}>
+    <Section title="渠道" about={waiting ? `${waiting} 个会话未分配 Bot` : undefined}>
+      <Card empty={rows ? "暂无会话。在群里 @ 机器人或向它发送私聊后，到 Bot 的「渠道」页添加。" : ""}>
         {(rows ?? []).map((b) => {
           const bot = bots.find((x) => x.id === b.agent_id);
           const own = b.match_type === "owner_dm";
           return (
             <Row
               key={b.id}
-              title={own ? "你的私聊" : b.match || b.chat_title || b.chat_id}
-              about={b.match_type === "group" && b.wake_mode === "mention" ? "@ 了才回" : "每条都回"}
+              title={own ? "本人私聊" : b.match || b.chat_title || b.chat_id}
+              about={b.match_type === "group" && b.wake_mode === "mention" ? "仅回复 @ 消息" : "回复所有消息"}
             >
               <Pick
-                label={`${own ? "你的私聊" : b.match}由谁回`}
+                label={cjkSpace(`${own ? "本人私聊" : b.match || b.chat_title}的 Bot`)}
                 onOpen={(at) =>
                   shell.menu(at, [
                     ...bots.map((x) => ({
@@ -36,12 +37,12 @@ export function ChannelRows({ channel }: { channel: string }) {
                       run: () => void update({ bindingId: b.id, body: { agent_id: x.id } }).catch((e: unknown) => shell.failed(e)),
                     })),
                     "-",
-                    { label: "看它在哪些聊天里", run: () => go(botPath(b.agent_id, "talk")) },
+                    { label: "查看渠道", run: () => go(botPath(b.agent_id, "talk")) },
                   ])
                 }
               >
                 <BotMark bot={bot} />
-                <span className="el">{bot?.name ?? "选一个"}</span>
+                <span className="el">{bot?.name ?? "未分配"}</span>
               </Pick>
             </Row>
           );

@@ -51,11 +51,11 @@ test("a plugin is connected only when all it needs is filled in", () => {
   expect(stateOf(plugin({ enabled: false, error: true }))).toBe("off");
   expect(stateOf(plugin({ needs_configuration: true, error: true }))).toBe("off");
   expect(stateOf(plugin({ error: true }))).toBe("problem");
-  expect(problemOf(plugin({ error: true, sub: "Traceback" }))).toBe("没能启动");
+  expect(problemOf(plugin({ error: true, sub: "Traceback" }))).toBe("启动失败");
   expect(problemOf(plugin({ error: true, sub: "令牌过期了" }))).toBe("令牌过期了");
 });
 
 test("a view without content says why in one sentence", () => {
-  expect(noContent("要先登录。\nTraceback …")).toBe("没取到内容：要先登录。");
-  expect(noContent(null)).toBe("没取到内容。");
+  expect(noContent("要先登录。\nTraceback …")).toBe("加载失败：要先登录");
+  expect(noContent(null)).toBe("加载失败");
 });

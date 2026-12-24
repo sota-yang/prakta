@@ -3,6 +3,7 @@ import type { Ask } from "../api/types";
 import { go, path } from "../frame/route";
 import { Markdown } from "../ui/Markdown";
 import { Button } from "../ui/controls";
+import { AskFields } from "./AskFields";
 import type { Answer } from "./useAnswer";
 
 /** What a question says after its first line. */
@@ -52,8 +53,9 @@ export function AskBody({
         </dl>
       ) : null}
       {ask.draft != null ? (
-        <textarea className="in reply" rows={3} aria-label="回复内容，可以直接改" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <textarea className="in reply" rows={3} aria-label="回复内容" value={draft} onChange={(e) => setDraft(e.target.value)} />
       ) : null}
+      {ask.fields ? <AskFields asked={ask.fields} busy={busy} onSaved={() => send({ text: "已填写" })} /> : null}
       {say === "field" && ask.allow_text ? (
         <form
           onSubmit={(e) => {
@@ -64,8 +66,8 @@ export function AskBody({
           <input
             className="in full"
             value={own}
-            placeholder="或者直接说你的想法，回车"
-            aria-label="直接说你的想法"
+            placeholder="输入回复"
+            aria-label="输入回复"
             autoComplete="off"
             onChange={(e) => setOwn(e.target.value)}
           />

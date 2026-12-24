@@ -19,7 +19,7 @@ export function BotPage({ botId, tab = "chat", item }: { botId: string; tab?: st
     case "memory":
       return <BotMemory bot={bot} file={item} />;
     case "tools":
-      return <BotTools bot={bot} skillId={item} />;
+      return <BotTools bot={bot} />;
     case "talk":
       return <BotTalk bot={bot} sessionId={item} />;
     case "auto":

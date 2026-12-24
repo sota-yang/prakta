@@ -15,13 +15,13 @@ const START: Manifest & Record<string, unknown> = {
   name: "uptime",
   title: "服务监控",
   icon: "bars",
-  description: "看服务是否正常，挂了叫 Bot 去查",
+  description: "检查服务状态，异常时由 Bot 排查",
   settings: [
-    { key: "urls", title: "盯哪些地址", type: "list", required: true },
-    { key: "project", title: "代码在哪个项目", type: "project" },
+    { key: "urls", title: "监控地址", type: "list", required: true },
+    { key: "project", title: "关联项目", type: "project" },
   ],
   actions: [{ name: "restart", title: "重启服务", ask: true }],
-  events: [{ name: "down", title: "服务挂了" }],
+  events: [{ name: "down", title: "服务异常" }],
   views: [{ name: "status", title: "服务状态", places: ["home", "page"] }],
 };
 const START_TEXT = JSON.stringify(START, null, 2);
@@ -46,15 +46,15 @@ export function WorkshopPage() {
     <Page scroll={false}>
       <div className="shop">
         <div className="left">
-          <Hero title="做一个插件" />
+          <Hero title="创建插件" />
           <Composer
             draft="plugin"
-            label="说说要接什么，Bot 替你写"
+            label="描述要接入的服务或功能"
             autoFocus
             onSend={async (said) => {
-              if (problem) throw new Error(`清单还没写对：${problem}。改好再发，或者清空它`);
-              const sketch = text !== START_TEXT && text.trim() ? `\n\n照这份清单做：\n\n\`\`\`json\n${text.trim()}\n\`\`\`` : "";
-              const task = await openTask({ prompt: `做一个插件：${said}${sketch}` });
+              if (problem) throw new Error(`插件清单有误：${problem}`);
+              const sketch = text !== START_TEXT && text.trim() ? `\n\n按以下插件清单实现：\n\n\`\`\`json\n${text.trim()}\n\`\`\`` : "";
+              const task = await openTask({ prompt: `创建插件：${said}${sketch}` });
               go(path("t", task.id));
             }}
           />
@@ -68,7 +68,7 @@ export function WorkshopPage() {
               ))}
             </div>
           ) : null}
-          <Section title="清单" about="想自己定就改，改过的会一起交给 Bot；不改就由它来写" />
+          <Section title="插件清单" about="可选，修改后随需求一起提交" />
           <textarea className="code" spellCheck={false} aria-label="插件清单" value={text} onChange={(e) => edit(e.target.value)} />
           <p className="bad" role="status">
             {problem}
@@ -76,7 +76,7 @@ export function WorkshopPage() {
         </div>
         <div className="right">
           <div className="rh">
-            <span className="hint">做好以后它的页面是这样</span>
+            <span className="hint">页面预览</span>
           </div>
           <div className="rb">
             <div className="page prev">
@@ -87,7 +87,7 @@ export function WorkshopPage() {
                   <span className="hint">{drawn.description}</span>
                 </div>
               </div>
-              <ErrorBoundary of={drawn} instead={<p className="none">这份清单画不出来</p>}>
+              <ErrorBoundary of={drawn} instead={<p className="none">无法预览</p>}>
                 <PluginBody manifest={drawn} />
               </ErrorBoundary>
             </div>

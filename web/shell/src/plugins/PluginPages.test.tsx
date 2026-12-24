@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import type { AgentPlugin, Plugin, PluginDetail, PluginSettings, Shape } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
-import { choose, click, dialog, left, page, retype, send, type, visit } from "../test/user";
+import { beside, choose, click, dialog, left, page, send, type, visit } from "../test/user";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
@@ -22,7 +22,7 @@ const MANIFEST = {
     { key: "city", title: "城市", type: "string", required: true },
     { key: "unit", title: "单位", type: "choice", options: [{ value: "c", label: "摄氏" }, { value: "f", label: "华氏" }], advanced: true },
   ],
-  secrets: [{ key: "api_key", title: "API key", required: true }],
+  secrets: [{ key: "api_key", title: "API Key", required: true }],
   actions: [{ name: "warn", title: "发预警", ask: true }],
   events: [{ name: "storm", title: "要下暴雨" }],
   views: [{ name: "today", title: "今天天气", places: ["home", "page"] }],
@@ -51,28 +51,35 @@ const withWeather = (over: Partial<Plugin> = {}) => (world: MockWorld) => {
 describe("a plugin's page is drawn from its manifest", () => {
   test("one the shell never heard of is connected, set up, granted, shown and given to a Bot", async () => {
     const r = await open("#/plugins/weather", withWeather({ enabled: false }));
+    // It cannot work yet: the main Bot takes over and asks for what is missing.
     await click(page().findByRole("button", { name: "连接" }));
-    const box = await dialog();
-    type(box.getByLabelText(/^城市/), "北京");
-    await click(box.getByRole("button", { name: "连接" }));
-    // What is still missing is asked for before anything is saved.
-    expect(await box.findByText("这一项要填")).toBeInTheDocument();
-    type(box.getByLabelText(/^API key/), "k-1");
-    await click(box.getByRole("button", { name: "连接" }));
-    expect(await screen.findByText("已连接 天气")).toBeInTheDocument();
-    expect(r.world.writes[0]).toMatchObject({ path: "/api/plugins/weather/settings", body: { city: "北京", api_key: "k-1" } });
+    expect(await beside().findByText("配置「天气」")).toBeInTheDocument();
+    const asked = within(await beside().findByRole("article", { name: "待确认：填写「天气」的设置" }));
+    type(await asked.findByRole("textbox", { name: "城市" }), "北京");
+    await click(asked.getByRole("button", { name: "保存" }));
+    expect(await asked.findByText("必填")).toBeInTheDocument();
+    type(asked.getByLabelText("API Key"), "k-1");
+    await click(asked.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(r.world.writes).toHaveLength(4));
+    // The values go to the plugin and nowhere else.
+    expect(r.world.writes).toEqual([
+      { method: "POST", path: "/api/plugins/weather/connect", body: {} },
+      { method: "POST", path: "/api/setup/plugin/weather/messages", body: {} },
+      { method: "PUT", path: "/api/plugins/weather/settings", body: { city: "北京", api_key: "k-1" } },
+      { method: "POST", path: expect.stringMatching(/^\/api\/asks\/.+\/answer$/), body: { text: "已填写" } },
+    ]);
+    expect(await beside().findByText("已启用")).toBeInTheDocument();
+    expect(screen.queryByText(/k-1/)).not.toBeInTheDocument();
 
-    expect(await page().findByRole("heading", { name: "设置" })).toBeInTheDocument();
-    retype(await page().findByRole("textbox", { name: /^城市/ }), "上海");
-    await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PUT", path: "/api/plugins/weather/settings", body: { city: "上海" } }));
+    expect(await page().findByRole("textbox", { name: "城市" })).toHaveValue("北京");
     expect(page().queryByText("单位")).not.toBeInTheDocument();
-    await click(page().getByRole("button", { name: "不常改的，还有 1 项" }));
+    await click(page().getByRole("button", { name: "高级设置" }));
     expect(page().getByText("单位")).toBeInTheDocument();
 
-    expect(page().getByRole("switch", { name: "relaydesk 客服能用 天气" })).toBeInTheDocument();
-    expect(page().getByText("能打开天气图")).toBeInTheDocument();
+    expect(await page().findByRole("switch", { name: "允许 relaydesk 客服使用天气" })).toBeInTheDocument();
+    expect(page().getByText("打开天气图")).toBeInTheDocument();
     expect(left().getByRole("button", { name: "今天天气" })).toBeInTheDocument();
-    await click(page().getByRole("switch", { name: "今天天气显示在左边栏" }));
+    await click(page().getByRole("switch", { name: "今天天气显示在左侧栏" }));
     await waitFor(() => expect(left().queryByRole("button", { name: "今天天气" })).not.toBeInTheDocument());
 
     let rule: unknown;
@@ -82,10 +89,10 @@ describe("a plugin's page is drawn from its manifest", () => {
         return HttpResponse.json(r.world.get<{ items: unknown[] }>("/api/schedules").items[0] as never, { status: 201 });
       }),
     );
-    await click(page().getByRole("button", { name: "交给 Bot" }));
-    const asked = await dialog();
-    type(asked.getByLabelText(/^做什么/), "提醒我带伞");
-    await click(asked.getByRole("button", { name: "保存" }));
+    await click(page().getByRole("button", { name: "添加自动化" }));
+    const box = await dialog();
+    type(box.getByLabelText(/^做什么/), "提醒我带伞");
+    await click(box.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(rule).toEqual({ title: "提醒我带伞", message: "提醒我带伞", agent_id: "main", event: "weather.storm", enabled: true }));
 
     await visit("#/");
@@ -94,9 +101,9 @@ describe("a plugin's page is drawn from its manifest", () => {
 
   test("one that broke says so in the owner's language and is tried again", async () => {
     await open("#/plugins/weather", withWeather({ error: true, sub: "Traceback (most recent call last)" } as Partial<Plugin>));
-    expect(await page().findByText("没能启动")).toBeInTheDocument();
+    expect(await page().findByText("启动失败")).toBeInTheDocument();
     expect(page().queryByText(/Traceback/)).not.toBeInTheDocument();
-    expect(page().getByRole("button", { name: "再试一次" })).toBeInTheDocument();
+    expect(page().getByRole("button", { name: "重试" })).toBeInTheDocument();
   });
 
   test("one that hands over nonsense breaks its own card and nothing else", async () => {
@@ -115,17 +122,24 @@ describe("a plugin's page is drawn from its manifest", () => {
       withWeather()(world);
       world.change<PluginSettings>("/api/plugins/weather/settings", { values: { city: "北京" }, secrets_configured: ["api_key"] });
     });
-    const key = await page().findByLabelText(/^API key/);
+    const key = await page().findByLabelText(/^API Key/);
     expect(key).toHaveAttribute("type", "password");
     expect(key).toHaveValue("");
     expect(r.world.writes).toEqual([]);
   });
 
-  test("one from the market is trusted first; saying no installs nothing", async () => {
-    const r = await open("#/plugins/prakta-plugins%3Am-slack");
+  test("one that works is turned on without a word to anyone", async () => {
+    const r = await open("#/plugins/feishu_own");
     await click(page().findByRole("button", { name: "连接" }));
+    expect(await screen.findByText("已启用 飞书本人号")).toBeInTheDocument();
+    expect(r.world.writes).toEqual([{ method: "POST", path: "/api/plugins/feishu_own/connect", body: {} }]);
+  });
+
+  test("one from a source is trusted first; saying no installs nothing", async () => {
+    const r = await open("#/plugins/prakta-plugins%3Am-slack");
+    await click(page().findByRole("button", { name: "安装" }));
     const box = await dialog();
-    expect(box.getByText(/它的代码在 Prakta 里直接运行/)).toBeInTheDocument();
+    expect(box.getByText(/直接在 Prakta 中运行/)).toBeInTheDocument();
     await click(box.getByRole("button", { name: "取消" }));
     expect(r.world.writes).toEqual([]);
   });
@@ -142,15 +156,15 @@ describe("the workshop", () => {
     // The last sound one stays drawn.
     expect(page().getByRole("heading", { name: "股价" })).toBeInTheDocument();
     // It is not left out unsaid.
-    const say = page().getByRole("textbox", { name: "说说要接什么，Bot 替你写" });
+    const say = page().getByRole("textbox", { name: "描述要接入的服务或功能" });
     await send(say, "看股价");
-    expect(await screen.findByText(/^清单还没写对/)).toBeInTheDocument();
+    expect(await screen.findByText(/^插件清单有误/)).toBeInTheDocument();
     expect(say).toHaveValue("看股价");
     expect(r.world.writes).toEqual([]);
     type(box, '{ "name": "stocks" }');
-    await send(page().getByRole("textbox", { name: "说说要接什么，Bot 替你写" }), "看股价");
+    await send(page().getByRole("textbox", { name: "描述要接入的服务或功能" }), "看股价");
     await waitFor(() => expect(r.world.writes[0]).toMatchObject({ path: "/api/tasks" }));
-    expect((r.world.writes[0]!.body as { prompt: string }).prompt).toMatch(/^做一个插件：看股价\n\n照这份清单做：\n\n```json\n{ "name": "stocks" }\n```$/);
+    expect((r.world.writes[0]!.body as { prompt: string }).prompt).toMatch(/^创建插件：看股价\n\n按以下插件清单实现：\n\n```json\n{ "name": "stocks" }\n```$/);
   });
 });
 

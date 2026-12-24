@@ -131,3 +131,13 @@ export function useReloadPlugin() {
     onSuccess: () => pluginsChanged(qc),
   });
 }
+
+/** Turns a plugin on when it works as it is set up now; says what is in the way otherwise. */
+export function useConnectPlugin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (pluginId: string) =>
+      must(await api.POST("/api/plugins/{pluginId}/connect", { params: { path: { pluginId } } })),
+    onSuccess: () => pluginsChanged(qc),
+  });
+}

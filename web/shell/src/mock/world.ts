@@ -14,12 +14,15 @@ import type {
   OutputDetail,
   Overview,
   Plugin,
+  PluginCheck,
+  PluginDetail,
   PluginSettings,
   Session,
   SessionEntry,
   Setup,
   SetupChange,
   SetupKind,
+  Skill,
   Task,
   TaskCreate,
   Tree,
@@ -59,8 +62,16 @@ function load(): Recording {
   return moved;
 }
 
+const INCLUDED = ["model_relay", "noeta_worker", "memory_tidy", "slides"];
+
 /** What the server answers by now and the recording lacks. */
 function fillIn(answers: Recording["answers"]) {
+  const plugins = answers["/api/plugins"] as Items<Plugin>;
+  for (const p of plugins.items) {
+    p.included = INCLUDED.includes(p.id);
+    const detail = answers[`/api/plugins/${p.id}`] as PluginDetail | undefined;
+    if (detail) detail.included = p.included;
+  }
   const tasks = answers["/api/tasks"] as Items<Task>;
   const started = <T extends Partial<Task>>(t: T): T => ({ started_at: t.created_at, ...t });
   tasks.items = tasks.items.map(started).sort((a, b) => b.started_at.localeCompare(a.started_at));
@@ -214,6 +225,7 @@ export class MockWorld {
       return path === "/api/auth/session" ? json({ authenticated: false, owner: null }, 401) : refuse(401, "unauthorized", "log in first");
     }
     if (path === "/api/tasks") return json({ items: this.tasks(query), next_cursor: null });
+    if (path === "/api/plugins/found") return json({ items: this.found() });
     if (path.startsWith("/api/setup/")) return json(this.answers[path] ?? { session_id: null, changes: [] });
     if (path === "/api/search") {
       const q = query.get("q") ?? "";
@@ -288,6 +300,10 @@ export class MockWorld {
       case "POST plugins/enable":
       case "POST plugins/disable":
         return json(this.lay(`/api/plugins/${id}`, { enabled: part === "enable" }));
+      case "POST plugins/reload":
+        return json(this.lay(`/api/plugins/${id}`, { error: false, sub: null }));
+      case "POST plugins/connect":
+        return json(this.connect(id));
     }
     if (method === "DELETE") return this.remove(path);
     if ((method === "PUT" || method === "PATCH") && this.read(path, new URLSearchParams()).status === 200) {
@@ -305,6 +321,25 @@ export class MockWorld {
     return nothing();
   }
 
+  private missing(pluginId: string): string[] {
+    const now = this.answers[`/api/plugins/${pluginId}/settings`] as PluginSettings | undefined;
+    const blank = (now?.fields ?? []).filter((f) => f.required && !now!.values[String(f.key)]);
+    const unsaid = (now?.secret_fields ?? []).filter((f) => f.required && !now!.secrets_configured?.includes(String(f.key)));
+    return [...blank, ...unsaid].map((f) => String(f.key));
+  }
+
+  private connect(pluginId: string): PluginCheck {
+    const missing = this.missing(pluginId);
+    const plugin = missing.length ? this.get<PluginDetail>(`/api/plugins/${pluginId}`) : this.lay<Plugin>(`/api/plugins/${pluginId}`, { enabled: true });
+    return { plugin, ok: !missing.length, text: missing.length ? `未填写：${missing.join("、")}` : "可用", missing };
+  }
+
+  private found(): PluginCheck[] {
+    return this.get<Items<Plugin>>("/api/plugins")
+      .items.filter((p) => !p.enabled && p.brings?.includes("workers") && !this.missing(p.id).length)
+      .map((plugin) => ({ plugin, ok: true, text: "可用", account: "demo@example.com" }));
+  }
+
   private saveSettings(path: string, values: Row): PluginSettings {
     const now = this.get<PluginSettings>(path);
     const secret = new Set((now.secret_fields ?? []).map((f) => f.key));
@@ -315,7 +350,10 @@ export class MockWorld {
       else if (value) configured.add(key);
       else configured.delete(key);
     }
-    return this.change<PluginSettings>(path, { values: kept as PluginSettings["values"], secrets_configured: [...configured] });
+    const next = this.change<PluginSettings>(path, { values: kept as PluginSettings["values"], secrets_configured: [...configured] });
+    const id = path.split("/").at(-2)!;
+    this.lay<Plugin>(`/api/plugins/${id}`, { needs_configuration: !!this.missing(id).length });
+    return next;
   }
 
   private makeBot({ persona, ...fields }: Row): AgentDetail {
@@ -380,7 +418,9 @@ export class MockWorld {
     if (this.answers[`/api/tasks/${ask.session_id}`]) this.changeTask(ask.session_id, { state: "running", started_at: this.now() });
     if (this.answers[`/api/sessions/${ask.session_id}/entries`]) {
       if (given.text !== undefined) this.say(ask.session_id, { speaker: OWNER, text: given.text, ask_id: askId });
-      this.goOn(ask.session_id);
+      const { fields } = ask;
+      if (fields) this.goOn(ask.session_id, SET_UP, () => this.changeSubject("plugin", fields.plugin_id, ""));
+      else this.goOn(ask.session_id);
     }
     return { ask, sessions: [] };
   }
@@ -432,9 +472,35 @@ export class MockWorld {
     const setup = (this.answers[path] ?? { session_id: sessionId, changes: [] }) as Setup;
     if (!this.answers[path]) this.openSession(sessionId, "main", id);
     this.set(path, setup);
-    this.say(sessionId, { speaker: OWNER, text: text ?? `配置「${id}」` });
-    this.goOn(sessionId, SET_UP, () => this.changeSubject(kind, id, text ?? ""));
+    this.say(sessionId, { speaker: OWNER, text: text ?? `配置「${this.nameOf(kind, id)}」` });
+    const missing = kind === "plugin" ? this.missing(id) : [];
+    if (missing.length) this.goOn(sessionId, "需要先填写以下设置。", () => this.askFor(sessionId, id, missing));
+    else this.goOn(sessionId, SET_UP, () => this.changeSubject(kind, id, text ?? ""));
     return setup;
+  }
+
+  private askFor(sessionId: string, pluginId: string, keys: string[]) {
+    const open = this.get<Items<Ask>>("/api/asks");
+    const ask: Ask = {
+      id: `ask-new-${++this.made}`,
+      source: "conversation",
+      session_id: sessionId,
+      thing_id: null,
+      question: `填写「${this.nameOf("plugin", pluginId)}」的设置`,
+      options: [],
+      allow_text: true,
+      fields: { plugin_id: pluginId, keys },
+      state: "open",
+      created_at: this.now(),
+    };
+    open.items = [...open.items.filter((a) => a.session_id !== sessionId), ask];
+    this.emit("asks", "upsert", ask);
+    return [ask.id];
+  }
+
+  private nameOf(kind: SetupKind, id: string): string {
+    if (kind === "skill") return this.get<Items<Skill>>("/api/skills").items.find((s) => s.id === id)!.title;
+    return this.get<{ name: string }>(kind === "bot" ? `/api/agents/${id}` : `/api/plugins/${id}`).name;
   }
 
   private changeSubject(kind: SetupKind, id: string, wish: string) {
@@ -483,7 +549,7 @@ export class MockWorld {
   }
 
   /** The Bot works for a moment, and its words stream in. */
-  private goOn(sessionId: string, reply = REPLY, done?: () => void) {
+  private goOn(sessionId: string, reply = REPLY, done?: () => string[] | void) {
     const { actor } = this.changeSession(sessionId, { status: "running" });
     const half = Math.ceil(reply.length / 2);
     [reply.slice(0, half), reply.slice(half)].forEach((piece, i) =>
@@ -493,8 +559,8 @@ export class MockWorld {
     );
     this.later(3, () => {
       this.say(sessionId, { speaker: actor, text: reply });
-      done?.();
-      this.changeSession(sessionId, { status: "idle" });
+      const asks = done?.() ?? [];
+      this.changeSession(sessionId, { status: asks.length ? "waiting" : "idle", open_asks: asks });
       if (this.answers[`/api/tasks/${sessionId}`]) this.changeTask(sessionId, { state: "done", result: reply, seen: false, done_at: this.now() });
     });
   }

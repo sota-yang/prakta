@@ -28,12 +28,12 @@ const editorText = () => document.querySelector(".cm-content")?.textContent;
 test("a box that could not be sent stays open with what was filled in, and says why", async () => {
   const r = await open("#/skills");
   r.server.use(http.post("*/api/skills", refusal(422, "已经有同名的技能了"), { once: true }));
-  await click(page().findByRole("button", { name: "写一个" }));
+  await click(page().findByRole("button", { name: "创建技能" }));
   const box = await dialog();
-  type(box.getByRole("textbox", { name: "名字" }), "退款");
-  type(box.getByRole("textbox", { name: "什么时候用" }), "有人要退款时");
+  type(box.getByRole("textbox", { name: "名称" }), "退款");
+  type(box.getByRole("textbox", { name: "适用场景" }), "有人要退款时");
   type(box.getByRole("textbox", { name: "步骤" }), "1. 先查单");
-  await click(box.getByRole("button", { name: "写好了" }));
+  await click(box.getByRole("button", { name: "创建" }));
   expect(await box.findByRole("alert")).toHaveTextContent("已经有同名的技能了");
   expect(box.getByRole("textbox", { name: "步骤" })).toHaveValue("1. 先查单");
 });
@@ -108,11 +108,11 @@ test("what is being sent is not cancelled, and leads nowhere once the owner went
       return HttpResponse.json({ ...r.world.get<{ items: object[] }>("/api/skills").items[0], id: "bills" } as never, { status: 201 });
     }),
   );
-  await click(page().findByRole("button", { name: "写一个" }));
+  await click(page().findByRole("button", { name: "创建技能" }));
   const box = await dialog();
-  type(box.getByRole("textbox", { name: "名字" }), "对账");
-  type(box.getByRole("textbox", { name: "什么时候用" }), "月底");
-  await click(box.getByRole("button", { name: "写好了" }));
+  type(box.getByRole("textbox", { name: "名称" }), "对账");
+  type(box.getByRole("textbox", { name: "适用场景" }), "月底");
+  await click(box.getByRole("button", { name: "创建" }));
   expect(box.getByRole("button", { name: "取消" })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -127,7 +127,7 @@ test("what is being sent is not cancelled, and leads nowhere once the owner went
 
 test("several lines are not lost to one key", async () => {
   await open("#/skills");
-  await click(page().findByRole("button", { name: "写一个" }));
+  await click(page().findByRole("button", { name: "创建技能" }));
   const box = await dialog();
   type(box.getByRole("textbox", { name: "步骤" }), "1. 先查单\n2. 再退");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
