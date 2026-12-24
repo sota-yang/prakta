@@ -333,6 +333,13 @@ async def test_finding_tasks(world: World) -> None:
     assert {t["id"] for t in first["items"] + rest["items"]} == set(ids)
 
 
+async def answers(world: World, session_id: str) -> list[tuple[str, bool]]:
+    """What the Bot said, and whether each is an answer or a remark on the way."""
+    page = await world.sessions.entry_page(session_id)
+    assert_matches("listSessionEntries", 200, page)
+    return [(e["text"], e["answer"]) for e in page["items"] if "answer" in e]
+
+
 async def test_a_report_is_the_result_though_the_bot_took_notes_after_it(world: World) -> None:
     memory = world.host.memory_dir("cs")
     assert memory is not None
@@ -346,12 +353,73 @@ async def test_a_report_is_the_result_though_the_bot_took_notes_after_it(world: 
     )
     task = await finished(world, (await world.tasks.open("查 502", agent_id="cs"))["id"])
     assert task["result"] == f"{report}\n\n已记下。"
-    page = await world.sessions.entry_page(task["id"])
-    assert [(e["text"], e["answer"]) for e in page["items"] if "answer" in e] == [
+    assert await answers(world, task["id"]) == [
         ("先看日志。", False),
         (report, True),
         ("已记下。", True),
     ]
+
+
+async def test_what_is_long_or_laid_out_is_an_answer_whatever_follows_it(world: World) -> None:
+    memory = world.host.memory_dir("cs")
+    look = ("Bash", {"command": f"ls {memory}"})
+    long, table, headed = "字" * 400, "| 方案 | 代价 |\n|---|---|\n| 退避 | 小 |", "## 结论\n好"
+    world.script(
+        "cs",
+        *(reply(text, look) for text in (long, table, headed, "只看了一眼记忆。")),
+        reply("好了。"),
+        reply("第二轮。"),
+    )
+    task_id = (await world.tasks.open("比一比", agent_id="cs"))["id"]
+    # Looking into the memory with a command is work like any other, not a note.
+    assert (await finished(world, task_id))["result"] == "好了。"
+    assert [answer for _, answer in await answers(world, task_id)] == [
+        True,
+        True,
+        True,
+        False,
+        True,
+    ]
+    await world.routing.owner_message("再来", conversation_id=task_id)
+    assert (await finished(world, task_id))["result"] == "第二轮。"
+
+
+async def test_a_late_report_does_not_displace_what_was_said_at_length(world: World) -> None:
+    report = "## 结论\n\n两边都看过了，用退避。"
+    world.script(
+        "cs",
+        reply("", ("start_worker", {"brief": BRIEF})),
+        reply("在等它。"),
+        reply(report),
+        reply("它又补了一句，不影响。"),
+    )
+    task_id = (await world.tasks.open("比一比", agent_id="cs"))["id"]
+    await world.settle()
+    [worker] = world.started
+    world.workers.emit(worker, {"type": "ended", "final_text": ""})
+    await world.hand_back(worker, "看完了")
+    await world.settle()
+    await world.hand_back(worker, "再补一句")
+    task = await finished(world, task_id)
+    assert task["result"] == f"{report}\n\n它又补了一句，不影响。"
+    assert [answer for _, answer in await answers(world, task_id)] == [False, True, True]
+
+
+async def test_what_leads_to_a_question_is_read_with_it(world: World) -> None:
+    question = {
+        "question": "用哪种？",
+        "header": "做法",
+        "options": [{"label": x, "description": x} for x in ("退避", "熔断")],
+        "multiSelect": False,
+    }
+    world.script(
+        "cs",
+        reply("有两种做法。", ("AskUserQuestion", {"questions": [question]})),
+        reply("等你选。"),
+    )
+    task_id = (await world.tasks.open("修 502", agent_id="cs"))["id"]
+    await world.settle()
+    assert await answers(world, task_id) == [("有两种做法。", True), ("等你选。", True)]
 
 
 async def test_another_bot_goes_on_with_the_history(world: World) -> None:

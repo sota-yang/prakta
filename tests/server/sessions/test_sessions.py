@@ -149,6 +149,8 @@ async def test_a_conversation_timeline_normalises(world: World) -> None:
         ("message", "agent"),
     ]
     person, posted, card, spawn, said, back, asked, waiting = entries
+    # Its people saw every message; none is folded as a remark.
+    assert not any("answer" in e for e in entries)
     assert person["speaker"] == {"kind": "person", "id": "person:bot:u-user1", "name": "@user1"}
     assert person["text"] == "调用一直报 502，从中午开始的，帮看下"
     assert person["visible_in_chat"] is True and person["side_talk"] is False
