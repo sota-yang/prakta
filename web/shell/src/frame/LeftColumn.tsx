@@ -2,7 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { useOpenAsks, usePlugins, useTree } from "../api/queries";
 import { useFollowedTasks, useTask } from "../api/tasks";
 import type { Task } from "../api/types";
-import { useBotMenu, useNewBot } from "../bots/useBotMenu";
+import { useBotMenu } from "../bots/useBotMenu";
 import { Icon } from "../icons";
 import { useAddProject } from "../projects/useAddProject";
 import { useProjectMenu } from "../projects/useProjectMenu";
@@ -45,7 +45,6 @@ export function LeftColumn() {
   const pages = useShownViews().at("page");
   const taskMenu = useTaskMenu();
   const botMenu = useBotMenu();
-  const newBot = useNewBot();
   const projectMenu = useProjectMenu();
   const addProject = useAddProject();
   const list = useSlidingRows<HTMLDivElement>();
@@ -98,7 +97,7 @@ export function LeftColumn() {
           to="bots"
           folded={folded}
           onFold={toggle}
-          right={<IconButton small icon="plus" label="新建 Bot" onClick={() => void newBot()} />}
+          right={<IconButton small icon="plus" label="新建 Bot" onClick={() => go("bots/new")} />}
         >
           {tree?.agents.map(({ agent, busy, dm_unread }) => (
             <NavRow

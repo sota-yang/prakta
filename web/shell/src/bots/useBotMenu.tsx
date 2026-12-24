@@ -1,39 +1,11 @@
 import { useCallback } from "react";
-import { useCopyBot, useCreateBot, useDeleteBot } from "../api/bots";
+import { useCopyBot, useDeleteBot } from "../api/bots";
 import { useUpdateAgent } from "../api/queries";
 import type { Agent } from "../api/types";
 import { go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { Icon } from "../icons";
 import type { MenuAnchor } from "../ui/Menu";
-
-/** Asks for a name and what it is for, then opens the new Bot's page. */
-export function useNewBot() {
-  const shell = useShell();
-  const create = useCreateBot().mutateAsync;
-  return useCallback(async () => {
-    let made = "";
-    const done = await shell.ask({
-      title: "新建 Bot",
-      note: "说一句它负责什么就行，说明之后都能改。",
-      fields: [
-        { key: "name", title: "名字", type: "string", required: true },
-        { key: "about", title: "它负责什么", type: "text" },
-      ],
-      confirm: "新建",
-      failed: "没能新建，请重试",
-      submit: async (filled) => {
-        const about = String(filled.about).trim();
-        ({ id: made } = await create({
-          name: String(filled.name).trim(),
-          ...(about ? { description: about.split("\n")[0]!.slice(0, 60) } : {}),
-          persona: `## 你是谁\n${about ? `你负责${about}` : ""}\n\n## 怎么做事\n- 拿不准的先问我\n\n## 不做的事\n`,
-        }));
-      },
-    });
-    if (done) go(path("b", made, "soul"));
-  }, [create, shell]);
-}
 
 /** What can be done to a Bot. The main one can only be copied. */
 export function useBotMenu() {

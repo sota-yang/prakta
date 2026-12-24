@@ -7,16 +7,15 @@ import { Button } from "../ui/controls";
 import { BotMark, PluginMark } from "../ui/marks";
 import { Hero } from "../ui/rows";
 import { botPath } from "./BotFrame";
-import { useBotMenu, useNewBot } from "./useBotMenu";
+import { useBotMenu } from "./useBotMenu";
 
 export function BotsPage() {
   const bots = useAgents().data?.items;
-  const newBot = useNewBot();
   return (
     <Page>
       <div className="page">
         <Hero title="Bot" about="每个 Bot 有自己的说明、记忆和能用的东西">
-          <Button icon="plus" onClick={() => void newBot()}>
+          <Button icon="plus" onClick={() => go("bots/new")}>
             新建 Bot
           </Button>
         </Hero>

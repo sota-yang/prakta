@@ -1,6 +1,7 @@
 import { http, HttpResponse, ws, type HttpHandler, type WebSocketHandler } from "msw";
 import type {
   ActionMode,
+  Agent,
   AgentDetail,
   AgentPlugin,
   Ask,
@@ -270,6 +271,8 @@ export class MockWorld {
         return json(this.changeSession(id, body as Partial<Session>));
       case "POST outputs/comments":
         return json(this.comment(id, body as { version?: number; comments: OutputComment[] }), 201);
+      case "POST agents":
+        return json(this.makeBot(body), 201);
       case "POST agents/forgotten-memories":
         return json(this.forget(id, body.files as string[]));
       case "PUT owner":
@@ -313,6 +316,23 @@ export class MockWorld {
       else configured.delete(key);
     }
     return this.change<PluginSettings>(path, { values: kept as PluginSettings["values"], secrets_configured: [...configured] });
+  }
+
+  private makeBot({ persona, ...fields }: Row): AgentDetail {
+    const id = `bot-new-${++this.made}`;
+    const like = this.get<AgentDetail>("/api/agents/review");
+    const agent = { ...like, icon: "auto", description: "", color: "teal", ...fields, id, dm_session_id: `dm-${id}`, skills: [], memory: { total_count: 0 } } as AgentDetail;
+    const row: Partial<AgentDetail> = { ...agent };
+    delete row.soul;
+    delete row.memory;
+    this.set(`/api/agents/${id}`, { ...agent, soul: { ...like.soul!, path: `agents/${id}/SOUL.md`, body_md: String(persona ?? "") } });
+    for (const part of ["plugins", "chats"]) this.set(`/api/agents/${id}/${part}`, structuredClone(this.get(`/api/agents/review/${part}`)));
+    this.set(`/api/agents/${id}/memories`, { ...this.get<MemoryList>("/api/agents/review/memories"), items: [], total: 0 });
+    this.get<Items<Row>>("/api/agents").items.push(row);
+    const tree = this.get<Tree>("/api/tree");
+    const at = tree.agents.find((a) => a.agent.id === "review")!;
+    this.emit("tree", "upsert", this.change<Tree>("/api/tree", { agents: [...tree.agents, { ...at, agent: row as Agent, scheduled_sessions: [], dm: null }] }));
+    return this.get<AgentDetail>(`/api/agents/${id}`);
   }
 
   private changeBot(id: string, { persona, ...fields }: Row): AgentDetail {
@@ -430,7 +450,8 @@ export class MockWorld {
       else this.change<{ content: string }>(at, { content: value });
     };
     const before = state();
-    write(kind === "plugin" ? "已启用" : `${before.after.trimEnd()}\n- ${wish}\n`);
+    const fresh = `## 职责\n${wish}\n\n## 工作方式\n- 先给结论，再说明依据\n- 信息不足时先询问\n`;
+    write(kind === "plugin" ? "已启用" : before.after.trim() ? `${before.after.trimEnd()}\n- ${wish}\n` : fresh);
     const after = { ...state(), before: before.after };
     if (after.before === after.after) return;
     const change: SetupChange = { id: `change-${++this.made}`, session_id: `setup-${kind}-${id}`, at: this.now(), undone: false, fields: [after] };

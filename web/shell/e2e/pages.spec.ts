@@ -19,6 +19,7 @@ const PAGES = [
   "t/k-quota?open=w:wquota",
   "t/k-quota?open=o:changes-wquota",
   "bots",
+  "bots/new",
   "b/main",
   "b/cs",
   "b/cs/soul",

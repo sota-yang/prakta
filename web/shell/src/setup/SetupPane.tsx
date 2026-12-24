@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useAgents, useSession } from "../api/queries";
 import { useFollowSetup, useSendSetup, useSetup, type Subject } from "../api/setup";
-import { cjkSpace, type SetupKind } from "../api/types";
+import { cjkSpace, type Agent, type SetupKind } from "../api/types";
 import { Composer } from "../conversation/Composer";
 import { Conversation } from "../conversation/Conversation";
 import { PaneHead, type PaneSpec } from "../frame/Page";
@@ -18,7 +18,18 @@ const EXAMPLES: Record<SetupKind, string[]> = {
   skill: ["精简步骤", "补充失败时的处理方法", "写明适用场景"],
 };
 
+/** Where words for it wait until there is a conversation. */
+export const setupDraft = (kind: SetupKind, id: string) => `setup:${kind}:${id}`;
+
 export const setupPane = (kind: SetupKind, id: string): PaneSpec => ({ id: `setup:${kind}:${id}`, body: <SetupPane kind={kind} id={id} /> });
+
+/** Who gets what is typed, where it is not the Bot of the page. */
+export const SpokenTo = ({ bot }: { bot: Agent }) => (
+  <span className="spoken">
+    <BotMark bot={bot} />
+    <span className="el">{bot.name}</span>
+  </span>
+);
 
 /** The main Bot's conversation about one Bot, plugin or skill, with what it changed there. */
 export function SetupPane({ kind, id }: Subject) {
@@ -36,12 +47,7 @@ export function SetupPane({ kind, id }: Subject) {
 
   const say = (text: string) => send({ kind, id, text });
   const label = "输入配置要求";
-  const who = main ? (
-    <span className="spoken">
-      <BotMark bot={main} />
-      <span className="el">{main.name}</span>
-    </span>
-  ) : null;
+  const who = main ? <SpokenTo bot={main} /> : null;
   const examples = (
     <div className="tries v">
       {EXAMPLES[kind].map((text) => (
@@ -73,7 +79,7 @@ export function SetupPane({ kind, id }: Subject) {
         <>
           <div className="pb">{isError ? <p className="none">加载失败</p> : setup ? examples : null}</div>
           <div className="pdock">
-            <Composer draft={`setup:${kind}:${id}`} label={label} onSend={say} left={who} model={main ? <BotModel bot={main} /> : null} botId={main?.id} />
+            <Composer draft={setupDraft(kind, id)} label={label} onSend={say} left={who} model={main ? <BotModel bot={main} /> : null} botId={main?.id} />
           </div>
         </>
       )}

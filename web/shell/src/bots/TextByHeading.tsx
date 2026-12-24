@@ -1,7 +1,7 @@
 import { SavedTextArea, type SaveText } from "../ui/SavedText";
 import { ownWords, readSections, writeSections } from "./soulSections";
 
-/** A Markdown text shown by its headings, each part corrected where it stands. */
+/** A Markdown text shown by its headings, each part corrected where it stands. A heading without words is left out. */
 export function TextByHeading({
   text,
   onSave,
@@ -18,11 +18,11 @@ export function TextByHeading({
   except?: string;
 }) {
   const sections = readSections(text);
-  if (!sections.length) {
-    return <SavedTextArea className="pt" label={label} rows={4} placeholder={placeholder} value="" onSave={(typed) => onSave(`${typed.trim()}\n`)} />;
+  if (!sections.some((s) => s.text && s.title !== except)) {
+    return <SavedTextArea className="pt" label={label} rows={4} placeholder={placeholder} value="" onSave={(typed) => onSave(writeSections([{ title: "", text: typed.trim() }, ...sections.filter((s) => s.title === except)]))} />;
   }
   return sections.map((s, i) =>
-    s.title === except ? null : (
+    s.title === except || !s.text ? null : (
       <section key={`${i}-${s.title}`}>
         {s.title ? <h3>{s.title}</h3> : null}
         <SavedTextArea

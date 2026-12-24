@@ -2,6 +2,7 @@ import { LIVE_TOPICS } from "../api/liveCache";
 import { useLiveTopics } from "../api/LiveProvider";
 import { BotPage } from "../bots/BotPage";
 import { BotsPage } from "../bots/BotsPage";
+import { NewBotPage } from "../bots/NewBotPage";
 import { FocusPage } from "../today/FocusPage";
 import { TodayPage } from "../today/TodayPage";
 import { SessionPage } from "../conversation/SessionPage";
@@ -82,7 +83,7 @@ function PageAt({ route }: { route: Route }) {
     case "t":
       return <TaskPage key={id} taskId={id} />;
     case "bots":
-      return <BotsPage />;
+      return id === "new" ? <NewBotPage /> : <BotsPage />;
     case "b":
       return <BotPage key={`${id}/${tab ?? ""}`} botId={id} tab={tab} item={item} />;
     case "skills":

@@ -100,28 +100,29 @@ test("words kept as they were beside a new heading do not bring it back", async 
 });
 
 test("what is being sent is not cancelled, and leads nowhere once the owner went on", async () => {
-  const r = await open("#/bots");
+  const r = await open("#/skills");
   let answer = () => {};
   r.server.use(
-    http.post("*/api/agents", async () => {
+    http.post("*/api/skills", async () => {
       await new Promise<void>((done) => (answer = done));
-      return HttpResponse.json({ ...r.world.get<object>("/api/agents/cs"), id: "bills" } as never, { status: 201 });
+      return HttpResponse.json({ ...r.world.get<{ items: object[] }>("/api/skills").items[0], id: "bills" } as never, { status: 201 });
     }),
   );
-  await click(page().findByRole("button", { name: "新建 Bot" }));
+  await click(page().findByRole("button", { name: "写一个" }));
   const box = await dialog();
   type(box.getByRole("textbox", { name: "名字" }), "对账");
-  await click(box.getByRole("button", { name: "新建" }));
+  type(box.getByRole("textbox", { name: "什么时候用" }), "月底");
+  await click(box.getByRole("button", { name: "写好了" }));
   expect(box.getByRole("button", { name: "取消" })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(screen.getByRole("dialog")).toBeInTheDocument();
-  await visit("#/settings");
+  await visit("#/tasks");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await act(async () => {
     answer();
     await delay(50);
   });
-  expect(window.location.hash).toBe("#/settings");
+  expect(window.location.hash).toBe("#/tasks");
 });
 
 test("several lines are not lost to one key", async () => {

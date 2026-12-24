@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { ChatPerson, ChatsOverview, MemoryList } from "../api/types";
+import type { AgentDetail, ChatPerson, ChatsOverview, MemoryList } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
 import { beside, choose, click, page, retype, send, visit } from "../test/user";
@@ -33,6 +33,17 @@ describe("what a Bot is told", () => {
     await waitFor(() => expect(persona(r.world)).toContain(`## ${OWNER_SECTION}\n叫我老板`));
     // Not among the sections that say how it works.
     expect(page().queryByRole("textbox", { name: OWNER_SECTION })).not.toBeInTheDocument();
+  });
+
+  test("a heading without words is not drawn, and stays in the text", async () => {
+    const r = await open("#/b/cs/soul", (world) => {
+      const bot = world.get<AgentDetail>("/api/agents/cs");
+      world.change("/api/agents/cs", { soul: { ...bot.soul!, body_md: "## 职责\n回复客户\n\n## 边界\n" } });
+    });
+    expect(await page().findByRole("textbox", { name: "职责" })).toBeInTheDocument();
+    expect(page().queryByText("边界")).not.toBeInTheDocument();
+    retype(page().getByRole("textbox", { name: "职责" }), "回复用户");
+    await waitFor(() => expect(persona(r.world)).toBe("## 职责\n回复用户\n\n## 边界\n"));
   });
 
   test("its name, look, model and strength are set on the same page", async () => {

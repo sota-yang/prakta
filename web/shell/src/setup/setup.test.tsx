@@ -1,6 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { AgentDetail } from "../api/types";
+import { nameFrom } from "../bots/NewBotPage";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
 import { beside, click, page, retype, send, visit } from "../test/user";
@@ -61,4 +63,34 @@ test("its conversation has no page of its own", async () => {
   await beside().findByText("- 先道歉");
   await visit("#/c/setup-bot-cs");
   await waitFor(() => expect(window.location.hash).toBe("#/b/cs/soul"));
+});
+
+test("a new Bot is made from one sentence, and its page fills in while the main Bot writes", async () => {
+  const r = await open("#/bots/new");
+  await send(await page().findByRole("textbox", { name: /^描述职责/ }), "整理每周的退款记录，月底对账");
+  await waitFor(() => expect(window.location.hash).toBe("#/b/bot-new-1/soul"));
+  expect(r.world.writes).toEqual([
+    { method: "POST", path: "/api/agents", body: { name: "整理每周的退款记录" } },
+    { method: "POST", path: "/api/setup/bot/bot-new-1/messages", body: { text: "整理每周的退款记录，月底对账" } },
+  ]);
+  expect(await page().findByRole("textbox", { name: "职责" })).toHaveValue("整理每周的退款记录，月底对账");
+  expect(beside().getByText("已按要求修改。")).toBeInTheDocument();
+});
+
+test("a wish that could not be sent waits beside the new Bot", async () => {
+  const r = await open("#/bots/new");
+  r.server.use(http.post("*/api/setup/*", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));
+  await send(await page().findByRole("textbox", { name: /^描述职责/ }), "对账");
+  expect(await screen.findByText("发送失败，请重试")).toBeInTheDocument();
+  expect(await beside().findByRole("textbox", { name: BOX })).toHaveValue("对账");
+});
+
+test("the name is the first few words, whole ones", () => {
+  expect(["对账", "回复用户群的问题，涉及退款先确认", "Review pull requests every day", "，", "替我看着 relaydesk 的群"].map(nameFrom)).toEqual([
+    "对账",
+    "回复用户群的问题",
+    "Review pull",
+    "新 Bot",
+    "替我看着",
+  ]);
 });
