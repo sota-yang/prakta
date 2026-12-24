@@ -148,6 +148,15 @@ test("what is typed while the conversation begins goes on in its box", async () 
   expect(now).toHaveFocus();
 });
 
+test("the buttons of the message box keep the cursor", async () => {
+  await open("#/b/cs/soul");
+  await send(await beside().findByRole("textbox", { name: BOX }), "先道歉");
+  await beside().findByText("- 先道歉");
+  const model = await beside().findByRole("button", { name: /^模型 / });
+  act(() => model.focus());
+  expect(model).toHaveFocus();
+});
+
 test("on a skill it opens the box and starts nothing by itself", async () => {
   const r = await open("#/skills/cs%3Arelaydesk-ops");
   await click(beside().findByRole("button", { name: "关闭右栏" }));
