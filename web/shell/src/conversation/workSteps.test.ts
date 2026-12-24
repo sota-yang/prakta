@@ -10,7 +10,7 @@ test("each engine's tool names mean the same kind of work", () => {
   expect(["Edit", "MultiEdit", "apply_patch", "write_file"].map(workKind)).toEqual(["edit", "edit", "edit", "edit"]);
   expect(["Bash", "shell", "exec_command"].map(workKind)).toEqual(["run", "run", "run"]);
   expect(["Read", "Grep", "WebFetch", "TodoWrite", "Task"].map(workKind)).toEqual(["read", "search", "web", "plan", "delegate"]);
-  expect(workKind("mystery")).toBe("other");
+  expect(["start_worker", "hand_over", "mystery"].map(workKind)).toEqual(["start_worker", "hand_over", "other"]);
 });
 
 describe("in words", () => {
@@ -22,12 +22,14 @@ describe("in words", () => {
   test("what the server says a run is doing: a tool, a command, or a sentence", () => {
     expect(nowText("Edit relay/forward.py")).toBe("正在修改 forward.py");
     expect(nowText("uv run pytest -q")).toBe("正在执行命令");
+    expect(nowText("start_worker 重试改成退避")).toBe("正在派 Worker");
     expect(nowText("在等测试跑完")).toBe("在等测试跑完");
     expect(nowText(null)).toBe("");
   });
   test("a summary names what changed first, counts a file once and stops at three kinds", () => {
     const steps = [call("Read", "a.py"), call("Read", "a.py"), call("Bash", "ls"), call("Bash", "ls"), call("Edit", "a.py +1"), call("Grep", "x")];
     expect(workSummary(steps)).toBe("修改 1 个文件、执行 2 条命令、读取 1 个文件");
+    expect(workSummary([call("check_progress"), call("start_worker", "x"), call("start_worker", "y")])).toBe("派 2 个 Worker、看 1 次进展");
   });
 });
 

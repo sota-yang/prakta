@@ -5,6 +5,7 @@ import type { ToolCall } from "../api/types";
 import { cx } from "../ui/controls";
 import { changesOfPatch, type FileChanges } from "../ui/diff";
 import { DiffFiles } from "../ui/DiffFiles";
+import { toolTitle } from "./workSteps";
 
 /** Lines of a result shown before the rest is asked for. */
 const FOLD_LINES = 12;
@@ -100,7 +101,7 @@ export function ToolStep({ call, source }: { call: ToolCall; source: StepSource 
   return (
     <div className="step">
       <button type="button" className={cx("mono el", failed && "bad")} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <b>{call.name}</b> {call.arg}
+        <b>{toolTitle(call.name)}</b> {call.arg}
         {failed ? <small> 失败</small> : null}
       </button>
       {!open ? null : call.cut && call.status !== "running" ? <WholeDetails call={call} source={source} /> : <Details call={call} />}

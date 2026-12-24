@@ -3,7 +3,9 @@ import { stepsOf } from "./timelineModel";
 
 // Tool calls in words, for someone who does not read commands. Engines name
 // their tools differently, so a kind is matched on the lower-cased name.
-type WorkKind = "read" | "search" | "edit" | "run" | "web" | "delegate" | "plan" | "other";
+type WorkKind = "read" | "search" | "edit" | "run" | "web" | "delegate" | "plan" | "other" | Own;
+/** Prakta's own tools, each a kind of its own. */
+type Own = "start_task" | "start_worker" | "send_message" | "check_progress" | "stop_work" | "hand_over";
 
 const KINDS: ReadonlyArray<readonly [WorkKind, RegExp]> = [
   ["web", /web|fetch|browser|^http/],
@@ -23,14 +25,29 @@ const WORDS: Record<WorkKind, { now: string; done: string; count: (n: number) =>
   web: { now: "正在访问网页", done: "访问网页", count: (n) => `访问 ${n} 个网页` },
   delegate: { now: "正在委派", done: "委派", count: (n) => `委派 ${n} 个子任务` },
   plan: { now: "正在规划步骤", done: "规划步骤", count: () => "规划步骤" },
+  start_task: { now: "正在开任务", done: "开任务", count: (n) => `开 ${n} 个任务` },
+  start_worker: { now: "正在派 Worker", done: "派 Worker", count: (n) => `派 ${n} 个 Worker` },
+  send_message: { now: "正在发消息", done: "发消息", count: (n) => `发 ${n} 条消息` },
+  check_progress: { now: "正在看进展", done: "看进展", count: (n) => `看 ${n} 次进展` },
+  stop_work: { now: "正在停止", done: "停止", count: (n) => `停止 ${n} 次` },
+  hand_over: { now: "正在交产物", done: "交产物", count: (n) => `交 ${n} 份产物` },
   other: { now: "正在调用工具", done: "调用工具", count: (n) => `调用 ${n} 次工具` },
 };
 
 /** The order things are named in a summary: what changed first. */
-const ORDER: readonly WorkKind[] = ["edit", "run", "read", "search", "web", "delegate", "plan", "other"];
+const ORDER: readonly WorkKind[] = [
+  ...(["edit", "start_task", "start_worker", "hand_over", "send_message", "stop_work"] as const),
+  ...(["run", "read", "search", "web", "check_progress", "delegate", "plan", "other"] as const),
+];
+
+const isOwn = (name: string): name is Own => name.includes("_") && name in WORDS;
+
+/** What a tool is called where its calls are listed one by one. */
+export const toolTitle = (name: string): string => (isOwn(name) ? WORDS[name].done : name);
 
 export function workKind(name: string): WorkKind {
   const n = name.toLowerCase();
+  if (isOwn(n)) return n;
   return KINDS.find(([, re]) => re.test(n))?.[0] ?? "other";
 }
 
@@ -55,8 +72,9 @@ export function nowText(now: string | null | undefined): string {
   if (!text) return "";
   const space = text.indexOf(" ");
   const name = space < 0 ? text : text.slice(0, space);
-  // Only a tool name starts with a capital and no other mark; a bare command is a command.
-  if (/^[A-Z][A-Za-z]+$/.test(name)) return stepText({ name, arg: space < 0 ? "" : text.slice(space + 1) }, true);
+  // Only an engine's tool name starts with a capital and no other mark; a bare command is a command.
+  if (/^[A-Z][A-Za-z]+$/.test(name) || isOwn(name))
+    return stepText({ name, arg: space < 0 ? "" : text.slice(space + 1) }, true);
   return /[㐀-鿿]/.test(text) ? text : WORDS.run.now;
 }
 

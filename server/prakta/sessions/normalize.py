@@ -35,14 +35,18 @@ ROUTING_EXTENSION = "prakta_routing"
 ASK_TOOL = "AskUserQuestion"
 ASK_OWNER_TOOL = "ask_owner"
 POST_TOOL = "post_to_chat"
-TELL_TOOL = "tell_agent"
+#: The second as conversations before it was renamed have it.
+TELL_TOOLS = ("tell_bot", "tell_agent")
 
 _FRAME = re.compile(
     r"<channel(?P<attrs>(?:\s+[a-z_]+=\"[^\"]*\")*)>\n(?P<body>.*?)\n</channel>", re.S
 )
 _ATTR = re.compile(r"([a-z_]+)=\"([^\"]*)\"")
 _OWNER_VIA = re.compile(r"\n\n\(sent by your owner via ([^)]+)\)\s*$")
-_MAIN_ARGS = ("command", "file_path", "path", "pattern", "url", "query", "description", "prompt")
+_MAIN_ARGS = (
+    *("command", "file_path", "path", "pattern", "url", "query"),
+    *("title", "description", "prompt", "text"),
+)
 _WORKER_TAIL = re.compile(r"\s*" + re.escape(WORKER_TAIL).replace(r"\{\}", r"[^\n]+") + r"\s*$")
 _NOTICE_FIELD = re.compile(r"<(status|summary)>(.*?)</\1>", re.S)
 _EMPHASIS = re.compile(r"(\*\*|__)(.+?)\1")
@@ -626,9 +630,9 @@ class ConversationTimeline:
                 },
             )
             return
-        if name == TELL_TOOL:
+        if name in TELL_TOOLS:
             self._close_card(turn)
-            to_agent = str(arg.get("agent") or "")
+            to_agent = str(arg.get("bot") or arg.get("agent") or "")
             self._add(
                 turn,
                 at,
