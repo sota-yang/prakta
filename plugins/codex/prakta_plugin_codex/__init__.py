@@ -1,14 +1,18 @@
+# ruff: noqa: RUF001
 """Codex as a Prakta worker (Decisions 16, 18, 19, 21).
 
 Driven through ``codex app-server`` (JSON-RPC; ``turn/steer`` for mid-turn
-input, approvals and ``request_user_input`` as server requests). Each run
-uses Prakta's own ``CODEX_HOME`` with ``TMPDIR`` inside it, so ``CODEX_HOME``
-is never under ``$TMPDIR`` (codex then refuses to install its sandbox helper
-and every sandboxed command fails), and a clean ``HOME`` inside it so the
-owner's ``~/.agents/skills`` is not read. That ``HOME`` links back to the
-owner's git identity, ssh keys and ``gh`` login so the worker can commit,
-push and open pull requests. Inherited ``CODEX_*`` variables are unset
-except the ones set here.
+input, approvals and ``request_user_input`` as server requests). A run uses
+the owner's ``CODEX_HOME`` and ``HOME`` on that machine, with the login and
+settings in them.
+
+With a login filled in it uses Prakta's own ``CODEX_HOME`` (:data:`OWN_HOME`)
+with ``TMPDIR`` inside it, so ``CODEX_HOME`` is never under ``$TMPDIR`` (codex
+then refuses to install its sandbox helper and every sandboxed command
+fails), and a clean ``HOME`` inside it so the owner's ``~/.agents/skills`` is
+not read. That ``HOME`` links back to the owner's git identity, ssh keys and
+``gh`` login so the worker can commit, push and open pull requests. Inherited
+``CODEX_*`` variables other than ``CODEX_HOME`` are always unset.
 """
 
 from __future__ import annotations
@@ -39,10 +43,12 @@ from .client import CLIENT_INFO, CodexClient, CodexSpec
 
 DEFAULTS: dict[str, str] = {
     "command": "codex",
-    "home": "~/.prakta/workers/codex",
     "approval_policy": "on-request",
     "features": "default_mode_request_user_input",
 }
+#: The CODEX_HOME Prakta keeps, for runs with a login filled in. The skills it
+#: shares are written below it for every run, never into the owner's folder.
+OWN_HOME = "~/.prakta/workers/codex"
 #: Efforts assumed for a configured model codex has not described.
 CLI_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 #: API-key secrets, laid over the environment under both names codex reads.
@@ -82,35 +88,61 @@ class CodexWorker(Worker):
             return ()
         return (ModelInfo(model, model, CLI_EFFORTS, default=True, provider="openai"),)
 
-    async def listed_models(self, machine: Machine, env: dict[str, str]) -> Sequence[ModelInfo]:
-        """The models codex on ``machine`` offers this login (its app-server's
-        ``model/list``, no model call), with the configured one as default;
-        none when it does not answer."""
-        reply = await ask_engine(
+    async def described(
+        self, machine: Machine, env: dict[str, str]
+    ) -> tuple[Sequence[ModelInfo], dict[str, Any]]:
+        """What codex on ``machine`` says of itself, without a model call: the
+        models it offers this login, the one it uses by itself as the default,
+        and its account (``account/read``). Empty when it does not answer."""
+        answers: dict[int, dict[str, Any]] = {}
+
+        def complete(message: dict[str, Any]) -> bool:
+            if "method" not in message and message.get("id") in (2, 3, 4):
+                answers[message["id"]] = message.get("result") or {}
+            return len(answers) == 3
+
+        await ask_engine(
             machine,
             [*self.base_command(), "app-server"],
             [
                 {"id": 1, "method": "initialize", "params": {"clientInfo": CLIENT_INFO}},
                 {"method": "initialized", "params": {}},
                 {"id": 2, "method": "model/list", "params": {}},
+                {"id": 3, "method": "config/read", "params": {"cwd": NEUTRAL_CWD}},
+                {"id": 4, "method": "account/read", "params": {}},
             ],
-            lambda m: m.get("id") == 2 and "method" not in m,
+            complete,
             env=env,
         )
-        rows = ((reply or {}).get("result") or {}).get("data") or []
+        rows = answers.get(2, {}).get("data") or []
         listed = [_model_info(m) for m in rows if isinstance(m, dict) and m.get("id")]
-        configured = self.setting("model")
-        if not listed or not configured:
-            return listed
-        if configured in {m.id for m in listed}:
-            return [replace(m, default=m.id == configured) for m in listed]
-        return [*self.models(), *(replace(m, default=False) for m in listed)]
+        config = answers.get(3, {}).get("config") or {}
+        model = self.setting("model") or str(config.get("model") or "")
+        if listed and model:
+            if model not in {m.id for m in listed}:
+                listed.insert(0, ModelInfo(model, model, CLI_EFFORTS, provider="openai"))
+            listed = [replace(m, default=m.id == model) for m in listed]
+        effort = str(config.get("model_reasoning_effort") or "")
+        listed = [
+            replace(m, default_effort=effort) if m.default and effort in m.effort else m
+            for m in listed
+        ]
+        return listed, answers.get(4, {})
 
-    def codex_home(self, machine: Machine) -> str:
-        return home_path(machine, self.setting("home"))
+    async def own_home(self, machine: Machine) -> str:
+        """The CODEX_HOME Prakta keeps for its runs; empty when they use the
+        owner's, which they do until a login or a folder is filled in."""
+        home = self.setting("home")
+        if not home and self.context.secrets is not None:
+            for key in (KEY_SECRET, AUTH_JSON_SECRET):
+                if (await self.context.secret(key)).strip():
+                    home = OWN_HOME
+        return home_path(machine, home).rstrip("/")
 
     async def environment(self, machine: Machine) -> dict[str, str]:
-        codex_home = self.codex_home(machine)
+        codex_home = await self.own_home(machine)
+        if not codex_home:
+            return {"PRAKTA_KEEP": "CODEX_HOME"}
         env = {
             "CODEX_HOME": codex_home,
             "HOME": f"{codex_home}/home",
@@ -142,16 +174,33 @@ class CodexWorker(Worker):
         base = self.base_command()
         version = await capture(machine, [*base, "--version"], env=env)
         if version.code != 0:
-            detail = (version.stderr or version.stdout).strip()
-            return CheckResult(installed=False, detail=detail or "codex not found")
+            said = (version.stderr or version.stdout).strip()
+            missing = version.code == 127 or not said
+            return CheckResult(installed=False, detail="没有找到 codex 命令" if missing else said)
+        codex_home = await self.own_home(machine)
+        if codex_home:
+            await self._provision_auth(machine, codex_home)
         status = await capture(machine, [*base, "login", "status"], cwd=NEUTRAL_CWD, env=env)
-        text = (status.stdout + "\n" + status.stderr).strip()
+        models, about = await self.described(machine, env)
+        account = about.get("account") or {}
+        logged_in = (
+            status.code == 0
+            or "OPENAI_API_KEY" in env
+            or bool(account)
+            # A model provider of the owner's own, with its key in config.toml.
+            or about.get("requiresOpenaiAuth") is False
+        )
+        if not logged_in:
+            detail = "没有登录：在这台机器上运行 codex login，或填写 API Key"
+        else:
+            detail = "使用 Prakta 中填写的登录" if codex_home else "使用这台机器上的登录"
         return CheckResult(
             installed=True,
             version=version.stdout.strip().split()[-1],
-            logged_in=status.code == 0 or "OPENAI_API_KEY" in env,
-            detail=text.splitlines()[0] if text else "",
-            models=tuple(await self.listed_models(machine, env)),
+            logged_in=logged_in,
+            detail=detail,
+            models=tuple(models),
+            extra={"account": str(account.get("email") or "")},
         )
 
     async def found(self, machine: Machine) -> Sequence[TerminalSession]:
@@ -174,6 +223,15 @@ class CodexWorker(Worker):
             effort=effort or self.setting("effort"),
             sandbox="read-only" if read_only else "workspace-write",
             approval_policy=self.setting("approval_policy"),
+            skill_roots=await self.skill_roots(machine),
+        )
+
+    async def skill_roots(self, machine: Machine) -> tuple[str, ...]:
+        """Where the skills Prakta shares are, when that is not codex's home."""
+        return (
+            ()
+            if await self.own_home(machine)
+            else (home_path(machine, f"{OWN_HOME}/prakta-skills"),)
         )
 
     async def start(
@@ -188,10 +246,11 @@ class CodexWorker(Worker):
         resume: str | None = None,
     ) -> Run:
         await self.prepare_home(machine)
+        roots = await self.skill_roots(machine)
         await install_skills(
             machine,
             self.context.skill_dirs(),
-            f"{self.codex_home(machine)}/skills",
+            roots[0] if roots else f"{await self.own_home(machine)}/skills",
             exclude=SERVER_ONLY_SKILLS,
         )
         client = CodexClient(machine)
@@ -200,7 +259,9 @@ class CodexWorker(Worker):
         return client
 
     async def prepare_home(self, machine: Machine) -> None:
-        codex_home = self.codex_home(machine)
+        codex_home = await self.own_home(machine)
+        if not codex_home:
+            return
         for directory in ("home", "tmp"):
             await machine.write_file(f"{codex_home}/{directory}/.keep", "")
         await self._provision_auth(machine, codex_home)
@@ -245,6 +306,7 @@ class CodexWorker(Worker):
             effort=str(launch.get("effort") or ""),
             sandbox=str(launch.get("sandbox") or "workspace-write"),
             approval_policy=str(launch.get("approval_policy") or self.setting("approval_policy")),
+            skill_roots=await self.skill_roots(machine),
         )
         client = CodexClient(machine)
         await client.attach(spec, state, after_line)

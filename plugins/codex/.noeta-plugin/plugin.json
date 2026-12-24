@@ -3,48 +3,52 @@
   "title": "Codex",
   "icon": "codex",
   "version": "0.0.0",
-  "description": "在你的项目里写代码，用 GPT 系列模型",
+  "description": "编码 Agent，使用 GPT 系列模型",
   "examples": ["检查一下这个分支的改动有没有问题", "把安装脚本改成可以重复运行"],
-  "abilities": [
-    "读写你添加的项目",
-    "在项目里运行命令",
-    "拿不准时把问题发给你"
-  ],
-  "limits": ["只改分支目录里的文件，由你决定要不要合并"],
+  "abilities": ["读写项目文件", "运行命令", "向你提问"],
+  "limits": ["只在单独的分支上修改"],
+  "enabled_by_default": false,
   "api": 2,
   "brings": { "workers": ["prakta_plugin_codex:CodexWorker"] },
+  "setup": { "guide": "SETUP.md" },
   "settings": [
     {
-      "key": "command",
-      "advanced": true,
-      "title": "命令",
-      "description": "那台机器上的 codex 命令。",
+      "key": "model",
+      "title": "默认模型",
+      "description": "留空时由 Codex 决定。",
       "type": "string",
-      "default": "codex"
+      "default": ""
     },
-    {
-      "key": "home",
-      "advanced": true,
-      "title": "CODEX_HOME",
-      "description": "Worker 运行时的配置、登录和对话记录，不能放在临时目录下。",
-      "type": "string",
-      "default": "~/.prakta/workers/codex"
-    },
-    { "key": "model", "title": "默认模型", "type": "string", "default": "" },
     {
       "key": "effort",
-      "title": "默认强度",
+      "title": "推理强度",
       "type": "choice",
       "options": [
+        { "value": "", "label": "默认" },
         { "value": "minimal", "label": "最低" },
         { "value": "low", "label": "低" },
         { "value": "medium", "label": "中" },
         { "value": "high", "label": "高" },
         { "value": "xhigh", "label": "极高" },
         { "value": "max", "label": "最高" },
-        { "value": "ultra", "label": "超强" }
+        { "value": "ultra", "label": "超高" }
       ],
-      "default": "medium"
+      "default": ""
+    },
+    {
+      "key": "command",
+      "advanced": true,
+      "title": "命令",
+      "type": "string",
+      "default": "codex"
+    },
+    {
+      "key": "home",
+      "advanced": true,
+      "title": "配置目录",
+      "description": "CODEX_HOME，不能放在临时目录下。留空时使用这台机器上已有的登录。",
+      "type": "string",
+      "default": ""
     },
     {
       "key": "approval_policy",
@@ -52,27 +56,32 @@
       "title": "审批策略",
       "type": "choice",
       "options": [
-        { "value": "on-request", "label": "需要时问（它自己判断）" },
-        { "value": "untrusted", "label": "跑没把握的命令前问" },
-        { "value": "never", "label": "从不问" }
+        { "value": "on-request", "label": "按需询问" },
+        { "value": "untrusted", "label": "非信任命令需确认" },
+        { "value": "never", "label": "不询问" }
       ],
       "default": "on-request"
     },
     {
       "key": "features",
       "advanced": true,
-      "title": "额外功能",
-      "description": "要用 --enable 打开的 codex 功能，空格分隔。",
+      "title": "实验功能",
+      "description": "以 --enable 启用的 Codex 功能，空格分隔。",
       "type": "string",
       "default": "default_mode_request_user_input"
     }
   ],
   "secrets": [
-    { "key": "OPENAI_API_KEY", "title": "OpenAI API Key" },
+    {
+      "key": "OPENAI_API_KEY",
+      "title": "API Key",
+      "description": "这台机器上的 Codex 已登录时不用填。"
+    },
     {
       "key": "CODEX_AUTH_JSON",
-      "title": "Codex 登录文件 auth.json",
-      "description": "codex login 后 ~/.codex/auth.json 的完整内容；与 OpenAI API Key 二选一。"
+      "advanced": true,
+      "title": "auth.json",
+      "description": "另一台机器上 ~/.codex/auth.json 的内容，与 API Key 二选一。"
     }
   ]
 }

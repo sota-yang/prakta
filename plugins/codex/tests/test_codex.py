@@ -205,29 +205,68 @@ async def test_inherited_codex_variables_are_scrubbed(tmp_path: Path) -> None:
     engine = CodexWorker(
         PluginContext(name="codex", settings={"command": str(fake)}, secrets=Secrets())
     )
+
+    def handed_down() -> dict[str, str]:
+        lines = (tmp_path / "env.txt").read_text().splitlines()
+        return dict(line.split("=", 1) for line in lines if "=" in line)
+
     result = await engine.check(machine)
     assert result.installed and result.version == "0.99.0"
-    seen = dict(
-        line.split("=", 1)
-        for line in (tmp_path / "env.txt").read_text().splitlines()
-        if "=" in line
-    )
+    seen = handed_down()
     assert "CODEX_THREAD_ID" not in seen and "PRAKTA_KEEP" not in seen
     assert seen["CODEX_HOME"] == f"{tmp_path}/home/.prakta/workers/codex"
     assert seen["CODEX_API_KEY"] == "sk-test" and seen["KEEP"] == "1"
 
+    # Without a login of Prakta's the daemon's own CODEX_HOME stands.
+    unkeyed = CodexWorker(PluginContext(name="codex", settings={"command": str(fake)}))
+    await unkeyed.check(machine)
+    seen = handed_down()
+    assert seen["CODEX_HOME"] == "/outer" and "CODEX_THREAD_ID" not in seen
+
+
+class AuthFile:
+    async def get(self, key: str) -> str:
+        return '{"tokens": "stored"}' if key == "CODEX_AUTH_JSON" else ""
+
+    async def require(self, key: str) -> str:
+        return await self.get(key)
+
+
+async def test_which_home_codex_runs_in(machine: LocalMachine, tmp_path: Path) -> None:
+    own = f"{tmp_path}/home/.prakta/workers/codex"
+    assert await CodexWorker().environment(machine) == {"PRAKTA_KEEP": "CODEX_HOME"}
+    stored = CodexWorker(PluginContext(name="codex", secrets=AuthFile()))
+    assert (await stored.environment(machine))["CODEX_HOME"] == own
+    named = CodexWorker(PluginContext(name="codex", settings={"home": "~/mine"}))
+    assert (await named.environment(machine))["CODEX_HOME"] == f"{tmp_path}/home/mine"
+
 
 LISTING_CODEX = """
 import json, sys
+def option(name):
+    return next((a.split("=", 1)[1] for a in sys.argv if a.startswith(name + "=")), None)
 if "--version" in sys.argv:
     print("codex-cli 0.167.2")
 elif "login" in sys.argv:
-    print("Logged in")
+    print("Not logged in", file=sys.stderr)
+    sys.exit(0 if "--signed-in" in sys.argv else 1)
 else:
+    results = {
+        "config/read": {"config": {
+            "model": option("--uses"), "model_reasoning_effort": option("--uses") and "ultra"}},
+        "account/read": {
+            "account": {"type": "chatgpt", "email": option("--account")}
+            if option("--account") else None,
+            "requiresOpenaiAuth": "--own-provider" not in sys.argv,
+        },
+    }
     for line in sys.stdin:
         message = json.loads(line)
         if message.get("method") == "initialize":
             print(json.dumps({"id": message["id"], "result": {}}), flush=True)
+        if message.get("method") in results:
+            reply = {"id": message["id"], "result": results[message["method"]]}
+            print(json.dumps(reply), flush=True)
         if message.get("method") == "model/list":
             print(json.dumps({"id": message["id"], "result": {"data": [
                 {"id": "gpt-6.1-sol", "displayName": "GPT-6.1-Sol", "isDefault": True,
@@ -239,12 +278,16 @@ else:
 """
 
 
-def listing(tmp_path: Path, **settings: Any) -> CodexWorker:
+def listing(tmp_path: Path, *flags: str, key: bool = True, **settings: Any) -> CodexWorker:
     path = tmp_path / "codex.py"
     path.write_text(LISTING_CODEX)
-    command = shlex.join([sys.executable, str(path)])
+    command = shlex.join([sys.executable, str(path), *flags])
     return CodexWorker(
-        PluginContext(name="codex", settings={"command": command, **settings}, secrets=Secrets())
+        PluginContext(
+            name="codex",
+            settings={"command": command, **settings},
+            secrets=Secrets() if key else None,
+        )
     )
 
 
@@ -253,7 +296,7 @@ async def test_check_lists_the_models_codex_offers(machine: LocalMachine, tmp_pa
     assert (sol.id, sol.name, sol.description) == ("gpt-6.1-sol", "GPT-6.1-Sol", "Strongest")
     assert (sol.default, sol.effort, sol.default_effort) == (True, ("low", "ultra"), "medium")
     assert (older.default, older.effort) == (False, ())
-    # Not in the home directory, whose settings are the owner's.
+    # Not in the home directory, whose project settings are the owner's.
     asked = [cwd for argv, cwd, _env in machine.spawned if "--version" not in argv]
     assert asked == ["/", "/"]
 
@@ -263,6 +306,46 @@ async def test_the_configured_model_is_the_default(machine: LocalMachine, tmp_pa
     assert [(m.id, m.default) for m in listed] == [("gpt-6.1-sol", False), ("gpt-5.5", True)]
     listed = (await listing(tmp_path, model="own-model").check(machine)).models
     assert [(m.id, m.default) for m in listed][:2] == [("own-model", True), ("gpt-6.1-sol", False)]
+
+
+async def test_the_default_is_the_one_codex_would_use(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    listed = (await listing(tmp_path, "--uses=gpt-5.5").check(machine)).models
+    assert [m.id for m in listed if m.default] == ["gpt-5.5"]
+    listed = (await listing(tmp_path, "--uses=gpt-6.1-sol").check(machine)).models
+    assert [(m.id, m.default_effort) for m in listed if m.default] == [("gpt-6.1-sol", "ultra")]
+    listed = (await listing(tmp_path, "--uses=relay-model").check(machine)).models
+    assert (listed[0].id, listed[0].default) == ("relay-model", True)
+
+
+async def test_check_says_whether_the_machine_is_signed_in(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    out = await listing(tmp_path, key=False).check(machine)
+    assert not out.logged_in and "codex login" in out.detail
+    for flags in (["--signed-in"], ["--account=me@example.com"], ["--own-provider"]):
+        checked = await listing(tmp_path, *flags, key=False).check(machine)
+        assert checked.logged_in and checked.detail == "使用这台机器上的登录"
+        assert checked.extra["account"] == ("me@example.com" if "account" in flags[0] else "")
+    assert (await listing(tmp_path).check(machine)).detail == "使用 Prakta 中填写的登录"
+    assert not (
+        await CodexWorker(
+            PluginContext(name="codex", settings={"command": str(tmp_path / "nope")})
+        ).check(machine)
+    ).installed
+
+
+async def test_a_stored_login_file_is_there_when_codex_is_asked(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    engine = listing(tmp_path)
+    engine.context = PluginContext(
+        name="codex", settings=engine.context.settings, secrets=AuthFile()
+    )
+    await engine.check(machine)
+    auth = tmp_path / "home" / ".prakta" / "workers" / "codex" / "auth.json"
+    assert "stored" in auth.read_text() and auth.stat().st_mode & 0o777 == 0o600
 
 
 async def test_a_codex_that_lists_nothing_reports_no_models(
@@ -284,6 +367,8 @@ for line in sys.stdin:
     if "id" not in message:
         continue
     reply = {}
+    if method == "skills/extraRoots/set":
+        log.write(json.dumps(message["params"]["extraRoots"]) + "\\n")
     if method in ("thread/start", "thread/resume"):
         reply = {"thread": {"id": "t-1"}}
     if method == "turn/start":
@@ -321,3 +406,32 @@ async def test_a_changed_model_and_effort_reach_the_next_turn(
         ["thread/resume", "gpt-5.5", None],
         ["turn/start", "gpt-5.5", "low"],
     ]
+
+
+async def test_in_the_owners_home_the_shared_skills_come_from_prakta(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    skill = tmp_path / "shared" / "notes"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: notes\n---\n")
+    script, log = tmp_path / "codex.py", tmp_path / "log"
+    script.write_text(TURN_CODEX)
+    command = shlex.join([sys.executable, str(script), str(log)])
+    engine = CodexWorker(
+        PluginContext(
+            name="codex",
+            settings={"command": command},
+            skills=lambda: [str(tmp_path / "shared")],
+        )
+    )
+    run = await engine.start(machine, str(tmp_path), "go", model="", effort=None, read_only=False)
+    await collect(run, Ended)
+    folder = tmp_path / "home" / ".prakta" / "workers" / "codex" / "prakta-skills"
+    assert (folder / "notes" / "SKILL.md").exists()
+    assert [json.loads(line) for line in log.read_text().splitlines()] == [
+        [str(folder)],
+        ["thread/start", None, None],
+        ["turn/start", None, None],
+    ]
+    assert not (tmp_path / "home" / ".codex").exists()
+    assert not (tmp_path / "home" / ".prakta" / "workers" / "codex" / "home").exists()

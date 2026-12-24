@@ -52,6 +52,8 @@ class CodexSpec:
     effort: str = ""
     sandbox: str = "workspace-write"
     approval_policy: str = "on-request"
+    #: Folders of skills codex reads beside the ones in its home.
+    skill_roots: Sequence[str] = ()
 
 
 class CodexClient(BufferedRun):
@@ -118,6 +120,11 @@ class CodexClient(BufferedRun):
             {"clientInfo": CLIENT_INFO, "capabilities": {"experimentalApi": True}},
         )
         await self._notify("initialized", {})
+        if spec.skill_roots:
+            # A codex without this request runs without the skills.
+            with contextlib.suppress(RuntimeError):
+                roots = {"extraRoots": list(spec.skill_roots)}
+                await self._request("skills/extraRoots/set", roots)
         thread = {
             "cwd": spec.cwd,
             "approvalPolicy": spec.approval_policy,
