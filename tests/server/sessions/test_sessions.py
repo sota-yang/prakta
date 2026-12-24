@@ -193,17 +193,22 @@ async def test_a_conversation_timeline_normalises(world: World) -> None:
     assert session["thing_id"] == ask["thing_id"]
 
 
-async def test_a_background_notice_is_not_said_by_the_owner(world: World) -> None:
-    background = {"command": "true", "description": "跑测试", "run_in_background": True}
+async def test_a_background_notice_is_not_said_by_the_owner(world: World, tmp_path: Path) -> None:
+    # Ending any sooner, it would be told of in the same turn.
+    done = tmp_path / "done"
+    command = f"until [ -e {done} ]; do sleep 0.05; done"
+    background = {"command": command, "description": "跑测试", "run_in_background": True}
     world.script("main", reply("", ("Bash", background)), reply("在跑。"), reply("跑完了。"))
     await start_host(world)
     await world.routing.owner_message("跑一下测试", agent_id="main")
 
-    async def told() -> list[dict[str, Any]]:
+    async def told(text: str) -> list[dict[str, Any]]:
         items = (await world.sessions.entry_page("dm-main"))["items"]
-        return items if any(e.get("text") == "跑完了。" for e in items) else []
+        return items if any(e.get("text") == text for e in items) else []
 
-    items = await until(told)
+    await until(lambda: told("在跑。"))
+    done.touch()
+    items = await until(lambda: told("跑完了。"))
     assert [e["text"] for e in items if e["speaker"]["kind"] == "owner"] == ["跑一下测试"]
     [note] = [e for e in items if e["kind"] == "note"]
     assert note["text"] == "后台任务「跑测试」已完成"
