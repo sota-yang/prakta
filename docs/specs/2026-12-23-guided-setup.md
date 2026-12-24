@@ -95,8 +95,8 @@ of terms.
 - [x] `prakta plugin` show, set, connect, disable, install, allow; the skills that teach them
 - [x] Plugin checks, `connect`, and what was found on this machine
 - [x] Fields in a question
-- [ ] Coding engines use the machine's login; noeta uses Prakta's models
-- [ ] Setup guides and checks for every bundled plugin; what is on from the start
+- [x] Coding engines use the machine's login; noeta uses Prakta's models
+- [x] Setup guides and checks for every bundled plugin; what is on from the start
 - [x] Suggested default model
 - [x] Task order and how long a finished one stays
 - [ ] Shell: setup pane on Bot, plugin and skill pages, changes with undo, fields card
@@ -105,7 +105,7 @@ of terms.
 - [ ] Shell: still lists
 - [ ] Terms across shell, plugins and server texts, with the test
 - [ ] Demo world and recording
-- [ ] Tried with real models: a Bot made and changed, Claude Code, Codex, noeta and GitHub connected, a chat plugin set up by the Bot as far as an account allows
+- [x] Tried with real models: a Bot made and changed, Claude Code, Codex, noeta and GitHub connected, a chat plugin set up by the Bot as far as an account allows
 - [x] `CONTEXT.md`, `docs/plugins.md`
 
 ## Acceptance criteria
@@ -138,3 +138,4 @@ of terms.
 - 2026-12-23: `suggested_model` never stays empty while there is a model: a list of unknown names gives its first.
 - 2026-12-23: tried on a throwaway instance (own database and home, the machine's logins linked in): Claude Code, Codex and GitHub connected without typing anything, a Worker of each engine read, changed and committed a file. The home of such an instance must not be under `/tmp`: Codex then runs no command in its sandbox and asks for each.
 - 2026-12-23: the owner's own chat accounts are found on the machine too, so the first run must not preselect plugins that bring a channel.
+- 2026-12-23: tried with a real relay (28 models): a sentence beside a new Bot gave it instructions and a weekly automation in 11 s and undo took both back; a shared skill rewritten; news set up with a source that works in place of one that timed out; Telegram ends at a card for the token, Feishu at the page where the owner confirms the app. A noeta Worker failed with 404 on the relay's Responses endpoint, which the local stand-in had not shown; mended and it committed a file.
