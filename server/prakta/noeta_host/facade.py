@@ -32,6 +32,7 @@ from noeta.core.errors import Fatal, UnknownTask
 from noeta.core.provider import Provider
 from noeta.core.store import TaskRow
 from noeta.host.app import change_config
+from noeta.host.local import default_spill_root
 from noeta.host.pending import card_title, choices, pending_tree
 
 from prakta import Facade, config
@@ -49,7 +50,6 @@ from .building import (
     build,
     conversation_of,
     is_outsider,
-    secrets_deny_rules,
 )
 from .values import (
     EVERYTHING,
@@ -99,9 +99,9 @@ class NoetaHost(Facade):
       directory.
     * Restrictions follow the conversation: a task of an outsider
       conversation (:meth:`mark_outsider`) runs its shell in noeta's sandbox,
-      writes only its working directory and its agent's ``memory/`` and never
-      touches the secrets file or the private directories; every other task
-      runs with no sandbox and no deny rules.
+      writes only its working directory and its agent's ``memory/`` and sees
+      nothing else of the owner's but the agent's skills; every other task
+      runs with no sandbox and no fence.
     """
 
     dependencies = (Database, Models)
@@ -120,7 +120,8 @@ class NoetaHost(Facade):
         self.models = models
         self.schema = schema
         self.secrets_path = secrets_path or config.secrets_path()
-        #: Directories no agent tool may read: backups carry the secrets file.
+        #: Hidden from outsider conversations wherever they are: backups carry
+        #: the secrets file.
         self._private_dirs: list[Path] = [config.home_dir() / "backups"]
         self.work_dir = work_dir or config.work_dir()
         self._runtime_options = dict(runtime_options or {})
@@ -154,16 +155,15 @@ class NoetaHost(Facade):
             self._report_memory_use,
             self.memory_dir,
         )
-        self._fence = OutsiderFence(
-            self.is_outsider, lambda: secrets_deny_rules(self.secrets_path, self._private_dirs)
-        )
         self._policy = ExecPolicy(
             work_dir=self.work_dir,
-            secrets=self.secrets_path,
             outsider=self.is_outsider,
             memory_dir=self.memory_dir,
-            private_dirs=lambda: tuple(self._private_dirs),
+            skill_dirs=self._skill_dirs,
+            spill_root=self._spill_root,
+            private=lambda: (config.home_dir(), self.secrets_path, *self._private_dirs),
         )
+        self._fence = OutsiderFence(self.is_outsider, self._policy.sight)
         self.app: LocalApp | None = None
         self.client: Any = None
 
@@ -340,6 +340,18 @@ class NoetaHost(Facade):
         """Where an agent's memories are; None for one there is not."""
         spec = self._specs.get(agent_id)
         return spec.memory_dir if spec is not None else None
+
+    def _skill_dirs(self, agent_id: str) -> tuple[str, ...]:
+        """Where the skills a Bot uses are."""
+        spec = self._specs.get(agent_id)
+        own = spec.skill_dirs if spec is not None else ()
+        plugins = [d for d, p in self._plugin_skills.items() if self._reach.uses(agent_id, p)]
+        return (*map(str, own), *plugins)
+
+    def _spill_root(self) -> str:
+        """Below which each task has a directory for output too long to show."""
+        assert self.app is not None
+        return self.app.runtime.spill_root or default_spill_root()
 
     def _build(self, specs: Iterable[AgentSpec], model: str) -> list[Any]:
         return build(

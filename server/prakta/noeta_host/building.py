@@ -8,9 +8,9 @@ conversation's audience filter before noeta receives their credentials.
 
 Restrictions follow the conversation, not the agent: a task of a
 conversation with people other than the owner (an outsider conversation)
-runs its shell in noeta's sandbox and its file tools fenced and kept off the
-secrets; every other task has the owner's own reach, with no sandbox and no
-deny rules. One agent definition serves both: :class:`ExecPolicy` and
+sees of this machine what :class:`Sight` names and the system's own
+directories, in its shell and with its file tools; every other task has the
+owner's own reach. One agent definition serves both: :class:`ExecPolicy` and
 :class:`OutsiderFence` decide per task.
 """
 
@@ -22,6 +22,7 @@ import logging
 import os
 import posixpath
 import re
+import sys
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -30,6 +31,7 @@ import msgspec
 from noeta import Agent, Deny, Extension, TaskState, TaskView, ToolUse
 from noeta.agents.agent_files import AgentFile, PluginEntry, build_agents
 from noeta.backends.execenvs.local import LocalExecEnv
+from noeta.backends.execenvs.sandbox_plan import HOME_ALLOW_READ
 from noeta.core import registry
 from noeta.core.events import (
     ExtensionRecorded,
@@ -44,9 +46,11 @@ from noeta.core.tool import ToolOutput
 from noeta.core.types import Usage
 from noeta.plugins.skills import Skills
 from noeta.plugins.skills.registry import SkillRegistry
+from noeta.toolkit.paths import file_name_part, noeta_home, project_dir
 from noeta.toolkit.sandbox import SandboxSettings
+from noeta.toolkit.tools import task_spill_dir
 
-from prakta.config import CONVERSATION_ENV
+from prakta.config import CONVERSATION_ENV, home_dir
 
 from .values import EVERYTHING, AgentSpec, MemoryUse, ModelUse, Reach, TurnEnd
 
@@ -67,6 +71,12 @@ IDENTITY = "You are a Bot in Prakta: an assistant that works for one owner."
 #: Hosts a sandboxed shell's commands may reach: every public host (local
 #: and metadata addresses stay refused by the sandbox's filter).
 SANDBOX_DOMAINS = ("*",)
+
+
+def transcripts() -> Path:
+    """Where a conversation is written out whole when it is summarised, for its
+    Bot to look things up; noeta's own home is shown to every sandbox."""
+    return home_dir() / "transcripts"
 
 
 def agent_of(state: TaskState) -> str:
@@ -109,23 +119,39 @@ def is_outsider(task: Any, conversations: frozenset[str] | set[str]) -> bool:
     return isinstance(root, str) and bool(root) and conversation_of(root) in conversations
 
 
-def _escape(path: str) -> str:
-    return re.sub(r"([()\\])", r"\\\1", path)
+#: What a sandboxed shell sees at the top of the machine; the rest there is
+#: somebody's: homes, disks, temporary and running state.
+SYSTEM_DIRS = frozenset(
+    {"bin", "dev", "etc", "lib", "lib32", "lib64", "libx32"}
+    | {"nix", "opt", "proc", "sbin", "snap", "sys", "usr"}
+)
+#: A Mac's own directories lie side by side with people's.
+MAC_PRIVATE = ("/Users", "/Volumes", "/private/tmp")
 
 
-def _spellings(path: Path) -> set[str]:
-    return {str(path.expanduser().absolute()), os.path.realpath(path.expanduser())}
+def private_places() -> tuple[str, ...]:
+    """The directories of this machine that hold more than the system."""
+    home = os.path.realpath(Path.home())
+    if sys.platform == "darwin":
+        return (home, *MAC_PRIVATE)
+    with os.scandir("/") as top:
+        dirs = [e.path for e in top if e.is_dir(follow_symlinks=False)]
+    return (home, *sorted(d for d in dirs if d.strip("/") not in SYSTEM_DIRS))
 
 
-def secrets_deny_rules(secrets: Path, private_dirs: Sequence[Path] = ()) -> list[str]:
-    """Permission rules keeping an outsider conversation's tools off the
-    secrets file and the private directories (backups hold copies of it):
-    the file tools and the shell commands that name them (noeta's rule
-    check)."""
-    files = sorted(_spellings(secrets))
-    dirs = sorted({s for d in private_dirs for s in _spellings(d)})
-    targets = [_escape(p) for p in files] + [f"{_escape(d)}/**" for d in dirs]
-    return [f"{tool}(/{t})" for t in targets for tool in ("Read", "Edit")]
+@dataclasses.dataclass(frozen=True)
+class Sight:
+    """What an outsider conversation sees besides the system: ``writable``
+    (its working directory and its Bot's memory) and ``readable`` (its Bot's
+    skills, and of its own what was too long to show or was summarised)."""
+
+    writable: tuple[str, ...]
+    readable: tuple[str, ...]
+
+    def covers(self, path: str) -> bool:
+        real = os.path.realpath(path)
+        roots = map(os.path.realpath, (*self.writable, *self.readable))
+        return any(real == root or real.startswith(f"{root}/") for root in roots)
 
 
 #: Environment variables unset in a sandboxed shell: the database URL and
@@ -262,7 +288,7 @@ def plugin_entries(
         ("web", {}),
         ("mcp", {"servers": mcp_servers}),
         ("empty_reply", {}),
-        ("compaction", {}),
+        ("compaction", {"home": str(transcripts())}),
     )
 
 
@@ -425,23 +451,27 @@ def build(
     ]
 
 
-def _secret_paths(secrets: Path, private_dirs: Sequence[Path] = ()) -> tuple[str, ...]:
-    return tuple(sorted(_spellings(secrets).union(*(_spellings(d) for d in private_dirs))))
+class ClosedSandbox(SandboxSettings):
+    """noeta shows parts of its own home to a sandboxed command whatever is
+    hidden; here they are the owner's sessions."""
+
+    def resolve(self, path: str, base: str | None = None) -> str:
+        found = super().resolve(path, base)
+        shown = {str(noeta_home() / name) for name in HOME_ALLOW_READ}
+        return "/nonexistent" if found in shown else found
 
 
-def sandbox_settings(
-    memory_dir: Path, secrets: Path, private_dirs: Sequence[Path] = ()
-) -> SandboxSettings:
-    """The sandbox of an outsider conversation's shell: it writes its
-    working directory and its agent's own ``memory/`` only, never reads the
-    secrets file, and cannot be talked out of the sandbox."""
-    return SandboxSettings(
+def sandbox_settings(sight: Sight, private: Sequence[Path] = ()) -> SandboxSettings:
+    """The sandbox of an outsider conversation's shell. ``private`` stays
+    hidden wherever it is."""
+    return ClosedSandbox(
         enabled=True,
         fail_if_unavailable=True,
         allow_unsandboxed=False,
-        allow_write=(str(memory_dir),),
-        # Not also in deny_write: its read-only bind would expose the file again.
-        deny_read=_secret_paths(secrets, private_dirs),
+        allow_write=sight.writable,
+        allow_read=sight.readable,
+        # Not also in deny_write: its read-only bind would expose a file again.
+        deny_read=(*private_places(), *map(str, private)),
         deny_env=secret_env(),
         allowed_domains=SANDBOX_DOMAINS,
     )
@@ -449,26 +479,18 @@ def sandbox_settings(
 
 class OutsiderFence(Extension):
     """Loaded into every agent: in an outsider conversation the file tools
-    write only in the working directory and the agent's ``memory/``, and no
-    tool names the secrets file or a private directory (noeta's own fs
-    fence and permission rules, asked per task). Owner-only conversations
-    pass untouched."""
+    write only in the working directory and the agent's ``memory/``, and read
+    what the conversation sees. A file named in a message with ``@`` is asked
+    for here too."""
 
     name = "prakta_outsider_fence"
 
-    def __init__(self, outsider: Callable[[Any], bool], deny: Callable[[], Sequence[str]]) -> None:
+    def __init__(
+        self, outsider: Callable[[Any], bool], sight: Callable[[TaskState], Sight]
+    ) -> None:
         self._outsider = outsider
-        self._deny = deny
+        self._sight = sight
         self._fence: Any = registry.load(registry.PLUGINS, "fs")(block_writes_outside=True)
-        self._rules: tuple[str, ...] = ()
-        self._check: Any = None
-
-    def _checker(self) -> Any:
-        rules = tuple(self._deny())
-        if self._check is None or rules != self._rules:
-            self._rules = rules
-            self._check = registry.load(registry.PLUGINS, "permissions")(deny=rules)
-        return self._check
 
     async def before_tool(self, view: TaskView, call: ToolUse) -> Deny | None:
         if not self._outsider(view.state):
@@ -476,12 +498,15 @@ class OutsiderFence(Extension):
         fenced = await self._fence.before_tool(view, call)
         if isinstance(fenced, Deny):
             return fenced
-        # Only its deny verdicts count: asks and allows stay the agent's own
-        # permission plugin's.
-        decision = await self._checker().decide(view, call)
-        if decision.kind == "deny":
-            return Deny(reason=decision.reason)
-        return None
+        path = call.input.get("file_path")
+        if call.name != "Read" or not isinstance(path, str):
+            return None
+        if self._sight(view.state).covers(os.path.join(view.cwd or "/", path)):
+            return None
+        return Deny(
+            reason=f"{path} is not there. With other people in the conversation you see your "
+            "working folder, your memory and your skills."
+        )
 
 
 TurnEndSink = Callable[[TurnEnd], Awaitable[None]]
@@ -656,30 +681,42 @@ class ExecPolicy:
         self,
         *,
         work_dir: Path,
-        secrets: Path,
         outsider: Callable[[TaskState], bool],
         memory_dir: Callable[[str], Path | None],
-        private_dirs: Callable[[], Sequence[Path]] = tuple,
+        skill_dirs: Callable[[str], Sequence[str]],
+        spill_root: Callable[[], str],
+        private: Callable[[], Sequence[Path]],
     ) -> None:
         self.work_dir = work_dir
-        self.secrets = secrets
         self.outsider = outsider
         self.memory_dir = memory_dir
-        self.private_dirs = private_dirs
+        self.skill_dirs = skill_dirs
+        self.spill_root = spill_root
+        self.private = private
 
     def cwd_for(self, agent_id: str) -> Path:
         return self.work_dir / agent_id
 
-    def env_for(self, state: TaskState) -> LocalExecEnv:
+    def sight(self, state: TaskState) -> Sight:
         agent_id = agent_of(state)
-        home = self.cwd_for(agent_id)
+        memory = self.memory_dir(agent_id)
+        if memory is None:
+            raise ValueError(f"agent {agent_id!r} is sandboxed but has no memory directory")
+        cwd = str(self.cwd_for(agent_id))
+        written = project_dir(cwd, transcripts()) / f"{file_name_part(state.task_id, 'task')}.jsonl"
+        return Sight(
+            writable=(cwd, str(memory)),
+            readable=(
+                *self.skill_dirs(agent_id),
+                task_spill_dir(self.spill_root(), state.task_id),
+                str(written),
+            ),
+        )
+
+    def env_for(self, state: TaskState) -> LocalExecEnv:
+        home = self.cwd_for(agent_of(state))
         home.mkdir(parents=True, exist_ok=True)
         if not self.outsider(state):
             cwd = state.config.get("cwd")
             return LocalExecEnv(str(cwd) if isinstance(cwd, str) and cwd else str(home))
-        memory = self.memory_dir(agent_id)
-        if memory is None:
-            raise ValueError(f"agent {agent_id!r} is sandboxed but has no memory directory")
-        return LocalExecEnv(
-            str(home), sandbox=sandbox_settings(memory, self.secrets, self.private_dirs())
-        )
+        return LocalExecEnv(str(home), sandbox=sandbox_settings(self.sight(state), self.private()))

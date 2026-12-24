@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
@@ -233,9 +234,67 @@ async def test_outsider_conversation_tools_are_kept_off_the_secrets(world: World
     for result in results:
         assert result["is_error"] is True
         assert SECRET not in result_text(result)
-    assert "refused" in result_text(results[0])
+    assert "is not there" in result_text(results[0])
     assert SECRET in world.secrets.read_text()
     assert world.host.is_outsider(task_id)
+
+
+async def test_with_others_a_bot_sees_its_own_and_the_system(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    (home / ".lark-cli").mkdir(parents=True)
+    (home / ".lark-cli" / "config.json").write_text(SECRET)
+    session = home / ".noeta" / "projects" / "shop" / "own.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_text(SECRET)
+    monkeypatch.setenv("HOME", str(home))
+    work = world.host.cwd_for("main")
+    work.mkdir(parents=True)
+    (work / "own.txt").write_text("OWN FILE")
+    for bot, text in (("main", "OWN NOTE"), ("cs", SECRET)):
+        world.memory(bot).mkdir(parents=True, exist_ok=True)
+        (world.memory(bot) / "note.md").write_text(text)
+    # A door to it from the folder the Bot may write in.
+    (work / "door").symlink_to(home / ".lark-cli" / "config.json")
+    skill(world.data / "skills", "write-documents", "Write documents for everyone")
+    guide = world.data / "skills" / "write-documents" / "SKILL.md"
+    hidden = [
+        *(home / ".lark-cli" / "config.json", session, work / "door"),
+        world.memory("cs") / "note.md",
+    ]
+    seen = [work / "own.txt", world.memory("main") / "note.md", guide]
+    long = "".join(f"line {i}\n" for i in range(20_000))
+    (work / "long.txt").write_text(long)
+
+    def spilled(request: ModelRequest) -> ModelResponse:
+        text = "\n".join(str(m) for m in request.messages)
+        path = re.findall(r"Full output saved to: ([^\s\\]+)", text)[-1]
+        return reply(
+            "", ("Read", {"file_path": path, "limit": 1}), ("Bash", {"command": f"head -1 {path}"})
+        )
+
+    world.provider.add(
+        *(reply("", ("Read", {"file_path": str(p)})) for p in (*hidden, *seen)),
+        *(reply("", ("Bash", {"command": f"cat {p}"})) for p in (*hidden, *seen)),
+        reply("", ("Bash", {"command": "ls -A / /home /data00 ~ 2>&1; git --version; python3 -V"})),
+        reply("", ("Bash", {"command": "cat long.txt"})),
+        spilled,
+        reply("done"),
+    )
+    await start(world, "main", "cs")
+    task_id = await outsider_task(world, "main", f"look at @{hidden[0]}")
+    await world.host.wait(task_id, timeout=60)
+
+    results = tool_results(await world.host.events(task_id))
+    texts = [result_text(r) for r in results]
+    assert SECRET not in str(world.provider.requests)
+    for start_at in (0, 7):
+        assert all(r["is_error"] for r in results[start_at : start_at + 4])
+        own, note, how = texts[start_at + 4 : start_at + 7]
+        assert "OWN FILE" in own and "OWN NOTE" in note and "description" in how
+    assert "git version" in texts[14] and "Python 3" in texts[14]
+    assert "line 0" in texts[16] and "line 0" in texts[17]
 
 
 async def test_outsider_conversation_is_sandboxed(world: World) -> None:
