@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Ask, Task } from "../api/types";
-import { isQuiet, newNotices } from "./notices";
+import { clockAt, isQuiet, newNotices } from "./notices";
 
 const ask = (id: string, over: Partial<Ask> = {}) => ({ id, question: "**合并**吗？\n细节", title: "", ...over }) as Ask;
 const task = (id: string, over: Partial<Task> = {}) => ({ id, title: id, state: "done", seen: false, ...over }) as Task;
@@ -38,4 +38,8 @@ test("quiet hours may pass midnight", () => {
   expect(isQuiet({ on: true, from: "12:00", to: "14:00" }, "13:00")).toBe(true);
   expect(isQuiet({ ...night, on: false }, "03:00")).toBe(false);
   expect(isQuiet({ on: true, from: "08:00", to: "08:00" }, "08:00")).toBe(false);
+});
+
+test("a zone this browser does not know leaves its own clock", () => {
+  expect(clockAt("Factory")).toMatch(/^\d\d:\d\d$/);
 });

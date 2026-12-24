@@ -58,7 +58,16 @@ export function isQuiet(hours: { on?: boolean; from?: string; to?: string } | un
 }
 
 /** `HH:MM` where the owner is, which may not be where this browser is. */
-const clockAt = (zone: string | undefined) => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(zone ? { timeZone: zone } : {}) });
+export function clockAt(zone: string | undefined): string {
+  const now = new Date();
+  const shape = { hour: "2-digit", minute: "2-digit" } as const;
+  try {
+    return now.toLocaleTimeString("en-GB", { ...shape, ...(zone ? { timeZone: zone } : {}) });
+  } catch {
+    // The server may know a zone this browser does not.
+    return now.toLocaleTimeString("en-GB", shape);
+  }
+}
 
 /** Tells the owner through the browser, and its tab, while they look at something else. */
 export function useNotices() {

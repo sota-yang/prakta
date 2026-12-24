@@ -76,7 +76,7 @@ A manifest declares five things, and no page or block may name a plugin. Actions
 
 ### What a Bot may use
 
-- **Grants are kept by the server** (`prakta.agent_grants`: Bot, plugin, action, off / ask / allow), not in the Bot's files. Changing them, running an action as the owner and approving one need a signed-in browser; the owner token, which a Bot's command line sends, is refused. That is a rail, not a wall: a Bot that answers its owner runs with the owner's reach and could still sign in or write the tables. No row means the action's own default.
+- **Grants are kept by the server** (`prakta.agent_grants`: Bot, plugin, action, off / ask / allow), not in the Bot's files. Changing them and running an action as the owner need a signed-in browser; approving one needs that or the owner's own chat on a channel. The owner token, which a Bot's command line sends, is refused. That is a rail, not a wall: a Bot that answers its owner runs with the owner's reach and could still sign in or write the tables. No row means the action's own default.
 - The plugin's page and the Bot's page edit the same rows.
 - A plugin switched off for a Bot takes its actions, MCP servers and skills away from that Bot. Skills can also be switched one by one.
 - The existing audience rule covers actions: owner-only unless the action says otherwise, whatever is granted.
