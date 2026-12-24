@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import os
 import shutil
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -72,17 +73,26 @@ class Subject(Protocol):
         cannot come back, there being no copy, stays as it is."""
         ...
 
+    def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
+        """Once every part of an undo is done: ``keys`` are no longer there."""
+        ...
+
     async def about(self, subject_id: str) -> str: ...
 
 
 def _files(folder: Path) -> dict[str, dict[str, Any]]:
     """What is in a skill's folder. Of a file that is no text there is only a
-    digest: that it changed is known, not what it said."""
+    digest: that it changed is known, not what it said. A link is not followed."""
     out: dict[str, dict[str, Any]] = {}
     for file in sorted(folder.rglob("*")) if folder.is_dir() else ():
         # A cloned skill's history is not the skill.
         name = file.relative_to(folder)
-        if ".git" in name.parts or file.is_symlink() or not file.is_file():
+        if ".git" in name.parts:
+            continue
+        if file.is_symlink():
+            out[name.as_posix()] = {"link": os.readlink(file)}
+            continue
+        if not file.is_file():
             continue
         try:
             data, mode = file.read_bytes(), file.stat().st_mode
@@ -102,23 +112,41 @@ def _files(folder: Path) -> dict[str, dict[str, Any]]:
 def _file_part(title: str, value: Mapping[str, Any]) -> Any:
     if "text" in value:
         return part(title, value, value["text"] or "（空）", long=True)
+    if "link" in value:
+        return part(title, value, f"指向 {value['link']} 的链接")
     return part(title, value, f"{value['bytes']} 字节的文件")
 
 
-def _tidy(skills: Path, path: str, value: Mapping[str, Any] | None) -> None:
-    """After ``path`` below ``skills`` was written or deleted: may it be run,
-    and no folder stays that has nothing in it."""
-    file = skills / path
-    if value is not None:
-        mode = file.stat().st_mode & 0o777
-        file.chmod(mode | 0o111 if value["executable"] else mode & ~0o111)
+def _put_file(file: Path, value: Mapping[str, Any] | None) -> None:
+    if value is None or "link" in value or file.is_symlink():
+        file.unlink(missing_ok=True)
+    if value is None:
         return
-    for folder in file.parents:
-        if folder == skills or not folder.is_dir():
-            break
-        if any(entry.name != ".git" for entry in folder.iterdir()):
-            break
-        shutil.rmtree(folder)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    if "link" in value:
+        file.symlink_to(value["link"])
+    else:
+        file.write_bytes(value["text"].encode())
+        _set_mode(file, value)
+
+
+def _set_mode(file: Path, value: Mapping[str, Any]) -> None:
+    mode = file.stat().st_mode & 0o777
+    file.chmod(mode | 0o111 if value["executable"] else mode & ~0o111)
+
+
+def _tidy(skills: Path, paths: Iterable[str]) -> None:
+    """No folder that ``paths`` were in stays with nothing in it. The history
+    of a cloned skill goes with its last file, not with the first one."""
+    for path in paths:
+        for folder in (skills / path).parents:
+            if folder == skills:
+                break
+            if not folder.is_dir():
+                continue
+            if any(entry.name != ".git" for entry in folder.iterdir()):
+                break
+            shutil.rmtree(folder)
 
 
 def _listed(state: State) -> list[str]:
@@ -135,12 +163,20 @@ async def _put_bot_file(
     agents: Agents, bot: str, path: str, value: Mapping[str, Any] | None
 ) -> None:
     """``path`` is below the Bot's ``skills/``."""
-    if value is not None and "text" not in value:
+    if value is not None and "digest" in value:
+        return
+    skills = agents.agent_dir(bot) / "skills"
+    file = skills / path
+    # What is in a repository of its own cannot be committed to the agents'.
+    cloned = any((folder / ".git").exists() for folder in file.parents if skills in folder.parents)
+    if cloned or file.is_symlink() or (value is not None and "link" in value):
+        _put_file(file, value)
         return
     full = f"agents/{bot}/skills/{path}"
     text = value["text"] if value is not None else None
     await agents.write_files({full: text}, message=f"Restore {full}")
-    _tidy(agents.agent_dir(bot) / "skills", path, value)
+    if value is not None:
+        _set_mode(file, value)
 
 
 class BotSubject:
@@ -268,6 +304,10 @@ class BotSubject:
         elif kind == "chat":
             await self._put_binding(rest, value)
 
+    def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
+        skills = self.agents.agent_dir(subject_id) / "skills"
+        _tidy(skills, [key[5:] for key in keys if key.startswith("file/")])
+
     async def _put_schedule(self, schedule_id: str, spec: Mapping[str, Any] | None) -> None:
         there = {row["id"] for row in await self.schedules.list_schedules()}
         if spec is None:
@@ -385,6 +425,9 @@ class PluginSubject:
             bot, action = rest.split("/", 1)
             await self.plugins.set_bot_plugin(bot, subject_id, actions={action: value})
 
+    def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
+        pass
+
     async def about(self, subject_id: str) -> str:
         plugin = await self.plugins.get(subject_id)
         settings = await self.plugins.settings(subject_id)
@@ -466,15 +509,14 @@ class SkillSubject:
             await self.plugins.set_bot_skill(rest, name, on=not value)
         elif owner != "shared":
             await _put_bot_file(self.agents, owner, f"{name}/{rest}", value)
-        elif value is None or "text" in value:
-            skills = self.agents.data_dir / "skills"
-            file = skills / name / rest
-            if value is None:
-                file.unlink(missing_ok=True)
-            else:
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_bytes(value["text"].encode())
-            _tidy(skills, f"{name}/{rest}", value)
+        elif value is None or "digest" not in value:
+            _put_file(self.agents.data_dir / "skills" / name / rest, value)
+
+    def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
+        owner, _, name = subject_id.partition(":")
+        shared = owner == "shared"
+        home = self.agents.data_dir if shared else self.agents.agent_dir(owner)
+        _tidy(home / "skills", [f"{name}/{key[5:]}" for key in keys if key.startswith("file/")])
 
     async def about(self, subject_id: str) -> str:
         owner, name, folder = self._folder(subject_id)
@@ -484,6 +526,8 @@ class SkillSubject:
         for path, value in _files(folder).items():
             if "text" in value:
                 lines += ["", f"{path}:", "<<<", value["text"].strip(), ">>>"]
+            elif "link" in value:
+                lines += ["", f"{path}: a link to {value['link']}"]
             else:
                 lines += ["", f"{path}: {value['bytes']} bytes"]
         return "\n".join(lines)

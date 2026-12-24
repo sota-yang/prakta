@@ -188,7 +188,7 @@ def write_fake_plugin(root: Path, tag: str) -> None:
     )
 
 
-def git(repo: Path, *args: str) -> None:
+def git(repo: Path, *args: str) -> str:
     env = {
         **os.environ,
         "GIT_CONFIG_NOSYSTEM": "1",
@@ -197,7 +197,10 @@ def git(repo: Path, *args: str) -> None:
         "GIT_COMMITTER_NAME": "Test",
         "GIT_COMMITTER_EMAIL": "test@example.com",
     }
-    subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True)
+    done = subprocess.run(
+        ["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True
+    )
+    return done.stdout
 
 
 @pytest_asyncio.fixture

@@ -13,7 +13,8 @@ import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from prakta import Facade
@@ -34,6 +35,17 @@ log = logging.getLogger("prakta.setup")
 KINDS = ("bot", "plugin", "skill")
 #: Live topic: ``{kind, subject_id}`` of what has a new or undone change.
 TOPIC = "setup"
+#: Where else a part of one thing shows, by the first word of its key: what is
+#: denied to a Bot on its page is denied to it on the plugin's page too.
+ELSEWHERE = {
+    "plugin": ("bot",),
+    "skill": ("bot",),
+    "bot": ("plugin", "skill"),
+    "action": ("action",),
+    "file": ("file",),
+    "automation": ("automation",),
+    "chat": ("chat",),
+}
 
 
 class CannotUndo(Exception):
@@ -83,6 +95,8 @@ class Setup(Facade):
         self._lock = asyncio.Lock()
         #: Conversations :meth:`send` has begun a turn in already.
         self._sending: set[str] = set()
+        #: By conversation: what is sent there goes in one after the other.
+        self._line: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         things.add_listener(self._on_message)
 
     def _subject(self, kind: str) -> Subject:
@@ -91,10 +105,13 @@ class Setup(Facade):
         return self._subjects[kind]
 
     async def _state(self, kind: str, subject_id: str) -> State:
+        subject = self._subject(kind)
         try:
-            state = await self._subject(kind).state(subject_id)
+            await subject.name(subject_id)
         except KeyError:
             return {}
+        # Past this it is there: whatever fails is no sign that it is gone.
+        state = await subject.state(subject_id)
         # As it comes back from the table, so that two of them compare.
         return json.loads(json.dumps(state, default=str))
 
@@ -131,20 +148,21 @@ class Setup(Facade):
             text = f"配置「{name}」"
             if kind == "plugin":
                 note = f"{note}\n\n{await self._checked(subject_id)}".strip()
-        joins = await self.routing.in_turn(conversation_id)
-        if joins and not said:
-            return await self.get(kind, subject_id)
-        began = await self._begin(conversation_id, joins=joins)
-        self._sending.add(conversation_id)
-        try:
-            await self.routing.owner_message(text, conversation_id=conversation_id, note=note)
-        except BaseException:
-            if began and not joins:
-                await self._set(conversation_id, running=False)
-            raise
-        finally:
-            self._sending.discard(conversation_id)
-        await self._set(conversation_id, told=told)
+        async with self._line[conversation_id]:
+            joins = await self.routing.in_turn(conversation_id)
+            if joins and not said:
+                return await self.get(kind, subject_id)
+            began = await self._begin(conversation_id, joins=joins)
+            self._sending.add(conversation_id)
+            try:
+                await self.routing.owner_message(text, conversation_id=conversation_id, note=note)
+            except BaseException:
+                if began and not joins:
+                    await self._set(conversation_id, running=False)
+                raise
+            finally:
+                self._sending.discard(conversation_id)
+            await self._set(conversation_id, told=told)
         return await self.get(kind, subject_id)
 
     async def _checked(self, plugin: str) -> str:
@@ -241,13 +259,17 @@ class Setup(Facade):
                 titles = "、".join(field["title"] for field in fields)
                 raise CannotUndo("not_kept", f"无法恢复：{titles}。修改前的内容没有保存")
             undone = {field["key"] for field in fields}
+            touched = {name for key in undone for name in ELSEWHERE.get(_first(key), ())}
             for thread, before in under_way:
+                same = (thread["kind"], thread["subject_id"]) == (kind, subject_id)
                 after = await self._state(thread["kind"], thread["subject_id"])
-                if (thread["kind"], thread["subject_id"]) == (kind, subject_id):
-                    # What the turn changed while this was undone stays its own.
-                    before = {k: v for k, v in before.items() if k in undone}
-                    after = {k: v for k, v in after.items() if k in undone}
-                kept = _carried(thread["state"], before, after)
+                # What else the turn changed while this was undone stays its own.
+                keys = [
+                    key
+                    for key in {**before, **after}
+                    if (key in undone if same else _first(key) in touched)
+                ]
+                kept = _carried(thread["state"], before, after, keys)
                 await self._set(thread["conversation_id"], state=kept)
             async with self.db.transaction() as conn:
                 await store.mark_undone(conn, change_id, fields)
@@ -259,7 +281,8 @@ class Setup(Facade):
     async def _put_back(self, kind: str, subject_id: str, fields: Sequence[dict[str, Any]]) -> None:
         subject = self._subject(kind)
         done: list[dict[str, Any]] = []
-        for field in fields:
+        # What was not there goes last: renamed, a file is never missing.
+        for field in sorted(fields, key=lambda f: f["was"] is None):
             try:
                 await subject.put(subject_id, field["key"], field["was"])
             except Exception as exc:
@@ -271,8 +294,10 @@ class Setup(Facade):
                         await subject.put(subject_id, other["key"], other["now"])
                     except Exception:
                         log.exception("setup: %s of %s is half undone", other["key"], subject_id)
+                subject.tidy(subject_id, [f["key"] for f in fields if f["now"] is None])
                 raise CannotUndo("refused", f"无法恢复「{field['title']}」：{exc}") from exc
             done.append(field)
+        subject.tidy(subject_id, [f["key"] for f in fields if f["was"] is None])
 
     async def _publish(self, kind: str, subject_id: str) -> None:
         if self.live is not None:
@@ -284,10 +309,14 @@ def _value(state: State, key: str) -> Any:
     return state[key]["value"] if key in state else None
 
 
-def _carried(kept: State, before: State, after: State) -> State:
-    """``kept`` with what is different between ``before`` and ``after``."""
+def _first(key: str) -> str:
+    return key.partition("/")[0]
+
+
+def _carried(kept: State, before: State, after: State, keys: Iterable[str]) -> State:
+    """``kept`` with what of ``keys`` is different between ``before`` and ``after``."""
     out = dict(kept)
-    for key in {**before, **after}:
+    for key in keys:
         if _value(before, key) == _value(after, key):
             continue
         if key in after:

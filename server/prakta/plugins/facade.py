@@ -1293,12 +1293,14 @@ class Plugins(Facade):
         return out
 
     def bot_actions(self, plugin: str) -> dict[str, str]:
-        """What a Bot can do with a plugin, on or off: action name -> title."""
-        return {
-            str(entry["name"]): str(entry["title"])
-            for entry in self._manifest(plugin).get("actions") or ()
-            if "bot" in (entry.get("by") or ("owner", "bot"))
-        }
+        """What a Bot can do with a plugin, on or off, also one whose manifest
+        is refused: action name -> title."""
+        out = {}
+        for entry in mf.entries(self._manifest(plugin), "actions"):
+            by = entry.get("by")
+            if not isinstance(by, list) or not by or "bot" in by:
+                out[entry["name"]] = str(entry.get("title") or entry["name"])
+        return out
 
     def bot_choices(self, agent_id: str) -> list[dict[str, Any]]:
         """What the owner chose for a Bot, of plugins that are off as well:

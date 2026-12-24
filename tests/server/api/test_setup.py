@@ -5,6 +5,7 @@ found by comparing, shown, and can be taken back."""
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -69,6 +70,12 @@ async def over(world: dict[str, Any], subject: str) -> dict[str, Any]:
 
 async def undo(world: dict[str, Any], change: dict[str, Any]) -> httpx.Response:
     return await world["http"].post(f"/api/setup/changes/{change['id']}/undo")
+
+
+async def said(world: dict[str, Any], setup: dict[str, Any]) -> list[str]:
+    """How each message of the owner begins."""
+    entries = (await world["http"].get(f"/api/sessions/{setup['session_id']}/entries")).json()
+    return [e["text"][:2] for e in entries["items"] if e["speaker"]["kind"] == "owner"]
 
 
 async def nothing() -> None:
@@ -425,6 +432,100 @@ async def test_a_bots_own_skill_files_go_and_come_back(
     assert list(skills.iterdir()) == []
 
 
+async def test_a_cloned_skill_goes_and_comes_back_with_its_history(world: dict[str, Any]) -> None:
+    http, agents = world["http"], world["container"].agents
+    skills = agents.agent_dir("main") / "skills"
+    origin = world["tmp"] / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    (origin / "SKILL.md").write_text("泡茶。\n")
+    (origin / "README.md").symlink_to("SKILL.md")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-q", "-m", "tea")
+    rule = {"agent_id": "main", "event": "demo_card.greeted", "message": "回礼", "title": "问候"}
+    made = (await http.post("/api/schedules", json=rule)).json()
+
+    async def install() -> None:
+        skills.mkdir(exist_ok=True)
+        git(skills, "clone", "-q", str(origin), "tea")
+        await http.delete(f"/api/schedules/{made['id']}")
+
+    async def edit() -> None:
+        (skills / "tea" / "SKILL.md").unlink()
+        (skills / "tea" / "TEA.md").write_text("泡乌龙。\n")
+
+    [installed] = (await turn(world, "bot/main", install, "装上"))["changes"]
+    edited = (await turn(world, "bot/main", edit, "改"))["changes"][0]
+    assert (await undo(world, edited)).status_code == 200
+    assert [f.name for f in sorted(skills.glob("tea/*.md"))] == ["README.md", "SKILL.md"]
+    assert git(skills / "tea", "status", "--porcelain") == ""
+
+    # The event is gone for now: nothing goes back, and the clone stays whole.
+    await http.post("/api/plugins/demo_card/disable")
+    refused = await undo(world, installed)
+    assert refused.json()["error"]["code"] == "refused", refused.text
+    assert (skills / "tea" / "README.md").read_text() == "泡茶。\n"
+    assert git(skills / "tea", "status", "--porcelain") == ""
+    await http.post("/api/plugins/demo_card/enable")
+    assert (await undo(world, installed)).status_code == 200
+    assert not (skills / "tea").exists()
+
+
+async def test_the_only_file_of_a_cloned_skill_is_named_back(world: dict[str, Any]) -> None:
+    folder = world["container"].agents.data_dir / "skills" / "tea"
+    folder.mkdir(parents=True)
+    git(folder, "init", "-q", "-b", "main")
+    (folder / "SKILL.md").write_text("泡茶。\n")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", "tea")
+
+    async def rename() -> None:
+        (folder / "SKILL.md").rename(folder / "A.md")
+
+    [change] = (await turn(world, "skill/shared:tea", rename, "改名"))["changes"]
+    assert (await undo(world, change)).status_code == 200
+    assert git(folder, "status", "--porcelain") == ""
+
+
+async def test_a_plugin_with_a_broken_manifest_is_in_nobodys_way(world: dict[str, Any]) -> None:
+    http, plugins = world["http"], world["container"].plugins
+    file = world["container"].agents.data_dir / "plugins/notes/.noeta-plugin/plugin.json"
+    file.parent.mkdir(parents=True)
+    sound: dict[str, Any] = {
+        "name": "notes",
+        "title": "笔记",
+        "settings": [{"key": "book", "title": "本子", "type": "string"}],
+        "secrets": [{"key": "TOKEN", "title": "口令"}],
+        "actions": [{"name": "save", "title": "保存"}],
+    }
+    broken = {
+        **sound,
+        "settings": [{"key": "book", "type": "choice", "options": ["a"]}, {"title": "空"}],
+        "actions": [{"name": "save"}, "load", {"title": "删除"}],
+    }
+    file.write_text(json.dumps(broken))
+    await plugins.sync_installs()
+    filled = await http.put("/api/plugins/notes/settings", json={"TOKEN": "t-1"})
+    assert filled.status_code == 200, filled.text
+
+    async def rename() -> None:
+        await http.patch("/api/agents/main", json={"name": "小助"})
+
+    [change] = (await turn(world, "bot/main", rename, "改名"))["changes"]
+    assert [f["title"] for f in change["fields"]] == ["名称"]
+
+    async def repair() -> None:
+        file.write_text(json.dumps(sound))
+        await plugins.reread("notes")
+        await http.post("/api/plugins/notes/enable")
+
+    [change] = (await turn(world, "plugin/notes", repair, "修好"))["changes"]
+    shown = {f["title"]: (f["before"], f["after"]) for f in change["fields"]}
+    assert shown["状态"] == ("未启用", "已启用") and "口令" not in shown
+    assert (await undo(world, change)).status_code == 200
+    assert await plugins.secret("notes", "TOKEN") == "t-1"
+
+
 # -- turns that overlap ---------------------------------------------------------
 
 
@@ -471,8 +572,23 @@ async def test_a_click_without_words_starts_nothing_while_the_bot_is_at_it(
         again = await send(world, "plugin/demo_card")
         go.set()
     await over(world, "plugin/demo_card")
-    entries = (await world["http"].get(f"/api/sessions/{again['session_id']}/entries")).json()
-    assert [e["text"][:2] for e in entries["items"] if e["speaker"]["kind"] == "owner"] == ["配置"]
+    assert await said(world, again) == ["配置"]
+
+
+async def test_two_clicks_at_once_start_one_turn(world: dict[str, Any]) -> None:
+    began, go = asyncio.Event(), asyncio.Event()
+
+    async def wait() -> None:
+        began.set()
+        await go.wait()
+
+    does(world, wait, nothing)
+    first, _ = await asyncio.gather(*(send(world, "plugin/demo_card") for _ in range(2)))
+    async with asyncio.timeout(20):
+        await began.wait()
+        go.set()
+    await over(world, "plugin/demo_card")
+    assert await said(world, first) == ["配置"]
 
 
 async def test_an_answer_or_a_report_begins_a_turn_too(world: dict[str, Any]) -> None:
@@ -513,6 +629,30 @@ async def test_an_undo_meanwhile_is_not_what_the_turn_changed(world: dict[str, A
     got = await turn(world, "bot/main", act, "写个描述")
     assert [f["title"] for f in got["changes"][0]["fields"]] == ["简介"]
     assert [c["undone"] for c in got["changes"]] == [False, True]
+
+
+async def test_what_a_turn_changes_during_an_undo_elsewhere_stays_its_own(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http, plugins = world["http"], world["container"].plugins
+
+    async def deny() -> None:
+        await http.patch("/api/agents/main/plugins/demo_card", json={"actions": {"greet": "off"}})
+
+    [denied] = (await turn(world, "plugin/demo_card", deny, "主 Bot 不许用"))["changes"]
+    grant = plugins.set_bot_plugin
+
+    async def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        await http.patch("/api/agents/main", json={"description": "新的"})
+        return await grant(*args, **kwargs)
+
+    async def act() -> None:
+        with monkeypatch.context() as patched:
+            patched.setattr(plugins, "set_bot_plugin", meanwhile)
+            assert (await undo(world, denied)).status_code == 200
+
+    [change] = (await turn(world, "bot/main", act, "写个简介"))["changes"]
+    assert [f["title"] for f in change["fields"]] == ["简介"]
 
 
 async def test_a_message_that_does_not_go_in_ends_no_other_turn(

@@ -236,11 +236,25 @@ def guide_file(manifest: dict[str, Any]) -> str:
     return _setup(manifest, "guide")
 
 
+def _fields(values: Any) -> list[dict[str, Any]]:
+    """Each with a key and a title; anything malformed reads as absent."""
+    fields = values if isinstance(values, list) else []
+    out = []
+    for field in fields:
+        if not isinstance(field, dict) or not isinstance(field.get("key"), str):
+            continue
+        if not isinstance(field.get("title"), str):
+            field = {**field, "title": field["key"]}
+        if "options" in field:
+            options = field["options"] if isinstance(field["options"], list) else []
+            field = {**field, "options": [o for o in options if isinstance(o, dict)]}
+        out.append(field)
+    return out
+
+
 def setting_fields(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    fields = manifest.get("settings")
-    return [f for f in fields if isinstance(f, dict)] if isinstance(fields, list) else []
+    return [{"type": "string", **f} for f in _fields(manifest.get("settings"))]
 
 
 def secret_fields(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    fields = manifest.get("secrets")
-    return [f for f in fields if isinstance(f, dict)] if isinstance(fields, list) else []
+    return _fields(manifest.get("secrets"))
