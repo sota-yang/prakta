@@ -71,7 +71,7 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     assert news["data"] == {"type": "rows", "rows": [], "title": "", "actions": []}
     no_machine = await plugins.view_data("github_prs.prs", HOME)
     SHAPE.validate(no_machine["data"])
-    assert no_machine["error"] == "没有连上的机器"
+    assert no_machine["error"] == "装着 Prakta 的那台机器没连上"
     settings = await plugins.settings("memory_tidy")
     assert "USER.md" in settings["values"]["prompt"]
     assert "不要加 `--include-outsider`" in settings["values"]["prompt"]

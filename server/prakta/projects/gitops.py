@@ -87,8 +87,8 @@ async def canonical_default_branch(handle: MachineHandle, cwd: str) -> str:
     return await current_branch(handle, cwd) or "main"
 
 
-#: Untracked tool caches that never block a merge (a repo without a
-#: .gitignore still gets them from every test run).
+#: Untracked tool caches that are no change of a branch and never block its
+#: merge (a repo without a .gitignore still gets them from every test run).
 CACHE_GLOBS = (
     "__pycache__",
     ".pytest_cache",
@@ -161,7 +161,18 @@ async def merge_base(handle: MachineHandle, cwd: str, base: str) -> str:
 
 
 async def untracked(handle: MachineHandle, cwd: str) -> list[str]:
-    listed = await out(handle, cwd, "ls-files", "--others", "--exclude-standard", "-z")
+    """Untracked files a commit would take: tool caches excluded."""
+    listed = await out(
+        handle,
+        cwd,
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        "--",
+        ".",
+        *_cache_excludes(),
+    )
     return [path for path in listed.split("\0") if path]
 
 

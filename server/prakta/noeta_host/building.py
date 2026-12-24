@@ -642,7 +642,9 @@ class HostHooks(Extension):
     async def drain(self) -> None:
         """Wait for the turn-end reports still running."""
         while self._running:
-            await asyncio.gather(*list(self._running), return_exceptions=True)
+            # Not gather: for tasks that just ended it returns without giving
+            # the loop a turn, so they would never leave the set.
+            await asyncio.wait(self._running)
 
 
 class ExecPolicy:

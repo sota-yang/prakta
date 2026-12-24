@@ -42,7 +42,10 @@ test("a plugin put into the plugins folder shows everything it brings", async ({
   const task = await taskId(request, "做一页一周请求量");
   const made = await call<{ id: string }>(request, "POST", `/api/sessions/${task}/outputs?name=list.book`, "第一章\n第二章");
   await page.goto(`${demo.url}/#/t/${task}?open=o:${made.id}`);
-  await expect(beside(page).getByRole("region", { name: "第 2 页：第二章" })).toBeVisible();
+  const chapter = beside(page).getByRole("region", { name: "第 2 页：第二章" });
+  await expect(chapter).toBeVisible();
+  // With the picture the opener drew for it.
+  await expect.poll(() => chapter.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160);
 
   // Switched off, all of it is gone.
   await page.goto(`${demo.url}/#/plugins/sample`);

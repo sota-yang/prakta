@@ -65,6 +65,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     ws = worker_sub.add_parser("start", help="start a worker in a project branch")
     ws.add_argument("--project", required=True, help="project id (prakta project list)")
     ws.add_argument("--prompt", required=True, help="self-contained task for the worker")
+    ws.add_argument("--title", default="", help="a few words naming the work, for the owner's list")
     ws.add_argument("--worker", help="worker/plugin id; defaults to the configured coder")
     target = ws.add_mutually_exclusive_group()
     target.add_argument("--branch", help="attach to this existing branch/worktree")
@@ -433,6 +434,8 @@ def _worker_start(args: argparse.Namespace) -> None:
     }
     if conversation:
         body["conversation_id"] = conversation
+    if args.title.strip():
+        body["title"] = args.title.strip()
     if args.model:
         body["model"] = args.model
     if args.effort:

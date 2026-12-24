@@ -500,7 +500,7 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
     case "bindings":
     case "machines":
     case "projects": {
-      invalidate(qc, keysForTopic(kind, id));
+      invalidate(qc, keysForTopic(kind, idOf(data) ?? ""));
       return;
     }
     case "thing": {
@@ -558,8 +558,12 @@ function keysForTopic(kind: string, id: string): ReadonlyArray<readonly unknown[
     case "chats":
     case "schedules":
     case "machines":
-    case "projects":
       return [[kind]];
+    case "projects": {
+      // Also said when a branch moved, was merged or is gone.
+      const project = id ? [id] : [];
+      return [qk.projects, ...["branches", "branchDiff", "branchStatus", "branchFiles", "branchFile"].map((read) => [read, ...project]), ["outputs"]];
+    }
     case "plugins":
       return [["plugins"], ["plugin"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
     case "thing":

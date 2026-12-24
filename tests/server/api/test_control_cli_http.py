@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """The ``prakta worker/project/schedule`` verbs against a real server.
 
 Exercises ``cli.main`` in a thread (as the agent's shell would) with the
@@ -16,6 +17,7 @@ import pytest
 import uvicorn
 
 from prakta import cli
+from prakta.config import CONVERSATION_ENV
 from prakta_sdk import InboundMessage
 from tests.server.machines.harness import free_port
 
@@ -144,6 +146,39 @@ async def test_worker_create_validates_and_stores_conversation(
     raw = await container.workers.get_session(session["id"])
     assert raw["conversation_id"] == task_id
     await http.post(f"/api/sessions/{session['id']}/stop")
+
+
+async def test_a_worker_a_bot_starts_with_the_cli_is_part_of_its_task(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    container, http = world["container"], world["http"]
+    project = await container.projects.create_project(
+        {"machine_id": world["daemon"].machine_id, "path": str(world["repo"])}
+    )
+    task = await container.tasks.open("改重试", agent_id="main", project_id=project["id"])
+    monkeypatch.setenv(CONVERSATION_ENV, task["id"])
+    server, serving = await _serve(container, monkeypatch)
+    try:
+        code, out, err = await _run_cli(
+            capsys,
+            *("worker", "start", "--project", project["id"], "--worker", "scripted"),
+            *("--title", "重试改成退避", "--prompt", "项目在 /x，只有一个文件", "--json"),
+        )
+        assert code == 0, err
+        worker = json.loads(out)
+        assert (worker["title"], worker["started_by"]["id"]) == ("重试改成退避", "main")
+        said = (await http.get(f"/api/sessions/{worker['id']}/entries")).json()["items"][0]
+        assert said["speaker"]["id"] == "main"
+
+        thing = await container.things.get(task["id"])
+        assert thing["session_ids"] == [task["id"], worker["id"]]
+        # The Bot may be done talking; the task is not while the Worker works.
+        shown = (await http.get(f"/api/tasks/{task['id']}")).json()
+        assert (shown["state"], [w["id"] for w in shown["workers"]]) == ("running", [worker["id"]])
+        await http.post(f"/api/sessions/{worker['id']}/stop")
+    finally:
+        server.should_exit = True
+        await serving
 
 
 async def test_project_list_and_schedule_crud_via_cli(

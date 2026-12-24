@@ -191,7 +191,7 @@ async def test_the_list_scopes_to_configured_repos_and_limit() -> None:
 
 
 async def test_the_list_without_a_machine_or_with_gh_failing_raises() -> None:
-    with pytest.raises(RuntimeError, match="没有连上的机器"):
+    with pytest.raises(RuntimeError, match="那台机器没连上"):
         await pull_requests(prakta_sdk.PluginContext(name="github_prs"), HOME)
     failing = FakeMachine(
         {("gh",): (4, "To get started with GitHub CLI, please run: gh auth login")}

@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test } from "vitest";
-import type { OutputDetail } from "../api/types";
+import { applyLiveFrame } from "../api/liveCache";
+import type { LiveDataFrame, OutputDetail } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
 import { beside, choose, click, dialog, type, visit } from "../test/user";
@@ -136,12 +137,13 @@ describe("a file", () => {
     r.server.use(
       http.get("*/api/outputs/o-feedback/opened", () =>
         HttpResponse.json({
-          opener: "slides.deck",
-          shape: { type: "pages", pages: [{ title: "封面", spots: [] }, { title: "结论", spots: [{ name: "标题", x: 0.1, y: 0.1, width: 0.5, height: 0.1, text: "结论" }] }] },
+          files_url: "/files/9-ab/o-feedback/1/work/slides.deck/",
+          shape: { type: "pages", pages: [{ title: "封面", image: "页 1.png", spots: [] }, { title: "结论", spots: [{ name: "标题", x: 0.1, y: 0.1, width: 0.5, height: 0.1, text: "结论" }] }] },
         }),
       ),
     );
-    expect(await beside().findByRole("region", { name: "第 1 页：封面" })).toBeInTheDocument();
+    const cover = await beside().findByRole("region", { name: "第 1 页：封面" });
+    expect(cover.querySelector("img")).toHaveAttribute("src", "/files/9-ab/o-feedback/1/work/slides.deck/%E9%A1%B5%201.png");
     await click(beside().getByRole("button", { name: "批注" }));
     await click(beside().getByRole("button", { name: "给第 2 页：标题写意见" }));
     await note("改成问句");
@@ -152,7 +154,7 @@ describe("a file", () => {
   test("of plain text is shown by a plugin that opens its kind", async () => {
     const r = await open(`${FEEDBACK}?open=o:o-feedback`, (world) => void world.change<OutputDetail>("/api/outputs/o-feedback", { opener: "tables.csv" }));
     r.server.use(
-      http.get("*/api/outputs/o-feedback/opened", () => HttpResponse.json({ opener: "tables.csv", shape: { type: "pages", pages: [{ title: "表", spots: [] }] } })),
+      http.get("*/api/outputs/o-feedback/opened", () => HttpResponse.json({ files_url: "/files/9-ab/o-feedback/1/work/tables.csv/", shape: { type: "pages", pages: [{ title: "表", spots: [] }] } })),
     );
     expect(await beside().findByRole("region", { name: "第 1 页：表" })).toBeInTheDocument();
     expect(beside().getByRole("button", { name: "批注" })).toBeInTheDocument();
@@ -179,5 +181,23 @@ describe("code changes", () => {
     expect(rest).toEqual({});
     expect(said[0]!.place).toMatch(/:\d+(（原来的行）)?$/);
     expect(beside().getByRole("button", { name: /^合并/ })).toBeInTheDocument();
+  });
+
+  test("once merged stay on screen as they were, and cannot be merged again", async () => {
+    const r = await open("#/t/k-quota?open=o:changes-wquota");
+    await click(await beside().findByRole("button", { name: /^合并到/ }));
+    const project = r.world.get<{ items: Array<{ id: string }> }>("/api/projects").items.find((p) => p.id === "relaydesk")!;
+    r.server.use(
+      http.post("*/api/projects/relaydesk/branches/:branch/merge", () => HttpResponse.json({ merged: true, branch: "b", conflicts: [] })),
+      http.get("*/api/projects/relaydesk/branches/:branch/:read", () => HttpResponse.json({ error: { code: "not_found", message: "no branch" } }, { status: 404 })),
+    );
+    await click((await dialog()).getByRole("button", { name: "合并" }));
+    act(() => applyLiveFrame(r.client, { type: "data", topic: "projects", op: "upsert", data: project } as unknown as LiveDataFrame));
+    expect(await beside().findByText(/^合并到 main 了/)).toBeInTheDocument();
+    await visit("#/t/k-quota?open=all");
+    await visit("#/t/k-quota?open=o:changes-wquota");
+    expect(await beside().findByText("这个分支已经合并或删掉了")).toBeInTheDocument();
+    expect(beside().getAllByRole("button", { expanded: false }).length).toBeGreaterThan(0);
+    expect(beside().queryByRole("button", { name: /^合并/ })).not.toBeInTheDocument();
   });
 });

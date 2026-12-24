@@ -73,7 +73,7 @@ P="${PRAKTA_CLI:-prakta}"
 
 ```sh
 # 新建隔离分支工作区跑一个写任务（默认）
-"$P" worker start --project prakta --prompt "把 X 改成 Y，补测试" --json
+"$P" worker start --project prakta --title "X 改成 Y" --prompt "把 X 改成 Y，补测试" --json
 
 # 只读审查，挂在某个已有分支的 worktree
 "$P" worker start --project prakta --branch fix-502 \
@@ -86,6 +86,8 @@ P="${PRAKTA_CLI:-prakta}"
 # 起一个指定名字的新分支
 "$P" worker start --project prakta --new-branch feat/foo --prompt "..."
 ```
+
+每次都带 `--title`：几个字说清做什么，用主人的语言，主人在任务里看到的就是它。
 
 起写 Worker 时自己用 `--new-branch` 给分支起名：2–4 个英文小写词、连字符连接，说清改什么
 （如 `fix-quota-hint`）。不传时服务从任务里取英文词，中文任务才让模型起，失败就是 `work-xxxx`。

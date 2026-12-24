@@ -595,3 +595,16 @@ async def test_stop_bounds_a_channel_that_ignores_the_stop_event(
     began = time.monotonic()
     await asyncio.wait_for(world.host.stop(), timeout=10)
     assert time.monotonic() - began < 2
+
+
+async def test_draining_ends_when_a_report_has_just_ended(world: World) -> None:
+    hooks = world.host._hooks
+
+    async def report() -> None:
+        pass
+
+    hooks._background(report())
+    # Runs right after the report, in the same turn of the loop: the report is
+    # done and still counted as running. This spun forever once.
+    await asyncio.create_task(hooks.drain())
+    assert not hooks._running

@@ -36,7 +36,7 @@ export function OverviewPane({
               <LongText text={task.goal} chars={140} />
             </dd>
             <dt>{task.state === "done" ? "结果" : "现在"}</dt>
-            <dd>{line(task)}</dd>
+            <dd>{task.state === "done" && task.result ? <LongText text={task.result} markdown chars={140} /> : line(task)}</dd>
           </dl>
         ) : null}
         {made.length ? (

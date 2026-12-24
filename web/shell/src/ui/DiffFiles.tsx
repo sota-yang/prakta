@@ -14,9 +14,10 @@ export interface LineRef {
 const SIGN = { add: "+", remove: "−", context: "", hunk: "" } as const;
 
 function ChangeCount({ added, removed }: { added: number; removed: number }) {
+  if (!added && !removed) return null;
   return (
     <span className="mono">
-      {added || !removed ? <span className="add">+{added}</span> : null}
+      {added ? <span className="add">+{added}</span> : null}
       {removed ? <span className="del"> −{removed}</span> : null}
     </span>
   );
@@ -67,6 +68,7 @@ export function DiffFiles({
             {f.lines.map((l, i) => (
               <Line key={i} path={f.path} line={l} onLine={onLine} under={under} />
             ))}
+            {f.lines.length ? null : <p className="hint">这个文件没有能按行看的内容</p>}
           </div>
         ) : null}
       </section>

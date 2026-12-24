@@ -222,6 +222,15 @@ describe("live cache reducer", () => {
       expect(stale()).toEqual([true, true, true, true, true, false]);
     });
 
+    test("a project's branches changing refetches what is shown of them, for that project", () => {
+      const { qc, stale } = opened();
+      const elsewhere = ["branchDiff", "docs", "main"];
+      qc.setQueryData(elsewhere, {});
+      applyLiveFrame(qc, frame("projects", "upsert", { id: "relaydesk" }));
+      expect(stale()).toEqual([true, true, false, true, false, true]);
+      expect(qc.getQueryState(elsewhere)!.isInvalidated).toBe(false);
+    });
+
     test("a tool step moves it when it finishes, not when it starts", () => {
       const { qc, stale } = opened();
       const tool = qc.getQueryData<SessionEntry[]>(qk.entries("w502"))!.find((e) => e.kind === "tool")!;

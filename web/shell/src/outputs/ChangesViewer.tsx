@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useBranchDiff, useSession, useSessionEntries } from "../api/queries";
+import { useBranchDiff, useSessionEntries } from "../api/queries";
 import type { Output } from "../api/types";
 import { changeNotes } from "../conversation/changeNotes";
 import { go, path } from "../frame/route";
@@ -17,14 +17,13 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
   const changes = output.changes!;
   const { project_id: projectId, branch, worker_session_id: workerId } = changes;
   const diff = useBranchDiff(projectId, branch);
-  const worker = useSession(workerId).data;
   const said = useSessionEntries(workerId).data;
   const reasons = useMemo(() => changeNotes(said ?? []), [said]);
   const files = useMemo(() => (diff.data?.files ?? []).map(changesOf), [diff.data]);
   const [spot, setSpot] = useState<Spot | null>(null);
-  const busy = worker?.status === "running" || worker?.status === "waiting";
 
-  if (diff.isError) {
+  // Once merged the branch is gone: what was read of it stays on screen.
+  if (diff.isError && !diff.data) {
     return (
       <div className="pb">
         <p className="none">
@@ -88,7 +87,6 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
             projectId={projectId}
             branch={branch}
             title={output.title}
-            busy={busy}
             onSession={(id) => go(path("c", id))}
           />
         </div>

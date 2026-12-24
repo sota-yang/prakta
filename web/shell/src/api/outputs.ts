@@ -36,18 +36,28 @@ export function useOutputText(id: string, version: number, url: string | undefin
   });
 }
 
+/** The names of a shape's pictures as addresses. */
+function withAddresses(shape: Shape, filesUrl: string): Shape {
+  if (shape.type !== "pages") return shape;
+  const address = <T extends { image?: string }>(at: T): T =>
+    at.image ? { ...at, image: filesUrl + at.image.split("/").map(encodeURIComponent).join("/") } : at;
+  return { ...shape, pages: shape.pages.map((page) => ({ ...address(page), spots: page.spots.map(address) })) };
+}
+
 /** What a plugin's opener made of a file. */
 export function useOpenedOutput(id: string, version: number, enabled: boolean) {
   return useQuery({
     queryKey: ["openedOutput", id, version],
     enabled,
-    staleTime: Infinity,
+    // What it shows never changes; the addresses of its pictures expire.
+    staleTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
     retry: false,
     queryFn: async () => {
       const opened = must(
         await api.GET("/api/outputs/{outputId}/opened", { params: { path: { outputId: id }, query: { version } } }),
       );
-      return { ...opened, shape: opened.shape as unknown as Shape };
+      return withAddresses(opened.shape as unknown as Shape, opened.files_url);
     },
   });
 }

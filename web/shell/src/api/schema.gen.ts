@@ -2555,6 +2555,8 @@ export interface components {
             in_place?: boolean;
             /** @description Actual base git ref for a new branch. `@base` means the branch currently checked out in the owner checkout; omitted uses the project canonical default. */
             base?: string | null;
+            /** @description For worker kind, a few words naming the work. Omitted, the prompt's first line stands in. */
+            title?: string | null;
             /** @description For worker kind, the existing conversation that owns the worker and receives its hand-back. Empty, unknown or outsider (non owner-only) ids are rejected before the worker starts; a continuation segment id is stored as its conversation id. This is delivery metadata, not an authorization grant. */
             conversation_id?: string | null;
             machine_id?: string | null;

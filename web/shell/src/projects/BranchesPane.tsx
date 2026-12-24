@@ -56,7 +56,7 @@ function OneBranch({ project, name, title, back }: { project: Project; name: str
         )}
       </div>
       <div className="pdock">
-        <MergeBar projectId={project.id} branch={name} title={title} busy={false} onSession={(id) => go(path("c", id))} />
+        <MergeBar projectId={project.id} branch={name} title={title} onSession={(id) => go(path("c", id))} />
       </div>
     </>
   );

@@ -15,6 +15,7 @@ import prakta_sdk
 from prakta import Facade, config
 from prakta.db import Database
 from prakta.live import Live
+from prakta.machines import MachineError, MachineOffline
 from prakta.plugins import Plugins
 from prakta.projects import ProjectError, Projects
 from prakta.routing import Routing
@@ -226,23 +227,32 @@ class Outputs(Facade):
                 return str(opener["id"])
         return None
 
+    async def count_changes(self, session_id: str) -> None:
+        """Count again what the branches of a conversation's Workers changed:
+        its Bot may have gone on in one by itself, which no Worker reports."""
+        for branch_id in await self._branches(session_id):
+            try:
+                await self.projects.sync_branch_facts(branch_id)
+            except (ProjectError, MachineError, MachineOffline) as exc:
+                log.info("outputs: changes on %s not counted: %s", branch_id, exc)
+
     async def _changes(self, session_id: str) -> list[dict[str, Any]]:
+        views = [await self._change_view(s) for s in (await self._branches(session_id)).values()]
+        return [view for view in views if view is not None]
+
+    async def _branches(self, session_id: str) -> dict[str, dict[str, Any]]:
+        """The branches worked on, each with the latest Worker session on it."""
         sessions = await self.workers.list_sessions(conversation_id=session_id)
         if not sessions:
             try:
                 sessions = [await self.workers.get_session(session_id)]
             except KeyError:
-                return []
-        out: list[dict[str, Any]] = []
-        seen: set[str] = set()
+                return {}
+        found: dict[str, dict[str, Any]] = {}
         for session in sessions:
-            branch_id = str(session.get("branch_id") or "")
-            if not branch_id or branch_id in seen:
-                continue
-            seen.add(branch_id)
-            if (view := await self._change_view(session)) is not None:
-                out.append(view)
-        return out
+            if branch_id := str(session.get("branch_id") or ""):
+                found.setdefault(branch_id, session)
+        return found
 
     async def _change_view(self, session: Mapping[str, Any]) -> dict[str, Any] | None:
         try:

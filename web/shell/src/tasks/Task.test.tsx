@@ -25,6 +25,15 @@ describe("a task's page", () => {
     expect(window.location.hash).toBe("#/t/k-quota?open=w%3Awquota");
   });
 
+  test("beside a finished one stands its whole result", async () => {
+    await open("#/t/k-traffic?open=all", {
+      prepare: (world) => world.changeTask("k-traffic", { state: "done", result: `**做好了**\n\n${"说明很长。".repeat(60)}\n\n最后一句。` }),
+    });
+    expect(await beside().findByText("最后一句。")).toBeInTheDocument();
+    expect(beside().getByText("做好了").tagName).toBe("STRONG");
+    expect(beside().getByRole("button", { name: "看全部" })).toBeInTheDocument();
+  });
+
   test("its question is answered where the owner types", async () => {
     const r = await open("#/t/k-quota");
     await send(await page().findByRole("textbox", { name: "或者直接说你的想法" }), "先不合，字太小");

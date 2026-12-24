@@ -57,6 +57,8 @@ async def test_commit_stages_everything_and_refuses_clean_or_busy(
     status = await projects.branch_status(branch["id"])
     assert status["dirty_count"] == 2 and status["ahead"] == 0 and status["busy"] is False
     assert status["pr"] is None and status["github"] is False
+    diff = await projects.diff(branch["id"])
+    assert [f["path"] for f in diff["files"]] == ["app.py", "new.py"]
 
     busy: list[str] = []
 

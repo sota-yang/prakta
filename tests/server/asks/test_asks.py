@@ -292,6 +292,16 @@ async def test_model_failure_of_a_turn_becomes_an_ask(world: World) -> None:
     assert "401" in ask["facts"][0]["text"]
 
 
+async def test_a_failed_login_of_a_worker_goes_to_whoever_started_it(world: World) -> None:
+    failed = {"state": "failed", "failure": "auth_expired", "message": "Please run /login"}
+    # The Bot hears of its own in the Worker's report.
+    await world.asks.sync_worker(world.workers.add("w-bot", conversation_id="dm-main", **failed))
+    assert await world.asks.list_open() == []
+    await world.asks.sync_worker(world.workers.add("w-own", **failed))
+    [ask] = await world.asks.list_open()
+    assert (ask["session_id"], ask["title"]) == ("w-own", "Claude Code 的登录过期了")
+
+
 async def test_model_failure_retry_parentless_worker_sends_and_parented_wakes_parent(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

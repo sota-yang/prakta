@@ -224,6 +224,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         raise ApiError(400, "bad_request", f"kind must be one of {', '.join(KINDS)}")
     if not prompt.strip():
         raise ApiError(422, "invalid", "prompt must not be empty")
+    started_by: dict[str, Any] | None = None
     conversation_id = text(data, "conversation_id")
     if conversation_id is not None:
         conversation_id = conversation_id.strip()
@@ -254,6 +255,12 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
                 "`prakta task start --title ... --prompt ...` and start the Worker there",
             )
         conversation_id = str(conversation["id"])
+        # A Bot asked for it with the owner's token: the work is its task's.
+        started_by = {
+            "kind": "agent",
+            "id": str(conversation["agent_id"]),
+            "session_id": conversation_id,
+        }
     if kind == "conversation":
         if text(data, "model") or text(data, "effort"):
             raise ApiError(
@@ -292,6 +299,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         worker,
         project_id=project_id,
         prompt=prompt,
+        title=(text(data, "title") or "").strip(),
         branch=name,
         base=base,
         model=text(data, "model") or "",
@@ -299,6 +307,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         read_only=bool(data.get("read_only")),
         in_place=in_place,
         conversation_id=conversation_id or "",
+        started_by=started_by,
     )
 
 

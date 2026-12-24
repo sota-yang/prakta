@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from noeta.testing import reply
@@ -269,6 +269,17 @@ async def test_a_task_knows_which_project_it_is_about(world: World) -> None:
     await world.routing.owner_message("再改改", conversation_id=task["id"])
     await finished(world, task["id"])
     assert prompts(world, "main")[-1] == "再改改"
+
+
+async def test_what_the_bot_itself_changed_on_a_workers_branch_is_counted(world: World) -> None:
+    world.script("main", reply("好。"), reply("它登不上去，我自己改完了。"))
+    task = await world.tasks.open("修登录页", agent_id="main", project_id="relaydesk")
+    await finished(world, task["id"])
+    for name, branch in (("w-1", "relaydesk/old-idea"), ("w-2", "relaydesk/gone")):
+        world.workers.add(name, conversation_id=task["id"], branch_id=branch, state="failed")
+    await world.routing.owner_message("怎么样了", conversation_id=task["id"])
+    await finished(world, task["id"])
+    assert cast(Any, world.outputs.projects).counted == ["relaydesk/old-idea", "relaydesk/gone"]
 
 
 async def test_finding_tasks(world: World) -> None:

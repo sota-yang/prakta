@@ -34,4 +34,9 @@ async def borrow(ctx: prakta_sdk.PluginContext, input: dict[str, Any]) -> str:
 async def book(ctx: prakta_sdk.PluginContext, file: prakta_sdk.OpenedFile) -> prakta_sdk.Pages:
     chapters = Path(file.path).read_text("utf-8").splitlines()
     spot = prakta_sdk.Spot(name="整章", x=0, y=0, width=1, height=1)
-    return prakta_sdk.Pages(pages=tuple(prakta_sdk.Page(title=c, spots=(spot,)) for c in chapters))
+    (Path(file.work_dir) / "cover.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"/>', "utf-8"
+    )
+    return prakta_sdk.Pages(
+        pages=tuple(prakta_sdk.Page(title=c, image="cover.svg", spots=(spot,)) for c in chapters)
+    )

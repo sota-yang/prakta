@@ -359,6 +359,8 @@ class Tasks(Facade):
             )
         if changed:
             await self._publish(task_id)
+            if done:
+                self._later(self.outputs.count_changes(task_id))
         if done:
             self._later(self._report(task_id))
 

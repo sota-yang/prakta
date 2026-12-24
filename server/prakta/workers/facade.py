@@ -344,7 +344,7 @@ class Workers(Facade):
             return
         bot = str((await self.routing.conversation(conversation_id))["agent_id"])
         if not self.plugins.bot_uses_worker(bot, worker):
-            raise ValueError(f"the owner switched {self._title({'worker': worker})} off for {bot}")
+            raise ValueError(f"the owner switched {self.title_of(worker)} off for {bot}")
 
     def _engine_effort(self, worker: str, model: str, effort: str) -> str:
         """The level to give the engine for the one picked: the nearest it
@@ -816,7 +816,7 @@ class Workers(Facade):
             if row["id"] in already:
                 await self._mark_handed_back(row["id"])
                 continue
-            title = self._title(row)
+            title = self.title_of(row["worker"])
             event = Ended(
                 final_text=str(row.get("final_text") or ""),
                 failure=row.get("failure"),
@@ -1027,7 +1027,7 @@ class Workers(Facade):
             where = row["branch"] if branch_id is not None else project_id
             raise ProjectError(
                 "busy",
-                f"{self._title(row)} 还在 {where} 上干活，等它做完再删除、合并或提交",
+                f"{self.title_of(row['worker'])} 还在 {where} 上干活，等它做完再删除、合并或提交",
                 {"session_id": row["id"], "state": row["state"]},
             )
 
@@ -1114,7 +1114,7 @@ class Workers(Facade):
             "started_by": dict(started_by),
             "conversation_id": conversation_id,
         }
-        name = self._title({"worker": worker})
+        name = self.title_of(worker)
         if base_checkout:
             where = f"本地 {target_path}（分支 {branch}，不新建 worktree）"
         elif branch:
@@ -1160,7 +1160,7 @@ class Workers(Facade):
     async def apply_start(self, spec: Mapping[str, Any]) -> str:
         """Start an approved :meth:`request_start`; returns what to tell its
         conversation."""
-        name = self._title({"worker": spec["worker"]})
+        name = self.title_of(str(spec["worker"]))
         try:
             session_id = await self.start(
                 str(spec["worker"]),
@@ -1224,7 +1224,7 @@ class Workers(Facade):
                 {"label": "合进", "text": base},
                 {"label": "方式", "text": method},
                 {"label": "提交", "text": head[:12]},
-                {"label": "Worker", "text": f"{self._title(session)}（{session_id}）"},
+                {"label": "Worker", "text": f"{self.title_of(session['worker'])}（{session_id}）"},
             ],
             refusal=f"主人没批准合并 {session['branch']}。",
             extra_actions=[
@@ -1399,7 +1399,7 @@ class Workers(Facade):
         ask = self._ask_view(active.row, payload)
         await self._notify_ask("open", ask)
         if ask["audience"] == "agent":
-            report = _ask_report(active.row, event, self._title(active.row))
+            report = _ask_report(active.row, event, self.title_of(active.row["worker"]))
             await self._deliver(active, str(ask["conversation_id"]), report)
 
     async def _record_usage(self, active: _Active, event: prakta_sdk.Usage) -> None:
@@ -1424,7 +1424,7 @@ class Workers(Facade):
         await self._count_changes(active.row)
         conversation = self._conversation_of(active.row)
         if conversation:
-            report = _end_report(active.row, event, self._title(active.row))
+            report = _end_report(active.row, event, self.title_of(active.row["worker"]))
             if await self._deliver(active, conversation, report):
                 await self._mark_handed_back(active.id)
 
@@ -1500,10 +1500,9 @@ class Workers(Facade):
 
     # ------------------------------------------------------------ views
 
-    def _title(self, row: Mapping[str, Any]) -> str:
+    def title_of(self, worker: str) -> str:
         """The worker's display name: its plugin's title, else its name."""
-        name = str(row["worker"])
-        return self.plugins.title_for_worker(name) or name
+        return self.plugins.title_for_worker(worker) or worker
 
     @staticmethod
     def _conversation_of(row: Mapping[str, Any]) -> str:

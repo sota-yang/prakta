@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ApiError } from "../api/client";
 import {
   useBranchStatus,
   useCommitBranch,
@@ -19,15 +20,12 @@ export function MergeBar({
   projectId,
   branch,
   title,
-  busy,
   onSession,
 }: {
   projectId: string;
   branch: string;
   /** What uncommitted work is committed as. */
   title: string;
-  /** Someone still works on it. */
-  busy: boolean;
   onSession: (sessionId: string) => void;
 }) {
   const shell = useShell();
@@ -46,6 +44,7 @@ export function MergeBar({
       </p>
     );
   }
+  if (status.error instanceof ApiError && status.error.status === 404) return <p className="work">这个分支已经合并或删掉了</p>;
   if (!now || now.main_checkout) return null;
   const pr = now.pr && (now.pr.state === "open" || now.pr.state === "draft") ? now.pr : null;
   const working = commit.isPending || merge.isPending;
@@ -98,7 +97,7 @@ export function MergeBar({
     <div className="mergebar">
       {outcome ? <Refused outcome={outcome} onSession={onSession} /> : null}
       <div className="acts">
-        <Button kind="pri" icon="branch" busy={working} disabled={busy || now.busy} onClick={() => void takeIn()}>
+        <Button kind="pri" icon="branch" busy={working} disabled={now.busy} onClick={() => void takeIn()}>
           {pr ? `合并 PR #${pr.number}` : `合并到 ${now.base}`}
         </Button>
         {pr ? (
@@ -107,11 +106,11 @@ export function MergeBar({
             看 PR
           </a>
         ) : now.github ? (
-          <Button kind="quiet" busy={openPr.isPending} disabled={busy || now.busy} onClick={() => void propose()}>
+          <Button kind="quiet" busy={openPr.isPending} disabled={now.busy} onClick={() => void propose()}>
             开 PR
           </Button>
         ) : null}
-        <span className="hint">{busy || now.busy ? "还在改，等它停下来再合并" : pr ? CHECKS[pr.checks] : now.name}</span>
+        <span className="hint">{now.busy ? "还在改，等它停下来再合并" : pr ? CHECKS[pr.checks] : now.name}</span>
         <span className="sp" />
         <IconButton
           icon="more"

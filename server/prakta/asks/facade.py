@@ -106,14 +106,6 @@ def _worker_event(record: dict[str, Any]) -> tuple[int, str, dict[str, Any]]:
     return int(record.get("seq") or 0), str(record.get("type") or ""), dict(payload or {})
 
 
-def _owner_started(session: dict[str, Any]) -> bool:
-    started = session.get("started_by")
-    kind = started.get("kind") if isinstance(started, dict) else None
-    if session.get("parent_kind") == "conversation" or kind in ("agent", "conversation_turn"):
-        return False
-    return True
-
-
 class Asks(Facade):
     """One list of everything waiting on the owner (Decision 24).
 
@@ -655,7 +647,11 @@ class Asks(Facade):
             if row["id"] not in seen:
                 await self.expire(row["id"])
         failure = session.get("failure")
-        if state == "failed" and failure in ("auth_expired", "quota") and _owner_started(session):
+        if (
+            state == "failed"
+            and failure in ("auth_expired", "quota")
+            and not session.get("conversation_id")
+        ):
             if await self._open_failure_for_session(session_id, str(failure)):
                 return
             resets_at = ""
@@ -667,7 +663,7 @@ class Asks(Facade):
                         break
             await self.create_model_failure_ask(
                 session_id=session_id,
-                model=str(session.get("model") or session.get("worker") or ""),
+                model=self.workers.title_of(str(session.get("worker") or "")),
                 failure=str(failure),
                 message=str(session.get("message") or ""),
                 session_kind="worker",

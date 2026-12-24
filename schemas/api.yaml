@@ -4732,6 +4732,11 @@ components:
           - 'null'
           description: Actual base git ref for a new branch. `@base` means the branch currently checked out in the owner checkout;
             omitted uses the project canonical default.
+        title:
+          type:
+          - string
+          - 'null'
+          description: For worker kind, a few words naming the work. Omitted, the prompt's first line stands in.
         conversation_id:
           type:
           - string

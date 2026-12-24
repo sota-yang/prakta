@@ -113,6 +113,14 @@ class FakePlugins:
 class FakeProjects:
     """One active project with a live and an idle branch, one quiet project."""
 
+    def __init__(self) -> None:
+        #: The branches whose changes were counted again.
+        self.counted: list[str] = []
+
+    async def sync_branch_facts(self, branch_id: str) -> dict[str, Any]:
+        self.counted.append(branch_id)
+        return await self.get_branch(branch_id)
+
     async def list_projects(self, *, machine_id: str | None = None) -> list[dict[str, Any]]:
         return [
             {
@@ -176,6 +184,9 @@ class FakeWorkers:
         self.records: dict[str, list[dict[str, Any]]] = {}
         self.answers: list[tuple[str, str, str]] = []
         self.sent: list[tuple[str, str]] = []
+
+    def title_of(self, worker: str) -> str:
+        return {"cc": "Claude Code"}.get(worker, worker)
 
     def add(self, session_id: str, **fields: Any) -> dict[str, Any]:
         now = datetime.now().astimezone()

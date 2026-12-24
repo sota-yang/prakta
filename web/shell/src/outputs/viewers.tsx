@@ -153,7 +153,7 @@ export function OpenedViewer({ outputId, version, notes, marking, onSpot }: View
     );
   }
   if (!opened.data) return <Loading />;
-  const { shape } = opened.data;
+  const shape = opened.data;
   if (shape.type === "pages") {
     return (
       <div className="pb stage">
