@@ -170,6 +170,7 @@ class Chats(Facade):
             "items": [
                 {
                     "session_id": row["conversation_id"],
+                    "person_id": row["sender_id"],
                     "who": row["who"],
                     "chat": row["chat_title"] or None,
                     "chat_kind": row["chat_kind"] or "dm",

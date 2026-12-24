@@ -317,10 +317,23 @@ class SwitchedSkills(Skills):
         return SkillRegistry(kept, {name: found.tier_of(name) for name in kept})
 
 
+class SwitchedOff(Extension):
+    """Takes the place of a plugin's extension in a Bot that does not use the
+    plugin: noeta fails a conversation that ran with an extension its agent no
+    longer has. It folds the extension's records and does nothing else."""
+
+    def __init__(self, base: Extension) -> None:
+        self.name = base.name
+        self.folds = base.folds  # type: ignore[misc]
+        self.initial_state = base.initial_state
+        self.reduce = base.reduce
+        self.continue_state = base.continue_state
+
+
 class PluginGate(Extension):
     """Loaded into every agent: a sub-agent type is shared by all Bots, so
     the tools of plugins its Bot does not use are withheld from it task by
-    task. A Bot's own agent is built without them."""
+    task."""
 
     name = "prakta_plugin_gate"
 
@@ -346,16 +359,14 @@ def _within_reach(
     reach: Reach,
 ) -> Agent:
     """A Bot's agent without what the owner switched off for it."""
-    dropped = {id(e) for plugin, e in extensions if plugin and not reach.uses(agent.name, plugin)}
+    unused = {id(e) for plugin, e in extensions if plugin and not reach.uses(agent.name, plugin)}
     off = frozenset(reach.skills_off(agent.name))
     kept: list[Extension] = []
     for ext in agent.extensions:
-        if id(ext) in dropped:
-            continue
-        if off and type(ext) is Skills:
-            key = (SwitchedSkills, id(ext), off)
-            made.setdefault(key, SwitchedSkills(ext, off))
-            ext = made[key]
+        if id(ext) in unused:
+            ext = made.setdefault((SwitchedOff, id(ext)), SwitchedOff(ext))
+        elif off and type(ext) is Skills:
+            ext = made.setdefault((SwitchedSkills, id(ext), off), SwitchedSkills(ext, off))
         kept.append(ext)
     return dataclasses.replace(agent, extensions=tuple(kept))
 

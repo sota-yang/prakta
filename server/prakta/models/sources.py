@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from typing import Any, get_args
 
@@ -20,9 +20,7 @@ from prakta_sdk import ModelSource
 log = logging.getLogger("prakta.models")
 
 #: How hard a model can be asked to think, lowest first.
-STRENGTHS: tuple[str, ...] = get_args(Effort)
-#: The highest strength of a model that takes none.
-NO_STRENGTH = "none"
+STRENGTHS: tuple[Effort, ...] = get_args(Effort)
 
 #: ``factory(source) -> noeta Provider``, instead of the one its ``api`` names.
 ProviderFactory = Callable[[ModelSource], Any]
@@ -103,20 +101,21 @@ _ABOUT_STRENGTH = re.compile(r"effort|reasoning|thinking", re.IGNORECASE)
 
 class SourceProvider:
     """A source's models under the names Prakta gives them. A strength the
-    upstream refuses is asked for again one level lower; what then works is
-    the highest that is sent for that model from then on."""
+    upstream refuses is asked for again one level lower, and is not sent for
+    that model from then on. The levels above it still are: an upstream may
+    take the highest and not the one below."""
 
     def __init__(
         self,
         inner: Any,
         *,
         name_of: Callable[[str], str],
-        highest_of: Callable[[str], str],
-        refused: Callable[[str, str], Awaitable[None]],
+        refused_by: Callable[[str], Collection[str]],
+        refused: Callable[[str, Collection[str]], Awaitable[None]],
     ) -> None:
         self._inner = inner
         self._name_of = name_of
-        self._highest_of = highest_of
+        self._refused_by = refused_by
         self._refused = refused
         self.family: str = inner.family
         if hasattr(inner, "complete_whole"):
@@ -142,28 +141,33 @@ class SourceProvider:
         self, request: ModelRequest, call: Callable[[ModelRequest], Awaitable[ModelResponse]]
     ) -> ModelResponse:
         model = request.model
-        sent = msgspec.structs.replace(request, model=self._name_of(model))
-        highest = self._highest_of(model)
-        if highest == NO_STRENGTH:
-            sent = msgspec.structs.replace(sent, effort=None)
-        elif sent.effort and highest and STRENGTHS.index(sent.effort) > STRENGTHS.index(highest):
-            sent = msgspec.structs.replace(sent, effort=highest)
+        known = self._refused_by(model)
+        refused: list[str] = []
+
+        def closest(effort: Effort | None) -> Effort | None:
+            """The highest level up to ``effort`` nobody refused."""
+            while effort and (effort in known or effort in refused):
+                level = STRENGTHS.index(effort)
+                effort = STRENGTHS[level - 1] if level else None
+            return effort
+
+        sent = msgspec.structs.replace(
+            request, model=self._name_of(model), effort=closest(request.effort)
+        )
         refusal: ModelError | None = None
         while True:
             try:
                 response = await call(sent)
             except ModelError as exc:
                 about = exc.status in (400, 422) and _ABOUT_STRENGTH.search(f"{exc} {exc.body}")
-                level = STRENGTHS.index(sent.effort) if sent.effort else -1
-                if level < 0 or not about:
+                if not sent.effort or not about:
                     # A refusal no lower level cures was about something else.
                     raise refusal or exc from None
                 refusal = refusal or exc
-                lower = STRENGTHS[level - 1] if level else None
-                sent = msgspec.structs.replace(sent, effort=lower)
+                refused.append(sent.effort)
+                sent = msgspec.structs.replace(sent, effort=closest(sent.effort))
                 continue
             if refusal is not None:
-                highest = sent.effort or NO_STRENGTH
-                log.info("model %s takes strengths up to %s: %s", model, highest, refusal)
-                await self._refused(model, highest)
+                log.info("model %s refuses %s: %s", model, ", ".join(refused), refusal)
+                await self._refused(model, refused)
             return response

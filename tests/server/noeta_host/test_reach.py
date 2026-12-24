@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from noeta import Extension, function_tool
+from noeta import Extension, Reminder, function_tool
 from noeta.testing import reply
 
 from prakta.noeta_host import Reach
@@ -29,6 +29,9 @@ class PostTools(Extension):
 
     def tools(self, view: Any) -> list[Any]:
         return [post_letter]
+
+    async def reminders(self, view: Any) -> list[Reminder]:
+        return [Reminder("Letters go out at five.")]
 
 
 async def ask(world: World, bot: str) -> tuple[set[str], str]:
@@ -80,6 +83,47 @@ async def test_a_bot_loses_only_what_was_switched_off_for_it(world: World) -> No
     tools, text = await ask(world, "cs")
     assert "post_letter" in tools
     assert "post:letters" in text and "refunds" in text
+
+
+async def test_a_chat_goes_on_when_a_plugin_it_used_is_switched_off(world: World) -> None:
+    plugins_off: set[tuple[str, str]] = set()
+    world.host.register_reach(
+        Reach(uses=lambda *used: used not in plugins_off, skills_off=lambda _bot: ())
+    )
+    world.host.register_extension(PostTools, plugin="post")
+    await start(world, "cs")
+
+    chat = ""
+    seen = 0
+
+    async def turn() -> tuple[bool, int]:
+        """Whether the chat may post letters now, and the reminders it holds."""
+        nonlocal chat, seen
+        world.provider.add(reply("ok"))
+        if chat:
+            await world.host.send(chat, "again")
+        else:
+            chat = await world.host.create_task("cs", "hi")
+        ended = await world.host.wait(chat, after=seen, timeout=30)
+        assert ended.status == "waiting"
+        seen = ended.last_seq
+        request = world.provider.requests[-1]
+        text = "\n".join(m.text for m in request.messages)
+        posts = "post_letter" in {t.name for t in request.tools}
+        return posts, text.count("Letters go out at five.")
+
+    posts, reminded = await turn()
+    assert posts and reminded == 1
+
+    plugins_off.add(("cs", "post"))
+    await world.host.reach_changed()
+    posts, reminded = await turn()
+    assert not posts and reminded == 1
+
+    plugins_off.clear()
+    await world.host.reach_changed()
+    posts, reminded = await turn()
+    assert posts and reminded == 2
 
 
 @pytest.mark.parametrize("bot", ["main", "cs"])

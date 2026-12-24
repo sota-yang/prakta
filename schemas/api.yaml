@@ -1863,6 +1863,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OwnerOnly'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -2982,6 +2984,8 @@ paths:
                 $ref: '#/components/schemas/ActionRun'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OwnerOnly'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3073,6 +3077,8 @@ paths:
                 $ref: '#/components/schemas/AgentPlugin'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OwnerOnly'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3106,6 +3112,8 @@ paths:
                 $ref: '#/components/schemas/Skill'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OwnerOnly'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -4174,6 +4182,12 @@ components:
   responses:
     Unauthorized:
       description: Missing or invalid credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    OwnerOnly:
+      description: Only a signed-in browser may do this, not the owner token.
       content:
         application/json:
           schema:
@@ -9070,6 +9084,7 @@ components:
       type: object
       required:
       - session_id
+      - person_id
       - who
       - chat
       - chat_kind
@@ -9081,6 +9096,9 @@ components:
       properties:
         session_id:
           type: string
+        person_id:
+          type: string
+          description: In its channel. A group has a row for each person in it.
         who:
           type: string
         chat:

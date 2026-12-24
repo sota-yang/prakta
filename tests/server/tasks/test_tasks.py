@@ -95,6 +95,19 @@ async def test_a_task_is_one_thing_whatever_is_said_in_it(world: World) -> None:
     assert (await world.things.get(task_id))["session_ids"] == [task_id, worker]
 
 
+async def test_a_question_in_a_main_chat_opens_no_task(world: World) -> None:
+    world.script("main", reply("东八区，下午三点。"))
+    await world.routing.owner_message("现在几点？", agent_id="main")
+    await world.settle()
+    assert [text for _, text, _ in await kinds(world, "dm-main")] == [
+        "现在几点？",
+        "东八区，下午三点。",
+    ]
+    listed = await world.tasks.list_tasks()
+    assert_matches("listTasks", 200, listed)
+    assert listed["items"] == [] and await world.things.list_things() == []
+
+
 async def test_a_main_chat_hears_of_the_result_with_its_next_message(world: World) -> None:
     world.script("main", reply("好，开了一个任务。"), reply("改完了。"), reply("不客气。"))
     await world.routing.owner_message("把登录页改了", agent_id="main")

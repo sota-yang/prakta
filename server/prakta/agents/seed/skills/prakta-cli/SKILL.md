@@ -193,8 +193,8 @@ Bot（`agents/<id>/`）用 `agent` 管，不要手写目录：`create` 一步写
 "$P" binding set --channel tg --chat <chat-id> --agent scribe [--wake every_message]
 ```
 
-`ask answer` 替主人回答，只在主人让你答时用；`binding set` 改的是谁回外人的
-消息，同样按下面的规矩先问。
+`ask answer` 替主人回答，只在主人让你答时用；批准一个操作的提问你答不了，得主人
+自己点。`binding set` 改的是谁回外人的消息，同样按下面的规矩先问。
 
 ## 规矩
 

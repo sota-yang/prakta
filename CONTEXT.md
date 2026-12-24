@@ -46,11 +46,12 @@ them while a run works and when it ends.
 views, actions and events at the top level; workers, channels, jobs, skills,
 openers, model sources and MCP servers under `brings`. A view returns a shape
 and the shell draws it, so a new kind of plugin needs no shell change; server
-and shell code outside `plugins/` may not name a plugin (`tests/arch`). A plugin
-writes its actions' short names; everywhere else an id is `<plugin>.<name>`.
-What each Bot may use is a grant only the owner changes. It bars a Bot in a
-chat with others; one that answers its owner has a command line with the
-owner's reach, so there it only steers. How to write one: `docs/plugins.md`.
+and shell code outside `plugins/` may not name a plugin (`tests/arch` checks the
+server). A plugin writes its actions' short names; everywhere else an id is
+`<plugin>.<name>`. What each Bot may use is a grant. It bars a Bot in a chat
+with others; one that answers its owner has the owner's reach, so there it only
+steers: the routes that change grants or approve an action refuse the owner
+token its command line sends. How to write a plugin: `docs/plugins.md`.
 
 ## Models come from plugins, strengths are five
 

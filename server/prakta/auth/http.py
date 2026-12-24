@@ -92,6 +92,13 @@ def same_origin(connection: HTTPConnection) -> bool:
     return urlsplit(origin).netloc in hosts - {None}
 
 
+def signed_in(connection: HTTPConnection) -> bool:
+    """Whether a browser session sent this request, not the owner token. The
+    token is what Prakta's own command line sends, and so every Bot that
+    answers its owner."""
+    return bool(getattr(connection.state, "signed_in", False))
+
+
 class AuthMiddleware:
     """Rejects ``/api`` requests without a session cookie or bearer token.
 
@@ -135,6 +142,7 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
         elif cookie and await self.auth.verify_session(cookie):
             if scope["method"] in SAFE_METHODS or same_origin(connection):
+                connection.state.signed_in = True
                 await self.app(scope, receive, send)
             else:
                 await error(403, "forbidden", "cross-origin request refused")(scope, receive, send)

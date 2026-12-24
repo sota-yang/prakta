@@ -1,8 +1,8 @@
 """What each Bot may use: plugins, their actions, single skills, and its own
 values of ``scope: bot`` fields.
 
-Kept in the server's tables rather than in the Bot's files, so a Bot cannot
-widen its own reach. Reads come from memory: the runtime asks while it lists
+Kept in the server's tables rather than in the Bot's files, which it writes
+itself. Reads come from memory: the runtime asks while it lists
 a Bot's tools."""
 
 from __future__ import annotations

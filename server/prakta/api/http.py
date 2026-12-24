@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from prakta.agents import AgentExists, RevertConflict
+from prakta.auth import signed_in
 from prakta.machines import MachineError, MachineOffline
 from prakta.ops import OpsError
 from prakta.plugins import MarketError, PluginConflict
@@ -67,6 +68,14 @@ class ApiError(Exception):
         self.code = code
         self.message = message
         self.details = details
+
+
+def owner_only(request: Request) -> None:
+    """Refuse what the owner must do in person. This keeps a Bot that answers
+    its owner from doing it with the command line in the ordinary course; one
+    that goes looking for a session can still get one."""
+    if not signed_in(request):
+        raise ApiError(403, "forbidden", "only the owner can do this, on the web page")
 
 
 def not_found(what: str) -> ApiError:

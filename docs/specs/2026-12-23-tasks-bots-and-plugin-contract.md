@@ -50,7 +50,7 @@ The owner approved a clickable demo of this design (kept outside the repo, fake 
 
 ### Right pane
 
-- **The middle is for talking, the right for looking at one thing.** No output, Worker or plugin view → no pane. Nothing opened → 概况: goal, state, outputs, Workers, plugin views, memories used. Something opened → only that, with a way back.
+- **The middle is for talking, the right for looking at one thing.** No output, Worker or plugin view → no pane. Nothing opened → 概况: goal, state, outputs, Workers, plugin views, memories used. Something opened → only that, with a way back. A task with one output that can be read here and no Workers opens it at once.
 - A finished output opens by itself only while the pane shows 概况.
 - A Worker opens there with its own conversation and input box.
 
@@ -76,7 +76,7 @@ A manifest declares five things, and no page or block may name a plugin. Actions
 
 ### What a Bot may use
 
-- **Grants are kept by the server** (`prakta.agent_grants`: Bot, plugin, action, off / ask / allow), not in the Bot's files, so a Bot cannot widen its own reach. No row means the action's own default.
+- **Grants are kept by the server** (`prakta.agent_grants`: Bot, plugin, action, off / ask / allow), not in the Bot's files. Changing them, running an action as the owner and approving one need a signed-in browser; the owner token, which a Bot's command line sends, is refused. That is a rail, not a wall: a Bot that answers its owner runs with the owner's reach and could still sign in or write the tables. No row means the action's own default.
 - The plugin's page and the Bot's page edit the same rows.
 - A plugin switched off for a Bot takes its actions, MCP servers and skills away from that Bot. Skills can also be switched one by one.
 - The existing audience rule covers actions: owner-only unless the action says otherwise, whatever is granted.
@@ -159,7 +159,7 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - A page produced by a Bot cannot read the shell's cookies or call its API (tested).
 - Installing a plugin that brings a view, an action, an event and an opener shows all four with no change to shell or server code. A test plugin proves it in the real-backend e2e.
 - Switching a plugin, an action or a skill off for one Bot takes it from that Bot's next message and from no other Bot; an ask-first action runs once, only after the owner agrees.
-- A Bot cannot change its own grants, and an outsider cannot reach an owner-only action.
+- A Bot's command line cannot change grants or approve an action, and an outsider cannot reach an owner-only action.
 - With one model source connected, its models appear without typing a name. The main chat, a new task, a running task and a Worker each use the model and strength shown in their box, verified in the request sent.
 - All five strengths can be picked on every model; against an upstream that refuses one, the reply still arrives.
 - A Bot with 200 memories opens its page in under a second and finds one by a word in its text; the memories a task used are listed in its overview.
@@ -217,3 +217,5 @@ Work on one branch in a separate worktree, merged once at the end. Every step le
 - 2026-12-23: Found by real tasks on a real relay. A Worker a Bot starts from its command line was booked as the owner's own, so the task counted as done while it worked; it is now part of the task, with a title the Bot gives. A server told to stop while a report had just ended spun for ever. Pages of PDFs and decks had no picture on a server with LibreOffice, because nobody put the address before the file names; the tests' pages had none. After a merge the merge button came back. What a Bot changed itself on a Worker's branch was not counted. All fixed, each with a test.
 - 2026-12-23: A reply could stand twice on screen for a moment, streamed and recorded, and a page of entries on its way could hide what came live meanwhile. Both fixed with a test. One full-stack test took replies meant for another conversation when the machine was busy.
 - 2026-12-23: Reviewed by three fresh readers. Server: a Worker that could not start left its task running for ever; a plugin's grants and models outlived it; a report could be lost or made twice around a stop. Shell: a menu inside a box could not be clicked, a refused save or a slip of the pointer cost what was typed, one bad value from a plugin blanked the page. None of it shows in a DOM without layers or in tests where every request succeeds, so boxes now have tests in a browser and each kind of refusal has one.
+- 2026-12-23: Four more rounds of review. Server: an action that worked but whose answer could not be drawn counted as failed and could be run again; a note for the owner could be told twice. Shell: a slow save could overwrite newer words, a dialog could close over what was typed. Acceptance: a plugin's extension switched off for one Bot failed that Bot's running chats, because the runtime will not go on without an extension the chat began with; a silent stand-in now takes its place. The promise that a Bot cannot change its own grants was wider than the code, so the ordinary ways are refused and the text says what is left. A refused strength no longer keeps a higher one from the model. Notices held at night are shown in the morning. People in a group are listed each on their own row, and earlier ones also on a day nobody wrote.
+- 2026-12-23: Left as it was before: a chat that ran with a plugin's extension loses one message once that plugin is switched off for everyone, or removed, and the server has restarted; it goes on with the next. No bundled plugin brings an extension.

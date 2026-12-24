@@ -10,7 +10,7 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute
 
 from . import views
-from .http import ApiError, body, created, no_content, ok, path, query, route, text
+from .http import ApiError, body, created, no_content, ok, owner_only, path, query, route, text
 from .overview_routes import with_chains
 from .sessions_routes import session_view
 
@@ -123,7 +123,10 @@ def routes(api: Api) -> list[BaseRoute]:
             raise ApiError(409, "answered", str(exc)) from None
 
     async def answer_ask(request: Request) -> Response:
-        return ok(await answer(api, path(request, "askId"), await body(request)))
+        ask_id = path(request, "askId")
+        if (await api.asks.raw(ask_id))["source"] == "action":
+            owner_only(request)
+        return ok(await answer(api, ask_id, await body(request)))
 
     async def list_things(request: Request) -> Response:
         return ok({"items": await api.things.list_things()})

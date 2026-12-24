@@ -42,5 +42,5 @@ on its page. The shell can also hand the whole job to a Bot (插件 → 添加�
 
 A bundled plugin is a package under `plugins/<name>` with its manifest in
 `.noeta-plugin/plugin.json` and its own `tests/`. Nothing outside `plugins/` may
-name it (`tests/arch`). If the shell cannot show what it needs, extend a shape
-for everyone rather than adding a special case.
+name it (`tests/arch` checks the server). If the shell cannot show what it
+needs, extend a shape for everyone rather than adding a special case.

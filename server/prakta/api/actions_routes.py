@@ -13,7 +13,7 @@ from starlette.routing import BaseRoute
 import prakta_sdk
 from prakta.plugins import ActionFailed, InvalidSettings, PluginAction
 
-from .http import ApiError, body, not_found, ok, path, query, route, text
+from .http import ApiError, body, not_found, ok, owner_only, path, query, route, text
 from .sessions_routes import worker_branch
 
 if TYPE_CHECKING:
@@ -136,6 +136,7 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok({"items": [action_view(a) for a in api.plugins.actions()]})
 
     async def run_action(request: Request) -> Response:
+        owner_only(request)
         data = await body(request)
         values = _change(data, "input") or {}
         session_id = text(data, "session_id") or ""
@@ -152,6 +153,7 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok({"items": api.plugins.bot_plugins(agent.id)})
 
     async def update_agent_plugin(request: Request) -> Response:
+        owner_only(request)
         agent = await api.agents.get_agent(path(request, "agentId"))
         plugin_id = path(request, "pluginId")
         data = await body(request)

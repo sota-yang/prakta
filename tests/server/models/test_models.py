@@ -206,19 +206,21 @@ def test_every_strength_is_sent_as_picked(api: Any, strength: str) -> None:
 
 
 class Picky(ScriptedProvider):
-    """Refuses every strength above ``highest``, like an upstream that has
-    fewer of them."""
+    """Refuses every strength above ``highest``, and ``gap``, like an
+    upstream that has fewer of them."""
 
-    def __init__(self, highest: str, status: int = 400) -> None:
+    def __init__(self, highest: str, status: int = 400, gap: str = "") -> None:
         super().__init__([reply("ok") for _ in range(9)])
         self.highest = highest
+        self.gap = gap
         self.status = status
         self.asked: list[str | None] = []
 
     async def complete(self, request: ModelRequest, on_delta: Any = None) -> Any:
         self.asked.append(request.effort)
         levels = ["", *STRENGTHS]
-        if levels.index(request.effort or "") > levels.index(self.highest):
+        effort = request.effort or ""
+        if levels.index(effort) > levels.index(self.highest) or (effort and effort == self.gap):
             raise ModelError("bad request", status=self.status, body="unsupported reasoning_effort")
         return await super().complete(request, on_delta)
 
@@ -250,6 +252,15 @@ async def test_a_refused_strength_is_lowered_and_remembered(models: Models, db: 
     await again.stop()
 
 
+async def test_a_refused_strength_does_not_keep_a_higher_one_from_the_model(models: Models) -> None:
+    provider = Picky("max", gap="xhigh")
+    models.add_source(source("one", "a", provider=provider))
+    await models.refresh()
+    for wanted in ("xhigh", "max", "xhigh"):
+        await models.provider_for("a").complete(request("a", wanted))
+    assert provider.asked == ["xhigh", "high", "max", "high"]
+
+
 async def test_a_refusal_is_tried_again_later(
     models: Models, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -271,7 +282,7 @@ async def test_a_model_that_takes_no_strength_still_answers(models: Models) -> N
     await models.provider_for("a").complete(request("a", "medium"))
     assert provider.asked == ["medium", "low", None]
     provider.asked.clear()
-    await models.provider_for("a").complete(request("a", "max"))
+    await models.provider_for("a").complete(request("a", "medium"))
     assert provider.asked == [None]
 
 

@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
@@ -75,7 +75,7 @@ class Models(Facade):
         self._sources: dict[str, Source] = {}
         self._models: dict[str, CatalogModel] = {}
         self._usual: set[str] = set()
-        self._highest: dict[str, tuple[str, datetime]] = {}
+        self._refused: dict[str, tuple[frozenset[str], datetime]] = {}
         self._default: tuple[str, str] = ("", FIRST_EFFORT)
         self._built: dict[str, tuple[Source, Any]] = {}
         self._listeners: list[Callable[[], Awaitable[None]]] = []
@@ -109,8 +109,10 @@ class Models(Facade):
                 ([DEFAULT_MODEL, DEFAULT_EFFORT],),
             )
         self._usual = {m["model"] for m in marks if m["usual"]}
-        self._highest = {
-            m["model"]: (m["highest_effort"], m["refused_at"]) for m in marks if m["highest_effort"]
+        self._refused = {
+            m["model"]: (frozenset(m["refused_efforts"]), m["refused_at"])
+            for m in marks
+            if m["refused_efforts"]
         }
         saved = {row["key"]: str(row["value"]) for row in settings}
         self._default = (saved.get(DEFAULT_MODEL, ""), saved.get(DEFAULT_EFFORT, FIRST_EFFORT))
@@ -288,7 +290,7 @@ class Models(Facade):
                 SourceProvider(
                     make(source.found),
                     name_of=self._name_of,
-                    highest_of=self._highest_of,
+                    refused_by=self._refused_by,
                     refused=self._remember_refusal,
                 ),
             )
@@ -305,19 +307,21 @@ class Models(Facade):
         model = self._models.get(model_id)
         return model.name if model is not None else model_id
 
-    def _highest_of(self, model_id: str) -> str:
-        effort, refused_at = self._highest.get(model_id, ("", datetime.now(UTC)))
-        return effort if datetime.now(UTC) - refused_at < REFUSAL_MEMORY else ""
+    def _refused_by(self, model_id: str) -> frozenset[str]:
+        """The strengths the model's upstream refused lately."""
+        efforts, at = self._refused.get(model_id, (frozenset[str](), datetime.now(UTC)))
+        return efforts if datetime.now(UTC) - at < REFUSAL_MEMORY else frozenset()
 
-    async def _remember_refusal(self, model_id: str, highest: str) -> None:
+    async def _remember_refusal(self, model_id: str, efforts: Collection[str]) -> None:
         now = datetime.now(UTC)
-        self._highest[model_id] = (highest, now)
+        all_refused = self._refused_by(model_id) | set(efforts)
+        self._refused[model_id] = (all_refused, now)
         async with self.db.transaction() as conn:
             await conn.execute(
-                "INSERT INTO prakta.model_marks (model, highest_effort, refused_at) "
+                "INSERT INTO prakta.model_marks (model, refused_efforts, refused_at) "
                 "VALUES (%s, %s, %s) ON CONFLICT (model) DO UPDATE SET "
-                "highest_effort = EXCLUDED.highest_effort, refused_at = EXCLUDED.refused_at",
-                (model_id, highest, now),
+                "refused_efforts = EXCLUDED.refused_efforts, refused_at = EXCLUDED.refused_at",
+                (model_id, sorted(all_refused), now),
             )
 
     async def complete(
