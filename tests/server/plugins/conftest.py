@@ -141,10 +141,13 @@ def _write_plugin(
 
 @pytest.fixture(autouse=True)
 def restore_import_state(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """Test plugins go on sys.path and into sys.modules; undo that."""
-    path = list(sys.path)
+    """Test plugins go on sys.path and into sys.modules; undo that. A built-in
+    one loaded from its folder takes its modules along when unloaded, which its
+    own tests in this process hold on to."""
+    path, modules = list(sys.path), dict(sys.modules)
     yield
     sys.path[:] = path
+    sys.modules.update(modules)
     base = tmp_path_factory.getbasetemp().resolve()
     for name, module in list(sys.modules.items()):
         origin = getattr(module, "__file__", None)
