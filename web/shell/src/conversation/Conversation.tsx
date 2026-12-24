@@ -44,8 +44,8 @@ interface ConversationProps {
 
 /** Why nothing can be said in a conversation; null when it can. */
 function closedWhy(session: Session | undefined): string | null {
-  if (session?.own_terminal) return "正在终端里运行，这里只能看";
-  if (session?.workspace_gone) return "它的目录已经删掉，这里只能看";
+  if (session?.own_terminal) return "正在终端中运行，此处只读";
+  if (session?.workspace_gone) return "工作目录已删除，此处只读";
   return null;
 }
 
@@ -55,13 +55,13 @@ export function useStop(): (session: Session) => Promise<void> {
   const stop = useStopSession().mutateAsync;
   return async (session) => {
     if (session.status === "waiting" && session.open_asks?.length) {
-      const sure = await shell.ask({ title: "停下来？", note: "它还在等你答一个问题，停下以后不用答了。", confirm: "停下", danger: true });
+      const sure = await shell.ask({ title: "停止运行？", note: "待确认的问题将一并取消。", confirm: "停止", danger: true });
       if (!sure) return;
     }
     try {
       await stop(session.id);
     } catch (error) {
-      shell.failed(error, "没能停下，请重试");
+      shell.failed(error, "停止失败，请重试");
     }
   };
 }
@@ -126,7 +126,7 @@ export function Conversation({
         ) : (
           <Composer
             draft={sessionId}
-            label={ask?.allow_text ? "或者直接说你的想法" : running ? "补充一句，它马上能看到" : label}
+            label={ask?.allow_text ? "输入回复" : running ? "输入补充说明" : label}
             onSend={say}
             onStop={running && session ? () => void stop(session) : undefined}
             left={left}
@@ -154,7 +154,7 @@ export function Conversation({
           ) : running && session && !told ? (
             <div className="work live" role="status">
               <ActorMark actor={session.actor} />
-              <span className="shim">在想</span>
+              <span className="shim">思考中</span>
             </div>
           ) : null}
           {entries && !entries.length && !running ? empty : null}
@@ -172,7 +172,7 @@ function AskedBy({ ask, sessionId, open }: { ask: Ask; sessionId: string; open: 
   return (
     <button type="button" className="f" onClick={() => open.worker(ask.session_id)}>
       <ActorMark actor={who} />
-      <span className="el">{who.name} 问的，点这里看它在做什么</span>
+      <span className="el">{who.name} 的问题，查看对话</span>
     </button>
   );
 }

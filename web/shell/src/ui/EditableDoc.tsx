@@ -9,7 +9,7 @@ export function EditableDoc({
   text,
   name,
   empty,
-  label = "改字",
+  label = "编辑",
   children,
   acts,
   onEdit,
@@ -38,7 +38,7 @@ export function EditableDoc({
     try {
       if ((await onSave(typed)) !== false) setTyped(null);
     } catch (error) {
-      shell.failed(error, "没存上，请重试");
+      shell.failed(error, "保存失败，请重试");
     } finally {
       setBusy(false);
     }
@@ -51,10 +51,10 @@ export function EditableDoc({
         </div>
         <div className="pdock acts">
           <Button kind="pri" busy={busy} onClick={() => void save()}>
-            存好
+            保存
           </Button>
           <Button kind="quiet" onClick={() => setTyped(null)}>
-            不改了
+            取消
           </Button>
         </div>
       </>
@@ -68,7 +68,7 @@ export function EditableDoc({
             <Markdown text={text} />
           </div>
         ) : (
-          <p className="none">{empty ?? "还没有内容"}</p>
+          <p className="none">{empty ?? "暂无内容"}</p>
         )}
         {children}
       </div>

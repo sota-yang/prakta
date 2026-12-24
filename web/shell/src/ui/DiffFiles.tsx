@@ -68,7 +68,7 @@ export function DiffFiles({
             {f.lines.map((l, i) => (
               <Line key={i} path={f.path} line={l} onLine={onLine} under={under} />
             ))}
-            {f.lines.length ? null : <p className="hint">这个文件没有能按行看的内容</p>}
+            {f.lines.length ? null : <p className="hint">无可显示的内容</p>}
           </div>
         ) : null}
       </section>
@@ -94,7 +94,7 @@ function Line({
     <div>
       <div className={cx("ln", line.kind, pick && "point")} onClick={pick && ((e) => pick(e.currentTarget))}>
         {onLine ? (
-          <button type="button" className="no" aria-label={`给 ${path} 第 ${line.line} 行写意见`}>
+          <button type="button" className="no" aria-label={`在 ${path} 第 ${line.line} 行添加批注`}>
             {line.line}
           </button>
         ) : (

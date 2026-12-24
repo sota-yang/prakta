@@ -23,9 +23,9 @@ export function BotHistory({ bot, commitId }: { bot: Agent; commitId?: string })
   const takeBack = async (id: string) => {
     try {
       await undo.mutateAsync({ id: bot.id, commitId: id });
-      shell.toast("退回了，这次退回也记在这里");
+      shell.toast("已撤销");
     } catch (error) {
-      shell.failed(error, "退不回去：后来又改过同一处了");
+      shell.failed(error, "撤销失败，该处已有更新的修改");
     }
   };
   return (
@@ -34,8 +34,8 @@ export function BotHistory({ bot, commitId }: { bot: Agent; commitId?: string })
       tab="history"
       pane={commitId ? { id: commitId, body: <ChangePane bot={bot} commitId={commitId} /> } : null}
     >
-      <Section title="改过什么" about="谁改的都记着，随时能退回" />
-      <Card empty={history ? "还没有改动" : ""}>
+      <Section title="变更记录" />
+      <Card empty={history ? "暂无变更" : ""}>
         {(history ?? []).map((c, i) => (
           <div key={c.id} className="row plugrow">
             <button type="button" className="exp" aria-current={c.id === commitId || undefined} onClick={() => open(c.id)}>
@@ -50,7 +50,7 @@ export function BotHistory({ bot, commitId }: { bot: Agent; commitId?: string })
             </button>
             {i < history!.length - 1 ? (
               <Button kind="quiet" disabled={undo.isPending} onClick={() => void takeBack(c.id)}>
-                退回
+                撤销
               </Button>
             ) : null}
           </div>
@@ -66,7 +66,7 @@ function ChangePane({ bot, commitId }: { bot: Agent; commitId: string }) {
     <>
       <PaneHead title={data ? data.summary || data.message : ""} back={() => go(botPath(bot.id, "history"))} />
       <div className="pb">
-        {data ? <DiffFiles files={changesOfText(data.diff ?? "")} /> : isError ? <p className="none">找不到这次改动了</p> : <span className="spin" />}
+        {data ? <DiffFiles files={changesOfText(data.diff ?? "")} /> : isError ? <p className="none">变更不存在</p> : <span className="spin" />}
       </div>
     </>
   );

@@ -19,17 +19,17 @@ export function AboutPart() {
     <>
       <Section title="更新" />
       <Card>
-        <Row title="现在的版本">
+        <Row title="当前版本">
           <span className="v mono">{[about.prakta, commit].filter(Boolean).join("，")}</span>
         </Row>
         <Row
           title="自动更新"
           about={
             general.rollback_verified || general.self_upgrade ? (
-              "有新版本时自己装上，装坏了自己退回来"
+              "发现新版本后自动安装，失败时自动回退"
             ) : (
               <>
-                先在服务器上运行 <span className="mono">prakta ops verify-rollback</span>，确认能退回旧版本，才能打开
+                需先在服务器上运行 <span className="mono">prakta ops verify-rollback</span>
               </>
             )
           }
@@ -42,15 +42,15 @@ export function AboutPart() {
           />
         </Row>
       </Card>
-      <Section title="备份" about="每天夜里一次" />
+      <Section title="备份" about="每天夜间一次" />
       <Card>
-        <Row title="上一次">
-          <span className={backup?.last_at ? "v ok" : "v"}>{backup?.last_at ? at(backup.last_at) : "还没有"}</span>
+        <Row title="上次备份">
+          <span className={backup?.last_at ? "v ok" : "v"}>{backup?.last_at ? at(backup.last_at) : "暂无"}</span>
         </Row>
-        <Row title="放在哪" about="服务器上的目录">
+        <Row title="备份目录">
           <SavedInput
             className="in wide mono"
-            label="备份放在哪"
+            label="备份目录"
             spellCheck={false}
             value={general.backup_dir}
             required
@@ -58,12 +58,12 @@ export function AboutPart() {
           />
         </Row>
       </Card>
-      <Section title="别的" />
+      <Section title="其他" />
       <Card>
         <Row title="初始设置" about="默认模型，检测可启用的插件">
           <Button onClick={() => go("start")}>打开</Button>
         </Row>
-        <Row title="数据放在哪">
+        <Row title="数据目录">
           <span className="v mono">{about.data_dir}</span>
         </Row>
       </Card>

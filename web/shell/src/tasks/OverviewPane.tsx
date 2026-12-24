@@ -27,21 +27,21 @@ export function OverviewPane({
   const made: Array<OutputBrief & Partial<Pick<Output, "changes">>> = outputs ?? task.outputs;
   return (
     <>
-      <PaneHead title="概况" />
+      <PaneHead title="概览" />
       <div className="pb">
         {task.goal ? (
           <dl className="goal">
-            <dt>要的结果</dt>
+            <dt>目标</dt>
             <dd>
               <LongText text={task.goal} chars={140} />
             </dd>
-            <dt>{task.state === "done" ? "结果" : "现在"}</dt>
+            <dt>{task.state === "done" ? "结果" : "进展"}</dt>
             <dd>{task.state === "done" && task.result ? <LongText text={task.result} markdown chars={140} /> : line(task)}</dd>
           </dl>
         ) : null}
         {made.length ? (
           <>
-            <h3>做出来的</h3>
+            <h3>产物</h3>
             <div className="outs">
               {made.map((o) => (
                 <OutputCard key={o.id} output={o} changes={o.changes} onOpen={() => onOpen(`o:${o.id}`)} />
@@ -62,9 +62,7 @@ export function OverviewPane({
         ))}
         {used.length ? (
           <>
-            <h3>
-              用到的记忆<small>哪条不对，点开就能改</small>
-            </h3>
+            <h3>引用的记忆</h3>
             <div className="card">
               {used.map((m) => (
                 <button key={`${m.agent_id}/${m.file}`} type="button" className="line memu" onClick={() => onOpen(`mem:${m.agent_id}/${m.file}`)}>

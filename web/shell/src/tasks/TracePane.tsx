@@ -18,11 +18,11 @@ export function TracePane({ sessionId, back }: { sessionId: string; back: () => 
     s.kind !== "handoff" || !s.handoff_to_lane
       ? (s.text ?? "")
       : lanes.get(s.handoff_to_lane)?.kind === "owner"
-        ? "来问你"
-        : cjkSpace(`交给${nameOf(s.handoff_to_lane)}：${s.handoff_label ?? s.text ?? ""}`);
+        ? "待确认"
+        : cjkSpace(`委派${nameOf(s.handoff_to_lane)}：${s.handoff_label ?? s.text ?? ""}`);
   return (
     <>
-      <PaneHead title="过程" back={back}>
+      <PaneHead title="执行过程" back={back}>
         {data?.raw_entries?.length ? (
           <Button kind="quiet" on={raw} onClick={() => setRaw(!raw)}>
             原始记录
@@ -32,7 +32,7 @@ export function TracePane({ sessionId, back }: { sessionId: string; back: () => 
       <div className="pb">
         {!data ? (
           isError ? (
-            <p className="none">没取到过程，过一会儿再试</p>
+            <p className="none">加载失败，请稍后重试</p>
           ) : (
             <span className="spin" />
           )
@@ -66,7 +66,7 @@ export function TracePane({ sessionId, back }: { sessionId: string; back: () => 
             })}
           </ol>
         ) : (
-          <p className="none">还没有步骤</p>
+          <p className="none">暂无步骤</p>
         )}
       </div>
     </>

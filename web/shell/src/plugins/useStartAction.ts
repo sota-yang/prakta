@@ -19,8 +19,8 @@ export function useStartAction() {
       const input = (button.input ?? {}) as Record<string, unknown>;
       const execute = async (input: Record<string, unknown>) => {
         const done = await run({ actionId: button.action, input, sessionId });
-        if (done.status === "failed") throw new Error(done.text || "没能做到");
-        shell.toast(done.text || `${done.title}：好了`);
+        if (done.status === "failed") throw new Error(done.text || "操作失败");
+        shell.toast(done.text || `${done.title}：已完成`);
         return done;
       };
       if (action && (missingFields(fields, input).length || (!button.input && fields.length))) {

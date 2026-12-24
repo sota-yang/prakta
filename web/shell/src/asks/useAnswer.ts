@@ -25,7 +25,7 @@ export function useAnswer() {
   const busy = useRef(false);
   const give = useCallback(
     async (ask: Ask, how: Answer, { card, draft }: With = {}) => {
-      if (busy.current) throw new Error("上一句还在路上，等一下再发");
+      if (busy.current) throw new Error("上一条仍在提交，请稍候");
       busy.current = true;
       const undo = leave(card);
       try {
@@ -42,7 +42,7 @@ export function useAnswer() {
   );
   const choose = useCallback(
     (ask: Ask, how: Answer, rest?: With) => {
-      if (!busy.current) void give(ask, how, rest).catch((error: unknown) => shell.failed(error, "没答上，请重试"));
+      if (!busy.current) void give(ask, how, rest).catch((error: unknown) => shell.failed(error, "提交失败，请重试"));
     },
     [give, shell],
   );

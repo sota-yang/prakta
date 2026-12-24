@@ -77,7 +77,7 @@ export function NoteBox({
         <form
           className="nbox"
           style={place}
-          aria-label={`对「${spot.place}」的意见`}
+          aria-label={`「${spot.place}」的批注`}
           onSubmit={(e) => {
             e.preventDefault();
             add();
@@ -86,8 +86,8 @@ export function NoteBox({
           <small className="el">{spot.place}</small>
           <textarea
             rows={2}
-            placeholder="这里怎么改"
-            aria-label="这里怎么改"
+            placeholder="输入批注"
+            aria-label="输入批注"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -98,17 +98,17 @@ export function NoteBox({
           />
           <div className="acts r">
             <Button kind="quiet" onClick={onClose}>
-              算了
+              取消
             </Button>
             <Button kind="pri" submit disabled={!text.trim()}>
-              加上
+              添加
             </Button>
           </div>
         </form>
       ) : (
         <button type="button" className="nask" style={place} onClick={() => setOpen(true)}>
           <Icon name="edit" />
-          写意见
+          添加批注
         </button>
       )}
     </div>,

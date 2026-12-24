@@ -18,7 +18,7 @@ export function BranchesPane({ project, branch }: { project: Project; branch?: s
     <>
       <PaneHead title="分支" />
       <div className="pb">
-        <Card empty={branches ? "没有等着合并的改动" : ""}>
+        <Card empty={branches ? "暂无分支" : ""}>
           {branches?.map((b) => (
             <button key={b.id} type="button" className="line tr" onClick={() => go(`${all}?branch=${encodeURIComponent(b.name)}`, { replace: true })}>
               <Icon name="branch" />
@@ -36,8 +36,8 @@ export function BranchesPane({ project, branch }: { project: Project; branch?: s
 }
 
 function stateOf(b: Branch): string {
-  const parts = [b.title ? b.name : "", b.dirty ? "有没提交的改动" : "", b.ahead ? `多 ${b.ahead} 个提交` : "", b.behind ? `落后 ${b.behind} 个` : ""];
-  return parts.filter(Boolean).join("，") || "没有改动";
+  const parts = [b.title ? b.name : "", b.dirty ? "有未提交的变更" : "", b.ahead ? `领先 ${b.ahead} 个提交` : "", b.behind ? `落后 ${b.behind} 个提交` : ""];
+  return parts.filter(Boolean).join("，") || "无变更";
 }
 
 function OneBranch({ project, name, title, back }: { project: Project; name: string; title: string; back: () => void }) {
@@ -48,9 +48,9 @@ function OneBranch({ project, name, title, back }: { project: Project; name: str
       <PaneHead title={title} back={back} />
       <div className="pb">
         {diff.data ? (
-          files.length ? <DiffFiles files={files} /> : <p className="none">现在没有改动</p>
+          files.length ? <DiffFiles files={files} /> : <p className="none">暂无变更</p>
         ) : diff.isError ? (
-          <p className="none">读不到这些改动，分支可能已经合并或删掉了</p>
+          <p className="none">加载失败，分支可能已合并或删除</p>
         ) : (
           <span className="spin" />
         )}

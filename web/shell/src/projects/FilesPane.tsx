@@ -21,7 +21,7 @@ export function FilesPane({ project, branch, file }: { project: Project; branch:
   return (
     <>
       <PaneHead title={file ? file.split("/").pop() : "文件"} back={file ? () => go(at(""), { replace: true }) : undefined}>
-        <IconButton icon="search" label="找文件" onClick={() => setFinding(true)} />
+        <IconButton icon="search" label="搜索文件" onClick={() => setFinding(true)} />
         <BranchPick project={project} branch={branch} onPick={(b) => go(at(file ?? "", b), { replace: true })} />
       </PaneHead>
       {file ? <FileView key={`${branch}:${file}`} projectId={project.id} branch={branch} file={file} /> : <Tree projectId={project.id} branch={branch} onOpen={(p) => go(at(p), { replace: true })} />}
@@ -35,9 +35,9 @@ function Tree({ projectId, branch, onOpen }: { projectId: string; branch: string
   return (
     <div className="pb">
       {data ? (
-        data.tree.length ? <Nodes nodes={data.tree} onOpen={onOpen} /> : <p className="none">里面还没有文件</p>
+        data.tree.length ? <Nodes nodes={data.tree} onOpen={onOpen} /> : <p className="none">暂无文件</p>
       ) : isError ? (
-        <p className="none">读不到这些文件，那台机器可能没连上</p>
+        <p className="none">加载失败，机器可能离线</p>
       ) : (
         <span className="spin" />
       )}
@@ -79,7 +79,7 @@ function Nodes({ nodes, onOpen }: { nodes: readonly Node[]; onOpen: (file: strin
 function FileView({ projectId, branch, file }: { projectId: string; branch: string; file: string }) {
   const { data, isError } = useBranchFile(projectId, branch, file);
   if (!data) {
-    return <div className="pb">{isError ? <p className="none">读不到这个文件，可能太大，或者不是文字</p> : <span className="spin" />}</div>;
+    return <div className="pb">{isError ? <p className="none">加载失败，文件可能过大或不是文本</p> : <span className="spin" />}</div>;
   }
   return <OpenFile projectId={projectId} branch={branch} file={data} />;
 }
@@ -99,15 +99,15 @@ function OpenFile({ projectId, branch, file }: { projectId: string; branch: stri
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 409) throw error;
       const over = await shell.ask({
-        title: "这个文件刚被别人改过",
-        note: "你打开以后，Bot 或别的程序也改了它。存你的，会盖掉那些改动。",
-        confirm: "存我的",
+        title: "文件已被修改",
+        note: "保存将覆盖编辑期间的其他修改。",
+        confirm: "覆盖",
         danger: true,
       });
       if (!over) return false;
       await write(true);
     }
-    shell.toast("存好了");
+    shell.toast("已保存");
     setTyped(null);
     return true;
   };
@@ -116,7 +116,7 @@ function OpenFile({ projectId, branch, file }: { projectId: string; branch: stri
   }
   const dirty = typed !== null && typed !== file.content;
   const submit = () => {
-    if (dirty) void store(typed).catch((error: unknown) => shell.failed(error, "没存上，请重试"));
+    if (dirty) void store(typed).catch((error: unknown) => shell.failed(error, "保存失败，请重试"));
   };
   return (
     <>
@@ -136,10 +136,10 @@ function OpenFile({ projectId, branch, file }: { projectId: string; branch: stri
       {dirty ? (
         <div className="pdock acts">
           <Button kind="pri" busy={save.isPending} onClick={submit}>
-            存好
+            保存
           </Button>
           <Button kind="quiet" onClick={() => setTyped(null)}>
-            不改了
+            取消
           </Button>
         </div>
       ) : null}

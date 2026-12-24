@@ -71,7 +71,7 @@ export function TodayPage() {
             <IconButton icon="sliders" label="选择插件视图" aria-haspopup="menu" onClick={(e) => choose(e.currentTarget)} />
           ) : null}
         </Hero>
-        <NewTaskBox label="要做什么，直接说" rows={2} autoFocus={!shell.phone} />
+        <NewTaskBox label="描述任务" rows={2} autoFocus={!shell.phone} />
         <div className={widgets.length ? "cols" : undefined}>
           <div>
             {asks?.length ? (

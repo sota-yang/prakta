@@ -45,9 +45,9 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
   const chosen = events.find((e) => e.id === event);
 
   const pickWhen = (at: HTMLElement) => {
-    const entries: MenuEntry[] = [{ label: "到了时间", icon: <Icon name="clock" />, on: !event, run: () => setEvent("") }];
+    const entries: MenuEntry[] = [{ label: "定时", icon: <Icon name="clock" />, on: !event, run: () => setEvent("") }];
     for (const e of events) {
-      if (entries.length === 1) entries.push({ heading: "发生这些事时" });
+      if (entries.length === 1) entries.push({ heading: "触发事件" });
       entries.push({
         label: e.title,
         detail: e.plugin_name,
@@ -56,7 +56,7 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
         run: () => setEvent(e.id),
       });
     }
-    shell.menu(at, entries, events.length > 9 ? { find: "搜会发生的事" } : {});
+    shell.menu(at, entries, events.length > 9 ? { find: "搜索触发事件" } : {});
   };
   const pickDay = (at: HTMLElement) => {
     const entry = (d: string, hidden?: boolean): MenuEntry => ({
@@ -68,7 +68,7 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
         setDay(d);
       },
     });
-    shell.menu(at, [...DAYS.map((d) => entry(d)), ...MONTH_DAYS.map((d) => entry(d, true))], { find: "搜「每月 1 日」" });
+    shell.menu(at, [...DAYS.map((d) => entry(d)), ...MONTH_DAYS.map((d) => entry(d, true))], { find: "搜索，例如：每月 1 日" });
   };
   const busy = create.isPending || update.isPending;
   const save = async () => {
@@ -85,12 +85,13 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
       }
       onClose();
     } catch (error) {
-      setProblem(reasonOf(error, "没存上，请重试"));
+      setProblem(reasonOf(error, "保存失败，请重试"));
     }
   };
 
+  const title = rule ? "编辑自动化" : "添加自动化";
   return (
-    <Dialog label="什么时候，做什么" filled={message !== (rule?.message ?? "")} stays={busy} onClose={onClose}>
+    <Dialog label={title} filled={message !== (rule?.message ?? "")} stays={busy} onClose={onClose}>
       <form
         noValidate
         onSubmit={(e) => {
@@ -98,33 +99,33 @@ export function RuleDialog({ rule, botId, event: given, onClose }: RuleSpec & { 
           void save();
         }}
       >
-        <h2>什么时候，做什么</h2>
+        <h2>{title}</h2>
         <div>
-          <Row title="什么时候">
+          <Row title="触发条件">
             {/* What an existing rule waits for stays: another trigger is another rule. */}
-            <Pick label="什么时候" disabled={!!rule} onOpen={pickWhen}>
+            <Pick label="触发条件" disabled={!!rule} onOpen={pickWhen}>
               {chosen ? <PluginMark icon={chosen.icon} id={chosen.plugin_id} /> : null}
-              <span className="el">{chosen?.title ?? (event || "到了时间")}</span>
+              <span className="el">{chosen?.title ?? (event || "定时")}</span>
             </Pick>
           </Row>
           {event ? null : (
-            <Row title="哪天几点">
-              <Pick label="哪天" onOpen={pickDay}>
+            <Row title="时间">
+              <Pick label="日期" onOpen={pickDay}>
                 <span className="el">{kept || day}</span>
               </Pick>
               {kept ? null : (
-                <input className="in num" type="time" name="time" aria-label="几点" value={time} onChange={(e) => setTime(e.target.value || time)} />
+                <input className="in num" type="time" name="time" aria-label="时间" value={time} onChange={(e) => setTime(e.target.value || time)} />
               )}
             </Row>
           )}
           {botId ? null : (
-            <FieldRow field={{ key: "bot", title: "交给", type: "bot", required: true }} value={bot} onChange={(v) => setBot(String(v))} />
+            <FieldRow field={{ key: "bot", title: "Bot", type: "bot", required: true }} value={bot} onChange={(v) => setBot(String(v))} />
           )}
           <FieldRow
-            field={{ key: "message", title: "做什么", type: "text", placeholder: "像平时跟它说话那样写", required: true }}
+            field={{ key: "message", title: "执行内容", type: "text", placeholder: "描述要执行的任务", required: true }}
             value={message}
             live
-            problem={asked && !message.trim() ? "这一项要填" : null}
+            problem={asked && !message.trim() ? "必填" : null}
             onChange={(v) => setMessage(String(v))}
           />
         </div>

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useForgetMemories, useKeepMemory, useMemories } from "../api/memories";
 import type { Agent, MemoryList } from "../api/types";
-import { cjkSpace } from "../api/types";
 import { go } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { useSettled } from "../hooks/useSettled";
@@ -15,7 +14,7 @@ import { BotFrame, botPath } from "./BotFrame";
 type Row = MemoryList["items"][number];
 type Order = "folder" | "newest" | "unused";
 
-const OTHERS = "没分类的";
+const OTHERS = "未分类";
 /** Folders start open while everything still fits one look. */
 const FEW = 12;
 const SHOWN = 50;
@@ -51,7 +50,7 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
     try {
       const { forgotten } = await forget.mutateAsync({ agentId: bot.id, files: unused.map((m) => m.file) });
       setOrder("folder");
-      shell.toast(`忘掉了 ${forgotten} 条，在它的改动记录里能找回来`);
+      shell.toast(`已删除 ${forgotten} 条，可在变更记录中恢复`);
     } catch (error) {
       shell.failed(error);
     }
@@ -61,7 +60,7 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
   const more = (count: number) =>
     count > limit ? (
       <button type="button" className="more" onClick={() => setLimit(limit + SHOWN)}>
-        再显示一些，还有 {count - limit} 条
+        加载更多（{count - limit}）
       </button>
     ) : null;
 
@@ -71,17 +70,17 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
       tab="memory"
       pane={file ? { id: file, body: <MemoryPane agentId={bot.id} file={file} back={() => go(botPath(bot.id, "memory"))} /> } : null}
     >
-      <Hero title={all?.total ? cjkSpace(`${bot.name}记得 ${all.total} 件事`) : all ? cjkSpace(`${bot.name}还没记下什么`) : ""}>
-        {items.length ? <SearchBox value={typed} label="搜标题和正文" onChange={setTyped} /> : null}
+      <Hero title={all?.total ? `${all.total} 条记忆` : "记忆"}>
+        {items.length ? <SearchBox value={typed} label="搜索记忆" onChange={setTyped} /> : null}
       </Hero>
       {q ? null : <Clash botId={bot.id} items={items} />}
       {items.length ? (
         <Tabs
-          label="怎么排"
+          label="排序"
           tabs={[
             { id: "folder", label: "按文件夹" },
-            { id: "newest", label: "最近记的" },
-            { id: "unused", label: "很久没用到", count: unused.length },
+            { id: "newest", label: "最近更新" },
+            { id: "unused", label: "长期未使用", count: unused.length },
           ]}
           value={q ? ("" as Order) : order}
           onChange={(id) => {
@@ -92,9 +91,9 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
         />
       ) : null}
       {!all ? null : !items.length ? (
-        <p className="none pad">还没有。聊着聊着它会自己记，你也可以直接跟它说「记住……」。</p>
+        <p className="none pad">暂无记忆</p>
       ) : q ? (
-        <Card empty="没有找到">{(found?.items ?? []).map((m) => row(m, m.folder || ""))}</Card>
+        <Card empty="无匹配结果">{(found?.items ?? []).map((m) => row(m, m.folder || ""))}</Card>
       ) : order === "newest" ? (
         <>
           <Card>{cut(newest).map((m) => row(m, shortWhen(m.updated_at)))}</Card>
@@ -102,14 +101,14 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
         </>
       ) : order === "unused" ? (
         <>
-          <Card empty="都还用得上">{cut(unused).map((m) => row(m, m.last_used_at ? longAgo(m.last_used_at) : "没用过"))}</Card>
+          <Card empty="暂无长期未使用的记忆">{cut(unused).map((m) => row(m, m.last_used_at ? longAgo(m.last_used_at) : "未使用"))}</Card>
           {more(unused.length)}
           {unused.length ? (
             <div className="acts mt">
               <Button busy={forget.isPending} onClick={() => void forgetUnused()}>
-                忘掉这 {unused.length} 条
+                删除这 {unused.length} 条
               </Button>
-              <span className="hint">超过 {all.unused_after_days} 天没用到。忘掉的在改动记录里能找回来</span>
+              <span className="hint">超过 {all.unused_after_days} 天未使用，删除后可在变更记录中恢复</span>
             </div>
           ) : null}
         </>
@@ -134,7 +133,7 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
       )}
       {all?.path ? (
         <p className="path">
-          <span>每天自动整理。文件在</span>
+          <span>存储位置</span>
           <span className="mono">{all.path}</span>
           <Button
             kind="quiet"
@@ -142,7 +141,7 @@ export function BotMemory({ bot, file }: { bot: Agent; file?: string }) {
               // No clipboard outside a secure context (plain http on another host).
               void (navigator.clipboard?.writeText(all.path) ?? Promise.reject(new Error("no clipboard"))).then(
                 () => shell.toast("已复制路径"),
-                () => shell.toast("浏览器没让复制，选中左边的路径自己复制"),
+                () => shell.toast("复制失败，请手动选择"),
               )
             }
           >
@@ -164,7 +163,7 @@ function Clash({ botId, items }: { botId: string; items: Row[] }) {
   const choose = async (kept: Row) => {
     try {
       await keep.mutateAsync({ agentId: botId, file: kept.file });
-      shell.toast("留下了这一条，另一条忘掉了");
+      shell.toast("已保留所选记忆，另一条已删除");
     } catch (error) {
       shell.failed(error);
     }
@@ -172,7 +171,7 @@ function Clash({ botId, items }: { botId: string; items: Row[] }) {
   return (
     <article className="need slim">
       <div className="q">
-        <b>有两条说法对不上</b>
+        <b>两条记忆相互矛盾</b>
         <p>
           「{older.title}」：{older.about}
           <br />「{newer.title}」：{newer.about}
@@ -180,10 +179,10 @@ function Clash({ botId, items }: { botId: string; items: Row[] }) {
       </div>
       <div className="acts">
         <Button kind="pri" disabled={keep.isPending} onClick={() => void choose(newer)}>
-          留新的
+          保留新的
         </Button>
         <Button disabled={keep.isPending} onClick={() => void choose(older)}>
-          留旧的
+          保留旧的
         </Button>
       </div>
     </article>

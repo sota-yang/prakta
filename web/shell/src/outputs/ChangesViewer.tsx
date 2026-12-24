@@ -10,7 +10,7 @@ import { DiffFiles, type LineRef } from "../ui/DiffFiles";
 import type { Notes } from "./notes";
 import { useNoteBox } from "./useNoteBox";
 
-const placeOf = (ref: LineRef) => `${ref.path}:${ref.line}${ref.side === "old" ? "（原来的行）" : ""}`;
+const placeOf = (ref: LineRef) => `${ref.path}:${ref.line}${ref.side === "old" ? "（原行）" : ""}`;
 
 /** The code changes of one Worker: why each file changed, its lines, and what the owner says about them. */
 export function ChangesViewer({ output, notes }: { output: Output; notes: Notes }) {
@@ -27,9 +27,9 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
     return (
       <div className="pb">
         <p className="none">
-          读不到这些改动，分支可能已经合并或删掉了。
+          加载失败，分支可能已合并或删除
           <button type="button" className="tx" onClick={() => void diff.refetch()}>
-            再试一次
+            重试
           </button>
         </p>
       </div>
@@ -53,7 +53,7 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
                   n.place === placeOf(ref) ? (
                     <div key={i} className="onl">
                       <span>{n.text}</span>
-                      <IconButton small icon="close" label="删掉这条意见" onClick={() => notes.remove(i)} />
+                      <IconButton small icon="close" label="删除批注" onClick={() => notes.remove(i)} />
                     </div>
                   ) : null,
                 )
@@ -72,13 +72,13 @@ export function ChangesViewer({ output, notes }: { output: Output; notes: Notes 
               }
             />
           ) : (
-            <p className="none">现在没有改动</p>
+            <p className="none">暂无变更</p>
           )
         ) : (
           <span className="spin" />
         )}
         {diff.data && files.length ? (
-          <p className="hint mt">点一行就能写意见</p>
+          <p className="hint mt">点击任意行添加批注</p>
         ) : null}
       </div>
       {files.length ? (

@@ -16,12 +16,12 @@ export function ProjectsPage() {
   return (
     <Page>
       <div className="page mid">
-        <Hero title="项目" about="代码放在哪，Bot 在里面开分支改">
+        <Hero title="项目">
           <Button size="md" icon="plus" onClick={add.open}>
             添加项目
           </Button>
         </Hero>
-        <Card empty={projects ? "还没有。加一个代码仓库进来，就能让 Bot 改它。" : ""}>
+        <Card empty={projects ? "暂无项目" : ""}>
           {projects?.map((p) => (
             <div
               key={p.id}

@@ -29,10 +29,10 @@ export function FocusPage() {
           <span className="bigtick">
             <Icon name="tick" />
           </span>
-          <h1>都处理完了</h1>
+          <h1>暂无待确认</h1>
           <div className="tries">
             <Button kind="pri" onClick={() => go("")}>
-              回到今天
+              返回今天
             </Button>
           </div>
         </div>
@@ -43,11 +43,11 @@ export function FocusPage() {
     <Page scroll={false}>
       <div className="fc" key={ask.id}>
         <div className="fbar">
-          <span className="hint">还有 {asks.length} 件</span>
+          <span className="hint">剩余 {asks.length} 项</span>
           <span className="sp" />
           {asks.length > 1 ? (
             <Button kind="quiet" onClick={() => setSkipped((ids) => [...ids.filter((id) => id !== ask.id), ask.id])}>
-              先跳过
+              跳过
             </Button>
           ) : null}
           <Button kind="quiet" onClick={() => go(path("c", ask.session_id))}>
@@ -93,7 +93,7 @@ function Asked({ ask }: { ask: Ask }) {
       <AskCard ask={ask} />
       <Composer
         draft={`ask:${ask.id}`}
-        label="或者直接说你的想法"
+        label="输入回复"
         onSend={(text) => (ask.allow_text ? give(ask, { text }) : send({ sessionId: ask.session_id, text }))}
       />
     </div>

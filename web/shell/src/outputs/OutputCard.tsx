@@ -2,7 +2,7 @@ import type { OutputBrief, OutputKind } from "../api/types";
 import { Icon, type IconName } from "../icons";
 
 const ICONS: Record<OutputKind, IconName> = { text: "doc", page: "desktop", image: "image", file: "clip", changes: "branch" };
-const NAMES: Record<OutputKind, string> = { text: "文档", page: "网页", image: "图片", file: "文件", changes: "代码改动" };
+const NAMES: Record<OutputKind, string> = { text: "文档", page: "网页", image: "图片", file: "文件", changes: "代码变更" };
 
 export const outputIcon = (output: Pick<OutputBrief, "kind" | "name">): IconName =>
   output.kind === "file" && /\.(pptx?|key|odp)$/i.test(output.name) ? "slides" : ICONS[output.kind];
@@ -13,7 +13,7 @@ export function outputAbout(output: Pick<OutputBrief, "kind" | "name" | "version
   return [
     changes ? "" : ext && ext.length < 6 && ext !== output.name.toUpperCase() ? `${ext} 文件` : NAMES[output.kind],
     changes ? `+${changes.added} −${changes.removed}` : "",
-    output.version > 1 ? `第 ${output.version} 版` : "",
+    output.version > 1 ? `版本 ${output.version}` : "",
   ]
     .filter(Boolean)
     .join("，");

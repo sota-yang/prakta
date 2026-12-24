@@ -12,7 +12,7 @@ function ownerMessage(id: string, seq: number, text: string): SessionEntry {
     id,
     seq,
     at: "2026-01-01T00:00:00.000Z",
-    speaker: { kind: "owner", id: "owner", name: "你" },
+    speaker: { kind: "owner", id: "owner", name: "个人资料" },
     kind: "message",
     text,
   };

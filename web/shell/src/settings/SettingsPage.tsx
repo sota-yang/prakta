@@ -11,13 +11,13 @@ import { OwnerPart } from "./OwnerPart";
 import { UsagePart } from "./UsagePart";
 
 const PARTS: ReadonlyArray<readonly [string, string, ComponentType]> = [
-  ["me", "你", OwnerPart],
+  ["me", "个人资料", OwnerPart],
   ["look", "外观", LookPart],
   ["model", "模型", ModelsPart],
   ["note", "通知", NoticesPart],
   ["machine", "机器", MachinesPart],
   ["usage", "用量", UsagePart],
-  ["about", "更新和备份", AboutPart],
+  ["about", "更新与备份", AboutPart],
 ];
 
 /** `#/set/<part>` */

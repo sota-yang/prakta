@@ -34,11 +34,11 @@ export function FilePicker({
     onPick(path);
   };
   return (
-    <Dialog label="找文件" className="pal" onClose={onClose}>
+    <Dialog label="搜索文件" className="pal" onClose={onClose}>
       <input
         value={q}
-        placeholder={`在 ${projectId} 里找文件`}
-        aria-label="找文件"
+        placeholder={`在 ${projectId} 中搜索文件`}
+        aria-label="搜索文件"
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing && hits[0]) pick(hits[0]);
@@ -51,7 +51,7 @@ export function FilePicker({
           <span className="mut el">{p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : ""}</span>
         </button>
       ))}
-      {data && !hits.length ? <p className="none pad">没有找到</p> : null}
+      {data && !hits.length ? <p className="none pad">无匹配结果</p> : null}
     </Dialog>
   );
 }

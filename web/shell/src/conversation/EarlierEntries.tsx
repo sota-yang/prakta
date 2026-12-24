@@ -27,12 +27,12 @@ export function EarlierEntries({ sessionId, oldestId }: { sessionId: string; old
           if (list) before.current = { list, height: list.scrollHeight, top: list.scrollTop };
         },
       },
-      { onError: (error) => shell.failed(error, "没取到更早的消息，请重试") },
+      { onError: (error) => shell.failed(error, "加载失败，请重试") },
     );
   return (
     <div className="earlier" ref={ref}>
       <Button kind="quiet" busy={load.isPending} onClick={more}>
-        更早的消息
+        加载更早的消息
       </Button>
     </div>
   );

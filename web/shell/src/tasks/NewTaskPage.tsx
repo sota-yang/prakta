@@ -15,8 +15,8 @@ export function NewTaskPage() {
   return (
     <Page>
       <div className="page center">
-        <h1>要做什么？</h1>
-        <NewTaskBox label="说说要做什么" rows={2} autoFocus />
+        <h1>新任务</h1>
+        <NewTaskBox label="描述任务" rows={2} autoFocus />
         {tries.length ? (
           <div className="tries">
             {tries.map((t) => (

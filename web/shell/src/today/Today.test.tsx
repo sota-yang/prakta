@@ -29,7 +29,7 @@ test("a card comes back when its answer did not go through", async () => {
   const card = await screen.findByRole("article", { name: ASK });
   r.server.use(http.post("*/api/asks/:id/answer", () => HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 })));
   await click(card.querySelector<HTMLElement>(".acts .pri")!);
-  expect(await screen.findByText("没答上，请重试")).toBeInTheDocument();
+  expect(await screen.findByText("提交失败，请重试")).toBeInTheDocument();
   expect(screen.getByRole("article", { name: ASK })).toBeInTheDocument();
 });
 
@@ -47,9 +47,9 @@ test("one after another: skipping and answering both go on to the next", async (
   const r = await renderApp("#/focus");
   cleanup = r.cleanup;
   expect(await page().findByRole("heading", { name: "修 502" })).toBeInTheDocument();
-  await click(page().getByRole("button", { name: "先跳过" }));
+  await click(page().getByRole("button", { name: "跳过" }));
   expect(await page().findByRole("heading", { name: "额度页写清楚重置时间" })).toBeInTheDocument();
-  await send(page().getByRole("textbox", { name: "或者直接说你的想法" }), "先不合，等明天");
+  await send(page().getByRole("textbox", { name: "输入回复" }), "先不合，等明天");
   expect(await page().findByRole("heading", { name: "回客户甲" })).toBeInTheDocument();
   expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/asks/ask-k-quota/answer", body: { text: "先不合，等明天" } });
 });
@@ -63,11 +63,11 @@ test("a task opens with the Bot, model and strength picked for it", async () => 
       }),
   });
   cleanup = r.cleanup;
-  await choose(page().findByRole("button", { name: "交给 主 Bot" }), /^评审/);
+  await choose(page().findByRole("button", { name: "Bot：主 Bot" }), /^评审/);
   await choose(page().getByRole("button", { name: /^模型 / }), "deep-2");
   await click(page().getByRole("button", { name: /^模型 deep-2/ }));
   await click(screen.findByRole("button", { name: "高" }));
-  await send(page().getByRole("textbox", { name: "要做什么，直接说" }), "看看上周的评审");
+  await send(page().getByRole("textbox", { name: "描述任务" }), "看看上周的评审");
   await waitFor(() => expect(window.location.hash).toBe("#/t/k-new-1"));
   expect(r.world.writes[0]).toMatchObject({ path: "/api/tasks", body: { prompt: "看看上周的评审", bot_id: "review", model: "deep-2", effort: "high" } });
   expect(await left().findByText("看看上周的评审")).toBeInTheDocument();
@@ -76,7 +76,7 @@ test("a task opens with the Bot, model and strength picked for it", async () => 
 test("what could not be sent stays in the box", async () => {
   const r = await renderApp("#/");
   cleanup = r.cleanup;
-  const box = await page().findByRole("textbox", { name: "要做什么，直接说" });
+  const box = await page().findByRole("textbox", { name: "描述任务" });
   r.server.use(http.post("*/api/tasks", () => HttpResponse.json({ error: { code: "x", message: "模型没连上" } }, { status: 503 })));
   await send(box, "写周报");
   expect(await screen.findByRole("status")).toBeInTheDocument();

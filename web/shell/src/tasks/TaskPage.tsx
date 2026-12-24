@@ -28,7 +28,7 @@ export function TaskPage({ taskId }: { taskId: string }) {
   if (!task) {
     return (
       <Page>
-        {isError ? <p className="none pad">找不到这个任务</p> : null}
+        {isError ? <p className="none pad">任务不存在</p> : null}
       </Page>
     );
   }
@@ -75,7 +75,7 @@ function OpenTask({ task }: { task: Task }) {
         taskId={task.id}
         askedBeside={shell.pane.open ? worker : undefined}
         open={open}
-        label={task.state === "done" ? "还要改什么，或者接着做什么" : "补充一句"}
+        label={task.state === "done" ? "输入后续要求" : "输入补充说明"}
         model={session ? <SessionModel session={session} /> : null}
       />
     </Page>

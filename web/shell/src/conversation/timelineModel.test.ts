@@ -3,7 +3,7 @@ import type { SessionEntry } from "../api/types";
 import { planTimeline, speakerKey, stepLabel, turnFolds, spanLabel } from "./timelineModel";
 
 const agent = { kind: "agent" as const, id: "cs", name: "relaydesk 客服", color: "teal" };
-const owner = { kind: "owner" as const, id: "owner", name: "你" };
+const owner = { kind: "owner" as const, id: "owner", name: "个人资料" };
 const person = { kind: "person" as const, id: "p", name: "@user1" };
 
 function entry(partial: Partial<SessionEntry> & Pick<SessionEntry, "id" | "kind" | "speaker">): SessionEntry {

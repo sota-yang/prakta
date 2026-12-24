@@ -10,15 +10,15 @@ test("a plugin put into the plugins folder shows everything it brings", async ({
 
   await login(page, "plugins/sample");
   await expect(main(page).getByRole("heading", { name: "借书单" })).toBeVisible();
-  await main(page).getByRole("button", { name: "连接" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "连接" }).click();
-  await expect(main(page).getByRole("button", { name: "断开" })).toBeVisible();
+  await main(page).getByRole("button", { name: "连接", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "启用" }).click();
+  await expect(main(page).getByRole("button", { name: "停用" })).toBeVisible();
 
   // The event: a rule on it, made from the plugin's own page.
   await expect(main(page).getByText("借了一本书")).toBeVisible();
-  await main(page).getByRole("button", { name: "交给 Bot" }).click();
+  await main(page).getByRole("button", { name: "添加自动化" }).click();
   const rule = page.getByRole("dialog");
-  await rule.getByRole("textbox", { name: "做什么" }).fill("提醒我两周后还");
+  await rule.getByRole("textbox", { name: "执行内容" }).fill("提醒我两周后还");
   await rule.getByRole("button", { name: "保存" }).click();
   await expect(rule).toHaveCount(0);
 
@@ -49,6 +49,6 @@ test("a plugin put into the plugins folder shows everything it brings", async ({
 
   // Switched off, all of it is gone.
   await page.goto(`${demo.url}/#/plugins/sample`);
-  await main(page).getByRole("button", { name: "断开" }).click();
+  await main(page).getByRole("button", { name: "停用" }).click();
   await expect(side(page).getByRole("button", { name: "借着的书" })).toHaveCount(0);
 });

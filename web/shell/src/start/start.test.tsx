@@ -81,7 +81,7 @@ test("it is opened again from the settings, and left without a change", async ()
   await click(page().findByRole("button", { name: "打开" }));
   expect(await page().findByRole("button", { name: /^模型 deepseek/ })).toBeInTheDocument();
   await click(page().getByRole("button", { name: "取消" }));
-  expect(await page().findByRole("heading", { name: "更新和备份" })).toBeInTheDocument();
+  expect(await page().findByRole("heading", { name: "更新与备份" })).toBeInTheDocument();
   expect(r.world.writes).toEqual([]);
   expect(within(screen.getByRole("main")).queryByText("完成设置")).not.toBeInTheDocument();
 });

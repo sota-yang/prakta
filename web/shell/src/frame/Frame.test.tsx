@@ -34,11 +34,11 @@ describe("menus and boxes", () => {
 
   test("a box to fill in keeps what is wrong in sight, and going elsewhere puts it away", async () => {
     await open("#/t/k-feedback");
-    await choose(page().findByRole("button", { name: "更多操作" }), "改名");
+    await choose(page().findByRole("button", { name: "更多操作" }), "重命名");
     const box = await dialog();
-    type(box.getByRole("textbox", { name: "名字" }), "");
-    await click(box.getByRole("button", { name: "好" }));
-    expect(box.getByText("这一项要填")).toBeInTheDocument();
+    type(box.getByRole("textbox", { name: "名称" }), "");
+    await click(box.getByRole("button", { name: "确定" }));
+    expect(box.getByText("必填")).toBeInTheDocument();
     act(() => void window.dispatchEvent(new HashChangeEvent("hashchange")));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -46,7 +46,7 @@ describe("menus and boxes", () => {
 
 test("an address that was cut off or mistyped shows a page, not nothing", async () => {
   await open("#/t/100%");
-  expect(await page().findByText("找不到这个任务")).toBeInTheDocument();
+  expect(await page().findByText("任务不存在")).toBeInTheDocument();
 });
 
 test("a Bot made in another window opens from the left column", async () => {
@@ -76,7 +76,7 @@ describe("the left column", () => {
     await open("#/new");
     fireEvent.contextMenu(await left().findByRole("button", { name: /^额度页写清楚重置时间/ }));
     const names = within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent);
-    expect(names).toEqual(["改名", "置顶", "过程", "交给别的 Bot", "归档"]);
+    expect(names).toEqual(["重命名", "置顶", "执行过程", "更换 Bot", "归档"]);
   });
 
   test("a group stays folded, also after a reload", async () => {

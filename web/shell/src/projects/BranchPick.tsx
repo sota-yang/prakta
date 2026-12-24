@@ -18,12 +18,12 @@ export function BranchPick({ project, branch, onPick }: { project: Project; bran
   });
   return (
     <Pick
-      label="哪个分支"
+      label="分支"
       onOpen={(at) =>
         shell.menu(
           at,
-          [row(main, "你自己的目录"), ...branches.filter((b) => b.name !== main).map((b) => row(b.name, b.title ?? undefined))],
-          branches.length > 9 ? { find: "搜分支" } : {},
+          [row(main, "主目录"), ...branches.filter((b) => b.name !== main).map((b) => row(b.name, b.title ?? undefined))],
+          branches.length > 9 ? { find: "搜索分支" } : {},
         )
       }
     >

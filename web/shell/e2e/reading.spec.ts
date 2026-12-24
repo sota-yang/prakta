@@ -14,13 +14,13 @@ test("words selected in a document take a comment, and the Bot's answer streams 
   await page.mouse.down();
   await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
-  await page.getByRole("button", { name: "写意见" }).click();
-  const note = page.getByRole("textbox", { name: "这里怎么改" });
+  await page.getByRole("button", { name: "添加批注" }).click();
+  const note = page.getByRole("textbox", { name: "输入批注" });
   await expect(note).toBeFocused();
   await expect(note).toBeInViewport({ ratio: 1 });
   await note.fill("写短点");
-  await page.getByRole("button", { name: "加上", exact: true }).click();
-  await beside(page).getByRole("button", { name: "让它改这 1 处" }).click();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
+  await beside(page).getByRole("button", { name: "提交 1 条批注" }).click();
   await expect(main(page).getByText("写短点")).toBeVisible();
   await expect(main(page).getByText("记下了，我这就去办。")).toBeVisible();
 });
@@ -41,7 +41,7 @@ test("on a phone what is beside a task covers it, and going back shows it again"
   await beside(page).getByRole("button", { name: "返回" }).click();
   await beside(page).getByRole("button", { name: /上周用户反馈/ }).click();
   await expect(beside(page).getByRole("heading", { name: "上周用户反馈" }).first()).toBeInViewport();
-  await beside(page).getByRole("button", { name: "关上右栏" }).click();
+  await beside(page).getByRole("button", { name: "关闭右栏" }).click();
   await expect(main(page).getByRole("textbox")).toBeInViewport();
 });
 
@@ -49,13 +49,13 @@ test("on a phone an address that names what is open shows it", async ({ page }) 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/t/k-quota?open=w:wquota");
   await expect(beside(page).getByRole("heading", { name: "额度页加一行重置时间" })).toBeInViewport();
-  await beside(page).getByRole("button", { name: "关上右栏" }).click();
+  await beside(page).getByRole("button", { name: "关闭右栏" }).click();
   await expect(main(page).getByRole("textbox")).toBeInViewport();
 });
 
 test("the bars of the usage chart are as high as their days", async ({ page }) => {
   await page.goto("/#/set/usage");
-  const days = page.getByRole("list", { name: "每天用了多少 token" }).getByRole("listitem");
+  const days = page.getByRole("list", { name: "每日 token 用量" }).getByRole("listitem");
   await expect(days).toHaveCount(7);
   await page.waitForTimeout(700); // the bars grow in
   const bars = await days.evaluateAll((all) =>

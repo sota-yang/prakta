@@ -3,7 +3,7 @@ import { useActionRuns } from "../api/plugins";
 import { useAsk, useSessions } from "../api/queries";
 import { useOutputs } from "../api/outputs";
 import { useTask } from "../api/tasks";
-import type { ActionRun, Session, SessionEntry, Shape } from "../api/types";
+import { cjkSpace, type ActionRun, type Session, type SessionEntry, type Shape } from "../api/types";
 import { AnsweredAsk } from "../asks/AskCard";
 import { Icon, type IconName } from "../icons";
 import { OutputCard } from "../outputs/OutputCard";
@@ -120,7 +120,7 @@ export function Thread({
               <WorkFold entries={part.entries} sessionId={session.id} live={part.fold.live} span={spanLabel(part.fold.seconds)} />
             ) : (
               <div className="unseen">
-                <small>{session.is_group ? "群里的人看不到" : "对方看不到"}</small>
+                <small>{session.is_group ? "群内不可见" : "对方不可见"}</small>
                 {part.entries.map(one)}
               </div>
             )}
@@ -163,7 +163,7 @@ const Entry = memo(function Entry({
     case "brief":
       return (
         <div className="them">
-          <small>{e.speaker.name} 交代的</small>
+          <small>来自 {e.speaker.name}</small>
           <div>
             <LongText text={e.text ?? ""} />
           </div>
@@ -192,7 +192,7 @@ function Said({ entry: e, session }: { entry: SessionEntry; session: Session }) 
     const toBot = session.place.kind === "chat" && e.side_talk;
     return (
       <div className={toBot ? "tell" : "me"} title={at}>
-        {toBot ? "你跟 Bot 说：" : null}
+        {toBot ? "给 Bot 的指示：" : null}
         <LongText text={e.text ?? ""} />
       </div>
     );
@@ -235,13 +235,13 @@ function Handover({ entry: e, taskId, open, team }: { entry: SessionEntry; taskI
   if (h.direction === "spawn" && task?.workers.some((w) => w.id === other)) {
     return team ? <TeamCard task={task} onOpen={open.overview ?? (() => open.worker(other!))} /> : null;
   }
-  const name = session?.actor.name ?? h.child_worker ?? h.to_agent_id ?? h.from_agent_id ?? "另一个对话";
+  const name = session?.actor.name ?? h.child_worker ?? h.to_agent_id ?? h.from_agent_id ?? "其他对话";
   const lines = splitChanges(e.text ?? "").text.split("\n").filter((l) => l.trim());
   // A report opens with who ended where and how; then come the Worker's words.
   const line =
     h.direction === "child_ended"
       ? [lines[0]?.replace(/。$/, ""), lines[1]]
-      : [`${h.direction === "send" ? "告诉 " : ""}${name}${back ? " 说" : h.direction === "spawn" ? " 接了" : ""}`, lines[0]];
+      : [cjkSpace(`${back ? "" : h.direction === "spawn" ? "委派" : "发送给"}${name}${back ? "回复" : ""}`), lines[0]];
   return (
     <button type="button" className="work" disabled={!other} title={clock(e.at)} onClick={() => open.worker(other!)}>
       {session ? <ActorMark actor={session.actor} /> : <Icon name="tick" />}

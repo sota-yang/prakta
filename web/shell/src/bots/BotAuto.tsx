@@ -14,15 +14,14 @@ export function BotAuto({ bot }: { bot: Agent }) {
   return (
     <BotFrame bot={bot} tab="auto">
       <Section
-        title="自己动手"
-        about="不用你开口，到时候它就做"
+        title="自动化"
         right={
           <Button kind="quiet" icon="plus" onClick={() => open({ botId: bot.id })}>
             添加
           </Button>
         }
       />
-      <Card empty={all ? "还没有。比如每天早上汇总，或者来了新评论就先看一眼。" : ""}>
+      <Card empty={all ? "暂无自动化" : ""}>
         {rules.map((r) => (
           <RuleRow key={r.id} rule={r} />
         ))}

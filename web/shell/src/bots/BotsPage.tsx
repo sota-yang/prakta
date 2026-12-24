@@ -14,7 +14,7 @@ export function BotsPage() {
   return (
     <Page>
       <div className="page">
-        <Hero title="Bot" about="每个 Bot 有自己的说明、记忆和能用的东西">
+        <Hero title="Bot">
           <Button icon="plus" onClick={() => go("bots/new")}>
             新建 Bot
           </Button>
@@ -44,7 +44,7 @@ function BotCard({ bot }: { bot: Agent }) {
     >
       <BotMark bot={bot} size="xl" />
       <b>{bot.name}</b>
-      <p>{bot.paused ? "停下了，不接新的事" : bot.description}</p>
+      <p>{bot.paused ? "已停用" : bot.description}</p>
       <span className="icons">
         {plugins?.slice(0, 8).map((p) => (
           <PluginMark key={p.plugin_id} icon={p.icon} id={p.plugin_id} />

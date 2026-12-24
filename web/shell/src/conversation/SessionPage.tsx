@@ -33,11 +33,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     if (home) go(home, { replace: true });
   }, [home]);
   const beside = useOutputBeside();
-  if (!session || home) return <Page>{isError ? <p className="none pad">找不到这段对话</p> : null}</Page>;
+  if (!session || home) return <Page>{isError ? <p className="none pad">对话不存在</p> : null}</Page>;
   const open = (id: string) => go(path("c", id));
   return (
     <Page head={<PageWho mark={<ActorMark actor={session.actor} />} name={session.title} about={session.actor.name} />} pane={beside.pane} scroll={false}>
-      <Conversation sessionId={sessionId} open={{ output: beside.show, worker: open }} label="接着说" model={<SessionModel session={session} />} />
+      <Conversation sessionId={sessionId} open={{ output: beside.show, worker: open }} label="输入消息" model={<SessionModel session={session} />} />
     </Page>
   );
 }

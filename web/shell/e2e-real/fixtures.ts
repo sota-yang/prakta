@@ -41,9 +41,9 @@ export const beside = (page: Page) => page.locator("#panel");
 /** Logs in through the login page with the owner token, and goes on to `route`. */
 export async function login(page: Page, route = "", at: Instance = demo) {
   await page.goto(`${at.url}/#/${route}`);
-  await page.getByLabel("主人令牌").fill(token(at));
+  await page.getByLabel("登录令牌").fill(token(at));
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(side(page)).toBeVisible();
+  await expect(page.getByLabel("登录令牌")).toHaveCount(0);
 }
 
 /** The server's answer to the owner, for what a test has to set up or look up. */

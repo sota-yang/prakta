@@ -15,24 +15,29 @@ test.afterAll(() => relay.stop());
 const pickModel = (page: Page) => main(page).getByRole("button", { name: /^模型 / });
 const asked = (words: string) => relay.asked.filter((a) => JSON.stringify(a.messages.filter((m) => m.role === "user").at(-1)).includes(words));
 
-test("an address, a key and a model lead to a working chat, every question skipped", async ({ page }) => {
+test("an address, a key and a model lead to a working chat", async ({ page }) => {
   await login(page, "", empty);
-  await expect(main(page).getByRole("heading", { name: "先给它接上模型" })).toBeVisible();
+  await expect(main(page).getByRole("heading", { name: "连接模型服务" })).toBeVisible();
+  await expect(side(page)).toHaveCount(0);
   const fields = main(page).locator("form input");
   await fields.first().fill(relay.url);
   await fields.last().fill("sk-wrong");
-  await main(page).getByRole("button", { name: "接上" }).click();
-  await expect(main(page).getByRole("alert")).toContainText("密钥不对");
+  await main(page).getByRole("button", { name: "连接", exact: true }).click();
+  await expect(main(page).getByRole("alert")).toContainText("API Key 不正确");
   await fields.last().fill(KEY);
-  await main(page).getByRole("button", { name: "接上" }).click();
+  await main(page).getByRole("button", { name: "连接", exact: true }).click();
 
-  await expect(main(page).getByRole("heading", { name: "接好了，先用哪个模型？" })).toBeVisible();
-  await expect(main(page).getByRole("radio")).toHaveCount(MODELS.length);
-  await main(page).getByRole("radio", { name: "small-1" }).click();
-  await main(page).getByRole("button", { name: "就用它" }).click();
-  await main(page).getByRole("button", { name: "后面都跳过" }).click();
+  await expect(main(page).getByRole("heading", { name: "完成设置" })).toBeVisible();
+  await pickModel(page).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(MODELS.length);
+  await page.getByRole("menuitem", { name: "small-1" }).click();
+  // Whatever the machine that runs this is signed in to is not to be used.
+  await expect(main(page).getByText("正在检测已登录的账号")).toHaveCount(0, { timeout: 60_000 });
+  const on = main(page).getByRole("switch", { checked: true });
+  while (await on.count()) await on.first().click();
+  await main(page).getByRole("button", { name: "完成" }).click();
 
-  const box = main(page).getByRole("textbox", { name: "跟主 Bot 说" });
+  const box = main(page).getByRole("textbox", { name: "给主 Bot 发消息" });
   await box.fill("第一句话");
   await box.press("Enter");
   await expect(main(page).getByText(/^收到：.*第一句话/)).toBeVisible();

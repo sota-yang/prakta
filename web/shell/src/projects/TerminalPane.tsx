@@ -67,8 +67,8 @@ type TermState =
   | { kind: "exit"; code: number; reason?: string; opened: boolean };
 
 function exitText(s: Extract<TermState, { kind: "exit" }>): string {
-  if (!s.reason) return `终端退出了（${s.code}）`;
-  return s.opened ? `终端断开了：${s.reason}` : `没能打开终端：${s.reason}`;
+  if (!s.reason) return `终端已退出（${s.code}）`;
+  return s.opened ? `终端已断开：${s.reason}` : `打开失败：${s.reason}`;
 }
 
 function themeOf(el: Element): ITheme {

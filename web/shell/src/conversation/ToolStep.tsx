@@ -60,7 +60,7 @@ function ToolResult({ given, lines, error }: { given: string; lines?: number; er
       <pre className={error ? "err" : undefined}>{long && !open ? all.slice(0, FOLD_LINES).join("\n") : text}</pre>
       {long ? (
         <button type="button" className="tx" onClick={() => setOpen(!open)}>
-          {open ? "收起" : `显示全部 ${total} 行`}
+          {open ? "收起" : `展开全部 ${total} 行`}
         </button>
       ) : null}
     </>
@@ -88,7 +88,7 @@ function WholeDetails({ call, source }: { call: ToolCall; source: StepSource }) 
   return (
     <>
       <Details call={whole.data ?? call} />
-      {whole.isError ? <p className="bad">没取到完整内容</p> : null}
+      {whole.isError ? <p className="bad">加载失败</p> : null}
     </>
   );
 }
@@ -101,7 +101,7 @@ export function ToolStep({ call, source }: { call: ToolCall; source: StepSource 
     <div className="step">
       <button type="button" className={cx("mono el", failed && "bad")} aria-expanded={open} onClick={() => setOpen(!open)}>
         <b>{call.name}</b> {call.arg}
-        {failed ? <small> 没成功</small> : null}
+        {failed ? <small> 失败</small> : null}
       </button>
       {!open ? null : call.cut && call.status !== "running" ? <WholeDetails call={call} source={source} /> : <Details call={call} />}
     </div>

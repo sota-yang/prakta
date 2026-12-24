@@ -26,12 +26,12 @@ export function useBotMenu() {
       const pause = () =>
         attempt(async () => {
           await update({ agentId: bot.id, body: { paused: !bot.paused } });
-          shell.toast(bot.paused ? `「${bot.name}」继续工作了` : `「${bot.name}」停下了：不接新的事，做到一半的会做完`);
+          shell.toast(bot.paused ? `已启用「${bot.name}」` : `已停用「${bot.name}」，运行中的任务会继续完成`);
         });
       const erase = async () => {
         const sure = await shell.ask({
           title: `删除「${bot.name}」？`,
-          note: "它的对话会留着，它负责的聊天和没做完的任务交给主 Bot。",
+          note: "对话记录保留，其会话和未完成的任务转交主 Bot。",
           confirm: "删除",
           danger: true,
         });
@@ -42,21 +42,21 @@ export function useBotMenu() {
         });
       };
       shell.menu(at, [
-        { label: "跟它说话", icon: <Icon name="edit" />, run: () => go(path("b", bot.id)) },
-        { label: "改它的说明", icon: <Icon name="sliders" />, run: open("soul") },
-        { label: "看它的记忆", icon: <Icon name="mem" />, run: open("memory") },
-        { label: "能用什么", icon: <Icon name="plug" />, run: open("tools") },
-        { label: "改动记录", icon: <Icon name="clock" />, run: open("history") },
+        { label: "对话", icon: <Icon name="edit" />, run: () => go(path("b", bot.id)) },
+        { label: "指令", icon: <Icon name="sliders" />, run: open("soul") },
+        { label: "记忆", icon: <Icon name="mem" />, run: open("memory") },
+        { label: "工具与权限", icon: <Icon name="plug" />, run: open("tools") },
+        { label: "变更记录", icon: <Icon name="clock" />, run: open("history") },
         "-",
         {
-          label: "复制一个",
+          label: "复制",
           icon: <Icon name="copy" />,
           run: () => void attempt(async () => go(path("b", (await copy({ id: bot.id })).id, "soul"))),
         },
         ...(bot.is_owner_assistant
           ? []
           : [
-              { label: bot.paused ? "让它继续" : "先停下", icon: <Icon name="stop" />, run: () => void pause() },
+              { label: bot.paused ? "启用" : "停用", icon: <Icon name="stop" />, run: () => void pause() },
               "-" as const,
               { label: "删除", icon: <Icon name="close" />, bad: true, run: () => void erase() },
             ]),

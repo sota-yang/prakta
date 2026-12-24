@@ -69,29 +69,29 @@ export function Composer({
       await onSend(said);
     } catch (error) {
       if (!shell.drafts.get(draft)) setText(said);
-      shell.failed(error, "没发出去，请重试");
+      shell.failed(error, "发送失败，请重试");
     } finally {
       setSending(false);
     }
   };
   const add = (at: HTMLElement) => {
     const entries: MenuEntry[] = [
-      files && { label: "提到一个项目文件", icon: <Icon name="doc" />, run: () => setPicking(true) },
-      ...(mine.length ? [{ heading: "用一个技能" }] : []),
+      files && { label: "引用项目文件", icon: <Icon name="doc" />, run: () => setPicking(true) },
+      ...(mine.length ? [{ heading: "技能" }] : []),
       ...mine.map((s) => ({
         label: s.title,
         detail: s.description?.split("\n")[0]?.slice(0, 60),
         icon: <Icon name="skill" />,
-        run: () => insert(`用「${s.title}」技能：`),
+        run: () => insert(`使用「${s.title}」技能：`),
       })),
-      ...(own.length ? [{ heading: "插件能做的" }] : []),
+      ...(own.length ? [{ heading: "插件操作" }] : []),
       ...own.map((a) => ({
         label: a.title,
         icon: <PluginMark icon={a.icon} id={a.plugin_id} />,
         run: () => void start({ action: a.id }, sessionId),
       })),
     ];
-    shell.menu(at, entries, mine.length + own.length > 9 ? { find: "搜技能和操作" } : {});
+    shell.menu(at, entries, mine.length + own.length > 9 ? { find: "搜索技能和操作" } : {});
   };
 
   const stops = !!onStop && !text.trim();
@@ -112,13 +112,13 @@ export function Composer({
       />
       <div className="cb">
         {files || mine.length || own.length ? (
-          <IconButton icon="plus" label="加上文件、技能或插件的操作" aria-haspopup="menu" onClick={(e) => add(e.currentTarget)} />
+          <IconButton icon="plus" label="添加文件、技能或操作" aria-haspopup="menu" onClick={(e) => add(e.currentTarget)} />
         ) : null}
         {left}
         {model}
         <span className="sp" />
         {stops ? (
-          <button type="button" className="send" aria-label="停下" title="停下" onClick={onStop}>
+          <button type="button" className="send" aria-label="停止" title="停止" onClick={onStop}>
             <Icon name="stop" />
           </button>
         ) : (

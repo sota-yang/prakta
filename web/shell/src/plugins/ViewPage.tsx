@@ -15,7 +15,7 @@ export function ViewPage({ viewId }: { viewId: string }) {
   if (views && !view) {
     return (
       <Page>
-        <p className="none pad">这个插件没有连接</p>
+        <p className="none pad">插件未启用</p>
       </Page>
     );
   }
@@ -32,9 +32,9 @@ export function ViewPage({ viewId }: { viewId: string }) {
         </div>
         {problem ? (
           <p className="none pad">
-            {noContent(data?.error)}
+            {noContent(data?.error)}{" "}
             <button type="button" className="tx" onClick={() => void refetch()}>
-              再试一次
+              重试
             </button>
           </p>
         ) : data ? (

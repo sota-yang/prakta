@@ -46,16 +46,16 @@ test("a skill of the Bot is put into what is being written", async () => {
   await waitFor(() => expect(r.client.isFetching()).toBe(0));
   const box = await page().findByRole("textbox", { name: BOX });
   type(box, "看看 @user1，");
-  await choose(page().findByRole("button", { name: "加上文件、技能或插件的操作" }), /^relaydesk-ops/);
-  expect(box).toHaveValue("看看 @user1， 用「relaydesk-ops」技能：");
+  await choose(page().findByRole("button", { name: "添加文件、技能或操作" }), /^relaydesk-ops/);
+  expect(box).toHaveValue("看看 @user1， 使用「relaydesk-ops」技能：");
 });
 
 test("in a chat the parts its people cannot see stand apart; work before an answer is one line", async () => {
   await open("#/b/cs/talk/cs-group");
-  const unseen = (await beside().findAllByText("群里的人看不到")).map((n) => n.parentElement!);
-  expect(unseen.some((n) => n.textContent!.includes("Claude Code 接了"))).toBe(true);
+  const unseen = (await beside().findAllByText("群内不可见")).map((n) => n.parentElement!);
+  expect(unseen.some((n) => n.textContent!.includes("委派 Claude Code"))).toBe(true);
   expect(unseen.some((n) => n.textContent!.includes("收到，在查了"))).toBe(false);
-  const work = beside().getAllByRole("button", { name: /^运行 1 条命令/ })[0]!;
+  const work = beside().getAllByRole("button", { name: /^执行 1 条命令/ })[0]!;
   expect(beside().queryByText(/relaydesk logs/)).not.toBeInTheDocument();
   await click(work);
   expect(await beside().findByRole("button", { name: /^Bash relaydesk logs/ })).toBeInTheDocument();
@@ -113,8 +113,8 @@ test("a new message elsewhere marks its Bot in the left column", async () => {
 test("a Worker whose folder is gone can only be read", async () => {
   const r = await open("#/c/wquota");
   expect(window.location.hash).toContain("/t/k-quota");
-  await waitFor(() => expect(beside().getByRole("textbox", { name: "直接跟这个 Worker 说" })).toBeInTheDocument());
+  await waitFor(() => expect(beside().getByRole("textbox", { name: "给 Worker 发消息" })).toBeInTheDocument());
   act(() => void r.world.changeSession("wquota", { workspace_gone: true }));
-  expect(await beside().findByText("它的目录已经删掉，这里只能看")).toBeInTheDocument();
+  expect(await beside().findByText("工作目录已删除，此处只读")).toBeInTheDocument();
   expect(beside().queryByRole("textbox")).not.toBeInTheDocument();
 });

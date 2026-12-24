@@ -16,12 +16,12 @@ import { useBotMenu } from "./useBotMenu";
 type BotTab = "chat" | "soul" | "memory" | "tools" | "talk" | "auto" | "history";
 
 const TABS: ReadonlyArray<readonly [BotTab, string]> = [
-  ["chat", "聊天"],
-  ["soul", "说明"],
+  ["chat", "对话"],
+  ["soul", "指令"],
   ["memory", "记忆"],
-  ["tools", "能用什么"],
-  ["talk", "群和私聊"],
-  ["auto", "自动"],
+  ["tools", "工具与权限"],
+  ["talk", "渠道"],
+  ["auto", "自动化"],
 ];
 
 /** Where a tab of a Bot's page is; its chat is the page itself. */
@@ -53,28 +53,28 @@ export function BotFrame({
   const goOn = async () => {
     try {
       await update({ agentId: bot.id, body: { paused: false } });
-      shell.toast(`「${bot.name}」继续工作了`);
+      shell.toast(`已启用「${bot.name}」`);
     } catch (error) {
       shell.failed(error);
     }
   };
   return (
     <Page
-      head={<PageWho mark={<BotMark bot={bot} />} name={bot.name} about={bot.paused ? "停下了，不接新的事" : bot.description} />}
+      head={<PageWho mark={<BotMark bot={bot} />} name={bot.name} about={bot.paused ? "已停用" : bot.description} />}
       actions={
         <>
-          {bot.paused ? <Button onClick={() => void goOn()}>让它继续</Button> : null}
+          {bot.paused ? <Button onClick={() => void goOn()}>启用</Button> : null}
           <IconButton icon="more" label={`「${bot.name}」的更多操作`} aria-haspopup="menu" onClick={(e) => menu(bot, e.currentTarget)} />
         </>
       }
       pane={pane ?? (tab === "chat" ? null : setupPane("bot", bot.id))}
       scroll={false}
     >
-      <nav className="btabs" aria-label="这个 Bot 的">
+      <nav className="btabs" aria-label="Bot 页面">
         {TABS.map(([id, label]) => (
           <button key={id} ref={id === tab ? intoView : undefined} type="button" aria-pressed={id === tab} onClick={() => go(botPath(bot.id, id))}>
             {label}
-            {id === "chat" && waiting ? <span className="dot wait" title="在等你定" /> : null}
+            {id === "chat" && waiting ? <span className="dot wait" title="待确认" /> : null}
             {count[id] ? <span className="n">{count[id]}</span> : null}
           </button>
         ))}

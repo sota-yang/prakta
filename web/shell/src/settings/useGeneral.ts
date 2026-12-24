@@ -13,7 +13,7 @@ export function useGeneral() {
         await save(part);
         return true;
       } catch (error) {
-        shell.failed(error, "没存上，请重试");
+        shell.failed(error, "保存失败，请重试");
         return false;
       }
     },

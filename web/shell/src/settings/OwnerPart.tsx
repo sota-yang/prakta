@@ -23,13 +23,12 @@ export function OwnerPart() {
   const here = hereZone();
   return (
     <>
-      <p className="lead">都可以空着。聊着聊着 Bot 会问你要不要记下来，你也可以在这里直接改。</p>
-      <Section title="所有 Bot 都知道的事" about="每次开口前都会读" />
+      <Section title="所有 Bot 共用" />
       <div className="paper">
         {profile ? (
           <TextByHeading
-            label="所有 Bot 都知道的事"
-            placeholder={"比如：\n叫我小林\n做两个产品，一个人\n先说结论，回复短一点"}
+            label="个人资料"
+            placeholder={"例如：\n称呼：小林\n工作：独立开发两个产品\n偏好：先说结论，回复简短"}
             text={profile.body_md}
             onSave={(text) => saving(save(text))}
           />
@@ -38,9 +37,8 @@ export function OwnerPart() {
           <span className="mono">{profile?.path}</span>
         </footer>
       </div>
-      <Section title="时间" />
-      <Card>
-        <Row title="时区" about="定时的事、「今天」和夜里不打扰都按它算">
+      <Card className="mt">
+        <Row title="时区">
           <Pick
             label={`时区：${zoneName(zone)}`}
             disabled={!zone}
@@ -49,12 +47,12 @@ export function OwnerPart() {
                 at,
                 zones(zone).map(({ id, often }) => ({
                   label: zoneName(id),
-                  detail: id === here ? `${id}，这台电脑` : id,
+                  detail: id === here ? `${id}，本机` : id,
                   on: id === zone,
                   hidden: !often,
                   run: () => void change({ timezone: id }),
                 })),
-                { find: "搜时区" },
+                { find: "搜索时区" },
               )
             }
           >
@@ -62,7 +60,7 @@ export function OwnerPart() {
           </Pick>
         </Row>
       </Card>
-      <Section title="在某个 Bot 那里换个身份" about="不填就用上面这份" />
+      <Section title="在各 Bot 中的身份" />
       <Card>
         {bots.map((bot) => (
           <OwnerFor key={bot.id} bot={bot} />
@@ -81,8 +79,8 @@ function OwnerFor({ bot }: { bot: Agent }) {
     <Row icon={<BotMark bot={bot} size="l" />} title={bot.name}>
       <SavedInput
         className="in wide"
-        label={`在「${bot.name}」那里你是谁`}
-        placeholder="和上面一样"
+        label={`在「${bot.name}」中的身份`}
+        placeholder="同个人资料"
         disabled={body === undefined}
         value={own}
         onSave={(text) =>

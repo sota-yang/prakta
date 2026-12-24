@@ -23,8 +23,8 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
   if (!memory) {
     return (
       <>
-        <PaneHead title={isError ? "找不到了" : ""} back={back} />
-        <div className="pb">{isError ? <p className="none">它可能已经忘掉了</p> : <span className="spin" />}</div>
+        <PaneHead title={isError ? "无法打开" : ""} back={back} />
+        <div className="pb">{isError ? <p className="none">记忆不存在</p> : <span className="spin" />}</div>
       </>
     );
   }
@@ -32,14 +32,14 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
 
   const shareIt = async () => {
     const done = await shell.ask({
-      title: "让所有 Bot 都知道",
-      note: "写进「关于你」，每个 Bot 每次开口前都会读。这条记忆就不用再留着了。",
-      fields: [{ key: "line", title: "写成一句话", type: "text", required: true }],
+      title: "添加到个人资料",
+      note: "所有 Bot 均可读取，原记忆将删除。",
+      fields: [{ key: "line", title: "内容", type: "text", required: true }],
       values: { line: memory.about || memory.title },
-      confirm: "写进去",
+      confirm: "添加",
       submit: async ({ line }) => {
         await share.mutateAsync({ agentId, file, line: String(line).trim().replace(/\s*\n\s*/g, " ") });
-        shell.toast("写进「关于你」了，所有 Bot 都知道");
+        shell.toast("已添加到个人资料");
       },
     });
     if (done) back();
@@ -48,7 +48,7 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
     try {
       await forget.mutateAsync({ agentId, files: [file] });
       back();
-      shell.toast("忘掉了，在它的改动记录里能找回来");
+      shell.toast("已删除，可在变更记录中恢复");
     } catch (error) {
       shell.failed(error);
     }
@@ -63,10 +63,10 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
         acts={
           <>
             <Button busy={share.isPending} onClick={() => void shareIt()}>
-              让所有 Bot 都知道
+              添加到个人资料
             </Button>
             <Button kind="quiet" className="danger" busy={forget.isPending} onClick={() => void forgetIt()}>
-              忘掉
+              删除
             </Button>
           </>
         }
@@ -74,14 +74,14 @@ export function MemoryPane({ agentId, file, back }: { agentId: string; file: str
         <dl className="goal small">
           {written ? (
             <>
-              <dt>怎么来的</dt>
+              <dt>来源</dt>
               <dd>
-                {shortWhen(written.at)}，来自「{written.title}」
+                {shortWhen(written.at)}，「{written.title}」
               </dd>
             </>
           ) : null}
-          <dt>上次用到</dt>
-          <dd>{memory.last_used_at ? longAgo(memory.last_used_at) : "记下来以后还没用到"}</dd>
+          <dt>最近使用</dt>
+          <dd>{memory.last_used_at ? longAgo(memory.last_used_at) : "未使用"}</dd>
           <dt>文件</dt>
           <dd className="mono">{memory.path}</dd>
         </dl>

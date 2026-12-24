@@ -26,7 +26,7 @@ export function UsagePart() {
     <>
       <dl className="figs">
         <div>
-          <dt>今天</dt>
+          <dt>今日</dt>
           <dd>{tokensText(today)}</dd>
         </div>
         <div>
@@ -34,7 +34,7 @@ export function UsagePart() {
           <dd>{tokensText(week)}</dd>
         </div>
       </dl>
-      <Section title="每天用了多少 token" right={<Segmented label="看图还是看表" options={VIEWS} value={view} onChange={setView} />} />
+      <Section title="每日 token 用量" right={<Segmented label="显示方式" options={VIEWS} value={view} onChange={setView} />} />
       {view === "chart" ? (
         <DayColumns days={days} />
       ) : (
@@ -47,15 +47,15 @@ export function UsagePart() {
         </Card>
       )}
       <Ranking
-        title="今天，谁用的"
+        title="今日用量：按 Bot"
         rows={usage.today_by_agent.map((a) => ({ id: a.actor.id, mark: <ActorMark actor={a.actor} />, name: a.actor.name, tokens: a.tokens }))}
       />
       <Ranking
-        title="今天，用的哪个模型"
+        title="今日用量：按模型"
         rows={usage.today_by_model.map((m) => ({ id: m.model, name: <span className="mono">{m.model}</span>, tokens: m.tokens }))}
       />
       <Ranking
-        title="今天，用在哪件事上"
+        title="今日用量：按任务"
         rows={[
           ...usage.today_by_thing.map((t) => ({
             id: t.label,
@@ -79,7 +79,7 @@ function DayColumns({ days }: { days: Day[] }) {
   const max = Math.max(1, ...days.map((d) => d.tokens));
   const top = days.findIndex((d) => d.tokens === max);
   return (
-    <div className="days" role="list" aria-label="每天用了多少 token">
+    <div className="days" role="list" aria-label="每日 token 用量">
       {days.map((d, i) => (
         <div key={d.date} role="listitem" tabIndex={0} aria-label={`${dayLabel(d, days)}，${tokensText(d.tokens)}`}>
           <span className={i === top || i === days.length - 1 ? "n" : "n tip"}>{tokensText(d.tokens)}</span>
@@ -100,7 +100,7 @@ function Ranking({ title, rows }: { title: string; rows: Array<{ id: string; mar
   return (
     <>
       <Section title={title} />
-      <Card empty="今天还没用">
+      <Card empty="暂无用量">
         {shown.map((r) => {
           const inner = (
             <>
@@ -124,7 +124,7 @@ function Ranking({ title, rows }: { title: string; rows: Array<{ id: string; mar
         })}
         {rows.length > shown.length ? (
           <button type="button" className="line mut" onClick={() => setAll(true)}>
-            还有 {rows.length - shown.length} 个
+            查看全部（{rows.length}）
           </button>
         ) : null}
       </Card>

@@ -28,8 +28,8 @@ export function dayName(at: string, now = new Date()): string {
   const days = daysAgo(at, now);
   if (days <= 0) return "今天";
   if (days === 1) return "昨天";
-  if (days < 7) return "这一周";
-  if (days < 31) return "这个月";
+  if (days < 7) return "最近 7 天";
+  if (days < 31) return "最近 30 天";
   return "更早";
 }
 

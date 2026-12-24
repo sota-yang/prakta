@@ -26,7 +26,7 @@ export function AnsweredAsk({ ask }: { ask: Ask }) {
       <Icon name="tick" />
       <span>
         {questionLine(ask.question)}
-        <b>{ask.state === "answered" ? answerText(ask) : "不用答了"}</b>
+        <b>{ask.state === "answered" ? answerText(ask) : "已取消"}</b>
       </span>
     </div>
   );

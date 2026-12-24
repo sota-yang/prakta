@@ -12,7 +12,7 @@ import { BotTools } from "./BotTools";
 export function BotPage({ botId, tab = "chat", item }: { botId: string; tab?: string; item?: string }) {
   const { data } = useAgents();
   const bot = data?.items.find((b) => b.id === botId);
-  if (!bot) return <Page>{data ? <p className="none pad">找不到这个 Bot，可能已经删掉了</p> : null}</Page>;
+  if (!bot) return <Page>{data ? <p className="none pad">Bot 不存在</p> : null}</Page>;
   switch (tab) {
     case "soul":
       return <BotSoul bot={bot} beside={item} />;

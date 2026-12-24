@@ -91,7 +91,7 @@ describe("a plugin's page is drawn from its manifest", () => {
     );
     await click(page().getByRole("button", { name: "添加自动化" }));
     const box = await dialog();
-    type(box.getByLabelText(/^做什么/), "提醒我带伞");
+    type(box.getByLabelText(/^执行内容/), "提醒我带伞");
     await click(box.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(rule).toEqual({ title: "提醒我带伞", message: "提醒我带伞", agent_id: "main", event: "weather.storm", enabled: true }));
 
@@ -112,7 +112,7 @@ describe("a plugin's page is drawn from its manifest", () => {
       world.set("/api/views/weather.today", { ...world.get<object>("/api/views/weather.today"), data: { type: "metrics", items: null } });
     });
     const card = await page().findByRole("region", { name: "今天天气" });
-    expect(await within(card).findByText("它给的内容显示不了")).toBeInTheDocument();
+    expect(await within(card).findByText("内容无法显示")).toBeInTheDocument();
     expect(left().getByRole("button", { name: "插件" })).toBeInTheDocument();
     expect(page().getByRole("region", { name: "值得你看" })).toBeInTheDocument();
   });
@@ -152,7 +152,7 @@ describe("the workshop", () => {
     type(box, JSON.stringify({ name: "stocks", title: "股价", settings: [{ key: "code", title: "代码", type: "string" }] }));
     expect(page().getByRole("heading", { name: "股价" })).toBeInTheDocument();
     type(box, '{ "name": "stocks", ');
-    expect(page().getByRole("status")).toHaveTextContent("格式不对");
+    expect(page().getByRole("status")).toHaveTextContent("格式错误");
     // The last sound one stays drawn.
     expect(page().getByRole("heading", { name: "股价" })).toBeInTheDocument();
     // It is not left out unsaid.
@@ -178,9 +178,9 @@ test("a time with several Bots: a rule is made in words and can be turned off", 
     }),
   );
   await click(page().findByRole("button", { name: "添加" }));
-  await choose((await dialog()).getByRole("button", { name: "哪天" }), "工作日");
-  type((await dialog()).getByLabelText("几点"), "09:15");
-  type((await dialog()).getByLabelText(/^做什么/), "看看有没有人没回");
+  await choose((await dialog()).getByRole("button", { name: "日期" }), "工作日");
+  type((await dialog()).getByLabelText("时间"), "09:15");
+  type((await dialog()).getByLabelText(/^执行内容/), "看看有没有人没回");
   await click((await dialog()).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(made).toEqual({ title: "看看有没有人没回", message: "看看有没有人没回", agent_id: "cs", when: "工作日 09:15", enabled: true }));
   await click(page().getByRole("switch", { name: "relaydesk 日报" }));
@@ -211,7 +211,7 @@ test("a slow action goes on when its box is closed, and cannot be started twice"
   const box = await dialog();
   type(box.getByRole("textbox", { name: "发给谁" }), "大家");
   await click(box.getByRole("button", { name: "发预警" }));
-  await click(box.getByRole("button", { name: "先关上" }));
+  await click(box.getByRole("button", { name: "关闭" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(start).toBeDisabled();
   await waitFor(() => expect(runs).toBe(1));

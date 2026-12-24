@@ -30,8 +30,8 @@ async function select(at: HTMLElement) {
 }
 
 async function note(text: string) {
-  type(await screen.findByRole("textbox", { name: "这里怎么改" }), text);
-  await click(screen.getByRole("button", { name: "加上" }));
+  type(await screen.findByRole("textbox", { name: "输入批注" }), text);
+  await click(screen.getByRole("button", { name: "添加" }));
 }
 
 const FEEDBACK = "#/t/k-feedback";
@@ -42,12 +42,12 @@ describe("a document a Bot made", () => {
     const r = await open(FEEDBACK);
     const [first, second] = [...(await beside().findByRole("heading", { level: 1 })).parentElement!.querySelectorAll<HTMLElement>("li, td")];
     await select(first!);
-    await click(screen.getByRole("button", { name: "写意见" }));
+    await click(screen.getByRole("button", { name: "添加批注" }));
     await note("写短点");
     await select(second!);
-    await click(screen.getByRole("button", { name: "写意见" }));
+    await click(screen.getByRole("button", { name: "添加批注" }));
     await note("这条去掉");
-    await click(beside().getByRole("button", { name: "让它改这 2 处" }));
+    await click(beside().getByRole("button", { name: "提交 2 条批注" }));
     await waitFor(() => expect(comments(r.world)).toBeDefined());
     expect(comments(r.world)).toMatchObject({
       path: "/api/outputs/o-feedback/comments",
@@ -60,10 +60,10 @@ describe("a document a Bot made", () => {
     await open(FEEDBACK);
     const [one, other] = (await beside().findByRole("heading", { level: 1 })).parentElement!.querySelectorAll<HTMLElement>("li, td");
     await select(one!);
-    await click(screen.getByRole("button", { name: "写意见" }));
-    type(await screen.findByRole("textbox", { name: "这里怎么改" }), "写短点");
+    await click(screen.getByRole("button", { name: "添加批注" }));
+    type(await screen.findByRole("textbox", { name: "输入批注" }), "写短点");
     await select(other!);
-    await click(screen.getByRole("button", { name: "加上" }));
+    await click(screen.getByRole("button", { name: "添加" }));
     expect(beside().getByText("写短点").parentElement).toHaveTextContent(one!.textContent!.slice(0, 20));
   });
 
@@ -71,11 +71,11 @@ describe("a document a Bot made", () => {
     const r = await open(FEEDBACK);
     const item = (await beside().findByRole("heading", { level: 1 })).parentElement!.querySelector<HTMLElement>("li, td")!;
     await select(item);
-    await click(screen.getByRole("button", { name: "写意见" }));
+    await click(screen.getByRole("button", { name: "添加批注" }));
     await note("写短点");
     r.server.use(http.post("*/api/outputs/:id/comments", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 }), { once: true }));
-    await click(beside().getByRole("button", { name: "让它改这 1 处" }));
-    expect(await screen.findByText("没发出去，请重试")).toBeInTheDocument();
+    await click(beside().getByRole("button", { name: "提交 1 条批注" }));
+    expect(await screen.findByText("提交失败，请重试")).toBeInTheDocument();
     await visit("#/tasks");
     await visit(FEEDBACK);
     expect(await beside().findByText("写短点")).toBeInTheDocument();
@@ -93,19 +93,19 @@ describe("a document a Bot made", () => {
     await click(page().findByRole("button", { name: /上周用户反馈/ }));
     expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
     await visit("#/b/cs/talk/cs-group");
-    await click(beside().findByRole("button", { name: "我自己回" }));
+    await click(beside().findByRole("button", { name: "直接回复" }));
     await click(beside().findByRole("button", { name: /上周用户反馈/ }));
     expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
-    await click(beside().getByRole("button", { name: "放大" }));
+    await click(beside().getByRole("button", { name: "全屏" }));
     expect(document.querySelector("aside")).toHaveClass("full");
     await click(beside().getByRole("button", { name: "返回" }));
     expect(document.querySelector("aside")).not.toHaveClass("full");
     // What is typed there would go to someone else otherwise.
-    expect(await beside().findByRole("button", { name: "我自己回" })).toHaveAttribute("aria-pressed", "true");
+    expect(await beside().findByRole("button", { name: "直接回复" })).toHaveAttribute("aria-pressed", "true");
     // Coming back to it later, the first words are for the Bot again.
     await visit("#/tasks");
     await visit("#/b/cs/talk/cs-group");
-    expect(await beside().findByRole("button", { name: "我自己回" })).toHaveAttribute("aria-pressed", "false");
+    expect(await beside().findByRole("button", { name: "直接回复" })).toHaveAttribute("aria-pressed", "false");
   });
 
   test("a new version shows by itself; an older one can be looked at and taken back", async () => {
@@ -113,23 +113,23 @@ describe("a document a Bot made", () => {
     await beside().findByRole("button", { name: "「上周用户反馈」的更多操作" });
     act(() => void r.world.saveOutput("o-feedback", { text: "# 只剩一句\n\n额度每天 0 点重置。" }));
     expect(await beside().findByRole("heading", { name: "只剩一句" })).toBeInTheDocument();
-    await choose(beside().getByRole("button", { name: "看哪一版" }), /^第 1 版/);
-    expect(await beside().findByText("你在看第 1 版")).toBeInTheDocument();
+    await choose(beside().getByRole("button", { name: "版本" }), /^版本 1/);
+    expect(await beside().findAllByText("版本 1")).toHaveLength(2);
     expect(beside().queryByText(/选中一段字/)).not.toBeInTheDocument();
-    await click(beside().getByRole("button", { name: "退回这一版" }));
-    expect(await screen.findByText("退回第 1 版的内容，存成了第 3 版")).toBeInTheDocument();
+    await click(beside().getByRole("button", { name: "恢复此版本" }));
+    expect(await screen.findByText("已恢复版本 1，保存为版本 3")).toBeInTheDocument();
     expect(r.world.get<OutputDetail>("/api/outputs/o-feedback").versions.map((v) => v.from_version)).toEqual([null, null, 1]);
   });
 
   test("it is renamed and deleted from its menu", async () => {
     const r = await open(FEEDBACK);
     const more = () => beside().findByRole("button", { name: /的更多操作$/ });
-    await choose(more(), "改名");
-    type((await dialog()).getByRole("textbox", { name: "名字" }), "反馈");
-    await click((await dialog()).getByRole("button", { name: "好" }));
+    await choose(more(), "重命名");
+    type((await dialog()).getByRole("textbox", { name: "名称" }), "反馈");
+    await click((await dialog()).getByRole("button", { name: "确定" }));
     await waitFor(() => expect(r.world.writes).toContainEqual({ method: "PATCH", path: "/api/outputs/o-feedback", body: { title: "反馈" } }));
-    await choose(more(), "删掉");
-    await click((await dialog()).getByRole("button", { name: "删掉" }));
+    await choose(more(), "删除");
+    await click((await dialog()).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(r.world.writes.at(-1)).toMatchObject({ method: "DELETE", path: "/api/outputs/o-feedback" }));
   });
 
@@ -156,7 +156,7 @@ describe("a page a Bot made", () => {
     await say(frame.contentWindow);
     expect(within(screen.getByRole("form")).getByText("标题「一周请求量」")).toBeInTheDocument();
     await note("字大一点");
-    await click(beside().getByRole("button", { name: "让它改这 1 处" }));
+    await click(beside().getByRole("button", { name: "提交 1 条批注" }));
     await waitFor(() =>
       expect(comments(r.world)?.body).toEqual({ version: 1, comments: [{ place: "标题「一周请求量」", text: "字大一点", path: "h1" }] }),
     );
@@ -177,7 +177,7 @@ test("an image is commented on where it is clicked, and shows where", async () =
   fireEvent.click(picture, at);
   await note("这里留白");
   expect(picture.parentElement!.querySelector("i")).toHaveStyle({ left: "25%", top: "50%" });
-  await click(beside().getByRole("button", { name: "让它改这 1 处" }));
+  await click(beside().getByRole("button", { name: "提交 1 条批注" }));
   await waitFor(() => expect(comments(r.world)?.body).toEqual({ version: 1, comments: [{ place: "从左 25%、从上 50% 的位置", text: "这里留白" }] }));
 });
 
@@ -201,9 +201,9 @@ describe("a file", () => {
     const cover = await beside().findByRole("region", { name: "第 1 页：封面" });
     expect(cover.querySelector("img")).toHaveAttribute("src", "/files/9-ab/o-feedback/1/work/slides.deck/%E9%A1%B5%201.png");
     await click(beside().getByRole("button", { name: "批注" }));
-    await click(beside().getByRole("button", { name: "给第 2 页：标题写意见" }));
+    await click(beside().getByRole("button", { name: "在第 2 页：标题添加批注" }));
     await note("改成问句");
-    await click(beside().getByRole("button", { name: "让它改这 1 处" }));
+    await click(beside().getByRole("button", { name: "提交 1 条批注" }));
     await waitFor(() => expect(comments(r.world)?.body).toEqual({ version: 1, comments: [{ place: "第 2 页：标题", text: "改成问句" }] }));
   });
 
@@ -219,7 +219,7 @@ describe("a file", () => {
   test("that nothing opens can still be downloaded", async () => {
     await open(`${FEEDBACK}?open=o:o-feedback`, asFile("模型.blend", null));
     expect(await beside().findByRole("link", { name: "下载" })).toHaveAttribute("href", "/api/outputs/o-feedback/download");
-    expect(beside().getByText(/还没有插件能打开/)).toBeInTheDocument();
+    expect(beside().getByText(/暂无可打开此类文件的插件/)).toBeInTheDocument();
     expect(beside().queryByRole("button", { name: "批注" })).not.toBeInTheDocument();
   });
 });
@@ -228,20 +228,20 @@ describe("code changes", () => {
   test("show line by line; comments on lines go to the Bot, and the branch can be merged there", async () => {
     const r = await open("#/t/k-quota?open=o:changes-wquota");
     await click((await beside().findAllByRole("button", { expanded: false }))[0]!);
-    const [line, another] = beside().getAllByRole("button", { name: /^给 .* 行写意见$/ });
+    const [line, another] = beside().getAllByRole("button", { name: /^在 .* 行添加批注$/ });
     await click(line!);
-    const place = screen.getByRole("form", { name: /的意见$/ }).getAttribute("aria-label");
-    type(screen.getByRole("textbox", { name: "这里怎么改" }), "换个");
+    const place = screen.getByRole("form", { name: /的批注$/ }).getAttribute("aria-label");
+    type(screen.getByRole("textbox", { name: "输入批注" }), "换个");
     // What is being written stays with its line.
     await click(another!);
-    expect(screen.getByRole("form", { name: /的意见$/ })).toHaveAttribute("aria-label", place);
+    expect(screen.getByRole("form", { name: /的批注$/ })).toHaveAttribute("aria-label", place);
     await note("换个说法");
     expect(beside().getAllByText("换个说法")).toHaveLength(2);
-    await click(beside().getByRole("button", { name: "让它改这 1 处" }));
+    await click(beside().getByRole("button", { name: "提交 1 条批注" }));
     await waitFor(() => expect(comments(r.world)).toMatchObject({ path: "/api/outputs/changes-wquota/comments" }));
     const { comments: said, ...rest } = comments(r.world)!.body as { comments: Array<{ place: string }> };
     expect(rest).toEqual({});
-    expect(said[0]!.place).toMatch(/:\d+(（原来的行）)?$/);
+    expect(said[0]!.place).toMatch(/:\d+(（原行）)?$/);
     expect(beside().getByRole("button", { name: /^合并/ })).toBeInTheDocument();
   });
 
@@ -255,10 +255,10 @@ describe("code changes", () => {
     );
     await click((await dialog()).getByRole("button", { name: "合并" }));
     act(() => applyLiveFrame(r.client, { type: "data", topic: "projects", op: "upsert", data: project } as unknown as LiveDataFrame));
-    expect(await beside().findByText(/^合并到 main 了/)).toBeInTheDocument();
+    expect(await beside().findByText(/^已合并到 main/)).toBeInTheDocument();
     await visit("#/t/k-quota?open=all");
     await visit("#/t/k-quota?open=o:changes-wquota");
-    expect(await beside().findByText("这个分支已经合并或删掉了")).toBeInTheDocument();
+    expect(await beside().findByText("分支已合并或删除")).toBeInTheDocument();
     expect(beside().getAllByRole("button", { expanded: false }).length).toBeGreaterThan(0);
     expect(beside().queryByRole("button", { name: /^合并/ })).not.toBeInTheDocument();
   });

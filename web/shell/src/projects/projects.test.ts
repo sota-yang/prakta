@@ -15,9 +15,9 @@ describe("the one box that adds a project", () => {
   });
 
   test("says before and after what it does", () => {
-    expect(targetHint(parseTarget("new-site"), "new-site", "~/prakta-projects")).toBe("在 ~/prakta-projects/new-site 新建一个空仓库");
-    expect(projectError(new ApiError(422, "invalid", "/x is not a git repository"))).toBe("这个目录不是 git 仓库");
-    expect(projectError(new ApiError(503, "machine_offline", "x"))).toContain("没连上");
+    expect(targetHint(parseTarget("new-site"), "new-site", "~/prakta-projects")).toBe("新建空仓库 ~/prakta-projects/new-site");
+    expect(projectError(new ApiError(422, "invalid", "/x is not a git repository"))).toBe("目录不是 Git 仓库");
+    expect(projectError(new ApiError(503, "machine_offline", "x"))).toContain("离线");
   });
 });
 
@@ -26,7 +26,7 @@ test("a merge that did not happen says why, and where", () => {
   expect(mergeOutcome({ merged: false, conflicts: ["a.py"] } as never)).toEqual({ kind: "conflict", files: ["a.py"] });
   expect(mergeOutcome(null, new ApiError(409, "dirty", "x", [{ branch: ["a.py"], main: [] }]))).toEqual({
     kind: "dirty",
-    sides: [{ where: "这个分支的目录", files: ["a.py"] }],
+    sides: [{ where: "分支目录", files: ["a.py"] }],
   });
   expect(mergeOutcome(null, new ApiError(409, "busy", "x", [{ session_id: "w1" }]))).toEqual({ kind: "busy", sessionId: "w1" });
   expect(mergeOutcome(null, new ApiError(503, "x", "x"))).toEqual({ kind: "offline" });

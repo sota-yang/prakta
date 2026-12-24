@@ -25,7 +25,7 @@ async function open(call: Partial<ToolCall>) {
 
 test("a failed step says so and shows its error without the tags", async () => {
   await open({ status: "error", result: "<tool_use_error>exit 2: 3 failed</tool_use_error>", input: { command: "make check" } });
-  expect(screen.getByRole("button", { expanded: true })).toHaveTextContent("没成功");
+  expect(screen.getByRole("button", { expanded: true })).toHaveTextContent("失败");
   expect(screen.getByText("exit 2: 3 failed")).toBeInTheDocument();
 });
 
@@ -38,7 +38,7 @@ test("a long result is folded; the whole of a cut one is fetched when it is open
   await open({ name: "Grep", arg: "retry", result: "line 1…", result_lines: 30, cut: true, input: { pattern: "retry" } });
   expect(await screen.findByText(/path: relay\//)).toBeInTheDocument();
   expect(screen.queryByText(/line 13/)).not.toBeInTheDocument();
-  await click(screen.getByRole("button", { name: "显示全部 30 行" }));
+  await click(screen.getByRole("button", { name: "展开全部 30 行" }));
   expect(screen.getByText(/line 30/)).toBeInTheDocument();
 });
 

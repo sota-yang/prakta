@@ -19,9 +19,9 @@ function EffortRow({ value, onChange }: { value: Effort | null | undefined; onCh
   const [now, setNow] = useState(value);
   return (
     <>
-      <p>思考强度</p>
+      <p>推理强度</p>
       <Segmented
-        label="思考强度"
+        label="推理强度"
         options={EFFORTS}
         value={now}
         onChange={(effort) => {
@@ -55,11 +55,13 @@ export function ModelPick({
   const shell = useShell();
   const config = useModels().data;
   const model =
-    value.model || above?.model || (engine ? engine.default_model || engine.models[0]?.id : config?.default_model) || "";
+    value.model || above?.model || (engine ? engine.default_model : config?.default_model) || "";
   const effort = value.effort ?? above?.effort ?? (engine ? engine.default_effort : config?.default_effort);
   const titleOf = (id: string) =>
     (engine ? engine.models.find((m) => m.id === id)?.name : config?.models.find((m) => m.id === id)?.title) ?? id;
   const none = !engine && config && !config.models.length;
+  // An engine without a model named here picks one itself.
+  const name = none ? "暂无模型" : titleOf(model) || "默认";
 
   const open = (at: HTMLElement) => {
     const pick = (id: string) => onChange({ model: id });
@@ -85,19 +87,19 @@ export function ModelPick({
         if (rest.length) entries.push({ heading: source.title }, ...rest.map((m) => row(m)));
       }
       if (!all.length) {
-        entries.push({ label: "还没接模型", detail: "去添加一个来源", icon: <Icon name="plus" />, run: () => go("set/model") });
+        entries.push({ label: "连接模型服务", icon: <Icon name="plus" />, run: () => go("set/model") });
       }
     }
     if (value.model || value.effort) entries.push("-", { label: "恢复默认", run: () => onChange({ model: null, effort: null }) });
     shell.menu(at, entries, {
       top: none ? undefined : <EffortRow value={effort} onChange={(next) => onChange({ effort: next })} />,
-      find: !engine && (config?.models.length ?? 0) > 9 ? "搜模型" : undefined,
+      find: !engine && (config?.models.length ?? 0) > 9 ? "搜索模型" : undefined,
     });
   };
 
   return (
-    <Pick label={`模型 ${titleOf(model)}，思考强度${effortName(effort)}`} onOpen={open} disabled={disabled || (!engine && !config)}>
-      <span className="el">{none ? "还没接模型" : titleOf(model)}</span>
+    <Pick label={`模型 ${name}，推理强度${effortName(effort)}`} onOpen={open} disabled={disabled || (!engine && !config)}>
+      <span className="el">{name}</span>
       {none ? null : <span className="lv">{effortName(effort)}</span>}
     </Pick>
   );

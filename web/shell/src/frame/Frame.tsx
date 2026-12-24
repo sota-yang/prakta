@@ -67,9 +67,9 @@ function BrokenPage() {
   return (
     <Page>
       <p className="none pad">
-        这一页没能显示出来。
+        页面加载失败
         <button type="button" className="tx" onClick={() => window.location.reload()}>
-          重新打开
+          重新加载
         </button>
       </p>
     </Page>
@@ -110,7 +110,7 @@ function PageAt({ route }: { route: Route }) {
     default:
       return (
         <Page>
-          <p className="none pad">没有这个页面</p>
+          <p className="none pad">页面不存在</p>
         </Page>
       );
   }

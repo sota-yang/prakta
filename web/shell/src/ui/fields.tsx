@@ -176,7 +176,7 @@ function SecretInput({ field, value, onChange, live }: { field: Field; value: un
         name={field.key}
         autoComplete="new-password"
         value={typed}
-        placeholder={field.stored ? "填好了，填新的会换掉" : field.placeholder}
+        placeholder={field.stored ? "已设置，输入新值可替换" : field.placeholder}
         aria-label={field.title}
         onChange={(e) => {
           setTyped(e.target.value);
@@ -187,7 +187,7 @@ function SecretInput({ field, value, onChange, live }: { field: Field; value: un
           if (e.key === "Enter" && !e.nativeEvent.isComposing) commit();
         }}
       />
-      {field.stored && !live ? <IconButton small icon="close" label={`删掉${field.title}`} onClick={() => onChange("")} /> : null}
+      {field.stored && !live ? <IconButton small icon="close" label={`清除${field.title}`} onClick={() => onChange("")} /> : null}
     </>
   );
 }
@@ -212,7 +212,7 @@ function ChoiceInput({ field, value, onChange }: { field: Field; value: unknown;
       label={field.title}
       onOpen={(at) => shell.menu(at, options.map((o) => ({ label: o.label, on: o === now, run: () => onChange(o.value) })))}
     >
-      <span className="el">{now?.label ?? "选一个"}</span>
+      <span className="el">{now?.label ?? "选择"}</span>
     </Pick>
   );
 }
@@ -228,7 +228,7 @@ function RefInput({ field, value, onChange }: { field: Field; value: unknown; on
   return (
     <Pick label={field.title} onOpen={(at) => shell.menu(at, entries, choices.length > 9 ? { find: "搜索" } : {})}>
       {now?.icon}
-      <span className="el">{now?.label ?? (value ? String(value) : "选一个")}</span>
+      <span className="el">{now?.label ?? (value ? String(value) : "选择")}</span>
     </Pick>
   );
 }
@@ -250,7 +250,7 @@ function ListInput({ field, value, onChange }: { field: Field; value: unknown; o
       {items.map((v) => (
         <span key={v} className="tag">
           {labelOf(v)}
-          <button type="button" aria-label={`去掉 ${labelOf(v)}`} onClick={() => onChange(items.filter((x) => x !== v))}>
+          <button type="button" aria-label={`移除 ${labelOf(v)}`} onClick={() => onChange(items.filter((x) => x !== v))}>
             <Icon name="close" />
           </button>
         </span>
@@ -277,8 +277,8 @@ function ListInput({ field, value, onChange }: { field: Field; value: unknown; o
           className="in item"
           name={field.key}
           value={typed}
-          placeholder={field.placeholder ?? "加一条，回车"}
-          aria-label={`${field.title}：加一条`}
+          placeholder={field.placeholder ?? "输入后按回车添加"}
+          aria-label={`${field.title}：添加`}
           onChange={(e) => setTyped(e.target.value)}
           onBlur={add}
           onKeyDown={(e) => {

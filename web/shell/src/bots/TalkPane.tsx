@@ -64,13 +64,12 @@ export function TalkPane({
   const fix = async () => {
     if (!answer) return;
     await shell.ask({
-      title: "应该怎么答",
-      note: "它会记住，以后碰到这个问题就这样答。",
+      title: "更正回答",
       fields: [
-        { key: "right", title: "正确的说法", type: "text", required: true },
-        { key: "send", title: "现在就给对方发一条更正", type: "boolean", default: true },
+        { key: "right", title: "正确回答", type: "text", required: true },
+        { key: "send", title: "向对方发送更正", type: "boolean", default: true },
       ],
-      confirm: "告诉它",
+      confirm: "保存",
       submit: async ({ right, send }) => {
         await correct.mutateAsync({
           sessionId,
@@ -79,7 +78,7 @@ export function TalkPane({
           ...(answer.question ? { question: answer.question } : {}),
           ...(answer.wrong ? { wrong: answer.wrong } : {}),
         });
-        shell.toast(send ? "记住了，更正也发出去了" : "记住了");
+        shell.toast(send ? "已保存，更正已发送" : "已保存");
         // It is corrected already: a mark that stays can be taken off by hand.
         if (missed) await clear.mutateAsync(missed.id).catch(() => {});
       },
@@ -89,8 +88,8 @@ export function TalkPane({
   if (!session) {
     return (
       <>
-        <PaneHead title={isError ? "找不到了" : ""} back={back} />
-        <div className="pb">{isError ? <p className="none">这段对话已经不在了</p> : <span className="spin" />}</div>
+        <PaneHead title={isError ? "无法打开" : ""} back={back} />
+        <div className="pb">{isError ? <p className="none">对话不存在</p> : <span className="spin" />}</div>
       </>
     );
   }
@@ -111,13 +110,13 @@ export function TalkPane({
             {missed ? (
               <p className="oddn">
                 <span className="dot odd" />
-                <span className="x">可能没答好{missed.why ? `：${missed.why}` : ""}</span>
+                <span className="x">回答存疑{missed.why ? `：${missed.why}` : ""}</span>
                 <Button
                   kind="quiet"
                   busy={clear.isPending}
                   onClick={() => void clear.mutateAsync(missed.id).catch((error: unknown) => shell.failed(error))}
                 >
-                  没事，答得对
+                  标记为正确
                 </Button>
               </p>
             ) : null}
@@ -127,23 +126,23 @@ export function TalkPane({
           <>
             <div className="as">
               <Segmented<As>
-                label="这句话给谁"
+                label="发送对象"
                 options={[
-                  ["bot", "告诉 Bot 怎么回"],
-                  ["me", "我自己回"],
+                  ["bot", "指示 Bot"],
+                  ["me", "直接回复"],
                 ]}
                 value={as}
                 onChange={setAs}
               />
               {answer && session.status !== "running" ? (
                 <Button kind="quiet" onClick={() => void fix()}>
-                  上一句答得不对
+                  更正回答
                 </Button>
               ) : null}
             </div>
             <Composer
               draft={`talk:${sessionId}`}
-              label={as === "me" ? "对方会看到这句话" : session.is_group ? "比如：跟他说明天上午给答复" : "比如：可以提前重置，这次例外"}
+              label={as === "me" ? "输入回复，对方可见" : "输入给 Bot 的指示，对方不可见"}
               onSend={(text) => (as === "me" ? post({ sessionId, text }) : tell({ sessionId, text }))}
             />
           </>

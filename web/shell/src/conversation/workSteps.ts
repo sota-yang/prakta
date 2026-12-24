@@ -16,14 +16,14 @@ const KINDS: ReadonlyArray<readonly [WorkKind, RegExp]> = [
 ];
 
 const WORDS: Record<WorkKind, { now: string; done: string; count: (n: number) => string }> = {
-  read: { now: "正在看", done: "看了", count: (n) => `看了 ${n} 个文件` },
-  search: { now: "正在查找", done: "查找", count: (n) => `查找 ${n} 次` },
-  edit: { now: "正在改", done: "改了", count: (n) => `改了 ${n} 个文件` },
-  run: { now: "正在运行命令", done: "运行命令", count: (n) => `运行 ${n} 条命令` },
-  web: { now: "正在查网页", done: "查网页", count: (n) => `查了 ${n} 个网页` },
-  delegate: { now: "正在分头处理", done: "分头处理", count: (n) => `分出 ${n} 件事` },
-  plan: { now: "正在理清步骤", done: "理清步骤", count: () => "理清步骤" },
-  other: { now: "正在使用工具", done: "使用工具", count: (n) => `用了 ${n} 次工具` },
+  read: { now: "正在读取", done: "读取", count: (n) => `读取 ${n} 个文件` },
+  search: { now: "正在搜索", done: "搜索", count: (n) => `搜索 ${n} 次` },
+  edit: { now: "正在修改", done: "修改", count: (n) => `修改 ${n} 个文件` },
+  run: { now: "正在执行命令", done: "执行命令", count: (n) => `执行 ${n} 条命令` },
+  web: { now: "正在访问网页", done: "访问网页", count: (n) => `访问 ${n} 个网页` },
+  delegate: { now: "正在委派", done: "委派", count: (n) => `委派 ${n} 个子任务` },
+  plan: { now: "正在规划步骤", done: "规划步骤", count: () => "规划步骤" },
+  other: { now: "正在调用工具", done: "调用工具", count: (n) => `调用 ${n} 次工具` },
 };
 
 /** The order things are named in a summary: what changed first. */
@@ -40,7 +40,7 @@ function fileOf(step: ToolCall): string {
   return path.split("/").pop() ?? "";
 }
 
-/** One call: `正在改 forward.py`, `运行命令`. */
+/** One call: `正在修改 forward.py`, `执行命令`. */
 export function stepText(step: ToolCall, live = false): string {
   const kind = workKind(step.name);
   const words = WORDS[kind];
@@ -60,7 +60,7 @@ export function nowText(now: string | null | undefined): string {
   return /[㐀-鿿]/.test(text) ? text : WORDS.run.now;
 }
 
-/** `改了 2 个文件、运行 3 条命令`; at most three kinds. */
+/** `修改 2 个文件、执行 3 条命令`; at most three kinds. */
 export function workSummary(steps: readonly ToolCall[]): string {
   const byKind = new Map<WorkKind, Set<string>>();
   steps.forEach((s, i) => {

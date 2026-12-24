@@ -11,7 +11,7 @@ export function FieldDialog({
   note,
   fields = [],
   values: given,
-  confirm = "好",
+  confirm = "确定",
   danger,
   submit,
   failed,
@@ -73,7 +73,7 @@ export function FieldDialog({
               field={f}
               value={values[f.key]}
               live
-              problem={asked && missing.includes(f) ? "这一项要填" : null}
+              problem={asked && missing.includes(f) ? "必填" : null}
               onChange={(v) => setValues((all) => ({ ...all, [f.key]: v }))}
             />
           ))}
@@ -85,7 +85,7 @@ export function FieldDialog({
         ) : null}
         <div className="acts r">
           <Button size="md" disabled={busy && !slow} onClick={close}>
-            {busy && slow ? "先关上" : "取消"}
+            {busy && slow ? "关闭" : "取消"}
           </Button>
           <Button size="md" kind={danger ? "danger" : "pri"} submit busy={busy}>
             {confirm}

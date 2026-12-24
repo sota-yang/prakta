@@ -8,11 +8,11 @@ export function ProfilePane({ back }: { back?: () => void }) {
   const save = useSaveOwnerProfile().mutateAsync;
   return (
     <>
-      <PaneHead title="关于你" back={back} />
+      <PaneHead title="个人资料" back={back} />
       {profile ? (
-        <EditableDoc text={profile.body_md} name="USER.md" empty="还空着。空着也行，聊着聊着 Bot 会问你要不要记。" onSave={save}>
+        <EditableDoc text={profile.body_md} name="USER.md" onSave={save}>
           <p className="path">
-            <span>所有 Bot 共用，每次开口前都会读</span>
+            <span>所有 Bot 共用</span>
             <span className="mono">{profile.path}</span>
           </p>
         </EditableDoc>

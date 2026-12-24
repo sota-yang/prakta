@@ -34,7 +34,7 @@ export async function renderApp(hash: string, opts: MockOptions & { width?: numb
     if (LIVE_TOPICS.includes(frame.topic) || frame.topic.startsWith("session:")) applyLiveFrame(client, frame);
   });
   const utils = render(<App client={client} live={false} />);
-  await (opts.signedOut ? screen.findByLabelText("主人令牌") : screen.findByRole("main"));
+  await (opts.signedOut ? screen.findByLabelText("登录令牌") : screen.findByRole("main"));
   const cleanup = () => {
     world.stop();
     utils.unmount();

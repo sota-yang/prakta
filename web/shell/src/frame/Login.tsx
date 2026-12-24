@@ -28,8 +28,8 @@ export function Login() {
               type="password"
               autoFocus
               autoComplete="current-password"
-              placeholder="主人令牌"
-              aria-label="主人令牌"
+              placeholder="登录令牌"
+              aria-label="登录令牌"
               aria-invalid={login.isError || undefined}
               value={token}
               onChange={(e) => setToken(e.target.value)}
@@ -37,10 +37,10 @@ export function Login() {
             <p className="hint">
               {login.isError ? (
                 <span className="bad" role="alert">
-                  {login.error instanceof ApiError && login.error.status === 401 ? "令牌不对。" : "没能登录，Prakta 可能没在运行，请重试。"}
+                  {login.error instanceof ApiError && login.error.status === 401 ? "令牌错误，" : "登录失败，请确认 Prakta 正在运行，"}
                 </span>
               ) : null}
-              在主机器的 <span className="mono">~/.prakta/secrets.json</span> 里
+              令牌位于主机器的 <span className="mono">~/.prakta/secrets.json</span>
             </p>
             <Button kind="pri" size="lg" submit busy={login.isPending} disabled={!token.trim()}>
               登录

@@ -68,15 +68,15 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
   return (
     <BotFrame bot={bot} tab="soul" pane={beside ? { id: beside, body: pane() } : null}>
       <div className="bothead">
-        <button type="button" className="avbtn" aria-label="换头像和颜色" title="换头像和颜色" aria-haspopup="menu" onClick={(e) => face(e.currentTarget)}>
+        <button type="button" className="avbtn" aria-label="更换头像" title="更换头像" aria-haspopup="menu" onClick={(e) => face(e.currentTarget)}>
           <BotMark bot={bot} size="xxl" />
         </button>
         <div className="x">
-          <SavedInput className="ttl" label="名字" value={bot.name} required onSave={(name) => change({ name: name.trim() })} />
+          <SavedInput className="ttl" label="名称" value={bot.name} required onSave={(name) => change({ name: name.trim() })} />
           <SavedInput
             className="sub"
-            label="一句话介绍"
-            placeholder="一句话说说它负责什么"
+            label="简介"
+            placeholder="简介"
             value={bot.description ?? ""}
             onSave={(text) => change({ description: text.trim() })}
           />
@@ -86,32 +86,31 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
         </div>
       </div>
 
-      <Section title="它照着做的说明" about="你来写，每次开口前都会读" />
+      <Section title="指令" />
       <div className="paper">
         {detail ? (
           <TextByHeading
             text={body}
             except={OWNER_SECTION}
-            label="说明"
-            placeholder="它是谁、怎么做事、什么不做"
+            label="指令"
+            placeholder="角色、职责、工作方式和限制"
             onSave={(persona) => change({ persona })}
           />
         ) : null}
         <footer>
           <span className="mono">{detail?.soul?.path}</span>
           <button type="button" className="tx" onClick={() => open("whole")}>
-            整份一起改
+            编辑全文
           </button>
         </footer>
       </div>
 
-      <Section title="它还会读" />
+      <Section title="其他上下文" />
       <Card>
         <button type="button" className="line tr" aria-current={beside === "user" || undefined} onClick={() => open("user")}>
           <Icon name="person" />
           <span className="x">
-            <span>关于你</span>
-            <small>所有 Bot 共用一份，每次都读</small>
+            <span>个人资料</span>
           </span>
           <span className="mut mono">USER.md</span>
         </button>
@@ -120,12 +119,12 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
             <Icon name="identity" />
           </span>
           <span className="x">
-            在它这里，你是<small>不填就用「关于你」</small>
+            在此 Bot 中的身份<small>留空则使用个人资料</small>
           </span>
           <SavedInput
             className="in wide"
-            label="在它这里，你是谁"
-            placeholder="比如：对外只用真名"
+            label="在此 Bot 中的身份"
+            placeholder="例如：对外只用真名"
             value={own}
             onSave={async (text) => (await change({ persona: withSection(body, OWNER_SECTION, text.trim(), { drop: true }) })) && ownWords(text)}
           />
@@ -133,8 +132,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
         <button type="button" className="line tr" onClick={() => go(botPath(bot.id, "memory"))}>
           <Icon name="mem" />
           <span className="x">
-            <span>它的记忆</span>
-            <small>它自己记的。标题每次都读，正文用到才打开</small>
+            <span>记忆</span>
           </span>
           {memories === undefined ? null : <span className="mut">{memories} 条</span>}
         </button>
@@ -142,13 +140,12 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
           <Icon name="skill" />
           <span className="x">
             <span>技能</span>
-            <small>做某类事的步骤，用到才打开</small>
           </span>
           {skills === undefined ? null : <span className="mut">{skills} 个</span>}
         </button>
       </Card>
       <Button kind="quiet" className="mt" onClick={() => go(botPath(bot.id, "history"))}>
-        看它改过什么
+        变更记录
       </Button>
     </BotFrame>
   );

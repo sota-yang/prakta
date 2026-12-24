@@ -17,15 +17,15 @@ export function Widget({ view, place, sessionId }: { view: ViewDescriptor; place
   const menu = (at: HTMLElement) =>
     shell.menu(at, [
       { label: "刷新", icon: <Icon name="refresh" />, run: () => void refetch() },
-      view.places.includes("page") && { label: "单独打开", icon: <Icon name="upright" />, run: () => go(path("v", view.id)) },
+      view.places.includes("page") && { label: "打开", icon: <Icon name="upright" />, run: () => go(path("v", view.id)) },
       { label: `${view.plugin_name} 的设置`, icon: <Icon name="sliders" />, run: () => go(path("plugins", view.plugin_id)) },
       "-",
       {
-        label: "不在这里显示",
+        label: "隐藏",
         icon: <Icon name="unseen" />,
         run: () => {
           views.show(view.id, place, false);
-          shell.toast("不显示了，在插件的设置里可以再打开");
+          shell.toast("已隐藏，可在插件页的「显示位置」中恢复");
         },
       },
     ]);
@@ -39,9 +39,9 @@ export function Widget({ view, place, sessionId }: { view: ViewDescriptor; place
       </header>
       {data?.error || isError ? (
         <p className="none pad">
-          {noContent(data?.error)}
+          {noContent(data?.error)}{" "}
           <button type="button" className="tx" onClick={() => void refetch()}>
-            再试一次
+            重试
           </button>
         </p>
       ) : data ? (

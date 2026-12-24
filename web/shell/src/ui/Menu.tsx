@@ -145,7 +145,7 @@ export function Menu({ at, entries, heading, find, top, onClose }: MenuSpec & { 
           <p key={i}>{(e as { heading: string }).heading}</p>
         ),
       )}
-      {words && !shown.length ? <p>没有找到</p> : null}
+      {words && !shown.length ? <p>无匹配结果</p> : null}
     </div>,
     // Beside an open dialog nothing can be clicked.
     (at instanceof HTMLElement && at.closest("dialog")) || document.body,

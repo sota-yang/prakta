@@ -14,9 +14,9 @@ test("a question is told once; a task when it ends while watched", () => {
     false,
   );
   expect(told.map((n) => [n.tag, n.title, n.body, n.to])).toEqual([
-    ["new", "有事等你定", "合并吗？", "t/a"],
-    ["chat", "有事等你定", "合并吗？", "focus"],
-    ["a:done", "a", "做完了", "t/a"],
+    ["new", "待确认", "合并吗？", "t/a"],
+    ["chat", "待确认", "合并吗？", "focus"],
+    ["a:done", "a", "已完成", "t/a"],
   ]);
 });
 

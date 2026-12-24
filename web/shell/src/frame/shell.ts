@@ -24,7 +24,7 @@ export interface DialogSpec {
 const HAN = /[㐀-鿿]/;
 
 /** Why something failed: the reason given only when it is in the owner's language. */
-export const reasonOf = (error: unknown, fallback = "没能做到，请重试") =>
+export const reasonOf = (error: unknown, fallback = "操作失败，请重试") =>
   error instanceof Error && HAN.test(error.message) ? error.message : fallback;
 
 /** What every page shares: menus, dialogs, messages, and what is shown around it. */
@@ -70,7 +70,7 @@ export function useSaving(): (work: Promise<unknown>, told?: string) => Promise<
         if (told) toast(told);
         return true;
       } catch (error) {
-        failed(error, "没存上，请重试");
+        failed(error, "保存失败，请重试");
         return false;
       }
     },

@@ -29,7 +29,7 @@ describe("what a Bot is told", () => {
 
   test("who the owner is to this Bot is a part of its own text", async () => {
     const r = await open("#/b/cs/soul");
-    retype(await page().findByRole("textbox", { name: "在它这里，你是谁" }), "叫我老板");
+    retype(await page().findByRole("textbox", { name: "在此 Bot 中的身份" }), "叫我老板");
     await waitFor(() => expect(persona(r.world)).toContain(`## ${OWNER_SECTION}\n叫我老板`));
     // Not among the sections that say how it works.
     expect(page().queryByRole("textbox", { name: OWNER_SECTION })).not.toBeInTheDocument();
@@ -48,8 +48,8 @@ describe("what a Bot is told", () => {
 
   test("its name, look, model and strength are set on the same page", async () => {
     const r = await open("#/b/cs/soul");
-    retype(await page().findByRole("textbox", { name: "名字" }), "客服");
-    await choose(page().getByRole("button", { name: "换头像和颜色" }), "橄榄");
+    retype(await page().findByRole("textbox", { name: "名称" }), "客服");
+    await choose(page().getByRole("button", { name: "更换头像" }), "橄榄");
     await click(page().getByRole("button", { name: /^模型 / }));
     await click(screen.findByRole("button", { name: "高" }));
     await waitFor(() =>
@@ -77,7 +77,7 @@ describe("what a Bot remembers", () => {
   test("two hundred of them open by folder, in a list that is quick to show", async () => {
     await open("#/b/cs/memory", many);
     const start = performance.now();
-    expect(await page().findByRole("heading", { name: "relaydesk 客服记得 200 件事" })).toBeInTheDocument();
+    expect(await page().findByRole("heading", { name: "200 条记忆" })).toBeInTheDocument();
     expect(performance.now() - start).toBeLessThan(1000);
     expect(page().queryByText("记忆 0")).not.toBeInTheDocument();
     await click(page().getByRole("button", { name: /^用户67 条/ }));
@@ -86,21 +86,21 @@ describe("what a Bot remembers", () => {
 
   test("two that say opposite things are asked about; those never used are forgotten together", async () => {
     const r = await open("#/b/cs/memory", many);
-    expect(await page().findByText("有两条说法对不上")).toBeInTheDocument();
+    expect(await page().findByText("两条记忆相互矛盾")).toBeInTheDocument();
     r.server.use(http.post(`*${PATH}/:file/keep`, ({ params }) => HttpResponse.json({ kept: params.file })));
-    await click(page().getByRole("button", { name: "留旧的" }));
-    expect(await screen.findByText("留下了这一条，另一条忘掉了")).toBeInTheDocument();
+    await click(page().getByRole("button", { name: "保留旧的" }));
+    expect(await screen.findByText("已保留所选记忆，另一条已删除")).toBeInTheDocument();
 
-    await click(page().getByRole("button", { name: /^很久没用到/ }));
-    await click(page().getByRole("button", { name: "忘掉这 5 条" }));
-    expect(await page().findByRole("heading", { name: "relaydesk 客服记得 195 件事" })).toBeInTheDocument();
+    await click(page().getByRole("button", { name: /^长期未使用/ }));
+    await click(page().getByRole("button", { name: "删除这 5 条" }));
+    expect(await page().findByRole("heading", { name: "195 条记忆" })).toBeInTheDocument();
   });
 
   test("one opens beside the list and is forgotten there", async () => {
     await open("#/b/cs/memory");
     await click(page().findByRole("button", { name: /^额度按北京时间 0 点重置/ }));
     expect(window.location.hash).toContain("quota-resets-at-midnight.md");
-    await click(beside().findByRole("button", { name: /忘掉/ }));
+    await click(beside().findByRole("button", { name: "删除" }));
     await waitFor(() => expect(page().queryByRole("button", { name: /^额度按北京时间/ })).not.toBeInTheDocument());
   });
 });
@@ -134,7 +134,7 @@ describe("other people", () => {
         return HttpResponse.json({ items: asked.filter((p) => p.question.includes(q)), next_cursor: null });
       }),
     );
-    const box = await page().findByRole("searchbox", { name: "搜人或问题" });
+    const box = await page().findByRole("searchbox", { name: "搜索" });
     retype(box, "怎么");
     expect(await page().findByRole("button", { name: /^怎么充值/ })).toBeInTheDocument();
     expect(page().getByRole("button", { name: /^怎么退款/ })).toBeInTheDocument();
@@ -148,9 +148,9 @@ describe("other people", () => {
     await open("#/b/cs/talk", (world) =>
       world.set("/api/agents/cs/chats", { ...world.get<ChatsOverview>("/api/agents/cs/chats"), people: 0, topics: [], look: [] }),
     );
-    expect(await page().findByRole("heading", { name: "以前问过的" })).toBeInTheDocument();
+    expect(await page().findByRole("heading", { name: "历史提问" })).toBeInTheDocument();
     expect(await page().findByRole("button", { name: /^额度是按天重置的吗/ })).toBeInTheDocument();
-    expect(page().getByRole("searchbox", { name: "搜人或问题" })).toBeInTheDocument();
+    expect(page().getByRole("searchbox", { name: "搜索" })).toBeInTheDocument();
   });
 
   test("their conversation opens beside; the owner tells the Bot or writes into the chat", async () => {
@@ -164,7 +164,7 @@ describe("other people", () => {
         return HttpResponse.json({ ok: true }, { status: 201 });
       }),
     );
-    await click(beside().getByRole("button", { name: "我自己回" }));
+    await click(beside().getByRole("button", { name: "直接回复" }));
     await send(beside().getAllByRole("textbox").at(-1)!, "修好了，再试试");
     await waitFor(() => expect(posted).toEqual({ text: "修好了，再试试" }));
   });
@@ -179,6 +179,6 @@ test("a change to its files is taken back", async () => {
       return HttpResponse.json(r.world.get("/api/agents/cs"));
     }),
   );
-  await click((await page().findAllByRole("button", { name: "退回" }))[0]!);
+  await click((await page().findAllByRole("button", { name: "撤销" }))[0]!);
   await waitFor(() => expect(undone).toBe(r.world.get<{ items: Array<{ id: string }> }>("/api/agents/cs/history").items[0]!.id));
 });

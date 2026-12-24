@@ -11,9 +11,9 @@ export type MergeOutcome =
   | { kind: "failed"; message: string };
 
 const WHERE: ReadonlyArray<readonly [string, string]> = [
-  ["branch", "这个分支的目录"],
-  ["main", "你自己的目录"],
-  ["base", "另一个用着目标分支的目录"],
+  ["branch", "分支目录"],
+  ["main", "主目录"],
+  ["base", "占用目标分支的目录"],
 ];
 
 /** A merge call's result or refusal as what the owner should know. */

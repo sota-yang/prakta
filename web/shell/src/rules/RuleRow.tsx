@@ -24,7 +24,7 @@ export function RuleRow({ rule, showBot }: { rule: Schedule; showBot?: boolean }
   const { open, dialog } = useRuleDialog();
   const bot = bots?.find((b) => b.id === rule.agent_id);
   const erase = async () => {
-    if (!(await shell.ask({ title: "不再做这件事？", note: rule.message, confirm: "删掉", danger: true }))) return;
+    if (!(await shell.ask({ title: "删除自动化？", note: rule.message, confirm: "删除", danger: true }))) return;
     await remove(rule.id).catch((error: unknown) => shell.failed(error));
   };
   return (
@@ -37,9 +37,9 @@ export function RuleRow({ rule, showBot }: { rule: Schedule; showBot?: boolean }
             <Icon name={rule.event ? "plug" : "clock"} />
           </span>
         )}
-        <span className="el">{event ? event.title : rule.event ? "插件关着" : rule.when}</span>
+        <span className="el">{event ? event.title : rule.event ? "插件未启用" : rule.when}</span>
       </span>
-      <span className="x el" title={rule.last_run_at ? `上次 ${shortWhen(rule.last_run_at)}` : "还没跑过"}>
+      <span className="x el" title={rule.last_run_at ? `上次运行 ${shortWhen(rule.last_run_at)}` : "未运行"}>
         {showBot ? <BotMark bot={bot} /> : null} {rule.message?.trim() || rule.title}
       </span>
       <Switch
@@ -54,9 +54,9 @@ export function RuleRow({ rule, showBot }: { rule: Schedule; showBot?: boolean }
         aria-haspopup="menu"
         onClick={(e) =>
           shell.menu(e.currentTarget, [
-            { label: "修改", icon: <Icon name="edit" />, run: () => open({ rule }) },
+            { label: "编辑", icon: <Icon name="edit" />, run: () => open({ rule }) },
             "-",
-            { label: "删掉", icon: <Icon name="close" />, bad: true, run: () => void erase() },
+            { label: "删除", icon: <Icon name="close" />, bad: true, run: () => void erase() },
           ])
         }
       />

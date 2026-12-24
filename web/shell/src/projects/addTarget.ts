@@ -25,32 +25,32 @@ export function parseTarget(raw: string): AddTarget | null {
     return { kind: "path", name, body: { id: name, path: text } };
   }
   if (NAME_RE.test(text)) return { kind: "new", name: text, body: { id: text } };
-  return { kind: "bad", why: "路径以 / 或 ~ 开头；新项目的名字只用字母、数字、点、横线、下划线" };
+  return { kind: "bad", why: "路径以 / 或 ~ 开头；项目名称只能包含字母、数字、点、横线和下划线" };
 }
 
 /** What adding would do, before it is done. */
 export function targetHint(target: AddTarget | null, text: string, root: string): string {
-  if (!target) return "填已有仓库的路径就原地使用，填 git 地址会克隆下来，只填一个名字会新建空仓库";
+  if (!target) return "填写仓库路径、Git 地址，或新项目的名称";
   switch (target.kind) {
     case "bad":
       return target.why;
     case "path":
-      return `原地使用 ${text.trim()}`;
+      return `使用现有目录 ${text.trim()}`;
     case "clone":
       return `克隆到 ${root}/${target.name}`;
     case "new":
-      return `在 ${root}/${target.name} 新建一个空仓库`;
+      return `新建空仓库 ${root}/${target.name}`;
   }
 }
 
 /** A refusal of `POST /api/projects` in words. */
 export function projectError(e: unknown): string {
-  if (!(e instanceof ApiError)) return "没能添加，请重试";
-  if (e.code === "machine_offline" || e.status === 503) return "这台机器没连上，连上后再添加";
-  if (e.code === "conflict") return "这个目录已经有东西，或者已经添加过";
-  if (/does not exist/.test(e.message)) return "这个目录不存在";
-  if (/not a git repository/.test(e.message)) return "这个目录不是 git 仓库";
-  if (/needs a name/.test(e.message)) return "给新项目起个名字";
-  if (e.code === "git_failed") return `git 没有成功：${e.message}`;
-  return e.code === "not_found" ? "找不到这台机器" : `没能添加：${e.message}`;
+  if (!(e instanceof ApiError)) return "添加失败，请重试";
+  if (e.code === "machine_offline" || e.status === 503) return "机器离线";
+  if (e.code === "conflict") return "目录非空，或项目已添加";
+  if (/does not exist/.test(e.message)) return "目录不存在";
+  if (/not a git repository/.test(e.message)) return "目录不是 Git 仓库";
+  if (/needs a name/.test(e.message)) return "请填写项目名称";
+  if (e.code === "git_failed") return `Git 操作失败：${e.message}`;
+  return e.code === "not_found" ? "机器不存在" : `添加失败：${e.message}`;
 }

@@ -10,9 +10,9 @@ import { useGeneral } from "./useGeneral";
 
 const WEB = "web";
 const WHY: Partial<Record<NotificationPermission | "unsupported", string>> = {
-  default: "打开时浏览器会问你是否允许",
-  denied: "浏览器拦住了，在浏览器的网站设置里允许它",
-  unsupported: "这个浏览器不支持",
+  default: "开启时需在浏览器中授权",
+  denied: "已被浏览器阻止，请在网站设置中允许",
+  unsupported: "浏览器不支持",
 };
 
 /** Where the owner is told that something waits for them, and when not. */
@@ -24,7 +24,7 @@ export function NoticesPart() {
   const browser = useBrowserNotices();
   if (!general) return null;
   const quiet = { on: true, from: "23:00", to: "08:00", ...general.quiet_hours };
-  const nameOf = (channel: string) => (channel === WEB ? "只在网页里" : `${channels?.find((c) => c.id === channel)?.label ?? channel} 私聊`);
+  const nameOf = (channel: string) => (channel === WEB ? "仅网页" : `${channels?.find((c) => c.id === channel)?.label ?? channel} 私聊`);
   const markOf = (channel: string) =>
     channel === WEB ? <Icon name="web" /> : <PluginMark icon={plugins?.find((p) => p.channel === channel)?.icon} id={channel} />;
   const silent = (channel: string) => !!general.notify_unreachable?.includes(channel);
@@ -41,25 +41,17 @@ export function NoticesPart() {
   );
   return (
     <>
-      <Section title="有事等你定时" />
+      <Section title="待确认通知" />
       <Card>
-        <Row title="同时发到" about={
-            silent(now) ? (
-              <span className="bad">先在那里给机器人发一句话，它才能找到你</span>
-            ) : now === WEB ? (
-              "选一个聊天软件，不开网页也能收到"
-            ) : (
-              "在那里直接回也行"
-            )
-          }>
+        <Row title="通知渠道" about={silent(now) ? <span className="bad">请先向该机器人发送一条消息</span> : null}>
           <Pick
-            label={`同时发到：${nameOf(now)}`}
+            label={`通知渠道：${nameOf(now)}`}
             onOpen={(at) =>
               shell.menu(
                 at,
                 (general.notify_choices ?? [WEB]).map((c) => ({
                   label: nameOf(c),
-                  detail: silent(c) ? "还没跟它说过话" : undefined,
+                  detail: silent(c) ? "未建立会话" : undefined,
                   icon: markOf(c),
                   on: c === now,
                   run: () => void change({ notify_channel: c }),
@@ -71,25 +63,25 @@ export function NoticesPart() {
             <span className="el">{nameOf(now)}</span>
           </Pick>
         </Row>
-        <Row title="浏览器弹窗" about={WHY[browser.permission] ?? "这个网页在后台时，有事等你或做完了会弹出来"}>
+        <Row title="浏览器通知" about={WHY[browser.permission]}>
           <Switch
-            label="浏览器弹窗"
+            label="浏览器通知"
             on={browser.on}
             disabled={browser.permission === "denied" || browser.permission === "unsupported"}
             onChange={browser.set}
           />
         </Row>
       </Card>
-      <Section title="夜里" />
+      <Section title="免打扰" />
       <Card>
-        <Row title="不打扰" about="攒到早上一起发。Bot 说等不了的急事照发">
-          <Switch label="夜里不打扰" on={quiet.on} onChange={(on) => void change({ quiet_hours: { on } })} />
+        <Row title="夜间免打扰" about="结束后汇总发送，紧急通知除外">
+          <Switch label="夜间免打扰" on={quiet.on} onChange={(on) => void change({ quiet_hours: { on } })} />
         </Row>
         {quiet.on ? (
-          <Row title="从几点到几点">
-            {time("from", "从几点")}
-            <span className="v">到</span>
-            {time("to", "到几点")}
+          <Row title="时段">
+            {time("from", "开始时间")}
+            <span className="v">至</span>
+            {time("to", "结束时间")}
           </Row>
         ) : null}
       </Card>

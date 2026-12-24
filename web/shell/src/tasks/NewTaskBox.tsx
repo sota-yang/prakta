@@ -43,7 +43,7 @@ export function NewTaskBox({
       }}
       left={
         <Pick
-          label={`交给 ${bot?.name ?? ""}`}
+          label={`Bot：${bot?.name ?? ""}`}
           onOpen={(at) =>
             shell.menu(
               at,
@@ -54,7 +54,7 @@ export function NewTaskBox({
                 on: b.id === bot?.id,
                 run: () => setBotId(b.id),
               })),
-              { heading: "交给谁" },
+              { heading: "Bot" },
             )
           }
         >

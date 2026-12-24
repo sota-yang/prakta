@@ -18,7 +18,7 @@ export function SessionModel({ session }: { session: Session }) {
       value={engine ? { model: session.model, effort: session.effort } : picked(session)}
       above={bot && !engine ? picked(bot) : undefined}
       engine={engine}
-      onChange={(body) => void update({ sessionId: session.id, body }).catch((error: unknown) => shell.failed(error, "没换成，请重试"))}
+      onChange={(body) => void update({ sessionId: session.id, body }).catch((error: unknown) => shell.failed(error, "切换失败，请重试"))}
     />
   );
 }
@@ -30,7 +30,7 @@ export function BotModel({ bot }: { bot: Agent }) {
   return (
     <ModelPick
       value={picked(bot)}
-      onChange={(body) => void update({ agentId: bot.id, body }).catch((error: unknown) => shell.failed(error, "没换成，请重试"))}
+      onChange={(body) => void update({ agentId: bot.id, body }).catch((error: unknown) => shell.failed(error, "切换失败，请重试"))}
     />
   );
 }

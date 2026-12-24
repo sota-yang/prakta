@@ -37,18 +37,18 @@ export function ModelsPart() {
         icon: <PluginMark icon={p.icon} id={p.id} />,
         run: () => go(path("plugins", p.id)),
       })),
-      { label: "别的来源", detail: "让 Bot 做一个插件接上它", run: () => go("plugins/new") },
+      { label: "创建插件", run: () => go("plugins/new") },
     ]);
 
   return (
     <>
       <Card>
-        <Row title="Bot 默认用" about="没给 Bot 单独选模型时用它">
+        <Row title="默认模型">
           <ModelPick
             value={{}}
             onChange={(v) =>
               void setDefault({ ...(v.model ? { model: v.model } : {}), ...(v.effort ? { effort: v.effort } : {}) }).catch((error: unknown) =>
-                shell.failed(error, "没换成，请重试"),
+                shell.failed(error, "切换失败，请重试"),
               )
             }
           />
@@ -56,7 +56,7 @@ export function ModelsPart() {
       </Card>
       {engines.length ? (
         <>
-          <Section title="写代码时" about="它们用自己的模型" />
+          <Section title="编码 Agent" />
           <Card>
             {engines.length > 1 ? <DefaultEngine /> : null}
             {engines.map((w) => (
@@ -70,13 +70,13 @@ export function ModelsPart() {
       ))}
       {none ? (
         <>
-          <Section title="来源" />
-          <Card empty="还没接模型。接上一个来源，它有的模型会自动列在这里。" />
+          <Section title="模型服务" />
+          <Card empty="暂无模型服务" />
         </>
       ) : null}
       <div className="acts mt">
         <Button icon="plus" aria-haspopup="menu" onClick={(e) => addSource(e.currentTarget)}>
-          {none ? "接一个来源" : "再接一个来源"}
+          添加模型服务
         </Button>
         {none ? null : (
           <Button
@@ -84,12 +84,12 @@ export function ModelsPart() {
             busy={refresh.isPending}
             onClick={() =>
               refresh.mutate(undefined, {
-                onSuccess: (now) => shell.toast(`一共 ${now.models.length} 个模型`),
-                onError: (error) => shell.failed(error, "没能读到，请重试"),
+                onSuccess: (now) => shell.toast(`共 ${now.models.length} 个模型`),
+                onError: (error) => shell.failed(error, "刷新失败，请重试"),
               })
             }
           >
-            看看有没有新模型
+            刷新模型列表
           </Button>
         )}
       </div>
@@ -107,9 +107,9 @@ function DefaultEngine() {
   const usable = (id: string) => installs.some((i) => i.worker_id === id && i.state === "installed" && i.logged_in !== false);
   const now = engines.find((w) => w.id === general?.default_coder) ?? engines.find((w) => usable(w.id)) ?? engines[0];
   return (
-    <Row title="没说用谁写时">
+    <Row title="默认编码 Agent">
       <Pick
-        label={`没说用谁写时：${now?.name ?? ""}`}
+        label={`默认编码 Agent：${now?.name ?? ""}`}
         onOpen={(at) =>
           shell.menu(
             at,
@@ -148,30 +148,30 @@ function SourceModels({ source, models, first }: { source: ModelSourceState; mod
             {source.title}
           </span>
         }
-        about={source.error ? undefined : `${source.model_count} 个，打开的排在选择列表最前面`}
+        about={source.error ? undefined : `${source.model_count} 个模型，开启的在选择列表中置顶`}
         right={
           <>
-            {models.length > LISTED ? <SearchBox label="搜模型" value={q} onChange={setQ} /> : null}
+            {models.length > LISTED ? <SearchBox label="搜索模型" value={q} onChange={setQ} /> : null}
             {source.plugin_id ? (
               <IconButton icon="sliders" label={`${source.title} 的设置`} onClick={() => go(path("plugins", source.plugin_id!))} />
             ) : null}
           </>
         }
       />
-      {source.error ? <p className="none bad">现在读不到：{source.error}</p> : null}
+      {source.error ? <p className="none bad">读取失败：{source.error}</p> : null}
       {source.error && !models.length ? null : (
-        <Card className="mlist" empty={words ? "没有找到" : "它没有列出模型"}>
+        <Card className="mlist" empty={words ? "无匹配结果" : "暂无模型"}>
           {shown.map((m) => (
             <Row key={m.id} title={<span className="mono">{m.title}</span>}>
-              {m.id === first ? <span className="v">Bot 默认用</span> : null}
+              {m.id === first ? <span className="v">默认</span> : null}
               <Switch
                 label={`常用 ${m.title}`}
                 on={m.usual}
-                onChange={(usual) => void setUsual({ model: m.id, usual }).catch((error: unknown) => shell.failed(error, "没存上，请重试"))}
+                onChange={(usual) => void setUsual({ model: m.id, usual }).catch((error: unknown) => shell.failed(error, "保存失败，请重试"))}
               />
             </Row>
           ))}
-          {found.length > shown.length ? <p className="none pad">还有 {found.length - shown.length} 个，搜名字就能找到。</p> : null}
+          {found.length > shown.length ? <p className="none pad">另有 {found.length - shown.length} 个，可通过搜索查找</p> : null}
         </Card>
       )}
     </>

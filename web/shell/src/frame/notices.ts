@@ -32,14 +32,14 @@ export function newNotices(before: Seen, asks: readonly Ask[], tasks: readonly T
     .filter((a) => !before.asks.has(a.id))
     .map((a) => ({
       tag: a.id,
-      title: a.title || "有事等你定",
+      title: a.title || "待确认",
       body: questionLine(a.question),
       to: a.thing_id && tasks.some((t) => t.id === a.thing_id) ? path("t", a.thing_id) : "focus",
       held: quiet && !a.urgent,
     }));
   const ended = tasks
     .filter((t) => t.state === "done" && !t.seen && ["running", "waiting"].includes(before.tasks.get(t.id) ?? ""))
-    .map((t) => ({ tag: `${t.id}:done`, title: t.title, body: "做完了", to: path("t", t.id), held: quiet }));
+    .map((t) => ({ tag: `${t.id}:done`, title: t.title, body: "已完成", to: path("t", t.id), held: quiet }));
   const all = [...asked, ...ended];
   const held = new Set(all.filter((n) => n.held).map((n) => n.tag));
   return {

@@ -42,7 +42,7 @@ export function Page({
           <span className="sp" />
           {actions}
           {pane ? (
-            <IconButton icon="panel" label={open ? "关上右栏" : "打开右栏"} on={open} onClick={() => shell.pane.set(!open)} />
+            <IconButton icon="panel" label={open ? "关闭右栏" : "打开右栏"} on={open} onClick={() => shell.pane.set(!open)} />
           ) : null}
         </header>
         {scroll ? <div className="scroll">{children}</div> : children}
@@ -65,7 +65,7 @@ function Broken() {
     <>
       <PaneHead title="" />
       <div className="pb">
-        <p className="none">这里没能显示出来</p>
+        <p className="none">加载失败</p>
       </div>
     </>
   );
@@ -83,7 +83,7 @@ export function PaneHead({ title, icon, back, children }: { title: ReactNode; ic
       </b>
       <span className="sp" />
       {children}
-      <IconButton icon="close" label="关上右栏" onClick={() => shell.pane.set(false)} />
+      <IconButton icon="close" label="关闭右栏" onClick={() => shell.pane.set(false)} />
     </header>
   );
 }

@@ -30,7 +30,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       const project = await create.mutateAsync({ ...body, machine_id: machine?.id });
-      if (!here()) return shell.toast(`「${project.id}」加上了`);
+      if (!here()) return shell.toast(`已添加「${project.id}」`);
       onClose();
       go(path("r", project.id));
     } catch (e) {
@@ -49,7 +49,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
       >
         <h2>添加项目</h2>
         {machines.length > 1 ? (
-          <Row title="在哪台机器上">
+          <Row title="机器">
             <Pick
               label="机器"
               onOpen={(at) =>
@@ -57,7 +57,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
                   at,
                   machines.map((m) => ({
                     label: m.name,
-                    detail: m.status === "online" ? undefined : "没连上",
+                    detail: m.status === "online" ? undefined : "离线",
                     icon: <Icon name="server" />,
                     on: m.id === machine?.id,
                     run: () => setMachineId(m.id),
@@ -71,7 +71,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
         ) : null}
         <input
           className="in full"
-          aria-label="项目的路径、git 地址或名字"
+          aria-label="路径、Git 地址或名称"
           placeholder="~/code/my-app"
           autoComplete="off"
           spellCheck={false}
@@ -100,7 +100,7 @@ export function AddProjectDialog({ onClose }: { onClose: () => void }) {
         ) : null}
         <div className="acts r">
           <Button size="md" onClick={onClose}>
-            {create.isPending ? "先关上" : "取消"}
+            {create.isPending ? "关闭" : "取消"}
           </Button>
           <Button size="md" kind="pri" submit busy={create.isPending} disabled={!target || target.kind === "bad"}>
             添加

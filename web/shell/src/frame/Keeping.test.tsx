@@ -41,7 +41,7 @@ test("a box that could not be sent stays open with what was filled in, and says 
 test("an answer in the owner's own words comes back when it did not go through", async () => {
   const r = await open("#/t/k-quota");
   r.server.use(http.post("*/api/asks/:id/answer", refusal(500)));
-  const box = await page().findByRole("textbox", { name: "或者直接说你的想法" });
+  const box = await page().findByRole("textbox", { name: "输入回复" });
   await send(box, "先别合，等我看完");
   await waitFor(() => expect(box).toHaveValue("先别合，等我看完"));
 });
@@ -52,7 +52,7 @@ test("a text that saves itself keeps what was typed when it could not be saved",
   r.server.use(http.patch("*/api/agents/cs", () => delay(50).then(refusal(500))));
   const part = await page().findByRole("textbox", { name: "你是谁" });
   retype(part, "你只管退款。");
-  expect(await screen.findByText("没存上，请重试")).toBeInTheDocument();
+  expect(await screen.findByText("保存失败，请重试")).toBeInTheDocument();
   await act(() => r.client.refetchQueries());
   expect(page().getByRole("textbox", { name: "你是谁" })).toHaveValue("你只管退款。");
 });
@@ -64,7 +64,7 @@ test("with the server away, a text that saves itself is sent again when it is le
   const part = await page().findByRole("textbox", { name: "你是谁" });
   r.server.use(http.patch("*/api/agents/cs", () => delay(50).then(refusal(502))), http.get("*/api/agents/cs", refusal(502)));
   retype(part, "你只管退款。");
-  expect(await screen.findByText("没存上，请重试")).toBeInTheDocument();
+  expect(await screen.findByText("保存失败，请重试")).toBeInTheDocument();
   const { soul } = r.client.getQueryData<{ soul: { body_md: string } }>(["agent", "cs"])!;
   expect(soul.body_md).toBe(before);
   r.server.resetHandlers();
@@ -149,11 +149,11 @@ test("a file a Worker rewrote meanwhile is not written over unasked; saying no k
       return refusal(409)();
     }),
   );
-  await click(beside().findByRole("button", { name: "改字" }));
+  await click(beside().findByRole("button", { name: "编辑" }));
   r.world.set(README, readme("# Worker 写的", "two"));
   await act(() => r.client.refetchQueries());
   await rewrite("# 我写的");
-  await click(beside().getByRole("button", { name: "存好" }));
+  await click(beside().getByRole("button", { name: "保存" }));
   const asked = await dialog();
   expect(tries).toEqual([{ content: "# 我写的", base_sha: "one", force: false }]);
   await click(asked.getByRole("button", { name: "取消" }));
@@ -162,7 +162,7 @@ test("a file a Worker rewrote meanwhile is not written over unasked; saying no k
 
 test("a new version that comes in while a text is corrected is told, and both are kept", async () => {
   const r = await open("#/t/k-feedback");
-  await choose(beside().findByRole("button", { name: "「上周用户反馈」的更多操作" }), "直接改字");
+  await choose(beside().findByRole("button", { name: "「上周用户反馈」的更多操作" }), "编辑");
   // Whatever else the task makes meanwhile, the correction stays open.
   expect(window.location.hash).toContain("open=o%3Ao-feedback");
   await rewrite("# 我改的");
@@ -176,8 +176,8 @@ test("a new version that comes in while a text is corrected is told, and both ar
     }),
   );
   expect(editorText()).toBe("# 我改的");
-  await click(beside().getByRole("button", { name: "存成新的一版" }));
-  await click((await dialog()).getByRole("button", { name: "存我的" }));
+  await click(beside().getByRole("button", { name: "保存为新版本" }));
+  await click((await dialog()).getByRole("button", { name: "保存" }));
   expect(await beside().findByRole("heading", { name: "我改的" })).toBeInTheDocument();
   expect(bases).toEqual([1, 2]);
 });
@@ -188,7 +188,7 @@ test("an example goes under what is typed already, and takes the place of anothe
       items: world.get<{ items: object[] }>("/api/plugins").items.map((p, i) => ({ ...p, enabled: true, error: null, examples: i ? [] : ["看看 PR", "总结新闻"] })),
     }),
   );
-  const box = await page().findByRole("textbox", { name: "说说要做什么" });
+  const box = await page().findByRole("textbox", { name: "描述任务" });
   await click(page().getByRole("button", { name: "看看 PR" }));
   await click(page().getByRole("button", { name: "总结新闻" }));
   expect(box).toHaveValue("总结新闻");

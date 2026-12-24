@@ -126,7 +126,7 @@ describe("the branch terminal", () => {
     render(<BranchTerminal topic={topic} />);
     live.frame({ op: "open", topic, cols: 120, rows: 30 });
     live.frame({ op: "exit", topic, code: 0 });
-    expect(screen.getByText("终端退出了（0）")).toBeInTheDocument();
+    expect(screen.getByText("终端已退出（0）")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "重新打开" }));
     expect(live.log.slice(-3)).toEqual([`release ${topic}`, `listen ${topic}`, `retain ${topic}`]);
     expect(terms[0]!.disposed).toBe(true);
@@ -136,6 +136,6 @@ describe("the branch terminal", () => {
   test("says why when no shell could open", () => {
     render(<BranchTerminal topic={topic} />);
     live.frame({ op: "exit", topic, code: -1, reason: "machine main is not connected" });
-    expect(screen.getByText("没能打开终端：machine main is not connected")).toBeInTheDocument();
+    expect(screen.getByText("打开失败：machine main is not connected")).toBeInTheDocument();
   });
 });

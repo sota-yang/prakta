@@ -21,7 +21,7 @@ describe("a task's page", () => {
     expect(await beside().findByRole("button", { name: /代码改动.*\+12 −3/ })).toBeInTheDocument();
     await click(beside().getByRole("button", { name: /额度页加一行重置时间/ }));
     expect(await beside().findByRole("heading", { name: "额度页加一行重置时间" })).toBeInTheDocument();
-    expect(await beside().findByRole("textbox", { name: "直接跟这个 Worker 说" })).toBeInTheDocument();
+    expect(await beside().findByRole("textbox", { name: "给 Worker 发消息" })).toBeInTheDocument();
     expect(window.location.hash).toBe("#/t/k-quota?open=w%3Awquota");
   });
 
@@ -31,16 +31,16 @@ describe("a task's page", () => {
     });
     expect(await beside().findByText("最后一句。")).toBeInTheDocument();
     expect(beside().getByText("做好了").tagName).toBe("STRONG");
-    expect(beside().getByRole("button", { name: "看全部" })).toBeInTheDocument();
+    expect(beside().getByRole("button", { name: "展开全部" })).toBeInTheDocument();
   });
 
   test("its question is answered where the owner types", async () => {
     const r = await open("#/t/k-quota");
-    await send(await page().findByRole("textbox", { name: "或者直接说你的想法" }), "先不合，字太小");
+    await send(await page().findByRole("textbox", { name: "输入回复" }), "先不合，字太小");
     expect(await page().findByText("先不合，字太小")).toBeInTheDocument();
     expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/asks/ask-k-quota/answer", body: { text: "先不合，字太小" } });
     expect(await page().findByText("记下了，我这就去办。")).toBeInTheDocument();
-    expect(await page().findByRole("textbox", { name: "还要改什么，或者接着做什么" })).toBeInTheDocument();
+    expect(await page().findByRole("textbox", { name: "输入后续要求" })).toBeInTheDocument();
   });
 
   test("a finished one counts as seen once it is open, and keeps its place in the left column", async () => {
@@ -57,7 +57,7 @@ describe("a task's page", () => {
   test("a single result is shown beside it at once, and the answer streams in while it works", async () => {
     await open("#/t/k-feedback");
     expect(await beside().findByRole("heading", { name: "上周用户反馈" })).toBeInTheDocument();
-    await send(await page().findByRole("textbox", { name: "还要改什么，或者接着做什么" }), "按天排");
+    await send(await page().findByRole("textbox", { name: "输入后续要求" }), "按天排");
     expect(await page().findByText("记下了，我这就去办。")).toBeInTheDocument();
     expect(page().getAllByText("记下了，我这就去办。")).toHaveLength(1);
   });
@@ -69,13 +69,13 @@ describe("a task's page", () => {
         world.changeTask("k-feedback", { state: "running" });
       },
     });
-    const box = await page().findByRole("textbox", { name: "补充一句，它马上能看到" });
+    const box = await page().findByRole("textbox", { name: "输入补充说明" });
     type(box, "快点");
     expect(page().getByRole("button", { name: "发送" })).toBeEnabled();
     type(box, "");
-    await click(page().getByRole("button", { name: "停下" }));
+    await click(page().getByRole("button", { name: "停止" }));
     await waitFor(() => expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/sessions/k-feedback/stop", body: {} }));
-    expect(await page().findByRole("textbox", { name: "补充一句" })).toBeInTheDocument();
+    expect(await page().findByRole("textbox", { name: "输入补充说明" })).toBeInTheDocument();
   });
 
   test("a Worker that failed is not reported as done", async () => {
@@ -136,12 +136,12 @@ describe("a task's page", () => {
   test("its menu renames it, hands it to another Bot and puts it away", async () => {
     const r = await open("#/t/k-feedback");
     const more = () => page().findByRole("button", { name: "更多操作" });
-    await choose(more(), "改名");
+    await choose(more(), "重命名");
     const box = await dialog();
-    type(box.getByRole("textbox", { name: "名字" }), "用户反馈周报");
-    await click(box.getByRole("button", { name: "好" }));
+    type(box.getByRole("textbox", { name: "名称" }), "用户反馈周报");
+    await click(box.getByRole("button", { name: "确定" }));
     expect(await page().findByText("用户反馈周报")).toBeInTheDocument();
-    await choose(more(), "交给别的 Bot");
+    await choose(more(), "更换 Bot");
     await click(screen.getByRole("menuitem", { name: "评审" }));
     await choose(more(), "归档");
     await waitFor(() => expect(r.world.writes.filter((w) => w.method === "PATCH").map((w) => w.body)).toEqual([{ title: "用户反馈周报" }, { bot_id: "review" }, { archived: true }]));
@@ -167,7 +167,7 @@ describe("the list of tasks", () => {
     const r = await open("#/new");
     r.server.use(http.get("*/api/tasks", () => HttpResponse.json({ error: { code: "x", message: "x" } }, { status: 500 })));
     await visit("#/tasks/done");
-    expect(await screen.findByText("有内容没取到")).toBeInTheDocument();
+    expect(await screen.findByText("部分内容加载失败")).toBeInTheDocument();
     r.server.resetHandlers();
   });
 });

@@ -8,10 +8,10 @@ export function WholeSoulPane({ bot, body, back }: { bot: Agent; body: string; b
   const update = useUpdateAgent().mutateAsync;
   return (
     <>
-      <PaneHead title="整份说明" back={back} />
+      <PaneHead title="指令全文" back={back} />
       <EditableDoc text={body} name="SOUL.md" onSave={(persona) => update({ agentId: bot.id, body: { persona } })}>
         <p className="path">
-          <span>每个「## 标题」是左边的一段</span>
+          <span>每个「## 标题」对应左侧的一段</span>
         </p>
       </EditableDoc>
     </>

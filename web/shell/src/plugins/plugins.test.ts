@@ -21,14 +21,14 @@ describe("the manifest in the workshop's box", () => {
   });
 
   test("a wrong one says what is wrong with it", () => {
-    expect(problem("{")).toContain("格式不对");
-    expect(problem([])).toContain("大括号");
+    expect(problem("{")).toContain("格式错误");
+    expect(problem([])).toContain("应为对象");
     expect(problem({ name: "Weather" })).toContain("name");
-    expect(problem({ name: "w", views: {} })).toBe("views 要写成一个列表");
+    expect(problem({ name: "w", views: {} })).toBe("views 应为列表");
     expect(problem({ name: "w", actions: [{ name: "go" }] })).toContain("title");
     expect(problem({ name: "w", settings: [null] })).toContain("key");
-    expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "map" }] })).toBe("c 的 type 不认识");
-    expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "choice" }] })).toBe("c 的 options 每一项都要有 value 和 label");
+    expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "map" }] })).toBe("c 的 type 无效");
+    expect(problem({ name: "w", settings: [{ key: "c", title: "城市", type: "choice" }] })).toBe("c 的 options 每一项都需要 value 和 label");
     expect(problem({ name: "w", brings: [] })).toContain("brings");
     // What a page could not draw, whatever half-written thing stands there.
     for (const part of [

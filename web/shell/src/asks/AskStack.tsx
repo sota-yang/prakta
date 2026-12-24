@@ -41,7 +41,7 @@ function StackedAsk({ ask, on, onOpen }: { ask: Ask; on: boolean; onOpen: () => 
         <div>
           <AskBody ask={ask} busy={pending} onAnswer={answer}>
             <Button kind="quiet" onClick={() => go(path("c", ask.session_id))}>
-              看对话
+              查看对话
             </Button>
           </AskBody>
         </div>

@@ -70,7 +70,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     <Dialog label="搜索" className="pal" onClose={onClose}>
       <input
         value={typed}
-        placeholder="找任务、对话、Bot、技能、插件，或者一个操作"
+        placeholder="搜索任务、对话、Bot、技能、插件或操作"
         aria-label="搜索"
         onChange={(e) => setTyped(e.target.value)}
         onKeyDown={(e) => {
@@ -98,7 +98,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           <span className="mut">{h.kind}</span>
         </button>
       ))}
-      {q && !hits.length ? <p className="none pad">没有找到</p> : null}
+      {q && !hits.length ? <p className="none pad">无匹配结果</p> : null}
     </Dialog>
   );
 }

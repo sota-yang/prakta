@@ -29,12 +29,12 @@ export function EngineModel({ worker, named }: { worker: Worker; named?: boolean
       {worker.models.length ? (
         <ModelPick
           engine={worker}
-          value={{}}
-          onChange={(v) =>
+          value={{ model: worker.default_model }}
+          onChange={({ model, effort }) =>
             void update({
               workerId: worker.id,
-              body: { ...(v.model ? { default_model: v.model } : {}), ...(v.effort ? { default_effort: v.effort } : {}) },
-            }).catch((error: unknown) => shell.failed(error))
+              body: { ...(model === undefined ? {} : { default_model: model ?? "" }), ...(effort === undefined ? {} : { default_effort: effort }) },
+            }).catch((error: unknown) => shell.failed(error, "切换失败，请重试"))
           }
         />
       ) : (

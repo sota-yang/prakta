@@ -96,7 +96,7 @@ for (const [name, size] of Object.entries(WIDTHS)) {
   test(`the login page stands in one column: ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto("/?login=1");
-    await expect(page.getByLabel("主人令牌")).toBeVisible();
+    await expect(page.getByLabel("登录令牌")).toBeVisible();
     expect(await faults(page)).toEqual([]);
     const off = await page.locator("form > *").evaluateAll((parts) =>
       parts.map((part) => {

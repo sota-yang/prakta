@@ -149,7 +149,7 @@ export function OpenedViewer({ outputId, version, notes, marking, onSpot }: View
   if (opened.isError) {
     return (
       <div className="pb">
-        <p className="none">没能打开{opened.error instanceof ApiError ? `：${reasonOf(opened.error, "插件出错了")}` : ""}。可以下载下来看。</p>
+        <p className="none">无法打开{opened.error instanceof ApiError ? `：${reasonOf(opened.error, "插件错误")}` : ""}，请下载后查看</p>
       </div>
     );
   }
@@ -194,9 +194,9 @@ function Unread({ retry }: { retry: () => void }) {
   return (
     <div className="pb">
       <p className="none">
-        没取到内容。
+        加载失败
         <button type="button" className="tx" onClick={retry}>
-          再试一次
+          重试
         </button>
       </p>
     </div>

@@ -41,9 +41,9 @@ test("the default model and the ones that stand first in every list", async () =
       return HttpResponse.json(r.world.change<ModelsConfig>("/api/models", { default_model: "m-7" }));
     }),
   );
-  await choose(page().findByRole("button", { name: "模型 m-0，思考强度中" }), "m-7");
+  await choose(page().findByRole("button", { name: "模型 m-0，推理强度中" }), "m-7");
   await waitFor(() => expect(body).toEqual({ model: "m-7" }));
-  expect(await page().findByRole("button", { name: "模型 m-7，思考强度中" })).toBeInTheDocument();
+  expect(await page().findByRole("button", { name: "模型 m-7，推理强度中" })).toBeInTheDocument();
   // Only so many are listed; the others are found by typing.
   expect(page().queryByText("m-29")).not.toBeInTheDocument();
 });
@@ -61,15 +61,15 @@ test("theme and movement follow what is picked", async () => {
 
 test("quiet hours are a switch and two times", async () => {
   const r = await open("#/set/note");
-  retype(await page().findByLabelText("到几点"), "09:00");
+  retype(await page().findByLabelText("结束时间"), "09:00");
   await waitFor(() => expect(r.world.writes).toEqual([{ method: "PUT", path: "/api/settings/general", body: { quiet_hours: { to: "09:00" } } }]));
-  await click(page().getByRole("switch", { name: "夜里不打扰" }));
+  await click(page().getByRole("switch", { name: "夜间免打扰" }));
   await waitFor(() => expect(r.world.writes.at(-1)!.body).toEqual({ quiet_hours: { on: false } }));
 });
 
 test("a machine is joined with one command that names an address it can reach", async () => {
   const r = await open("#/set/machine");
-  await click(page().findByRole("button", { name: "接入一台机器" }));
+  await click(page().findByRole("button", { name: "添加机器" }));
   r.server.use(http.post("*/api/machines", () => HttpResponse.json({ ...r.world.get<{ items: object[] }>("/api/machines").items[0], id: "m-new", join_token: "pjoin_1" }, { status: 201 })));
   const address = page().getByRole("textbox");
   retype(address, "http://localhost:7820");

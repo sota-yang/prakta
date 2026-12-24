@@ -56,7 +56,7 @@ function Spot({
   ) : null;
   const name = cx("spot", picked?.has(where) && "sel");
   return onSpot ? (
-    <button type="button" className={name} style={place} aria-label={`给${where}写意见`} onClick={(e) => onSpot(where, e.currentTarget)}>
+    <button type="button" className={name} style={place} aria-label={`在${where}添加批注`} onClick={(e) => onSpot(where, e.currentTarget)}>
       {inside}
     </button>
   ) : (

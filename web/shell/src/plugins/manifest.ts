@@ -44,28 +44,28 @@ const wrongIn = (part: Part, keys: readonly string[], fits: (v: unknown) => bool
 
 function problemOfItem(list: (typeof LISTS)[number], item: unknown): string {
   const key = list === "settings" || list === "secrets" ? "key" : "name";
-  if (!isPart(item) || !isText(item[key]) || !isText(item.title)) return `${list} 里每一条都要有 ${key} 和 title`;
+  if (!isPart(item) || !isText(item[key]) || !isText(item.title)) return `${list} 的每一项都需要 ${key} 和 title`;
   const id = item[key];
-  if (item.description !== undefined && !isText(item.description)) return `${id} 的 description 要是一句话`;
-  if (list === "settings" && !FIELD_TYPES.includes(String(item.type))) return `${id} 的 type 不认识`;
-  if ((item.type === "choice" || item.options !== undefined) && !areOptions(item.options)) return `${id} 的 options 每一项都要有 value 和 label`;
+  if (item.description !== undefined && !isText(item.description)) return `${id} 的 description 应为文本`;
+  if (list === "settings" && !FIELD_TYPES.includes(String(item.type))) return `${id} 的 type 无效`;
+  if ((item.type === "choice" || item.options !== undefined) && !areOptions(item.options)) return `${id} 的 options 每一项都需要 value 和 label`;
   if (item.by !== undefined && !(areTexts(item.by) && item.by.length && item.by.every((b) => b === "owner" || b === "bot"))) {
-    return `${id} 的 by 写成 ["owner"]、["bot"] 或两个都写`;
+    return `${id} 的 by 应为 ["owner"]、["bot"] 或两者`;
   }
   if (item.places !== undefined && !(areTexts(item.places) && item.places.every((p) => p in PLACES))) {
-    return `${id} 的 places 要写成一个列表，里面可以有 home、page、side`;
+    return `${id} 的 places 应为列表，可选 home、page、side`;
   }
   return "";
 }
 
 function problemOf(manifest: Part): string {
-  if (!isText(manifest.name) || !/^[a-z0-9][a-z0-9_-]*$/.test(manifest.name)) return "name 要用小写英文、数字、- 和 _";
+  if (!isText(manifest.name) || !/^[a-z0-9][a-z0-9_-]*$/.test(manifest.name)) return "name 只能包含小写字母、数字、- 和 _";
   const words = wrongIn(manifest, ["title", "description", "icon"], isText);
-  if (words) return `${words} 要写成一句话，用引号`;
+  if (words) return `${words} 应为文本`;
   const lines = wrongIn(manifest, ["examples", "abilities", "limits"], areTexts);
-  if (lines) return `${lines} 要写成一个列表，里面都是句子`;
+  if (lines) return `${lines} 应为文本列表`;
   const list = wrongIn(manifest, LISTS, Array.isArray);
-  if (list) return `${list} 要写成一个列表`;
+  if (list) return `${list} 应为列表`;
   for (const name of LISTS) {
     for (const item of (manifest[name] as unknown[] | undefined) ?? []) {
       const problem = problemOfItem(name, item);
@@ -74,13 +74,13 @@ function problemOf(manifest: Part): string {
   }
   const { brings } = manifest;
   if (brings === undefined) return "";
-  if (!isPart(brings)) return "brings 要是一对大括号";
+  if (!isPart(brings)) return "brings 应为对象";
   const brought = wrongIn(brings, BROUGHT, Array.isArray);
-  if (brought) return `brings 里的 ${brought} 要写成一个列表`;
-  if (brings.skills !== undefined && !areTexts(brings.skills)) return "brings 里的 skills 要是一个个名字";
+  if (brought) return `brings 的 ${brought} 应为列表`;
+  if (brings.skills !== undefined && !areTexts(brings.skills)) return "brings 的 skills 应为名称列表";
   const openers = (brings.openers as unknown[] | undefined) ?? [];
   if (!openers.every((o) => isPart(o) && isText(o.name) && isText(o.title) && areTexts(o.extensions))) {
-    return "openers 里每一条都要有 name、title 和 extensions";
+    return "openers 的每一项都需要 name、title 和 extensions";
   }
   return "";
 }
@@ -91,9 +91,9 @@ export function readManifest(text: string): { manifest: Manifest } | { problem: 
   try {
     raw = JSON.parse(text);
   } catch {
-    return { problem: "格式不对，检查逗号、引号和括号" };
+    return { problem: "格式错误，请检查逗号、引号和括号" };
   }
-  if (!isPart(raw)) return { problem: "最外面要是一对大括号" };
+  if (!isPart(raw)) return { problem: "最外层应为对象" };
   const problem = problemOf(raw);
   return problem ? { problem } : { manifest: raw as unknown as Manifest };
 }

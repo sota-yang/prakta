@@ -18,10 +18,10 @@ import { useNoteBox } from "./useNoteBox";
 import { ImageViewer, OpenedViewer, PageViewer, TextViewer } from "./viewers";
 
 const HINTS: Partial<Record<OutputDetail["kind"], string>> = {
-  text: "选中一段字，就能写意见",
-  page: "打开批注，再点页面上的任意一块",
-  image: "打开批注，再点图上的任意位置",
-  file: "打开批注，再点这一页上的任意一块",
+  text: "选中文字添加批注",
+  page: "开启批注后点击页面元素",
+  image: "开启批注后点击图片",
+  file: "开启批注后点击页面元素",
 };
 
 interface OutputPaneProps {
@@ -47,8 +47,8 @@ export function OutputPane({ outputId, back, full, onFull, onEdit }: OutputPaneP
   if (!output) {
     return (
       <>
-        <PaneHead title={isError ? "找不到了" : ""} back={back} />
-        <div className="pb">{isError ? <p className="none">它可能已经被删掉了</p> : <span className="spin" />}</div>
+        <PaneHead title={isError ? "无法打开" : ""} back={back} />
+        <div className="pb">{isError ? <p className="none">产物不存在</p> : <span className="spin" />}</div>
       </>
     );
   }
@@ -104,7 +104,7 @@ export function OutputPane({ outputId, back, full, onFull, onEdit }: OutputPaneP
           }
           onGone={back}
         />
-        <IconButton icon="full" label={full ? "缩回右边" : "放大"} on={full} onClick={() => onFull(!full)} />
+        <IconButton icon="full" label={full ? "还原" : "全屏"} on={full} onClick={() => onFull(!full)} />
       </PaneHead>
       {old ? <OldVersion output={output} version={version} onLatest={() => setPicked(null)} /> : null}
       {body}
@@ -112,7 +112,7 @@ export function OutputPane({ outputId, back, full, onFull, onEdit }: OutputPaneP
         <NotesBar
           output={output}
           notes={notes}
-          hint={`${changed ? `第 ${output.version} 版，改过的地方标了绿色。` : ""}${HINTS[as] ?? ""}`}
+          hint={`${changed ? `版本 ${output.version}，修改处以绿色标出。` : ""}${HINTS[as] ?? ""}`}
           marking={points ? marking : undefined}
           onMarking={setMarking}
         />
@@ -142,40 +142,40 @@ function OutputTools({
   const download = `/api/outputs/${encodeURIComponent(output.id)}/download?version=${shown.version}`;
   const renameIt = async () => {
     await shell.ask({
-      title: "改名",
-      fields: [{ key: "title", title: "名字", type: "string", required: true }],
+      title: "重命名",
+      fields: [{ key: "title", title: "名称", type: "string", required: true }],
       values: { title: output.title },
       submit: ({ title }) => rename({ id: output.id, title: String(title).trim() }),
     });
   };
   const erase = async () => {
-    const sure = await shell.ask({ title: `删掉「${output.title}」？`, note: "每一版都会删掉，找不回来。", confirm: "删掉", danger: true });
+    const sure = await shell.ask({ title: `删除「${output.title}」？`, note: "所有版本将一并删除，无法恢复。", confirm: "删除", danger: true });
     if (!sure) return;
     try {
       await remove({ id: output.id });
       onGone?.();
     } catch (error) {
-      shell.failed(error, "没能删掉，请重试");
+      shell.failed(error, "删除失败，请重试");
     }
   };
   return (
     <>
       {output.versions.length > 1 ? (
         <Pick
-          label="看哪一版"
+          label="版本"
           onOpen={(at) =>
             shell.menu(
               at,
               [...output.versions].reverse().map((v) => ({
-                label: `第 ${v.version} 版${v.version === output.version ? "，最新" : ""}`,
-                detail: `${v.from_version ? `退回第 ${v.from_version} 版，` : v.made_by.kind === "owner" ? "你改的，" : ""}${shortWhen(v.created_at)}`,
+                label: `版本 ${v.version}${v.version === output.version ? "，最新" : ""}`,
+                detail: `${v.from_version ? `恢复自版本 ${v.from_version}，` : v.made_by.kind === "owner" ? "手动编辑，" : ""}${shortWhen(v.created_at)}`,
                 on: v.version === shown.version,
                 run: () => onPick(v.version),
               })),
             )
           }
         >
-          第 {shown.version} 版
+          版本 {shown.version}
         </Pick>
       ) : null}
       <IconButton
@@ -184,11 +184,11 @@ function OutputTools({
         aria-haspopup="menu"
         onClick={(e) =>
           shell.menu(e.currentTarget, [
-            onEdit && { label: "直接改字", icon: <Icon name="edit" />, run: onEdit },
+            onEdit && { label: "编辑", icon: <Icon name="edit" />, run: onEdit },
             { label: "下载", icon: <Icon name="download" />, run: () => window.location.assign(download) },
-            { label: "改名", icon: <Icon name="doc" />, run: () => void renameIt() },
+            { label: "重命名", icon: <Icon name="doc" />, run: () => void renameIt() },
             "-",
-            { label: "删掉", icon: <Icon name="close" />, bad: true, run: () => void erase() },
+            { label: "删除", icon: <Icon name="close" />, bad: true, run: () => void erase() },
           ])
         }
       />
@@ -203,19 +203,19 @@ function OldVersion({ output, version, onLatest }: { output: OutputDetail; versi
     try {
       const now = await save.mutateAsync({ id: output.id, restore: version.version });
       onLatest();
-      shell.toast(`退回第 ${version.version} 版的内容，存成了第 ${now.version} 版`);
+      shell.toast(`已恢复版本 ${version.version}，保存为版本 ${now.version}`);
     } catch (error) {
-      shell.failed(error, "没能退回，请重试");
+      shell.failed(error, "恢复失败，请重试");
     }
   };
   return (
     <div className="wtop">
-      <span className="x">你在看第 {version.version} 版</span>
+      <span className="x">版本 {version.version}</span>
       <Button busy={save.isPending} onClick={() => void restore()}>
-        退回这一版
+        恢复此版本
       </Button>
       <Button kind="quiet" onClick={onLatest}>
-        看最新的
+        查看最新版本
       </Button>
     </div>
   );
@@ -254,9 +254,9 @@ function NotesBar({
       });
       notes.clear();
       onMarking(false);
-      shell.toast("发给它了，改好会有新的一版");
+      shell.toast("批注已提交");
     } catch (error) {
-      shell.failed(error, "没发出去，请重试");
+      shell.failed(error, "提交失败，请重试");
     }
   };
   return (
@@ -269,7 +269,7 @@ function NotesBar({
                 <small className="el">{n.place}</small>
                 <span>{n.text}</span>
               </span>
-              <IconButton small icon="close" label="删掉这条意见" onClick={() => notes.remove(i)} />
+              <IconButton small icon="close" label="删除批注" onClick={() => notes.remove(i)} />
             </li>
           ))}
         </ol>
@@ -277,7 +277,7 @@ function NotesBar({
       <div className="acts">
         {count ? (
           <Button kind="pri" busy={send.isPending} onClick={() => void go()}>
-            让它改这 {count} 处
+            提交 {count} 条批注
           </Button>
         ) : null}
         {mark ?? (count ? null : <Icon name="edit" />)}
@@ -303,15 +303,15 @@ function TextEditor({ output, version, onDone }: { output: OutputDetail; version
       await write(version.version).catch(async (error: unknown) => {
         if (!(error instanceof ApiError) || error.status !== 409) throw error;
         const over = await shell.ask({
-          title: "它刚刚有了新的一版",
-          note: `你改的是第 ${version.version} 版。存你的，会成为最新的一版；那一版也留着，随时能退回去。`,
-          confirm: "存我的",
+          title: "已有更新的版本",
+          note: `当前编辑基于版本 ${version.version}。保存后成为最新版本，其他版本保留。`,
+          confirm: "保存",
         });
         if (over) await write(latest.current);
         return over;
       }).then((saved) => saved && onDone());
     } catch (error) {
-      shell.failed(error, "没存上，请重试");
+      shell.failed(error, "保存失败，请重试");
     }
   };
   if (text === undefined) return <div className="pb">{<span className="spin" />}</div>;
@@ -323,10 +323,10 @@ function TextEditor({ output, version, onDone }: { output: OutputDetail; version
       <div className="nbar">
         <div className="acts">
           <Button kind="pri" busy={save.isPending} onClick={() => void keep()}>
-            存成新的一版
+            保存为新版本
           </Button>
           <Button kind="quiet" onClick={onDone}>
-            不改了
+            取消
           </Button>
         </div>
       </div>
@@ -354,11 +354,11 @@ function NoViewer({ output }: { output: OutputDetail }) {
       {opener ? (
         <div className="hintbox">
           <PluginMark icon={opener.icon} id={opener.id} size="l" />
-          <span className="x">装上「{opener.name}」就能在这里打开，也能写意见</span>
-          <Button onClick={() => go(path("plugins", opener.id))}>去看看</Button>
+          <span className="x">安装「{opener.name}」后可在此打开并批注</span>
+          <Button onClick={() => go(path("plugins", opener.id))}>查看</Button>
         </div>
       ) : (
-        <p className="hint">这种文件还没有插件能打开。要改哪里，在中间跟 Bot 说。</p>
+        <p className="hint">暂无可打开此类文件的插件</p>
       )}
     </div>
   );

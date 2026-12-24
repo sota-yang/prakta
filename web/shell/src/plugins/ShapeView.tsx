@@ -34,7 +34,7 @@ interface ShapeViewProps {
 
 export function ShapeView(props: ShapeViewProps) {
   return (
-    <ErrorBoundary of={props.shape} instead={<p className="none pad">它给的内容显示不了</p>}>
+    <ErrorBoundary of={props.shape} instead={<p className="none pad">内容无法显示</p>}>
       <Drawn {...props} />
     </ErrorBoundary>
   );
@@ -47,7 +47,7 @@ function Drawn({ shape, sessionId, onOpenRow, openRow, lead }: ShapeViewProps) {
       return (
         <>
           <div className="vlist">
-            {shape.rows.length ? null : <p className="none pad">没有内容</p>}
+            {shape.rows.length ? null : <p className="none pad">暂无内容</p>}
             {shape.rows.map((r, i) => (
               <RowView
                 key={i}
@@ -272,7 +272,7 @@ function AgendaView({ agenda }: { agenda: ShapeAgenda }) {
   };
   return (
     <div className="vagenda">
-      {agenda.items.length ? null : <p className="none">没有安排</p>}
+      {agenda.items.length ? null : <p className="none">暂无日程</p>}
       {agenda.items.map((item, i) => {
         const start = new Date(item.start);
         const end = item.end ? new Date(item.end) : null;
@@ -336,7 +336,7 @@ function FormView({ form, sessionId }: { form: ShapeForm; sessionId?: string }) 
     return (
       <p className="work vtext">
         <Icon name="tick" />
-        {action.title}：好了
+        {action.title}：已完成
       </p>
     );
   }

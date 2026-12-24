@@ -23,7 +23,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const projects = useProjects().data?.items;
   const project = projects?.find((p) => p.id === projectId);
   if (!project) {
-    return <Page>{projects ? <p className="none pad">没有这个项目，可能已经移除了</p> : null}</Page>;
+    return <Page>{projects ? <p className="none pad">项目不存在</p> : null}</Page>;
   }
   return <Project project={project} />;
 }
@@ -42,10 +42,10 @@ function Project({ project }: { project: Project }) {
   return (
     <Page pane={paneOf(project, side, route.params)}>
       <div className="page">
-        <Hero title={project.id} about={[project.path, project.machine_name ? `在${project.machine_name}上` : ""].filter(Boolean).join("，")}>
+        <Hero title={project.id} about={[project.path, project.machine_name ? project.machine_name : ""].filter(Boolean).join("，")}>
           <IconButton icon="more" label={`「${project.id}」的更多操作`} aria-haspopup="menu" onClick={(e) => menu(project, e.currentTarget)} />
         </Hero>
-        <NewTaskBox draft={`r:${project.id}`} label={`要在 ${project.id} 里做什么`} projectId={project.id} />
+        <NewTaskBox draft={`r:${project.id}`} label={`描述要在 ${project.id} 中完成的任务`} projectId={project.id} />
         {list.length ? (
           <Section title="任务">
             <Card>
@@ -63,9 +63,9 @@ function Project({ project }: { project: Project }) {
         <NotesBox projectId={project.id} />
         <Section title="更多">
           <Card>
-            <Row title="分支" about="还没合并的改动">
+            <Row title="分支">
               <Button kind="quiet" onClick={() => open("branches")}>
-                {project.branch_count ? `看 ${project.branch_count} 个` : "看看"}
+                {project.branch_count ? `查看（${project.branch_count}）` : "查看"}
               </Button>
             </Row>
             <Row title="文件">
@@ -109,15 +109,15 @@ function NotesBox({ projectId }: { projectId: string }) {
   const notes = useProjectNotes(projectId).data;
   const save = useSaveProjectNotes(projectId).mutateAsync;
   return (
-    <Section title="给 Bot 看的说明" about="这个项目里的每个任务都会带上">
+    <Section title="项目指令">
       {notes === undefined ? null : (
         <SavedTextArea
-          label="给 Bot 看的说明"
+          label="项目指令"
           value={notes}
           rows={3}
-          placeholder="比如：改完要跑测试，提交说明用英文"
+          placeholder="例如：修改后运行测试，提交说明使用英文"
           className="soul"
-          onSave={(text) => saving(save(text), "存好了")}
+          onSave={(text) => saving(save(text), "已保存")}
         />
       )}
     </Section>

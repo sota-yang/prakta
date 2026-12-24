@@ -33,7 +33,7 @@ export function WorkFold({ entries, sessionId, live, span }: Work) {
     <div className="fold">
       <button type="button" className={cx("work", live && "live")} aria-expanded={open} onClick={() => setOpen(!open)}>
         {live ? <span className="spin" /> : <Icon name="tick" />}
-        <span className={cx("el", live && "shim")}>{live ? nowOf(entries) || "在想" : summary || "想了想"}</span>
+        <span className={cx("el", live && "shim")}>{live ? nowOf(entries) || "思考中" : summary || "已思考"}</span>
         {span && !live ? <span className="mut">{span}</span> : null}
         <Icon name="chev" />
       </button>
@@ -95,7 +95,7 @@ function Step({ step }: { step: Told }) {
       {step.calls.length ? (
         <button type="button" className="mut" aria-expanded={open} onClick={() => setOpen(!open)}>
           {line}
-          {failed ? "，有一步没成功" : ""}
+          {failed ? "，部分步骤失败" : ""}
           <Icon name="chev" />
         </button>
       ) : null}
@@ -109,7 +109,7 @@ function Thought({ text }: { text: string }) {
   return (
     <>
       <button type="button" className="mut" aria-expanded={open} onClick={() => setOpen(!open)}>
-        在想什么
+        思考过程
         <Icon name="chev" />
       </button>
       {open ? <p className="thought">{text}</p> : null}

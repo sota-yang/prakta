@@ -31,7 +31,7 @@ export function ConnectionNotice() {
   }, [status]);
   if (status === "closed" || (status === "connecting" && slow)) {
     return (
-      <div id="offline" role="status" title="页面上的内容可能不是最新的">
+      <div id="offline" role="status" title="页面内容可能不是最新">
         <span className="dot err" />
         {status === "closed" ? "连接已断开，正在重连…" : "正在连接服务器…"}
       </div>
@@ -41,9 +41,9 @@ export function ConnectionNotice() {
   return (
     <div id="offline" role="status">
       <span className="dot err" />
-      有内容没取到
+      部分内容加载失败
       <button type="button" className="tx" onClick={() => void qc.refetchQueries({ predicate: unread })}>
-        再试一次
+        重试
       </button>
     </div>
   );

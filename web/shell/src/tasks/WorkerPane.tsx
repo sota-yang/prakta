@@ -8,7 +8,7 @@ import { Button } from "../ui/controls";
 import { ActorMark } from "../ui/marks";
 import { WorkerMark, workerStep } from "./TaskMark";
 
-const STEP_TEXT = { waiting: "等你定", running: "正在做", done: "做完了", failed: "没做成", idle: "停下了" } as const;
+const STEP_TEXT = { waiting: "待确认", running: "运行中", done: "已完成", failed: "失败", idle: "已停止" } as const;
 
 /** A Worker's own conversation: watched, corrected and stopped beside the task. */
 export function WorkerPane({ sessionId, open, back }: { sessionId: string; open: OpenBeside; back: () => void }) {
@@ -18,8 +18,8 @@ export function WorkerPane({ sessionId, open, back }: { sessionId: string; open:
   if (!session) {
     return (
       <>
-        <PaneHead title={isError ? "找不到了" : ""} back={back} />
-        <div className="pb">{isError ? <p className="none">这段对话已经不在了</p> : <span className="spin" />}</div>
+        <PaneHead title={isError ? "无法打开" : ""} back={back} />
+        <div className="pb">{isError ? <p className="none">对话不存在</p> : <span className="spin" />}</div>
       </>
     );
   }
@@ -30,12 +30,12 @@ export function WorkerPane({ sessionId, open, back }: { sessionId: string; open:
       <PaneHead title={session.title} back={back}>
         {page?.url && page.status === "running" ? (
           <a className="btn sm quiet" href={page.url} target="_blank" rel="noreferrer" title={page.url}>
-            看它跑起来的页面
+            预览页面
           </a>
         ) : null}
         {session.status === "running" ? (
           <Button kind="quiet" onClick={() => void stop(session)}>
-            停下
+            停止
           </Button>
         ) : null}
       </PaneHead>
@@ -51,9 +51,9 @@ export function WorkerPane({ sessionId, open, back }: { sessionId: string; open:
         sessionId={sessionId}
         open={open}
         beside
-        label="直接跟这个 Worker 说"
+        label="给 Worker 发消息"
         model={<SessionModel session={session} />}
-        empty={<p className="none">还没开始</p>}
+        empty={<p className="none">暂无消息</p>}
       />
     </>
   );

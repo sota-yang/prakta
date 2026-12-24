@@ -15,6 +15,6 @@ test("a time is as short as it stays clear", () => {
 
 test("days fall under ever wider headings", () => {
   const days = [23, 22, 18, 1].map((d) => dayName(at(2026, 11, d, 12), now));
-  expect([...days, dayName(at(2026, 9, 1, 12), now)]).toEqual(["今天", "昨天", "这一周", "这个月", "更早"]);
+  expect([...days, dayName(at(2026, 9, 1, 12), now)]).toEqual(["今天", "昨天", "最近 7 天", "最近 30 天", "更早"]);
   expect(longDay(now)).toBe("12 月 23 日，星期三");
 });
