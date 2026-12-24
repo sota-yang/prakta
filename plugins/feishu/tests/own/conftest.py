@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 
 import prakta_sdk
-from prakta_plugin_feishu_own import FeishuOwnChannel
-from prakta_plugin_feishu_own.lark_cli import FeishuError
+from prakta_plugin_feishu import FeishuOwnChannel
+from prakta_plugin_feishu.api import FeishuError
 
 #: The fake clock's start, in seconds; messages are placed around it.
 T0 = 1797472800
@@ -90,8 +90,9 @@ class FakeHost:
         self.callbacks: list[prakta_sdk.CallbackEvent] = []
         self.stored_settings: dict[str, Any] = {"poll_seconds": 0.001}
 
-    async def inbound(self, msg: prakta_sdk.InboundMessage) -> None:
+    async def inbound(self, msg: prakta_sdk.InboundMessage) -> bool:
         self.received.append(msg)
+        return True
 
     async def callback(self, event: prakta_sdk.CallbackEvent) -> prakta_sdk.CallbackResult:
         self.callbacks.append(event)

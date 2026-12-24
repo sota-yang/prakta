@@ -37,6 +37,10 @@ class FeishuApi(Protocol):
         raise :class:`FeishuError` when its ``code`` is not 0."""
         ...
 
+    async def download(self, path: str, *, query: dict[str, str]) -> bytes:
+        """The file ``path`` answers with."""
+        ...
+
 
 class LarkApi:
     def __init__(self, app_id: str, app_secret: str, *, domain: str = "feishu") -> None:
@@ -55,9 +59,30 @@ class LarkApi:
     ) -> dict[str, Any]:
         return await asyncio.to_thread(self._request, method, path, query, body)
 
+    async def download(self, path: str, *, query: dict[str, str]) -> bytes:
+        response = await asyncio.to_thread(self._send, "GET", path, query, None)
+        # By the status: a file may be JSON itself.
+        if response.raw is None or not 200 <= response.raw.status_code < 300:
+            raise FeishuError(int(response.code or -1), str(response.msg or ""))
+        return bytes(response.raw.content or b"")
+
     def _request(
         self, method: str, path: str, query: dict[str, str] | None, body: dict[str, Any] | None
     ) -> dict[str, Any]:
+        response = self._send(method, path, query, body)
+        raw = getattr(response, "raw", None)
+        try:
+            data = json.loads(raw.content) if raw is not None and raw.content else {}
+        except ValueError:
+            data = {}
+        code = int(data.get("code", response.code or 0) or 0)
+        if code != 0:
+            raise FeishuError(code, str(data.get("msg") or response.msg or ""))
+        return data
+
+    def _send(
+        self, method: str, path: str, query: dict[str, str] | None, body: dict[str, Any] | None
+    ) -> Any:
         import lark_oapi as lark
 
         if self._client is None:
@@ -78,13 +103,4 @@ class LarkApi:
         )
         if body is not None:
             builder = builder.body(body)
-        response = self._client.request(builder.build())
-        raw = getattr(response, "raw", None)
-        try:
-            data = json.loads(raw.content) if raw is not None and raw.content else {}
-        except ValueError:
-            data = {}
-        code = int(data.get("code", response.code or 0) or 0)
-        if code != 0:
-            raise FeishuError(code, str(data.get("msg") or response.msg or ""))
-        return data
+        return self._client.request(builder.build())

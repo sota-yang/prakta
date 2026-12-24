@@ -942,17 +942,17 @@
   {
    "id": "fs",
    "label": "飞书",
-   "name": "飞书机器人",
+   "name": "飞书",
    "account": "Prakta",
    "plugin_id": "fs",
    "fallback_agent_applies": true
   },
   {
    "id": "fs-own",
-   "label": "飞书本人号",
-   "name": "飞书本人号",
+   "label": "飞书（本人账号）",
+   "name": "飞书（本人账号）",
    "account": "跑在你的 Mac 上",
-   "plugin_id": "fs-own",
+   "plugin_id": "fs",
    "fallback_agent_applies": false
   },
   {
@@ -3893,9 +3893,9 @@
    "id": "fs",
    "kind": "渠道",
    "icon": "fs",
-   "name": "飞书机器人",
+   "name": "飞书",
    "sub": "Prakta",
-   "desc": "飞书的群和私聊接给 Agent",
+   "desc": "在飞书里和 Bot 对话，也让 Bot 查找和处理你的飞书内容",
    "enabled": true,
    "bundled": true,
    "source": "Prakta 自带",
@@ -3911,42 +3911,6 @@
         "ok": true,
         "text": "连着"
        }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "fs-own",
-   "kind": "渠道",
-   "icon": "fs",
-   "name": "飞书本人号",
-   "sub": "跑在 Mac 上",
-   "desc": "用你自己的飞书号，你在消息里写 /ai 叫它",
-   "enabled": true,
-   "bundled": true,
-   "source": "Prakta 自带",
-   "channel": "fs-own",
-   "sections": [
-    {
-     "title": "账号",
-     "rows": [
-      {
-       "label": "登录",
-       "value": "你的飞书号",
-       "status": {
-        "ok": true,
-        "text": "连着"
-       }
-      },
-      {
-       "label": "跑在",
-       "value": "Mac"
-      },
-      {
-       "label": "发出去之前给你看",
-       "value": "",
-       "toggle": true
       }
      ]
     }

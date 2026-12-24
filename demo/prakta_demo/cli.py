@@ -61,7 +61,6 @@ _ID_PLUGINS = {
     "tg": "telegram",
     "tg-own": "telegram_own",
     "fs": "feishu",
-    "fs-own": "feishu_own",
     "noeta": "noeta_worker",
     "cc": "claude_code",
     "codex": "codex",

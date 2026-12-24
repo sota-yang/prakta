@@ -36,6 +36,7 @@ from prakta_sdk import CallbackResult, InboundMessage, OutboundMessage
 from . import framing, store
 from .extension import CONVERSATION_KEY, PLACE_KEY, RoutingExtension
 from .framing import ChatLine
+from .received import with_files, without_places
 from .values import (
     BACKGROUND_CAP,
     FALLBACK_AGENT,
@@ -65,6 +66,7 @@ SendFn = Callable[[OutboundMessage], Awaitable[str]]
 @dataclass(frozen=True, slots=True)
 class _Channel:
     name: str
+    sender: Any
     send: SendFn
     owner_account: bool
     reply_to: bool
@@ -502,8 +504,8 @@ class Routing(Facade):
 
     # -- ChannelHost surface (prakta_sdk.channels.ChannelHost) ----------
 
-    async def inbound(self, msg: InboundMessage) -> None:
-        """Route one normalized platform message.
+    async def inbound(self, msg: InboundMessage) -> bool:
+        """Route one normalized platform message; True when it calls a Bot.
 
         Ignored when unbound (Decision 14), a repeat, or an echo of our own
         send. A waking message is delivered with the group background since
@@ -513,10 +515,10 @@ class Routing(Facade):
         msg = msg if msg.message_id else replace(msg, message_id=f"local-{uuid.uuid4().hex}")
         async with self.db.transaction() as conn:
             if await self._echo(conn, msg):
-                return
+                return False
         for handler in list(self._inbound_handlers):
             if await handler(msg):
-                return
+                return False
         async with self.db.transaction() as conn:
             route = await self._route(conn, msg)
             await self._record_unbound(conn, msg, route)
@@ -527,13 +529,16 @@ class Routing(Facade):
                     msg.chat_id,
                     "owner" if msg.is_owner else "a stranger",
                 )
-                return
+                return False
             conv = await self._ensure_place(conn, route, msg)
         async with self._lock(conv["id"]):
             async with self.db.transaction() as conn:
                 conv = await store.get_conversation(conn, conv["id"]) or conv
             waking = route.place_kind == "owner_dm" or route.wakes
             mid_turn = not waking and await self._mid_turn(conv)
+            channel = self._channels.get(msg.channel)
+            text = await with_files(conv["id"], msg, channel and channel.sender, route.text)
+            route = replace(route, text=text)
             # A row that will be delivered commits as ``delivering`` in its first
             # write: if the process dies right after intake, startup recovery or
             # the provider's redelivery must still find it, not a buffered repeat.
@@ -563,7 +568,7 @@ class Routing(Facade):
                 if first is not None and first["status"] == "delivering":
                     await self._recover_stored_locked(first)
                 log.info("routing: repeated %s message %s dropped", msg.channel, msg.message_id)
-                return
+                return False
             if route.place_kind == "owner_dm":
                 await self._deliver_owner_dm(conv, msg, route, stored)
             elif route.wakes:
@@ -573,6 +578,7 @@ class Routing(Facade):
         if route.place_kind == "chat" and not msg.is_owner:
             for listener in self._chat_listeners:
                 listener(conv["id"], msg.sender_id)
+        return waking
 
     async def send(self, msg: OutboundMessage) -> str:
         """Send through the channel registered as ``msg.channel``; returns
@@ -989,7 +995,8 @@ class Routing(Facade):
         ``sender_id``, ``text``, ``asked`` (it called the Bot), ``bot``."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
-            return await store.chat_log(conn, conv["id"], limit)
+            log = await store.chat_log(conn, conv["id"], limit)
+        return [{**line, "text": without_places(line["text"])} for line in log]
 
     async def askers(
         self,
@@ -1002,9 +1009,10 @@ class Routing(Facade):
     ) -> list[dict[str, Any]]:
         """Who asked a Bot something in its chats, the latest first."""
         async with self.db.transaction() as conn:
-            return await store.askers(
+            found = await store.askers(
                 conn, agent_id, since=since, query=query.strip(), before=before, limit=limit
             )
+        return [{**one, "question": without_places(one["question"])} for one in found]
 
     async def answering(self, conversation_ids: Iterable[str]) -> set[str]:
         """The conversations whose Bot is in the middle of a turn."""
@@ -1116,6 +1124,7 @@ class Routing(Facade):
             raise TypeError(f"channel {channel!r}: sender has no send")
         self._channels[channel] = _Channel(
             name=channel,
+            sender=sender,
             send=cast(SendFn, send),
             owner_account=bool(
                 getattr(sender, "owner_account", False) or channel.endswith("_own")

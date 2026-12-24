@@ -7,13 +7,15 @@ import asyncio
 import contextlib
 import pkgutil
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 from noeta.testing import reply
 
 from prakta.routing import BACKGROUND_CAP, conversation_id
-from tests.server.routing.conftest import World
+from prakta_sdk import InboundFile
+from tests.server.routing.conftest import FakeChannel, World
 
 
 async def _bind_group(world: World, **kw: object) -> dict:
@@ -401,3 +403,50 @@ async def test_a_new_segment_continues_an_ended_conversation(world: World) -> No
     last = world.model("cs").requests[-1]
     assert ">\none\n<" in "\n".join(m.text for m in last.messages)  # the history carried on
     assert await world.routing.conversation(conv["current_task_id"]) == conv
+
+
+class Pictures(FakeChannel):
+    """A chat service whose messages may carry files."""
+
+    def __init__(self) -> None:
+        super().__init__("bot")
+        self.fetched: list[str] = []
+
+    async def fetch(self, msg: Any, file: InboundFile) -> bytes:
+        self.fetched.append(file.id)
+        if file.id == "gone":
+            raise RuntimeError("withdrawn")
+        return file.id.encode()
+
+
+async def test_files_are_kept_and_named_only_where_a_bot_answers(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRAKTA_HOME", str(tmp_path))
+    channel = Pictures()
+    await world.routing.register_channel("bot", channel)
+    files = (
+        InboundFile("k1", "../../plan[1].png"),
+        InboundFile("gone", "a.pdf"),
+    )
+    stranger = world.msg("[image]", "f0", files=files)
+    assert await world.routing.inbound(stranger) is False
+    assert channel.fetched == []
+
+    await _bind_group(world)
+    assert await world.routing.inbound(world.msg("[image]", "f1", files=files)) is False
+    asked = world.msg("@bot what is this", "f2", mentions_bot=True, files=files[:1])
+    assert await world.routing.inbound(asked) is True
+    await world.settle()
+
+    [conv] = await world.routing.conversations()
+    [kept] = (tmp_path / "received" / conv["id"]).iterdir()
+    assert kept.read_bytes() == b"k1" and kept.name.endswith("-.._.._plan_1_.png")
+    # The same file twice is one.
+    assert channel.fetched == ["k1", "gone"]
+    [(_, told, *_)] = world.noeta.sends
+    assert told.count(f"[received file: {kept}]") == 2
+    assert "[a.pdf could not be fetched]" in told
+    # People see its name.
+    log = [line["text"] for line in await world.routing.chat_log(conv["id"]) if not line["bot"]]
+    assert log[-1] == f"@bot what is this\n{kept.name[9:]}"

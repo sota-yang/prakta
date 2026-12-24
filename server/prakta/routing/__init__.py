@@ -10,6 +10,7 @@ from .framing import (
     task_project,
     without_notes,
 )
+from .received import without_places
 from .store import conversation_id
 from .values import (
     BACKGROUND_CAP,
@@ -38,4 +39,5 @@ __all__ = [
     "task_done_note",
     "task_project",
     "without_notes",
+    "without_places",
 ]

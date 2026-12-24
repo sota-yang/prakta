@@ -6,34 +6,24 @@ import asyncio
 import json
 import os
 import sys
-from importlib.metadata import entry_points, version
-from pathlib import Path
 
-import jsonschema
 import pytest
 
 import prakta_sdk
-from prakta_plugin_feishu_own import FeishuOwnChannel
-from prakta_plugin_feishu_own.lark_cli import FeishuError, LarkCliApi, RateLimited
+from prakta_plugin_feishu import FeishuOwnChannel
+from prakta_plugin_feishu.api import FeishuError
+from prakta_plugin_feishu.lark_cli import LarkCliApi, RateLimited
 from prakta_sdk import OutboundMessage
 
-PLUGIN = Path(__file__).resolve().parents[1]
-REPO = PLUGIN.parents[1]
 
+async def test_it_is_only_wanted_when_switched_on() -> None:
+    def context(**settings) -> prakta_sdk.PluginContext:
+        return prakta_sdk.PluginContext(name="feishu", settings=settings)
 
-def test_entry_point_manifest_and_skill() -> None:
-    (entry,) = entry_points(group=prakta_sdk.ENTRY_CHANNELS, name="feishu_own")
-    assert entry.load() is FeishuOwnChannel
-    manifest = json.loads((PLUGIN / ".noeta-plugin" / "plugin.json").read_text())
-    jsonschema.validate(manifest, json.loads((REPO / "schemas" / "plugin.schema.json").read_text()))
-    assert manifest["version"] == version("prakta-plugin-feishu-own")
-    assert manifest["api"] == prakta_sdk.API
-    assert manifest["brings"]["channels"] == [FeishuOwnChannel.name]
-    for skill in manifest["brings"]["skills"]:
-        text = (PLUGIN / "skills" / skill / "SKILL.md").read_text()
-        assert f"name: {skill}\n" in text and "--as user" in text
-    assert FeishuOwnChannel.owner_account
-    assert FeishuOwnChannel.supports_reply_to and FeishuOwnChannel.supports_mentions
+    channel = FeishuOwnChannel()
+    assert channel.owner_account and channel.supports_reply_to and channel.supports_mentions
+    assert await channel.wanted(context(own_channel=True))
+    assert not await channel.wanted(context(own_channel=False))
 
 
 # -- polling and mapping ---------------------------------------------------------
@@ -118,7 +108,7 @@ async def test_a_chat_that_becomes_active_starts_at_the_previous_refresh(own, ma
 
 
 async def test_rate_limit_pauses_and_resumes(own, monkeypatch) -> None:
-    from prakta_plugin_feishu_own import channel as channel_module
+    from prakta_plugin_feishu import own_channel as channel_module
 
     monkeypatch.setattr(channel_module, "RATE_LIMIT_PAUSE", 0.01)
     own.api.errors["/open-apis/im/v1/messages"] = [RateLimited(99991400, "frequency limit")]
@@ -127,7 +117,7 @@ async def test_rate_limit_pauses_and_resumes(own, monkeypatch) -> None:
 
 
 async def test_waits_for_the_owner_to_log_in(own, monkeypatch) -> None:
-    from prakta_plugin_feishu_own import channel as channel_module
+    from prakta_plugin_feishu import own_channel as channel_module
 
     monkeypatch.setattr(channel_module, "LOGIN_RETRY_SECONDS", 0.01)
     own.api.logged_in = False
@@ -294,7 +284,7 @@ async def test_lark_cli_errors() -> None:
 
 
 async def test_cancelling_run_command_kills_the_child(tmp_path, monkeypatch) -> None:
-    from prakta_plugin_feishu_own.lark_cli import run_command
+    from prakta_plugin_feishu.lark_cli import run_command
 
     pid_file = tmp_path / "child.pid"
     monkeypatch.setenv("PID_FILE", str(pid_file))

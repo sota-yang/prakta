@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """The Feishu / Lark bot channel: long-connection events in, Open API sends out."""
 
 from __future__ import annotations
@@ -7,31 +8,40 @@ import json
 import logging
 import os
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import prakta_sdk
-from prakta_sdk import Channel, OutboundMessage
+from prakta_sdk import Channel, InboundFile, InboundMessage, OutboundMessage
 
 from . import lark_cli
 from .api import FeishuApi, FeishuError, LarkApi
+from .content import (
+    RICH_LIMIT,
+    card_content,
+    content_files,
+    content_text,
+    post_content,
+    text_content,
+)
 from .events import CARD_ACTION_EVENT, MESSAGE_EVENT, EventSource, LongConnection
-from .mapping import CHANNEL, content_text, reply_target, sender_ids, text_content, to_inbound
+from .mapping import CHANNEL, event_inbound, reply_target, sender_ids
 
 log = logging.getLogger("prakta_plugin_feishu")
 
 APP_ID_SECRET = "FEISHU_APP_ID"
 APP_SECRET_SECRET = "FEISHU_APP_SECRET"
-#: The lark-cli profile the history skill names.
-LARK_CLI_PROFILE = "prakta-feishu"
+#: Put on a message once a Bot is at work on it.
+TAKEN = "OnIt"
 _CACHE_CAP = 1000
 _PENDING_CAP = 20
 
 
-class _Cache(OrderedDict[str, str]):
-    def put(self, key: str, value: str) -> str:
+class _Cache[T](OrderedDict[str, T]):
+    def put(self, key: str, value: T) -> T:
         self[key] = value
         self.move_to_end(key)
         while len(self) > _CACHE_CAP:
@@ -72,8 +82,13 @@ class FeishuChannel(Channel):
         self._pending: list[dict[str, Any]] = []
         self._bot_open_id = ""
         self._owner_id = ""
-        self._users = _Cache()
-        self._chats = _Cache()
+        self._users: _Cache[str] = _Cache()
+        self._chats: _Cache[str] = _Cache()
+        #: Cards with buttons nobody pressed yet: their text and buttons.
+        self._cards: _Cache[tuple[str, dict[str, str]]] = _Cache()
+
+    async def wanted(self, ctx: prakta_sdk.PluginContext) -> bool:
+        return bool(await ctx.secret(APP_ID_SECRET) and await ctx.secret(APP_SECRET_SECRET))
 
     # -- receiving -----------------------------------------------------------
 
@@ -81,14 +96,6 @@ class FeishuChannel(Channel):
         host = prakta_sdk.get_host()
         app_id = await _secret(host, f"{self.name}:{APP_ID_SECRET}")
         app_secret = await _secret(host, f"{self.name}:{APP_SECRET_SECRET}")
-        if not (app_id and app_secret) and self._given_api is None:
-            log.warning(
-                "feishu: %s / %s are not set; the channel stays idle",
-                APP_ID_SECRET,
-                APP_SECRET_SECRET,
-            )
-            await stop.wait()
-            return
         settings = await host.settings(self.name)
         self._owner_id = str(settings.get("owner_id") or "").strip()
         domain = str(settings.get("domain") or "feishu")
@@ -96,10 +103,13 @@ class FeishuChannel(Channel):
         events = self._given_events or LongConnection(app_id, app_secret, domain=domain)
         info = await api.request("GET", "/open-apis/bot/v3/info")
         self._bot_open_id = str((info.get("bot") or {}).get("open_id") or "")
-        if app_id and app_secret:
-            await lark_cli.ensure_profile(
-                LARK_CLI_PROFILE, app_id, app_secret, brand=domain, run=self._run_command
-            )
+        await lark_cli.keep_bot_profile(
+            app_id,
+            app_secret,
+            brand=domain,
+            command=str(settings.get("lark_cli") or "lark-cli"),
+            run=self._run_command,
+        )
         self._api = api
         self._pending = self._load_pending()
         await self._retry_pending()
@@ -133,7 +143,8 @@ class FeishuChannel(Channel):
         left = []
         for item in self._pending:
             try:
-                await prakta_sdk.inbound(prakta_sdk.InboundMessage(**item))
+                files = tuple(InboundFile(**file) for file in item.get("files") or ())
+                await prakta_sdk.inbound(InboundMessage(**{**item, "files": files}))
             except Exception:
                 log.warning(
                     "feishu: message %s still waiting", item.get("message_id"), exc_info=True
@@ -155,7 +166,8 @@ class FeishuChannel(Channel):
         try:
             sender = sender_ids(event).get("open_id", "")
             reply_to, _ = reply_target(message)
-            msg = to_inbound(
+            quoted, quoted_files = await self._message(reply_to) if reply_to else ("", ())
+            msg = event_inbound(
                 event,
                 bot_open_id=self._bot_open_id,
                 owner_id=self._owner_id,
@@ -163,7 +175,8 @@ class FeishuChannel(Channel):
                 if message.get("chat_type") == "p2p"
                 else await self._chat_name(str(message.get("chat_id") or "")),
                 sender_name=await self._user_name(sender),
-                quoted_text=await self._message_text(reply_to) if reply_to else "",
+                quoted_text=quoted,
+                quoted_files=quoted_files,
             )
         except Exception:
             log.exception("feishu: skipped message %s", message.get("message_id"))
@@ -171,7 +184,7 @@ class FeishuChannel(Channel):
         if msg is None:
             return
         try:
-            await prakta_sdk.inbound(msg)
+            taken = await prakta_sdk.inbound(msg)
         except Exception:
             log.exception("feishu: the host did not take message %s", msg.message_id)
             # Persist before returning from the event handler. The WebSocket
@@ -180,6 +193,24 @@ class FeishuChannel(Channel):
             self._pending = [*self._pending, asdict(msg)][-_PENDING_CAP:]
             with contextlib.suppress(OSError):
                 self._save_pending()
+            return
+        if taken:
+            await self._react(msg.message_id)
+
+    async def _react(self, message_id: str) -> None:
+        assert self._api is not None
+        path = f"/open-apis/im/v1/messages/{quote(message_id)}/reactions"
+        try:
+            await self._api.request("POST", path, body={"reaction_type": {"emoji_type": TAKEN}})
+        except Exception as e:  # noqa: BLE001 - the answer comes all the same
+            log.debug("feishu: no reaction on %s (%s)", message_id, e)
+
+    async def fetch(self, msg: InboundMessage, file: InboundFile) -> bytes:
+        if self._api is None:
+            raise RuntimeError("feishu: the channel is not running")
+        message_id, kind, key = file.id.split("/", 2)
+        path = f"/open-apis/im/v1/messages/{quote(message_id)}/resources/{quote(key)}"
+        return await self._api.download(path, query={"type": kind})
 
     async def _on_card_action(self, payload: dict[str, Any]) -> None:
         """Route ``card.action.trigger`` using its verified operator/context.
@@ -212,6 +243,9 @@ class FeishuChannel(Channel):
         except Exception:
             log.exception("feishu: the host did not take card callback %s", data)
             return
+        if result is not None and result.clear and message_id in self._cards:
+            text, labels = self._cards.pop(message_id)
+            await self._settle_card(message_id, f"{text}\n\n**已选择：{labels.get(data, '')}**")
         # Feishu's callback response was already acknowledged by the long
         # connection. Send a visible failure through the same chat; successful
         # answers are idempotent if the stale card is clicked again.
@@ -225,6 +259,14 @@ class FeishuChannel(Channel):
                         reply_to_id=message_id or None,
                     )
                 )
+
+    async def _settle_card(self, message_id: str, text: str) -> None:
+        assert self._api is not None
+        path = f"/open-apis/im/v1/messages/{quote(message_id)}"
+        try:
+            await self._api.request("PATCH", path, body={"content": card_content(text)})
+        except Exception as e:  # noqa: BLE001 - the answer counted; the buttons stay
+            log.warning("feishu: card %s could not be updated (%s)", message_id, e)
 
     async def _lookup(self, path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
         """``data`` of a GET, or ``{}`` when the app may not read it."""
@@ -249,48 +291,66 @@ class FeishuChannel(Channel):
         data = await self._lookup(f"/open-apis/im/v1/chats/{quote(chat_id)}")
         return self._chats.put(chat_id, str(data.get("name") or ""))
 
-    async def _message_text(self, message_id: str) -> str:
+    async def _message(self, message_id: str) -> tuple[str, tuple[InboundFile, ...]]:
         data = await self._lookup(f"/open-apis/im/v1/messages/{quote(message_id)}")
         items = data.get("items") or [{}]
         item = items[0]
-        body = item.get("body") or {}
-        return content_text(
-            str(item.get("msg_type") or ""), str(body.get("content") or ""), item.get("mentions")
+        kind = str(item.get("msg_type") or "")
+        content = str((item.get("body") or {}).get("content") or "")
+        return (
+            content_text(kind, content, item.get("mentions")),
+            content_files(message_id, kind, content),
         )
 
     # -- sending -------------------------------------------------------------
 
     async def send(self, msg: OutboundMessage) -> str:
-        """Post ``msg`` as text: a reply (in its thread for a topic) when it
-        has a target, else into the chat. A refused reply (e.g. the target
-        was withdrawn) is sent once more as a plain message."""
-        api = self._api
-        if api is None:
+        """Post ``msg``, its Markdown drawn; one with buttons as a card. What
+        the platform does not take that way goes as plain text."""
+        if self._api is None:
             raise RuntimeError("feishu: the channel is not running")
         mentions = [(oid, self._users.get(oid, "")) for oid in msg.mention_ids]
-        content = text_content(msg.text, mentions)
-        target = msg.reply_to_id or msg.topic_id
-        if target:
+        kind, content = "post", post_content(msg.text, mentions)
+        if msg.buttons:
+            kind, content = "interactive", card_content(msg.text, msg.buttons)
+        plain = ("text", text_content(msg.text, mentions))
+        if len(content.encode()) > RICH_LIMIT:
+            return await self._post(msg, *plain)
+        try:
+            sent = await self._post(msg, kind, content)
+        except FeishuError as e:
+            log.warning("feishu: %s refused (%s); sending text", kind, e)
+            return await self._post(msg, *plain)
+        if msg.buttons:
+            self._cards.put(sent, (msg.text, _labels(msg.buttons)))
+        return sent
+
+    async def _post(self, msg: OutboundMessage, kind: str, content: str) -> str:
+        """A reply (in its thread for a topic) when ``msg`` has a target, else
+        into the chat. A refused reply (e.g. the target was withdrawn) is sent
+        once more as a message of its own."""
+        assert self._api is not None
+        body: dict[str, Any] = {"msg_type": kind, "content": content}
+        if target := msg.reply_to_id or msg.topic_id:
+            path = f"/open-apis/im/v1/messages/{quote(target)}/reply"
             try:
-                data = await api.request(
-                    "POST",
-                    f"/open-apis/im/v1/messages/{quote(target)}/reply",
-                    body={
-                        "msg_type": "text",
-                        "content": content,
-                        "reply_in_thread": bool(msg.topic_id),
-                    },
+                data = await self._api.request(
+                    "POST", path, body={**body, "reply_in_thread": bool(msg.topic_id)}
                 )
                 return str(data["data"]["message_id"])
             except FeishuError as e:
-                log.warning("feishu: reply refused (%s); sending plain", e)
-        data = await api.request(
+                log.warning("feishu: reply refused (%s); sending into the chat", e)
+        data = await self._api.request(
             "POST",
             "/open-apis/im/v1/messages",
             query={"receive_id_type": "chat_id"},
-            body={"receive_id": msg.chat_id, "msg_type": "text", "content": content},
+            body={**body, "receive_id": msg.chat_id},
         )
         return str(data["data"]["message_id"])
+
+
+def _labels(buttons: Sequence[Sequence[tuple[str, str]]]) -> dict[str, str]:
+    return {data: label for row in buttons for label, data in row}
 
 
 def _callback_data(value: Any) -> str:

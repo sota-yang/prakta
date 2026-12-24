@@ -74,7 +74,6 @@ PLUGIN_NAMES: dict[str, str] = {
     "tg": "telegram",
     "tg-own": "telegram_own",
     "fs": "feishu",
-    "fs-own": "feishu_own",
     "noeta": "noeta_worker",
     "cc": "claude_code",
     "codex": "codex",
@@ -82,10 +81,9 @@ PLUGIN_NAMES: dict[str, str] = {
     "news": "news",
 }
 
-# Privacy: the "own account" channels would reach the owner's real accounts
-# when the served demo runs, so they stay disabled even though the world shows
-# them connected.
-PRIVACY_DISABLED = {"telegram_own", "feishu_own"}
+# Privacy: it would reach the owner's real account when the served demo runs, so
+# it stays disabled even though the world shows it connected.
+PRIVACY_DISABLED = {"telegram_own"}
 
 
 async def seed_plugins(seed: Seed) -> None:

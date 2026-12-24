@@ -1,47 +1,108 @@
 {
   "name": "feishu",
-  "title": "飞书机器人",
+  "title": "飞书",
   "icon": "fs",
   "version": "0.0.0",
-  "description": "在飞书的群聊和私聊中使用 Bot",
-  "examples": ["总结这个群昨天的讨论", "值班群有人提问时通知我"],
-  "abilities": ["收发机器人所在群聊和私聊的消息", "读取和搜索历史消息"],
-  "limits": ["不能读取机器人未加入的群聊"],
+  "description": "在飞书里和 Bot 对话，也让 Bot 查找和处理你的飞书内容",
+  "examples": ["总结今天群里提到我的消息", "看看我明天有哪些会", "找到上周的评审文档，列出待办"],
+  "abilities": ["在飞书私聊和群聊中回答问题", "查看发给机器人的图片和文件", "查找你的消息、文档、日程和任务", "在飞书中处理待确认事项"],
+  "limits": ["机器人只能看到它所在的群"],
   "enabled_by_default": false,
   "api": 2,
-  "brings": { "channels": ["feishu"], "skills": ["feishu-history"] },
-  "setup": { "check": "prakta_plugin_feishu:check", "guide": "SETUP.md" },
+  "brings": { "channels": ["feishu", "feishu_own"], "skills": ["feishu"] },
+  "accounts": [
+    {
+      "name": "bot",
+      "title": "机器人",
+      "description": "你和同事可以私聊它，或在群里 @ 它",
+      "check": "prakta_plugin_feishu:bot_check",
+      "sign_in": "prakta_plugin_feishu:bot_sign_in"
+    },
+    {
+      "name": "me",
+      "title": "你的飞书账号",
+      "description": "Bot 以你的身份查找和处理消息、文档、日程和任务",
+      "check": "prakta_plugin_feishu:me_check",
+      "sign_in": "prakta_plugin_feishu:me_sign_in"
+    }
+  ],
+  "setup": { "guide": "SETUP.md" },
   "settings": [
+    {
+      "key": "all_messages",
+      "title": "接收群里的所有消息",
+      "description": "关闭时只接收 @ 机器人的消息。开启后需要补充权限，并由企业管理员批准。",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "own_channel",
+      "title": "在聊天中用 /ai 调用 Bot",
+      "description": "你在任意聊天中发送 /ai 和问题，Bot 用你的账号回复。飞书可能限制自动发送消息的个人账号。",
+      "type": "boolean",
+      "default": false
+    },
     {
       "key": "owner_id",
       "title": "你的 open_id",
-      "description": "你在这个应用下的 open_id（ou_…），也可以填 user_id 或 union_id。用于识别你的消息。",
+      "description": "用于识别哪些消息是你发的，登录机器人时自动填写。",
       "type": "string",
-      "required": true
+      "default": "",
+      "advanced": true
     },
     {
       "key": "domain",
       "title": "平台",
       "type": "choice",
-      "options": [
-        { "value": "feishu", "label": "飞书（open.feishu.cn）" },
-        { "value": "lark", "label": "Lark（open.larksuite.com）" }
-      ],
-      "default": "feishu"
+      "options": [{"value": "feishu", "label": "飞书"}, {"value": "lark", "label": "Lark"}],
+      "default": "feishu",
+      "advanced": true
+    },
+    {
+      "key": "poll_seconds",
+      "title": "/ai 检查间隔（秒）",
+      "description": "检查你的聊天中有没有新消息的频率。",
+      "type": "number",
+      "default": 20,
+      "advanced": true
+    },
+    {
+      "key": "max_chats",
+      "title": "/ai 检查的聊天数",
+      "description": "只检查最近活跃的聊天。",
+      "type": "number",
+      "default": 20,
+      "advanced": true
+    },
+    {
+      "key": "lark_cli",
+      "title": "lark-cli 命令",
+      "description": "飞书官方命令行工具的位置，用于访问你的飞书账号。",
+      "type": "string",
+      "default": "lark-cli",
+      "advanced": true
+    },
+    {
+      "key": "lark_cli_profile",
+      "title": "lark-cli 配置名",
+      "description": "留空时使用当前配置。",
+      "type": "string",
+      "default": "",
+      "advanced": true
     }
   ],
   "secrets": [
     {
       "key": "FEISHU_APP_ID",
       "title": "App ID",
-      "description": "开发者后台 → 应用 → 凭证与基础信息（cli_…）。",
-      "required": true
+      "description": "机器人所用应用的凭证，创建机器人时自动填写。",
+      "advanced": true
     },
     {
       "key": "FEISHU_APP_SECRET",
       "title": "App Secret",
       "description": "与 App ID 在同一页。",
-      "required": true
+      "advanced": true
     }
   ]
 }

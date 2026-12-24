@@ -91,8 +91,8 @@ def test_serve_answers_health(env: dict[str, str]) -> None:
     assert response.json() == {"ok": True}
 
 
-def enable_plugin(database_url: str, name: str) -> None:
-    """Owner-account channels ship disabled; this one must run for the test."""
+def enable_own_channel(database_url: str) -> None:
+    """The owner's own account is no channel until they say so."""
 
     async def migrate() -> None:
         db = Database(database_url)
@@ -107,7 +107,11 @@ def enable_plugin(database_url: str, name: str) -> None:
         conn.execute(
             "INSERT INTO prakta.plugin_installs (name, enabled) VALUES (%s, TRUE) "
             "ON CONFLICT (name) DO UPDATE SET enabled = TRUE",
-            (name,),
+            ("feishu",),
+        )
+        conn.execute(
+            "INSERT INTO prakta.plugin_settings (plugin_name, key, value) "
+            "VALUES ('feishu', 'own_channel', 'true')"
         )
 
 
@@ -152,7 +156,7 @@ def test_serve_shuts_down_fast_while_a_channel_batch_is_in_flight(
     port = free_port()
     url = f"http://127.0.0.1:{port}"
     with scratch_database() as database_url:
-        enable_plugin(database_url, "feishu_own")
+        enable_own_channel(database_url)
         process = subprocess.Popen(
             [prakta(), "serve", "--port", str(port)],
             env={

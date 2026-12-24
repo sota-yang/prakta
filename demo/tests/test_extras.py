@@ -37,9 +37,8 @@ async def test_enabled_plugins_match_world_except_own_accounts(seeded: Seed) -> 
         "news",
     ):
         assert name in enabled, name
-    # Privacy deviation: own-account channels stay off despite the world.
+    # Privacy deviation: the own account stays off despite the world.
     assert "telegram_own" not in enabled
-    assert "feishu_own" not in enabled
     # Workers block saw the enabled workers.
     workers = {w["name"] for w in await seeded.container.workers.list_workers()}
     assert {"claude_code", "codex", "noeta"} <= workers

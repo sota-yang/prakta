@@ -33,11 +33,12 @@ class FakeHost:
         #: inbound calls that fail before the host takes messages again.
         self.failures = 0
 
-    async def inbound(self, msg: prakta_sdk.InboundMessage) -> None:
+    async def inbound(self, msg: prakta_sdk.InboundMessage) -> bool:
         if self.failures:
             self.failures -= 1
             raise RuntimeError("host unavailable")
         self.received.append(msg)
+        return True
 
     async def callback(self, event: prakta_sdk.CallbackEvent) -> prakta_sdk.CallbackResult:
         self.callbacks.append(event)

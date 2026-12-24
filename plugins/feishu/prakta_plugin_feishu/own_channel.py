@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """The owner's own Feishu / Lark identity as a channel, by polling.
 
 Feishu pushes events only to apps (bots), never for a user identity, so the
@@ -22,10 +23,12 @@ from urllib.parse import quote
 import prakta_sdk
 from prakta_sdk import Channel, OutboundMessage
 
-from .lark_cli import FeishuError, LarkCliApi, OpenApi, RateLimited
-from .mapping import CHANNEL, item_text, reply_target, sender_id, text_content, to_inbound
+from .api import FeishuError
+from .content import text_content
+from .lark_cli import LarkCliApi, OpenApi, RateLimited
+from .mapping import OWN_CHANNEL, item_inbound, item_sender, item_text, reply_target
 
-log = logging.getLogger("prakta_plugin_feishu_own")
+log = logging.getLogger("prakta_plugin_feishu")
 
 DEFAULT_POLL_SECONDS = 20.0
 DEFAULT_MAX_CHATS = 20
@@ -52,7 +55,8 @@ class FeishuOwnChannel(Channel):
     client and ``clock`` the wall clock (tests).
     """
 
-    name = CHANNEL
+    name = OWN_CHANNEL
+    title = "飞书（本人账号）"
     supports_reply_to = True
     supports_mentions = True
     owner_account = True
@@ -74,6 +78,9 @@ class FeishuOwnChannel(Channel):
     @property
     def _state_path(self) -> Path:
         return self._data_dir / "state.json"
+
+    async def wanted(self, ctx: prakta_sdk.PluginContext) -> bool:
+        return bool(ctx.settings.get("own_channel"))
 
     # -- receiving -----------------------------------------------------------
 
@@ -117,10 +124,7 @@ class FeishuOwnChannel(Channel):
             try:
                 me = await api.request("GET", "/open-apis/authen/v1/user_info")
             except FeishuError as e:
-                log.warning(
-                    "feishu_own: lark-cli is not logged in as you (%s); run `lark-cli auth login`",
-                    e,
-                )
+                log.warning("feishu_own: the owner is not signed in (%s)", e)
                 await _sleep(LOGIN_RETRY_SECONDS, stop)
                 continue
             self._me = str(me.get("open_id") or "")
@@ -208,12 +212,12 @@ class FeishuOwnChannel(Channel):
     async def _push(self, api: OpenApi, item: dict[str, Any], chat: dict[str, Any]) -> None:
         try:
             reply_to, _ = reply_target(item)
-            msg = to_inbound(
+            msg = item_inbound(
                 item,
                 me=self._me,
                 chat_title=chat["title"],
                 chat_kind=chat["kind"],
-                sender_name=await self._user_name(api, sender_id(item)),
+                sender_name=await self._user_name(api, item_sender(item)),
                 quoted_text=await self._message_text(api, reply_to) if reply_to else "",
             )
         except (KeyError, TypeError, ValueError):

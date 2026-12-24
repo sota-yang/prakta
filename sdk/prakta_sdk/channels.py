@@ -28,6 +28,15 @@ log = logging.getLogger("prakta_sdk.channels")
 
 
 @dataclass(frozen=True, slots=True)
+class InboundFile:
+    """A picture or a file that came with a message."""
+
+    #: What :meth:`Channel.fetch` needs to get it.
+    id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class InboundMessage:
     """One incoming platform message, normalized by the channel plugin."""
 
@@ -45,6 +54,8 @@ class InboundMessage:
     mentions_bot: bool = False
     topic_id: str = ""
     at: str = ""
+    #: Fetched by the host when a Bot answers in this chat.
+    files: tuple[InboundFile, ...] = ()
     #: Platform-specific raw payload for the plugin's own use.
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -105,8 +116,9 @@ class CallbackResult:
 class ChannelHost(Protocol):
     """What the server offers channel plugins. Installed via :func:`set_host`."""
 
-    async def inbound(self, msg: InboundMessage) -> None:
-        """Resolve the binding for ``msg`` and deliver it to the agent.
+    async def inbound(self, msg: InboundMessage) -> bool:
+        """Resolve the binding for ``msg`` and deliver it to the agent. True
+        when a Bot is going to answer it.
 
         Implementations apply Decisions 14 (unbound chats), 22 (turn cause),
         23 (dedupe) and the sandbox policy (Decision 13).
@@ -154,9 +166,9 @@ def get_host() -> ChannelHost:
     return _host
 
 
-async def inbound(msg: InboundMessage) -> None:
+async def inbound(msg: InboundMessage) -> bool:
     """Convenience entry point: deliver ``msg`` through the installed host."""
-    await get_host().inbound(msg)
+    return await get_host().inbound(msg)
 
 
 async def callback(event: CallbackEvent) -> CallbackResult:
@@ -194,6 +206,10 @@ class Channel(ABC):
         One that is not wanted does not run and is no place to write to; it is
         asked again when the settings change."""
         return True
+
+    async def fetch(self, msg: InboundMessage, file: InboundFile) -> bytes:
+        """The content of one of ``msg.files``."""
+        raise NotImplementedError
 
     @abstractmethod
     async def run(self, stop: Any) -> None:

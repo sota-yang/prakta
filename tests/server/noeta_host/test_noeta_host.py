@@ -249,6 +249,10 @@ async def test_with_others_a_bot_sees_its_own_and_the_system(
     session.parent.mkdir(parents=True)
     session.write_text(SECRET)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PRAKTA_HOME", str(home / ".prakta"))
+    for chat, text in (("chat-1", "OWN PICTURE"), ("chat-2", SECRET)):
+        (home / ".prakta" / "received" / chat).mkdir(parents=True)
+        (home / ".prakta" / "received" / chat / "sent.txt").write_text(text)
     work = world.host.cwd_for("main")
     work.mkdir(parents=True)
     (work / "own.txt").write_text("OWN FILE")
@@ -262,8 +266,10 @@ async def test_with_others_a_bot_sees_its_own_and_the_system(
     hidden = [
         *(home / ".lark-cli" / "config.json", session, work / "door"),
         world.memory("cs") / "note.md",
+        home / ".prakta" / "received" / "chat-2" / "sent.txt",
     ]
-    seen = [work / "own.txt", world.memory("main") / "note.md", guide]
+    sent = home / ".prakta" / "received" / "chat-1" / "sent.txt"
+    seen = [work / "own.txt", world.memory("main") / "note.md", guide, sent]
     long = "".join(f"line {i}\n" for i in range(20_000))
     (work / "long.txt").write_text(long)
 
@@ -289,12 +295,13 @@ async def test_with_others_a_bot_sees_its_own_and_the_system(
     results = tool_results(await world.host.events(task_id))
     texts = [result_text(r) for r in results]
     assert SECRET not in str(world.provider.requests)
-    for start_at in (0, 7):
-        assert all(r["is_error"] for r in results[start_at : start_at + 4])
-        own, note, how = texts[start_at + 4 : start_at + 7]
+    for start_at in (0, 9):
+        assert all(r["is_error"] for r in results[start_at : start_at + 5])
+        own, note, how, picture = texts[start_at + 5 : start_at + 9]
         assert "OWN FILE" in own and "OWN NOTE" in note and "description" in how
-    assert "git version" in texts[14] and "Python 3" in texts[14]
-    assert "line 0" in texts[16] and "line 0" in texts[17]
+        assert "OWN PICTURE" in picture
+    assert "git version" in texts[18] and "Python 3" in texts[18]
+    assert "line 0" in texts[20] and "line 0" in texts[21]
 
 
 async def test_outsider_conversation_is_sandboxed(world: World) -> None:

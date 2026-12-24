@@ -268,8 +268,9 @@ class FakeHost:
         self.callbacks: list[prakta_sdk.CallbackEvent] = []
         self.secrets: dict[str, str] = {}
 
-    async def inbound(self, msg: prakta_sdk.InboundMessage) -> None:
+    async def inbound(self, msg: prakta_sdk.InboundMessage) -> bool:
         self.received.append(msg)
+        return True
 
     async def callback(self, event: prakta_sdk.CallbackEvent) -> prakta_sdk.CallbackResult:
         self.callbacks.append(event)

@@ -183,8 +183,12 @@ def test_built_in_plugin_manifests_validate(plugin_schema: dict, path: Path) -> 
 @pytest.mark.parametrize("path", BUILT_IN_MANIFESTS, ids=lambda path: path.parent.parent.name)
 def test_built_in_plugins_can_be_checked_and_set_up(path: Path) -> None:
     manifest, folder = json.loads(path.read_text()), path.parent.parent
-    # A Worker is checked by its own ``check``.
-    assert manifest["setup"].get("check") or manifest["brings"].get("workers")
+    # A Worker is checked by its own ``check``, an account by its own.
+    assert (
+        manifest["setup"].get("check")
+        or manifest.get("accounts")
+        or manifest["brings"].get("workers")
+    )
     guide = (folder / manifest["setup"]["guide"]).resolve()
     assert guide.is_relative_to(folder) and guide.read_text("utf-8").startswith("# ")
 

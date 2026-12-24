@@ -58,6 +58,12 @@ CLI_ENV = "PRAKTA_CLI"
 CONVERSATION_ENV = "PRAKTA_CONVERSATION_ID"
 
 
+def received_dir() -> Path:
+    """Parent of each conversation's folder of files that came with its chat
+    messages."""
+    return home_dir() / "received"
+
+
 def data_dir() -> Path:
     """``PRAKTA_DATA_DIR`` or ``<home>/data``."""
     value = os.environ.get("PRAKTA_DATA_DIR")

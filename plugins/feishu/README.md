@@ -1,39 +1,59 @@
-# Feishu / Lark bot
+# Feishu / Lark
 
-Connects a Feishu (or Lark) app bot to Prakta: DMs to the bot and the groups it
-is in reach the agents they are bound to, and the agents answer as the bot.
+Two accounts, either of which is enough:
 
-## Set up
+- **A bot** of your own (a Feishu app): people write to it, or @-mention it in
+  groups, and your Bots answer as the bot.
+- **Your account**: your Bots look up and work with your messages, documents,
+  calendar and tasks as you, through the official `lark-cli`.
 
-The main Bot does it from the plugin's page, following [SETUP.md](SETUP.md).
+You sign in to each on the plugin's page by opening a link and confirming. There
+is nothing to copy and nothing to set up in the developer console.
 
-### All group messages need admin approval
+## What the bot is allowed
 
-Without `im:message.group_msg` the bot only receives group messages that
-@-mention it. That breaks two things:
+The page Feishu opens lists every permission before you confirm:
 
-- groups bound with **every message**: the agent never sees the rest;
-- groups bound with **@ it**: the agent loses the conversation around the
-  mention, which Prakta keeps as background for the next time it is called.
+| Permission | What for |
+|---|---|
+| `im:message.p2p_msg:readonly` | messages people write to the bot |
+| `im:message.group_at_msg:readonly` | group messages that @-mention it |
+| `im:message:send_as_bot` | answering |
+| `im:message:readonly` | earlier messages, pictures and files |
+| `im:chat:readonly` | the names of groups |
+| `contact:user.base:readonly` | the names of people |
+| `im:message.reactions:write_only` | the reaction that says a Bot is at work |
+| `im:message.group_msg` | every message of a group; only with **接收群里的所有消息** on, and an admin of your company has to approve it |
 
-`im:message.group_msg` is a sensitive permission: your tenant's admin must
-approve it when you publish the app version.
+What is missing is named on the plugin's page; signing in to the bot once more
+adds it.
+
+Without the last one, a Bot that is called in a group does not know what was said
+before, unless it reads the history.
 
 ## How it behaves
 
-- Topics and threads are kept apart: answers go back into the thread the
-  message came from.
-- Images, files, cards and the like reach the agent as a placeholder such as
-  `[image]`; rich-text posts arrive as their text.
-- Answers are plain text; people the agent mentions are @-mentioned.
-- Names come from the contact API; without `contact:user.base:readonly`
-  people show as their `open_id`.
+- Topics and threads are kept apart: answers go back into the thread the message
+  came from.
+- Pictures and files sent to the bot, or quoted when calling it, are saved on the
+  machine for the Bot to open.
+- Answers are shown with their formatting; tables become lists. Questions with
+  choices are cards with buttons.
 
-## Reading earlier messages and search
+## Calling a Bot with /ai
 
-Agents use the official `lark-cli` (the `feishu-history` skill teaches the
-commands). When `lark-cli` is installed on the machine running Prakta, the
-plugin adds a lark-cli profile named `prakta-feishu` with this app's
-credentials, without switching your active profile. To pick up a changed
-App Secret, run `lark-cli profile remove prakta-feishu` and restart the
-plugin. Reading group history as the bot needs `im:message.group_msg` too.
+Off at first. With **在聊天中用 /ai 调用 Bot** on, you write `/ai` and a question in
+any chat of yours, and the answer comes from your account, signed `Prakta 代发`.
+Feishu may restrict personal accounts that send messages automatically.
+
+Feishu has no event stream for a person's own account, so your most recently
+active chats are checked every 20 seconds (20 chats by default; both are advanced
+settings). A chat that just became active is noticed after about six checks, and
+replies inside threads of ordinary groups are not seen. Only the position in each
+chat is stored, not the messages.
+
+## Where the credentials are
+
+The bot's App ID and App Secret are in Prakta's secrets file, and `lark-cli` gets
+them as the profile `prakta-feishu`. Your own login stays in `lark-cli`, which
+refreshes it; Prakta never sees it.

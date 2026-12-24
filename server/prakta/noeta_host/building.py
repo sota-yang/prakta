@@ -50,7 +50,7 @@ from noeta.toolkit.paths import file_name_part, noeta_home, project_dir
 from noeta.toolkit.sandbox import SandboxSettings
 from noeta.toolkit.tools import task_spill_dir
 
-from prakta.config import CONVERSATION_ENV, home_dir
+from prakta.config import CONVERSATION_ENV, home_dir, received_dir
 
 from .values import EVERYTHING, AgentSpec, MemoryUse, ModelUse, Reach, TurnEnd
 
@@ -143,7 +143,8 @@ def private_places() -> tuple[str, ...]:
 class Sight:
     """What an outsider conversation sees besides the system: ``writable``
     (its working directory and its Bot's memory) and ``readable`` (its Bot's
-    skills, and of its own what was too long to show or was summarised)."""
+    skills, and of its own the files people sent it and what was too long to
+    show or was summarised)."""
 
     writable: tuple[str, ...]
     readable: tuple[str, ...]
@@ -708,6 +709,7 @@ class ExecPolicy:
             writable=(cwd, str(memory)),
             readable=(
                 *self.skill_dirs(agent_id),
+                str(received_dir() / conversation_of(state.task_id)),
                 task_spill_dir(self.spill_root(), state.task_id),
                 str(written),
             ),

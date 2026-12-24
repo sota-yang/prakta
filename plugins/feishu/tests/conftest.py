@@ -25,14 +25,17 @@ class FakeHost:
         self.callbacks: list[prakta_sdk.CallbackEvent] = []
         self.callback_result: prakta_sdk.CallbackResult | None = None
         self.inbound_failures = 0
+        #: Whether a Bot answers what comes in.
+        self.answers = True
         self.settings_by_channel: dict[str, dict[str, Any]] = {"feishu": {"owner_id": "ou_owner"}}
         self.secrets = {"feishu:FEISHU_APP_ID": "cli_test", "feishu:FEISHU_APP_SECRET": "s3cret"}
 
-    async def inbound(self, msg: prakta_sdk.InboundMessage) -> None:
+    async def inbound(self, msg: prakta_sdk.InboundMessage) -> bool:
         if self.inbound_failures:
             self.inbound_failures -= 1
             raise RuntimeError("host unavailable")
         self.received.append(msg)
+        return self.answers
 
     async def callback(self, event: prakta_sdk.CallbackEvent) -> prakta_sdk.CallbackResult:
         self.callbacks.append(event)
@@ -100,10 +103,26 @@ class FakeApi:
             return {"code": 0, "data": {"chat_id": parts[-1], "name": self.chats[parts[-1]]}}
         if method == "GET" and path.startswith("/open-apis/im/v1/messages/"):
             return {"code": 0, "data": {"items": [self.messages[parts[-1]]]}}
+        if path.endswith("/reactions"):
+            return {"code": 0, "data": {"reaction_id": "r_1"}}
+        if method == "PATCH":
+            return {"code": 0, "data": {}}
         if method == "POST":
             self.next_id += 1
             return {"code": 0, "msg": "success", "data": {"message_id": f"om_sent_{self.next_id}"}}
         raise AssertionError(f"unexpected call {method} {path}")
+
+    async def download(self, path: str, *, query: dict[str, str]) -> bytes:
+        self.calls.append(("GET", path, query, None))
+        return b"content"
+
+    def sent(self) -> list[tuple[str, dict[str, Any] | None, dict[str, Any]]]:
+        """The messages posted: ``(path, query, body)``."""
+        return [
+            (path, query, body or {})
+            for method, path, query, body in self.calls
+            if method == "POST" and not path.endswith("/reactions")
+        ]
 
 
 class FakeEvents:
@@ -118,18 +137,13 @@ class FakeEvents:
 
 
 class FakeLarkCli:
-    def __init__(self, profiles: list[str] | None = None, *, missing: bool = False) -> None:
-        self.profiles = profiles or []
-        self.missing = missing
+    def __init__(self) -> None:
+        self.missing = False
         self.calls: list[tuple[list[str], str]] = []
 
-    async def __call__(self, argv: list[str], stdin: str) -> tuple[int, str]:
+    async def __call__(self, argv: list[str], stdin: str) -> tuple[int, str, str]:
         self.calls.append((argv, stdin))
-        if self.missing:
-            return 127, ""
-        if argv[1:3] == ["profile", "list"]:
-            return 0, json.dumps([{"name": p} for p in self.profiles])
-        return 0, ""
+        return (127, "", "not found") if self.missing else (0, "", "")
 
 
 class Harness:

@@ -12,9 +12,11 @@ import jsonschema
 import pytest
 
 import prakta_sdk
-from prakta_plugin_feishu import FeishuChannel
+from prakta_plugin_feishu import FeishuChannel, FeishuOwnChannel
 from prakta_plugin_feishu.api import FeishuError, LarkApi
+from prakta_plugin_feishu.content import markdown
 from prakta_plugin_feishu.events import dispatcher
+from prakta_plugin_feishu.lark_cli import BOT_PROFILE
 from prakta_sdk import OutboundMessage
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -22,17 +24,18 @@ REPO = PLUGIN.parents[1]
 
 
 def test_entry_point_manifest_and_skill() -> None:
-    (entry,) = entry_points(group=prakta_sdk.ENTRY_CHANNELS, name="feishu")
-    assert entry.load() is FeishuChannel
+    for channel in (FeishuChannel, FeishuOwnChannel):
+        (entry,) = entry_points(group=prakta_sdk.ENTRY_CHANNELS, name=channel.name)
+        assert entry.load() is channel
     manifest = json.loads((PLUGIN / ".noeta-plugin" / "plugin.json").read_text())
     jsonschema.validate(manifest, json.loads((REPO / "schemas" / "plugin.schema.json").read_text()))
     assert manifest["version"] == version("prakta-plugin-feishu")
     assert manifest["api"] == prakta_sdk.API
-    assert manifest["brings"]["channels"] == [FeishuChannel.name]
-    for skill in manifest["brings"]["skills"]:
-        text = (PLUGIN / "skills" / skill / "SKILL.md").read_text()
-        assert f"name: {skill}\n" in text
-        assert "--profile prakta-feishu" in text
+    assert manifest["brings"]["channels"] == [FeishuChannel.name, FeishuOwnChannel.name]
+    [skill] = manifest["brings"]["skills"]
+    text = (PLUGIN / "skills" / skill / "SKILL.md").read_text()
+    assert f"name: {skill}\n" in text
+    assert f"--profile {BOT_PROFILE} --as bot" in text
     assert FeishuChannel.supports_reply_to and FeishuChannel.supports_mentions
     assert not FeishuChannel.owner_account
 
@@ -97,10 +100,41 @@ async def test_threads_and_topics(fs) -> None:
     assert "/open-apis/im/v1/messages/om_t_1" not in fs.api.paths()
 
 
-async def test_media_placeholders(fs) -> None:
-    image, document = await fs.receive("image", "file")
-    assert image.text == "[image]"
+async def test_pictures_and_files_can_be_fetched(fs) -> None:
+    image, document, post = await fs.receive("image", "file", "group_post")
+    assert image.text == "[image]" and [f.name for f in image.files] == ["image.png"]
     assert document.text == "[file: tickets.xlsx]"
+    assert [f.name for f in post.files] == ["image-1.png"]
+
+    channel = await fs.run()
+    fs.api.calls.clear()
+    assert await channel.fetch(document, document.files[0]) == b"content"
+    [(_, path, query, _)] = fs.api.calls
+    assert path == "/open-apis/im/v1/messages/om_g_7/resources/file_v3_1"
+    assert query == {"type": "file"}
+
+
+async def test_a_quoted_picture_comes_along(fs) -> None:
+    fs.api.messages["om_g_1"] = {
+        "msg_type": "image",
+        "body": {"content": json.dumps({"image_key": "img_q"})},
+    }
+    msg = await fs.one("group_reply")
+    assert msg.quoted_text == "[image]"
+    assert [f.id for f in msg.files] == ["om_g_1/image/img_q"]
+
+
+async def test_a_message_a_bot_answers_gets_a_reaction(fs) -> None:
+    await fs.receive("group_mention_bot")
+    fs.host.answers = False
+    await fs.receive("group_plain")
+    reactions = [(path, body) for _, path, _, body in fs.api.calls if path.endswith("/reactions")]
+    assert reactions == [
+        (
+            "/open-apis/im/v1/messages/om_g_2/reactions",
+            {"reaction_type": {"emoji_type": "OnIt"}},
+        )
+    ]
 
 
 async def test_own_messages_and_other_events_are_skipped(fs) -> None:
@@ -144,7 +178,7 @@ async def test_card_callback_uses_operator_and_message_context(fs) -> None:
     assert event.chat_id == "oc_duty" and event.message_id == "om_card_1"
     method, path, _query, body = fs.api.calls[-1]
     assert method == "POST" and path.endswith("/reply")
-    assert json.loads(body["content"])["text"] == "still open"
+    assert _markdown(body) == "still open"
 
 
 async def test_unknown_names_fall_back_to_the_open_id(fs) -> None:
@@ -153,48 +187,19 @@ async def test_unknown_names_fall_back_to_the_open_id(fs) -> None:
     assert (msg.sender_name, msg.chat_title) == ("ou_yi", "ou_yi")
 
 
-async def test_idle_without_credentials(host) -> None:
-    host.secrets.clear()
-    stop = asyncio.Event()
-    task = asyncio.create_task(FeishuChannel().run(stop))
-    await asyncio.sleep(0.01)
-    assert not task.done()
-    stop.set()
-    await asyncio.wait_for(task, 1)
+async def test_it_is_only_wanted_with_a_bot(plugin_context) -> None:
+    channel = FeishuChannel()
+    assert await channel.wanted(plugin_context(FEISHU_APP_ID="a", FEISHU_APP_SECRET="b"))
+    assert not await channel.wanted(plugin_context(FEISHU_APP_ID="a"))
 
 
-# -- lark-cli login for the history skill ----------------------------------------
-
-
-async def test_adds_the_lark_cli_profile_once(fs) -> None:
+async def test_lark_cli_gets_the_bots_credentials(fs) -> None:
     await fs.run()
-    listed, added = fs.lark_cli.calls
-    assert listed == (["lark-cli", "profile", "list"], "")
-    assert added == (
-        [
-            "lark-cli",
-            "profile",
-            "add",
-            "--name",
-            "prakta-feishu",
-            "--app-id",
-            "cli_test",
-            "--brand",
-            "feishu",
-            "--app-secret-stdin",
-        ],
-        "s3cret",
-    )
-    fs.lark_cli.profiles = ["prakta-feishu"]
-    fs.lark_cli.calls.clear()
-    await fs.run()
-    assert [argv[2] for argv, _ in fs.lark_cli.calls] == ["list"]
-
-
-async def test_works_without_lark_cli(fs) -> None:
+    init = "config init --name prakta-feishu --app-id cli_test --app-secret-stdin --brand feishu"
+    assert fs.lark_cli.calls == [(["lark-cli", *init.split()], "s3cret")]
+    # The channel works without it.
     fs.lark_cli.missing = True
     assert [m.message_id for m in await fs.receive("group_plain")] == ["om_g_1"]
-    assert len(fs.lark_cli.calls) == 1
 
 
 # -- sending -------------------------------------------------------------------
@@ -205,16 +210,30 @@ def _out(**kw) -> OutboundMessage:
     return OutboundMessage(**fields)
 
 
-async def test_send_plain(fs) -> None:
+def _markdown(body: dict) -> str:
+    assert body["msg_type"] == "post"
+    return json.loads(body["content"])["zh_cn"]["content"][-1][0]["text"]
+
+
+async def test_send_into_the_chat(fs) -> None:
     channel = await fs.run()
-    assert await channel.send(_out()) == "om_sent_901"
-    [(method, path, query, body)] = [c for c in fs.api.calls if c[0] == "POST"]
-    assert (method, path, query) == (
-        "POST",
-        "/open-apis/im/v1/messages",
-        {"receive_id_type": "chat_id"},
-    )
-    assert body == {"receive_id": "oc_duty", "msg_type": "text", "content": '{"text": "On it."}'}
+    assert await channel.send(_out(text="## Done\n- one")) == "om_sent_901"
+    [(path, query, body)] = fs.api.sent()
+    assert (path, query) == ("/open-apis/im/v1/messages", {"receive_id_type": "chat_id"})
+    assert body["receive_id"] == "oc_duty" and _markdown(body) == "**Done**\n- one"
+
+
+def test_markdown_as_a_message_shows_it() -> None:
+    text = "# A **b**\n| Name | State |\n|---|:-:|\n| x | ok |\n| y | |\n```\n# kept\n```\na | b"
+    assert markdown(text).splitlines() == [
+        "**A b**",
+        "- **x**  State：ok",  # noqa: RUF001
+        "- **y**",
+        "```",
+        "# kept",
+        "```",
+        "a | b",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -232,34 +251,72 @@ async def test_send_plain(fs) -> None:
 async def test_send_reply_and_topic(fs, fields: dict, path: str, in_thread: bool) -> None:
     channel = await fs.run()
     await channel.send(_out(**fields))
-    [(_, sent_path, _, body)] = [c for c in fs.api.calls if c[0] == "POST"]
+    [(sent_path, _, body)] = fs.api.sent()
     assert sent_path == path
-    assert body == {
-        "msg_type": "text",
-        "content": '{"text": "On it."}',
-        "reply_in_thread": in_thread,
-    }
+    assert _markdown(body) == "On it." and body["reply_in_thread"] is in_thread
 
 
-async def test_send_mentions_people_seen(fs) -> None:
+async def test_send_mentions_people(fs) -> None:
     channel = await fs.run("group_plain")
     await channel.send(_out(text="please check", mention_ids=("ou_lin", "ou_new")))
-    [(_, _, _, body)] = [c for c in fs.api.calls if c[0] == "POST"]
-    assert json.loads(body["content"]) == {
-        "text": '<at user_id="ou_lin">User1</at> <at user_id="ou_new"></at> please check'
-    }
+    [(_, _, body)] = fs.api.sent()
+    assert json.loads(body["content"])["zh_cn"]["content"] == [
+        [{"tag": "at", "user_id": "ou_lin"}, {"tag": "at", "user_id": "ou_new"}],
+        [{"tag": "md", "text": "please check"}],
+    ]
 
 
-async def test_refused_reply_falls_back_to_plain(fs) -> None:
+async def test_what_the_platform_refuses_goes_as_text(fs) -> None:
+    channel = await fs.run("group_plain")
+    fs.api.refuse[("POST", "/open-apis/im/v1/messages")] = FeishuError(230001, "invalid content")
+    await channel.send(_out(text="**hi**", mention_ids=("ou_lin",)))
+    [_, (_, _, body)] = fs.api.sent()
+    assert body["msg_type"] == "text"
+    assert json.loads(body["content"]) == {"text": '<at user_id="ou_lin">User1</at> **hi**'}
+    fs.api.calls.clear()
+    await channel.send(_out(text="长" * 20_000))
+    [(_, _, body)] = fs.api.sent()
+    assert body["msg_type"] == "text"
+
+
+async def test_refused_reply_goes_into_the_chat(fs) -> None:
     channel = await fs.run()
     fs.api.refuse[("POST", "/open-apis/im/v1/messages/om_gone/reply")] = FeishuError(
         230011, "The message was withdrawn."
     )
     assert await channel.send(_out(reply_to_id="om_gone")) == "om_sent_901"
-    assert fs.api.paths("POST") == [
+    assert [path for path, _, _ in fs.api.sent()] == [
         "/open-apis/im/v1/messages/om_gone/reply",
         "/open-apis/im/v1/messages",
     ]
+
+
+async def test_a_question_is_a_card_until_it_is_answered(fs) -> None:
+    channel = await fs.run()
+    buttons = ((("发布", "ask:a-1:0"),), (("再等等", "ask:a-1:1"),))
+    message_id = await channel.send(_out(text="发布吗", buttons=buttons))
+    [(_, _, body)] = fs.api.sent()
+    assert body["msg_type"] == "interactive"
+    text, first, second = json.loads(body["content"])["body"]["elements"]
+    assert text == {"tag": "markdown", "content": "发布吗"}
+    assert first["text"]["content"] == "发布" and second["text"]["content"] == "再等等"
+    [behavior] = second["behaviors"]
+
+    fs.host.callback_result = prakta_sdk.CallbackResult(handled=True, ok=True, clear=True)
+    press = {
+        "header": {"event_type": "card.action.trigger"},
+        "event": {
+            "operator": {"open_id": "ou_owner"},
+            "context": {"open_chat_id": "oc_duty", "open_message_id": message_id},
+            "action": {"tag": "button", "value": behavior["value"]},
+        },
+    }
+    await channel._on_event(press)
+    assert fs.host.callbacks[0].data == "ask:a-1:1"
+    method, path, _, body = fs.api.calls[-1]
+    assert (method, path) == ("PATCH", f"/open-apis/im/v1/messages/{message_id}")
+    [left] = json.loads(body["content"])["body"]["elements"]
+    assert left["content"] == "发布吗\n\n**已选择：再等等**"  # noqa: RUF001
 
 
 async def test_send_before_run_is_an_error() -> None:
@@ -282,6 +339,21 @@ def test_sdk_dispatcher_hands_over_the_payload_as_sent(fs) -> None:
     request.body = json.dumps(payload).encode()
     assert dispatcher(got.append).do(request).status_code == 200
     assert got == [payload]
+
+
+async def test_a_download_is_told_from_an_error_by_its_status() -> None:
+    api = LarkApi("cli_test", "s3cret")
+
+    def answering(status: int, content: bytes, code: int | None) -> SimpleNamespace:
+        raw = SimpleNamespace(status_code=status, content=content)
+        reply = SimpleNamespace(raw=raw, code=code, msg="gone")
+        return SimpleNamespace(request=lambda request: reply)
+
+    api._client = answering(200, b'{"mine": 1}', None)
+    assert await api.download("/x", query={"type": "file"}) == b'{"mine": 1}'
+    api._client = answering(400, b"{}", 234003)
+    with pytest.raises(FeishuError, match="gone"):
+        await api.download("/x", query={"type": "file"})
 
 
 async def test_open_api_errors_become_feishu_errors() -> None:

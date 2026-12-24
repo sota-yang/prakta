@@ -22,7 +22,7 @@ from noeta.toolkit.notices import NOTICE_GUARD
 
 from prakta.asks import classify_failure, failure_wording, noeta_ask_id, worker_ask_id
 from prakta.noeta_host import TaskEvent
-from prakta.routing import without_notes
+from prakta.routing import without_notes, without_places
 from prakta.things import Cause, Start
 from prakta.workers import WORKER_TAIL
 
@@ -449,7 +449,7 @@ class ConversationTimeline:
         cause: Cause | None,
         delivery: Mapping[str, Any] | None,
     ) -> None:
-        text = without_notes(text)
+        text = without_places(without_notes(text))
         if text.startswith(NOTICE_GUARD):
             said, ended = _background_note(text)
             note = self._note(turn, at, said, icon="clock")

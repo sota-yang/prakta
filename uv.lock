@@ -10,7 +10,6 @@ members = [
     "prakta-plugin-claude-code",
     "prakta-plugin-codex",
     "prakta-plugin-feishu",
-    "prakta-plugin-feishu-own",
     "prakta-plugin-github-prs",
     "prakta-plugin-memory-tidy",
     "prakta-plugin-model-relay",
@@ -821,17 +820,6 @@ requires-dist = [
     { name = "lark-oapi", specifier = ">=1.4" },
     { name = "prakta-sdk", editable = "sdk" },
 ]
-
-[[package]]
-name = "prakta-plugin-feishu-own"
-version = "0.0.0"
-source = { editable = "plugins/feishu_own" }
-dependencies = [
-    { name = "prakta-sdk" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "prakta-sdk", editable = "sdk" }]
 
 [[package]]
 name = "prakta-plugin-github-prs"
