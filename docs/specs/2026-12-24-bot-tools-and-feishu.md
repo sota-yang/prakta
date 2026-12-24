@@ -94,7 +94,7 @@ says first what it is good for.
 - [x] Feishu: one plugin, sign-in, permissions, skill
 - [x] Feishu: Markdown out, pictures and files in
 - [x] Plugin page, and the texts of every plugin
-- [ ] Demo world, docs, review
+- [x] Demo world, docs, review
 
 ## Acceptance criteria
 
@@ -154,6 +154,10 @@ says first what it is good for.
   one's files; giving up a sign-in ends the program behind npm's wrapper, works
   before there is an address, and comes with turning the plugin off; settings
   saved at the same moment are all kept.
+- 2026-12-24: the third reader's second look: mergeable. Without a working sandbox a
+  chat with others had lost its skills, since listing them went through it; that
+  listing now runs directly. Where the Bot's working folder is a repository, such a
+  chat starts about a second later, as `git` is started in the sandbox each time.
 - 2026-12-24: left as they are: a group is offered `ToolSearch` when its Bot has an
   MCP server that only the owner's conversations may use (one idle tool); a merged
   plugin that was in use is not carried over by itself (its README says how).

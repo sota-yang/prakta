@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import pkgutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -83,6 +84,22 @@ async def test_a_link_leads_nowhere_else(places: tuple[Path, Path, Any]) -> None
     with pytest.raises(FileNotFoundError):
         await env.write_bytes("new", b"planted")
     assert os.listdir(home) == ["login"] and (home / "login").read_text() == "s3cret"
+
+
+async def test_without_a_sandbox_only_skills_are_listed(
+    places: tuple[Path, Path, Any], tmp_path: Path
+) -> None:
+    own, home, env = places
+    env.sandbox = SimpleNamespace(unavailable=lambda: "bwrap is not installed")
+    skills = tmp_path / "skills"
+    skills.mkdir()
+    (skills / "SKILL.md").touch()
+    (own / "rules").symlink_to(home)
+    done = await env.run(["find", "-L", str(skills), "-type", "f"], timeout=10)
+    assert done.stdout.decode().split() == [str(skills / "SKILL.md")]
+    for argv in (["find", "-L", str(own / "rules")], ["find", "-L", "rules"], ["git", "status"]):
+        with pytest.raises(FileNotFoundError):
+            await env.run(argv)
 
 
 async def test_a_folder_swapped_after_the_look_is_noticed(

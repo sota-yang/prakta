@@ -124,12 +124,15 @@ class FeishuOwnChannel(Channel):
 
     async def _login(self, settings: Mapping[str, Any], stop: asyncio.Event) -> OpenApi | None:
         """Learn who the owner is; until lark-cli is logged in, retry."""
+        told = ""
         while not stop.is_set():
             try:
                 api = self._given_api or await _as_owner(settings)
                 me = await api.request("GET", "/open-apis/authen/v1/user_info")
             except (FeishuError, RuntimeError) as e:
-                log.warning("feishu_own: the owner is not signed in (%s)", e)
+                if str(e) != told:
+                    told = str(e)
+                    log.warning("feishu_own: the owner is not signed in (%s)", e)
                 await _sleep(LOGIN_RETRY_SECONDS, stop)
                 continue
             self._me = str(me.get("open_id") or "")

@@ -66,7 +66,7 @@ class FencedEnv(LocalExecEnv):
             self.sandbox = ConversationSandbox(sandbox, self.cwd, conversation=conversation)
 
     async def run(self, argv: Sequence[str], **how: Any) -> RunResult:
-        if self.sandbox is None or os.path.basename(argv[0]) in _AS_IT_IS:
+        if self.sandbox is None or os.path.basename(argv[0]) in _AS_IT_IS or self._lists(argv):
             return await super().run(argv, **how)
         if self.sandbox.unavailable() is not None:
             raise _absent(argv[0])
@@ -76,6 +76,14 @@ class FencedEnv(LocalExecEnv):
             return await super().run(confined.argv, env=env, **how)
         finally:
             await confined.close()
+
+    def _lists(self, argv: Sequence[str]) -> bool:
+        """Whether noeta looks which skills there are: often, and in folders where
+        no command can leave a link."""
+        if argv[0] != "find":
+            return False
+        where = Path(os.path.abspath(self._abs(argv[2])))
+        return not any(map(where.is_relative_to, (self.cwd, os.path.realpath(self.cwd))))
 
     async def read_bytes(self, path: str) -> bytes:
         return await asyncio.to_thread(self._read, path, 0, -1)
