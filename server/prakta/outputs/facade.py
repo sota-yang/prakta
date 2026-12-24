@@ -342,7 +342,8 @@ class Outputs(Facade):
             raise ValueError("say what to change")
         output = await self.get(output_id)
         session_id = str(output["session_id"])
-        bot = await self._is_conversation(session_id)
+        place = await self._place(session_id)
+        bot = place is not None
         if output["kind"] == "changes":
             made = output["changes"]
             about = messages.about_change_comments(
@@ -352,7 +353,9 @@ class Outputs(Facade):
         else:
             on = version or output["version"]
             await self._row(output_id, on)
-            about = messages.about_comments(output_id, on, output["name"], places, bot=bot)
+            about = messages.about_comments(
+                output_id, on, output["name"], places, bot=bot, has_tool=place == "task"
+            )
             text = messages.comments(output["title"], on, places, more)
         if bot:
             await self.routing.note(session_id, about)
@@ -430,15 +433,15 @@ class Outputs(Facade):
 
     async def _tell(self, view: Mapping[str, Any], text: str) -> None:
         """Let the Bot know with its next message; nobody is woken for it."""
-        if await self._is_conversation(view["session_id"]):
+        if await self._place(view["session_id"]) is not None:
             await self.routing.note(view["session_id"], text)
 
-    async def _is_conversation(self, session_id: str) -> bool:
+    async def _place(self, session_id: str) -> str | None:
+        """The kind of conversation; ``None`` for a Worker's session."""
         try:
-            await self.routing.conversation(session_id)
+            return str((await self.routing.conversation(session_id))["place_kind"])
         except KeyError:
-            return False
-        return True
+            return None
 
     # -- telling others --------------------------------------------------------
 

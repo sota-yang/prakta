@@ -13,7 +13,7 @@ from starlette.routing import BaseRoute
 
 from prakta.agents import TreeNode
 
-from . import views
+from . import sessions_routes, views
 from .http import ApiError, body, created, no_content, not_found, ok, path, route, text
 
 if TYPE_CHECKING:
@@ -265,6 +265,7 @@ def routes(api: Api) -> list[BaseRoute]:
             name=name,
             description=text(data, "description") or "",
             model=text(data, "model") or None,
+            effort=sessions_routes.check_effort(text(data, "effort")) or None,
             color=text(data, "color") or None,
             body=text(data, "persona") or "",
         )
@@ -274,6 +275,7 @@ def routes(api: Api) -> list[BaseRoute]:
         agent_id = path(request, "agentId")
         data = await body(request)
         await api.agents.get_agent(agent_id)
+        sessions_routes.check_effort(text(data, "effort"))
         persona = None
         if "persona" in data:
             persona = await api.agents.persona_body(agent_id, text(data, "persona") or "")

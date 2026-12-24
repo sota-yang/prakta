@@ -7,7 +7,7 @@ from typing import Any
 from noeta import ContextPart, Extension, TaskView
 
 from prakta.commands import NOUNS
-from prakta.routing import PLACE_KEY
+from prakta.routing import place_of
 
 #: What setting something up takes; the help has the rest.
 _COMMANDS = {
@@ -61,7 +61,7 @@ class SetupExtension(Extension):
 
     def context(self, view: TaskView) -> list[ContextPart]:
         root = view.task_id == view.state.root_id
-        here = root and view.state.config.get(PLACE_KEY) == "setup"
+        here = root and place_of(view) == "setup"
         return [ContextPart(text=f"\n{_WHERE}")] if here else []
 
     def tools(self, view: TaskView) -> list[Any]:

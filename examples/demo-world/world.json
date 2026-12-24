@@ -6565,7 +6565,7 @@
    "steps": [
     {
      "tool": "Bash",
-     "args": "prakta conversation search 反馈 --since 7d",
+     "args": "prakta conversation list --since 7d",
      "output": "14 条"
     }
    ],

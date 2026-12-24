@@ -253,13 +253,14 @@ class FakeRouting:
     reports: list[tuple[str, str, Any]] = field(default_factory=list)
     #: Whether conv-main has people other than the owner in it.
     outsider: bool = False
+    place: str = "task"
 
     async def deliver_report(self, conversation_id: str, text: str, cause: Any) -> Any:
         self.reports.append((conversation_id, text, cause))
         return None
 
     async def conversation(self, conversation_id: str) -> dict[str, Any]:
-        return {"id": "conv-main", "agent_id": "main"}
+        return {"id": "conv-main", "agent_id": "main", "place_kind": self.place}
 
     def is_outsider(self, task: Any) -> bool:
         return self.outsider

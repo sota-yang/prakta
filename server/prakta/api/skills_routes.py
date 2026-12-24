@@ -141,6 +141,7 @@ def _view(api: Api, skill: Skill, agents: list[AgentInfo]) -> dict[str, Any]:
         "path": f"{skill.name}/{MAIN}"
         if skill.kind == PLUGIN
         else (skill.folder / MAIN).relative_to(api.agents.data_dir).as_posix(),
+        "folder": str(skill.folder),
         "files": [{"path": p, "language": None} for p in _files(skill.folder)],
     }
 

@@ -16,6 +16,7 @@ from prakta.commands import (
     ApiError,
     Client,
     Command,
+    HelpWanted,
     Param,
     UsageError,
     command_help,
@@ -116,6 +117,13 @@ def test_reading_a_line(tmp_path: Path) -> None:
     file.write_text("from a file\n")
     assert _read("x", "--text-file", str(file))["text"] == "from a file\n"
     assert _read("x", "--text-file", "-", stdin="typed")["text"] == "typed"
+    # What every command takes may stand anywhere but where a value does.
+    common: set[str] = set()
+    given = read(LINE, ["--json", "x", "--text", "-h"], lambda: "", common)
+    assert (given, common) == ({"id": "x", "text": "-h"}, {"--json"})
+    assert _read("x", "--text", "t", "--", "--json", "-h")["words"] == ["--json", "-h"]
+    with pytest.raises(HelpWanted):
+        _read("x", "--help")
 
 
 @pytest.mark.parametrize(
@@ -125,6 +133,7 @@ def test_reading_a_line(tmp_path: Path) -> None:
         ((), "needs ID and --text"),
         (("x", "--text"), "--text needs a value"),
         (("x", "--text", "--read-only"), "--text needs a value"),
+        (("x", "--text", "--json"), "--text needs a value"),
         (("x", "--text", "t", "--count", "many"), "takes a number"),
         (("x", "--text", "t", "--kind", "c"), "one of a, b"),
         (("x", "--text", "t", "--text-file", "-"), "there twice"),

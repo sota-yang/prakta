@@ -22,7 +22,7 @@ log = logging.getLogger("prakta_sdk.skills")
 #: server through PRAKTA_URL/PRAKTA_CLI and the owner token). Coding workers
 #: run as external CLIs, often on another machine, so these are never copied
 #: into a worker's config directory.
-SERVER_ONLY_SKILLS = frozenset({"prakta-bots", "prakta-conversations"})
+SERVER_ONLY_SKILLS = frozenset({"prakta-bots", "prakta-conversations", "prakta-plugins"})
 
 #: Written into the target directory: the skills installed there last and a
 #: digest of their files, so an unchanged set is not copied again.

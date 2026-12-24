@@ -1165,8 +1165,13 @@ class Workers(Facade):
         ask = self._ask_view(active.row, payload)
         await self._notify_ask("open", ask)
         if ask["audience"] == "agent":
-            report = _ask_report(active.row, event, self.title_of(active.row["worker"]))
-            await self._deliver(active.id, str(ask["conversation_id"]), report)
+            conversation = str(ask["conversation_id"])
+            # Beside a page a Bot has the command line only (``prakta.commands``).
+            by_tool = (await self.routing.conversation(conversation))["place_kind"] != "setup"
+            report = _ask_report(
+                active.row, event, self.title_of(active.row["worker"]), by_tool=by_tool
+            )
+            await self._deliver(active.id, conversation, report)
 
     async def _record_usage(self, active: _Active, event: prakta_sdk.Usage) -> None:
         try:
@@ -1376,7 +1381,7 @@ FAILURES = {
 }
 
 
-def _ask_report(row: Mapping[str, Any], event: Asked, worker: str) -> str:
+def _ask_report(row: Mapping[str, Any], event: Asked, worker: str, *, by_tool: bool) -> str:
     lines = [f"{worker}（{row['branch']}）等待回答。"]
     if event.kind == "permission":
         lines.append(f"请求权限：{event.title}")
@@ -1387,7 +1392,8 @@ def _ask_report(row: Mapping[str, Any], event: Asked, worker: str) -> str:
         lines.append(f"问题：{question.question}")
         if question.options:
             lines.append("选项：" + " / ".join(o.label for o in question.options))
-    lines.append(f"用 `send_message` 回答它（{row['id']}）；不确定时询问主人。")
+    by = "send_message" if by_tool else f"prakta worker send {row['id']} --text …"
+    lines.append(f"用 `{by}` 回答它（{row['id']}）；不确定时询问主人。")
     return "\n".join(lines)
 
 

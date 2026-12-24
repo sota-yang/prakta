@@ -14,7 +14,7 @@ from typing import Any, ClassVar
 
 from noeta import ContextPart, Extension, TaskView, ToolContext, ToolOutput, text_output
 
-from prakta.routing import PLACE_KEY
+from prakta.routing import place_of
 
 #: The action an approval ask names.
 OPEN_TASK = "open_task"
@@ -66,7 +66,7 @@ class TaskTools(Extension):
 
     def context(self, view: TaskView) -> list[ContextPart]:
         root = view.task_id == view.state.root_id
-        text = _WHERE.get(str(view.state.config.get(PLACE_KEY) or "")) if root else None
+        text = _WHERE.get(place_of(view)) if root else None
         return [ContextPart(text=f"\n{text}")] if text and not self._is_outsider(view) else []
 
     def tools(self, view: TaskView) -> list[Any]:

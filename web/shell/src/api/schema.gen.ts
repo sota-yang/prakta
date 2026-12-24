@@ -2968,6 +2968,7 @@ export interface components {
             name: string;
             description?: string;
             model?: string;
+            effort?: components["schemas"]["Effort"];
             color?: string;
             /** @description SOUL.md body (what follows the frontmatter). */
             persona?: string;
@@ -3505,6 +3506,8 @@ export interface components {
             used_by: string[];
             /** @description Its first file, under the data directory. */
             path: string;
+            /** @description Where it is on the server's machine. */
+            folder: string;
             files?: components["schemas"]["SkillFileMeta"][];
         };
         SkillFileMeta: {

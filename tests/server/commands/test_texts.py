@@ -33,7 +33,9 @@ FILES = [
 ]
 #: From ``prakta`` to the end of the code it stands in.
 _NAMED = re.compile(
-    r"(?:(?:`|^\s*(?:\$ )?)prakta|\"\$PRAKTA_CLI\"|\{cli\}) +([a-z][^`\n\"]*)", re.MULTILINE
+    r"(?:(?:`|^\s*(?:\$ )?|(?:[;|]|&&|nohup) )prakta|\"\$PRAKTA_CLI\"|\{cli\})"
+    r" +([a-z][^`\n\"|;&]*)",
+    re.MULTILINE,
 )
 _OPTION = re.compile(r"--([a-z][a-z-]+)")
 
@@ -63,6 +65,12 @@ def wrong(line: str) -> str:
 def test_what_the_check_sees() -> None:
     said = 'run `prakta task show ID` or\nprakta bot list\nas `"$PRAKTA_CLI" output add x`'
     assert _NAMED.findall(said) == ["task show ID", "bot list", "output add x"]
+    chained = "cat f | prakta bot list; prakta task list && prakta ask list"
+    assert [found.strip() for found in _NAMED.findall(chained)] == [
+        "bot list",
+        "task list",
+        "ask list",
+    ]
     assert wrong("agent list") == "no 'agent'"
     assert wrong("task tell x") == "task has no 'tell'"
     assert wrong("worker send w-1 --prompt x") == "worker send takes no --prompt"

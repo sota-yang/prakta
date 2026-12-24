@@ -106,7 +106,9 @@ async def update_channel(
     bound = (await here.api.get("/api/bindings"))["items"]
     channel, _, chat = id.partition("/")
     known = [
-        b for b in bound if b["id"] == id or (b["channel"], b.get("chat_id")) == (channel, chat)
+        b
+        for b in bound
+        if b["id"] == id or (chat and (b["channel"], b.get("chat_id")) == (channel, chat))
     ]
     if known:
         view = await here.api.patch(f"/api/bindings/{part(known[0]['id'])}", changes)

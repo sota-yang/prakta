@@ -214,6 +214,15 @@ async def test_comments_reach_the_bot_as_one_message(world: World) -> None:
     assert [e["text"] for e in entries if e["speaker"]["kind"] == "owner"][-1] == text
     with pytest.raises(ValueError, match="what to change"):
         await world.outputs.comment(made["id"], [])
+
+    # A main chat hands over by command, so it is told that one.
+    await world.routing.owner_dm("cs")
+    other = await world.outputs.add("dm-cs", "a.md", data(b"x"))
+    await world.outputs.comment(other["id"], [{"place": "x", "text": "y"}])
+    await world.settle()
+    told = [m.text for m in world.models["cs"].requests[-1].messages if m.role == "user"][-1]
+    assert f"`prakta output add <path> --replaces {other['id']}`" in told
+    assert "hand_over" not in told
     with pytest.raises(KeyError):
         await world.outputs.comment(made["id"], comments, version=9)
 

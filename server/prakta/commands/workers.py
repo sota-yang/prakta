@@ -80,8 +80,10 @@ async def _branch(here: Here, project: str, name: str) -> dict[str, Any]:
     if not name:
         return {"mode": "new"}
     there = (await here.api.get(f"/api/projects/{part(project)}/branches"))["items"]
-    exists = any(name in (b["name"], b.get("id")) for b in there)
-    return {"mode": "existing" if exists else "new", "name": name}
+    names = {b["name"] for b in there}
+    if name not in names:
+        name = name.removeprefix(f"{project}/")  # as every list shows it
+    return {"mode": "existing" if name in names else "new", "name": name}
 
 
 async def _usual_worker(here: Here) -> str:
@@ -188,7 +190,9 @@ def waiting(ask: Mapping[str, Any]) -> str:
     said = [str(ask.get("title") or "")]
     if ask.get("question") and ask["question"] not in said:
         said.append(str(ask["question"]))
-    return "\n".join([f"{ask['id']}  {' / '.join(filter(None, said))}", *options(ask)])
+    return "\n".join(
+        [f"{ask['id']}  {' / '.join(filter(None, said))}", *options(ask, numbered=False)]
+    )
 
 
 async def send(here: Here, id: str, text: str, ask: str = "") -> Reply:
@@ -205,17 +209,19 @@ async def send(here: Here, id: str, text: str, ask: str = "") -> Reply:
         return Reply(f"sent to {id}. {COMES_BACK}", {"answered": None})
     [open_ask] = chosen
     reply, more = _answer(open_ask, text)
-    await here.api.post(f"/api/sessions/{part(id)}/answer", {"ask_id": open_ask["id"], **reply})
+    await here.api.post(
+        f"/api/sessions/{part(id)}/answer", {"ask_id": open_ask["id"], "text": reply}
+    )
     if more:
         await here.api.post(f"/api/sessions/{part(id)}/messages", {"text": more})
-    said = f"answered {id}: {open_ask['title']}. {COMES_BACK}"
+    said = f"answered {id}: {open_ask['title']} -> {reply}\n{COMES_BACK}"
     left = [a for a in asks if a is not open_ask]
     if left:
         said += "\nIt still waits for:\n" + "\n".join(map(waiting, left))
     return Reply(said, {"answered": open_ask["id"]})
 
 
-def _answer(ask: Mapping[str, Any], text: str) -> tuple[dict[str, Any], str]:
+def _answer(ask: Mapping[str, Any], text: str) -> tuple[str, str]:
     """The answer to ``ask`` in ``text``, and what else it says."""
     if ask["kind"] == "permission":
         said = re.match("(allow|deny)\\b[\\s,.:;\uff0c\u3002\uff1a]*", text.strip(), re.IGNORECASE)
@@ -223,12 +229,8 @@ def _answer(ask: Mapping[str, Any], text: str) -> tuple[dict[str, Any], str]:
             raise CommandError(
                 f"it asks for a permission; begin with allow or deny:\n{waiting(ask)}"
             )
-        return {"text": said.group(1).lower()}, text.strip()[said.end() :]
-    labels = [str(option.get("label")) for option in ask.get("options") or []]
-    number = text.strip()
-    if number not in labels and number.isdigit() and 1 <= int(number) <= len(labels):
-        return {"option_index": int(number) - 1}, ""
-    return {"text": text}, ""
+        return said.group(1).lower(), text.strip()[said.end() :]
+    return text, ""
 
 
 async def stop(here: Here, id: str) -> Reply:

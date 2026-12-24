@@ -29,7 +29,7 @@ import prakta_sdk
 from prakta.app import build_container
 from prakta.config import Config
 from prakta_sdk import CheckResult, ModelInfo, Run, Worker
-from prakta_sdk.events import Said
+from prakta_sdk.events import Ended, Said
 from tests import scripted_models
 from tests.server.machines.harness import free_port
 
@@ -66,6 +66,7 @@ class ScriptedRun(Run):
         self.answers.append((ask_id, answer))
 
     async def stop(self) -> None:
+        self.add(Ended(final_text="", failure="interrupted"))
         self.close()
         self.finished = True
 

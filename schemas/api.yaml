@@ -5718,6 +5718,8 @@ components:
           type: string
         model:
           type: string
+        effort:
+          $ref: '#/components/schemas/Effort'
         color:
           type: string
         persona:
@@ -7060,6 +7062,7 @@ components:
       - available_to
       - used_by
       - path
+      - folder
       properties:
         id:
           type: string
@@ -7101,6 +7104,9 @@ components:
         path:
           type: string
           description: Its first file, under the data directory.
+        folder:
+          type: string
+          description: Where it is on the server's machine.
         files:
           type: array
           items:

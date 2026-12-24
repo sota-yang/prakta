@@ -20,17 +20,25 @@ def comments(
 
 
 def about_comments(
-    output_id: str, version: int, name: str, places: Sequence[Mapping[str, str]], *, bot: bool
+    output_id: str,
+    version: int,
+    name: str,
+    places: Sequence[Mapping[str, str]],
+    *,
+    bot: bool,
+    has_tool: bool,
 ) -> str:
     """What the ``bot``, or a Worker the owner started, has to know about them
-    and the owner need not read."""
+    and the owner need not read; ``has_tool``: it can call ``hand_over``."""
     # A Worker has the command line only, and not by its name.
     cli = "prakta" if bot else '"$PRAKTA_CLI"'
-    hand_over = "`hand_over`, as what replaces " if bot else f"`{cli} output add <path> --replaces "
+    hand_over = f"`{cli} output add <path> --replaces {output_id}`"
+    if has_tool:
+        hand_over = f"`hand_over`, as what replaces {output_id}"
     parts = [
         f'The comments are on version {version} of the output {output_id} ("{name}"). Get it '
         f"with `{cli} output get {output_id} <folder>`, change what they ask for and nothing "
-        f"else, and hand the result over with {hand_over}{output_id}{'' if bot else '`'}."
+        f"else, and hand the result over with {hand_over}."
     ]
     paths = [f"{n}: {p['path']}" for n, p in enumerate(places, 1) if p.get("path")]
     if paths:

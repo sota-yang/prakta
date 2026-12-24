@@ -54,7 +54,8 @@ line says about itself.
    a task; `start_worker` and `hand_over` not in a main chat; none beside a page
    (`setup`).
 4. **`send_message` to a Worker that waits answers it.** A question takes any
-   text or an option's label; a permission takes allow or deny first.
+   text or an option's label, never its number; a permission takes allow or deny
+   first. What a task asked its owner is not answered by it.
    `check_progress` says what it waits for. A Bot never polls: the report comes
    by itself.
 5. **Nouns are the owner's words**: task, worker, project, branch, output, ask,
@@ -129,3 +130,16 @@ line says about itself.
 - 2026-12-24: all gates and both browser suites green. Friction: whether the
   recorded demo shows an unread mark hung on the hour of recording (now said
   outright), and a test's machine could be the connection `join` was closing.
+- 2026-12-24: two fresh-context reviews, both "revise". Mended with a test each:
+  a stopped turn left a Worker nobody followed; `stop_work` on a task left its
+  Worker at work; a Bot could be given an effort its model does not know, and
+  `bot create --effort` was dropped; a number was taken for an option's place; a
+  branch by its shown name was refused; noeta's withheld tools were still
+  announced; packing a folder held the server up; conversations older than the
+  kept kind had no tools; a channel without its chat matched any rule. Left: the
+  demo has no scene of `ask_for_task`, and noeta's own texts still name
+  `SendMessage`.
+- 2026-12-24: trial with a real model and a real Worker: a task started its
+  Worker, answered its question and handed a page over by tools alone, the shell
+  used only to read and check the code. A main chat whose history holds the old
+  skill tried old commands first and was put right by the errors.

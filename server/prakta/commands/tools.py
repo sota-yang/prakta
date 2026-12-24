@@ -6,6 +6,7 @@ app itself: the same checks and the same words as on the command line.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,7 +15,7 @@ from typing import Any
 from noeta import ContextPart, Extension, TaskView, ToolContext, ToolOutput, text_output
 
 from prakta.noeta_host import conversation_of
-from prakta.routing import PLACE_KEY
+from prakta.routing import place_of
 
 from . import outputs, tasks, workers
 from .client import ApiError
@@ -29,6 +30,8 @@ _JSON = {str: "string", int: "integer", float: "number", bool: "boolean"}
 _SETUP = "setup"
 _MAIN_CHAT = "owner_dm"
 _TASK = "task"
+#: So many Workers that ended are listed beside those at work.
+ENDED = 5
 
 
 def _is_worker(id: str) -> bool:
@@ -69,6 +72,7 @@ class CommandTool:
     #: The kinds of conversation that do not have it.
     not_in: frozenset[str] = frozenset({_SETUP})
     input_schema: dict[str, Any] = field(init=False)
+    _running: set[asyncio.Task[ToolOutput]] = field(init=False, default_factory=set)
 
     def __post_init__(self) -> None:
         self.input_schema = _schema(self._params())
@@ -82,12 +86,24 @@ class CommandTool:
                 params.setdefault(param.name, param)
         told = "The task or Worker."
         if self.without_id is not None:
-            told += " Without it: all that is at work for this conversation."
+            told += " Without it: all that is at work for this conversation, and what ended last."
         params["id"] = Param("id", told, required=self.without_id is None)
         return list(params.values())
 
     async def run(self, input: dict[str, Any], ctx: ToolContext) -> ToolOutput:
+        """Once begun it goes on to its end when the turn is stopped, as a
+        request over the network does: half of a start would leave a Worker
+        nobody follows."""
+        work = asyncio.ensure_future(self._run(input, ctx))
+        self._running.add(work)
+        work.add_done_callback(self._running.discard)
+        return await asyncio.shield(work)
+
+    async def _run(self, input: dict[str, Any], ctx: ToolContext) -> ToolOutput:
         given = {name: value for name, value in input.items() if value not in (None, "")}
+        needed = [name for name in self.input_schema["required"] if name not in given]
+        if needed:
+            return text_output(f"it needs {' and '.join(needed)}", is_error=True)
         here = await self.open(conversation_of(ctx.root_id or ctx.task_id), Path(ctx.env.cwd))
         try:
             if self.without_id is not None and "id" not in given:
@@ -112,15 +128,18 @@ class CommandTool:
 
 
 async def at_work(here: Here) -> Reply:
-    """The tasks asked for in this conversation that go on, and its Workers."""
-    page = await here.api.get("/api/tasks", limit=100)
+    """The tasks asked for in this conversation that go on, its Workers at work
+    and the last that ended."""
     open_tasks = [
         task
-        for task in page["items"]
-        if task.get("asked_in") == here.conversation and task["state"] != "done"
+        for state in ("waiting", "running")
+        for task in (await here.api.get("/api/tasks", state=state, limit=100))["items"]
+        if task.get("asked_in") == here.conversation
     ]
     sessions = (await here.api.get("/api/sessions", kind="worker", include_old="true"))["items"]
     own = [s for s in sessions if s.get("parent_session_id") == here.conversation]
+    ended = [s for s in own if s["status"] not in ("running", "waiting")]
+    own = [s for s in own if s not in ended[ENDED:]]
     said = [tasks.line(task) for task in open_tasks]
     for session in own:
         said.append(workers.line(session))
@@ -152,9 +171,9 @@ def bot_tools(open: Open) -> tuple[CommandTool, ...]:
         ),
         CommandTool(
             "send_message",
-            "Say something in a task or to a Worker: more to do, a correction, or the answer it "
-            "waits for. A question takes any text or one of its options; a permission takes "
-            "allow or deny first. A Worker that finished goes on with what you send.",
+            "Say something in a task or to a Worker: more to do, a correction, or the answer a "
+            "Worker waits for. A question takes any text or one of its options; a permission "
+            "takes allow or deny first. A Worker that finished goes on with what you send.",
             open,
             tasks.SEND,
             workers.SEND,
@@ -172,7 +191,7 @@ def bot_tools(open: Open) -> tuple[CommandTool, ...]:
         ),
         CommandTool(
             "stop_work",
-            "Stop what a task or a Worker is doing now. Nothing is lost: a message to it goes on "
+            "Stop a Worker, or a task with its Workers. Nothing is lost: a message to it goes on "
             "with it.",
             open,
             tasks.STOP,
@@ -213,7 +232,7 @@ class BotTools(Extension):
         """The kind of conversation, when they belong in it at all."""
         if view.task_id != view.state.root_id or self._is_outsider(view):
             return ""
-        return str(view.state.config.get(PLACE_KEY) or "")
+        return place_of(view)
 
     def context(self, view: TaskView) -> list[ContextPart]:
         # Beside a page the commands are part of what it is told there.

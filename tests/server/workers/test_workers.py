@@ -150,6 +150,21 @@ async def test_unreadable_project_memory_is_logged_and_the_worker_starts(
     assert all(w.startswith("projects: cannot read project memory for shop") for w in warnings)
 
 
+@pytest.mark.parametrize("place", ["task", "setup"])
+async def test_a_bot_is_told_what_it_has_to_answer_with(world: World, place: str) -> None:
+    world.routing.place = place
+    workers = world.workers()
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    await wait_state(world, workers, session_id, "waiting")
+    [(_, text, _)] = world.routing.reports
+    # Beside a page it has the command line only.
+    assert ("`send_message`" in text) == (place == "task")
+    assert (f"`prakta worker send {session_id} --text …`" in text) == (place == "setup")
+
+
 async def test_start_events_end_and_hand_back(world: World) -> None:
     workers = world.workers()
     world.worker.queue.append(transcript("cc-read-edit"))

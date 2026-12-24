@@ -3,13 +3,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from noeta.core.events import ToolFinished
 from noeta.testing import reply
 
+from prakta.commands import NOUNS
+from prakta.routing import place_of
 from prakta_sdk import Asked, AskOption, AskQuestion, Ended
 from tests.server.api.conftest import Sender
 
@@ -18,10 +22,24 @@ from .test_commands import in_group, project, until
 IN_MAIN_CHAT = {"start_task", "send_message", "check_progress", "stop_work"}
 IN_TASK = {"start_worker", "send_message", "check_progress", "stop_work", "hand_over"}
 THE_REST = "# The rest of Prakta"
+#: The commands behind each.
+BEHIND = {
+    "start_task": ("task start",),
+    "start_worker": ("worker start",),
+    "send_message": ("task send", "worker send"),
+    "check_progress": ("task show", "worker show"),
+    "stop_work": ("task stop", "worker stop"),
+    "hand_over": ("output add",),
+}
+NOETAS = ("EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents")
+
+
+def _parts(request: Any) -> list[str]:
+    return [str(part) for part in (request.system, *request.messages)]
 
 
 def _text(request: Any) -> str:
-    return "\n".join(str(part) for part in (request.system, *request.messages))
+    return "\n".join(_parts(request))
 
 
 class Bot:
@@ -88,6 +106,21 @@ async def test_each_kind_of_conversation_has_its_own(world: dict[str, Any]) -> N
     [seen] = await until(lambda: _sub_agents(bot))
     assert not {t.name for t in seen.tools} & (IN_MAIN_CHAT | IN_TASK)
     assert THE_REST not in _text(seen)
+    takes = {
+        c.name: {p.name for p in c.params if not p.typed_only}
+        for noun in NOUNS.values()
+        for c in noun.commands
+    }
+    schemas = {t.name: t.input_schema for r in bot.model.requests for t in r.tools}
+    for name, commands in BEHIND.items():
+        assert set(schemas[name]["properties"]) == set().union(*(takes[c] for c in commands))
+    # What cuts across Prakta is named to them only as what a sub-agent lacks,
+    # and by noeta in the result of starting one.
+    for request in bot.model.requests:
+        told = "\n".join(part for part in _parts(request) if "ToolResult(" not in part)
+        said = re.sub(r"\(Tools: All tools except [^)]*\)", "", told)
+        assert not [name for name in NOETAS if name in said]
+        assert not {t.name for t in request.tools} & set(NOETAS)
 
     # Beside a page the commands stand in what it is told there.
     setup = await c.routing.setup_conversation("plugin-demo_card", "Demo")
@@ -172,14 +205,14 @@ async def test_a_task_does_its_work_by_tools_alone(world: dict[str, Any], tmp_pa
 
     def answer(request: Any) -> Any:
         worker = re.findall(r"w-[\w-]+", _text(request))[-1]
-        return reply("", ("send_message", {"id": worker, "text": "2"}))
+        return reply("", ("send_message", {"id": worker, "text": "5 分钟"}))
 
     work = {"title": "重试改成退避", "prompt": "改 app.py", "branch": "retry-backoff"}
     bot.does(
         "改重试",
         reply("", ("start_worker", work)),
         reply("在改了。"),
-        # Its question opens a turn, answered by an option's number.
+        # Its question opens a turn.
         answer,
         reply("答了。"),
         # And its report the next.
@@ -219,3 +252,78 @@ async def test_a_task_does_its_work_by_tools_alone(world: dict[str, Any], tmp_pa
 
 async def _some(items: list[Any]) -> bool:
     return bool(items)
+
+
+async def test_a_stopped_turn_leaves_no_work_nobody_follows(
+    world: dict[str, Any], monkeypatch: Any
+) -> None:
+    bot, c, http = Bot(world), world["container"], world["http"]
+    pid = await project(world)
+    await http.put("/api/settings/general", json={"default_coder": "scripted"})
+    engine, starting, go_on = world["worker"], asyncio.Event(), asyncio.Event()
+    launch = engine.start
+
+    async def slowly(*args: Any, **kwargs: Any) -> Any:
+        starting.set()
+        await go_on.wait()
+        return await launch(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "start", slowly)
+    bot.does("改重试", reply("", ("start_worker", {"title": "改", "prompt": "改 app.py"})))
+    task = (await c.tasks.open("改重试", agent_id="main", project_id=pid, title="改重试"))["id"]
+    async with asyncio.timeout(20):
+        await starting.wait()
+    stopped = await http.post(f"/api/sessions/{task}/stop")
+    assert stopped.status_code == 200, stopped.text
+    await bot.idle(task)
+    go_on.set()
+
+    # The Worker is there and followed: its report still comes back.
+    await until(lambda: _some(engine.runs))
+    engine.runs[0].add(Ended(final_text="改完了"))
+    engine.runs[0].close()
+
+    async def heard() -> bool:
+        return any("改完了" in _text(r) for r in bot.model.requests)
+
+    await until(heard)
+    [worker] = (await c.tasks.get(task))["workers"]
+    assert worker["status"] == "done"
+
+
+async def test_a_call_that_cannot_be_says_why(world: dict[str, Any]) -> None:
+    bot, c = Bot(world), world["container"]
+    bot.does(
+        "说一声",
+        reply("", ("send_message", {"id": "", "text": ""})),
+        reply("", ("SendMessage", {"to": "main", "message": "hi", "summary": "hi"})),
+        reply("好。"),
+    )
+    task = (await c.tasks.open("说一声", agent_id="main", title="t"))["id"]
+
+    async def told() -> Any:
+        results = await bot.results(task)
+        return results if len(results) == 2 else None
+
+    empty, not_here = await until(told)
+    assert empty == ("it needs id and text", True)
+    assert not_here[1] and "Not in Prakta" in not_here[0]
+
+
+def test_the_kind_of_an_older_conversation() -> None:
+    """Those opened before it was kept in the task say it by their id."""
+
+    def view(**config: str) -> Any:
+        return SimpleNamespace(state=SimpleNamespace(config=config))
+
+    assert place_of(view(prakta_place="setup", prakta_conversation="dm-x")) == "setup"
+    kinds = {
+        "dm-main": "owner_dm",
+        "task-main-0123": "task",
+        "job-main-x": "job",
+        "chat-main-telegram-0123": "chat",
+        "agent-main-cs": "agent",
+        "outside-main-cs": "agent",
+    }
+    assert {id: place_of(view(prakta_conversation=id)) for id in kinds} == kinds
+    assert place_of(view()) == ""

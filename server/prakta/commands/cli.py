@@ -44,11 +44,17 @@ NOUNS: dict[str, Noun] = {
     )
 }
 HELP = ("-h", "--help", "help")
+#: What every command takes.
+COMMON = ("--json",)
 WIDTH = 96
 
 
 class UsageError(Exception):
     """The line cannot be read as a command."""
+
+
+class HelpWanted(Exception):
+    """The line asks what the command takes."""
 
 
 # -- help ---------------------------------------------------------------------------
@@ -98,8 +104,14 @@ def _told(param: Param) -> str:
 # -- reading a line ------------------------------------------------------------------
 
 
-def read(command: Command, words: Sequence[str], read_input: Callable[[], str]) -> dict[str, Any]:
-    """What ``words`` give the command's function."""
+def read(
+    command: Command,
+    words: Sequence[str],
+    read_input: Callable[[], str],
+    common: set[str] | None = None,
+) -> dict[str, Any]:
+    """What ``words`` give the command's function; ``common`` gets those of
+    :data:`COMMON` among them. Raises :class:`HelpWanted`."""
     options = {param.option: param for param in command.params if not (param.bare or param.on_off)}
     files = {f"{param.option}-file": param for param in command.params if param.from_file}
     switches = {
@@ -126,6 +138,12 @@ def read(command: Command, words: Sequence[str], read_input: Callable[[], str]) 
         if word == "--":
             bare += rest
             break
+        if word in HELP[:2]:
+            raise HelpWanted
+        if word in COMMON:
+            if common is not None:
+                common.add(word)
+            continue
         if not word.startswith("--"):
             if word.startswith("-") and word != "-":
                 raise UsageError(f"no option {word}{_which(known)}")
@@ -142,7 +160,7 @@ def read(command: Command, words: Sequence[str], read_input: Callable[[], str]) 
         if param is None:
             raise UsageError(f"no option {name}{_which(known)}")
         if not equals:
-            if not rest or rest[0].partition("=")[0] in known:
+            if not rest or rest[0].partition("=")[0] in (*known, *COMMON, "--help"):
                 raise UsageError(f"{name} needs a value")
             value = rest.pop(0)
         if name in files:
@@ -195,17 +213,13 @@ def run(words: Sequence[str]) -> int:
     if command is None:
         verbs = ", ".join(c.verb for c in noun.commands)
         return _refuse(f"{noun.name} has no {words[1]!r}; there are: {verbs}", 2)
-    args = list(words[2:])
-    before = args[: args.index("--")] if "--" in args else args
-    if any(word in HELP[:2] for word in before):
-        print(command_help(command))
-        return 0
-    as_json = "--json" in before
-    if as_json:
-        args.remove("--json")
+    common: set[str] = set()
     here = Here(Client.from_env, conversation=os.environ.get(CONVERSATION_ENV, ""))
     try:
-        given = read(command, args, here.read_input)
+        given = read(command, words[2:], here.read_input, common)
+    except HelpWanted:
+        print(command_help(command))
+        return 0
     except UsageError as exc:
         return _refuse(f"{exc}\nusage: prakta {command.usage()}", 2)
     try:
@@ -213,7 +227,7 @@ def run(words: Sequence[str]) -> int:
     except (ApiError, CommandError) as exc:
         return _refuse(str(exc), 1)
     try:
-        if as_json:
+        if "--json" in common:
             print(json.dumps(reply.data, ensure_ascii=False, indent=2))
         else:
             print(reply.text)

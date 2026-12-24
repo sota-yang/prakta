@@ -331,7 +331,8 @@ class SwitchedOff(Extension):
 
 
 #: noeta's tools that work around Prakta: a worktree it does not know, and
-#: messages into any other conversation of this server.
+#: messages into any other conversation of this server. Never offered; the text
+#: answers a model that calls one all the same.
 NOT_FOR_BOTS = {
     name: "Not in Prakta: changing code is a Worker's job, on a branch of its own."
     for name in ("EnterWorktree", "ExitWorktree")
@@ -439,6 +440,7 @@ def build(
         dataclasses.replace(
             _within_reach(a, extensions, made, reach) if a.name in bots else a,
             effort=a.effort or cast("Any", effort),
+            denied_tools=(*a.denied_tools, *NOT_FOR_BOTS),
         )
         for a in agents
     ]

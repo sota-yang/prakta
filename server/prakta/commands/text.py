@@ -69,12 +69,14 @@ def parse_since(text: str, now: datetime | None = None) -> datetime:
     return parsed if parsed.tzinfo else parsed.astimezone()
 
 
-def options(ask: Mapping[str, Any]) -> list[str]:
-    """An ask's options, numbered from 1 as ``--option`` takes them."""
+def options(ask: Mapping[str, Any], *, numbered: bool = True) -> list[str]:
+    """An ask's options, numbered from 1 as ``--option`` takes them, or not
+    where a number would be taken for the answer."""
     out = []
     for number, option in enumerate(ask.get("options") or [], 1):
         described = f": {option['description']}" if option.get("description") else ""
-        out.append(f"  {number}. {option.get('label', '')}{described}")
+        mark = f"{number}." if numbered else "-"
+        out.append(f"  {mark} {option.get('label', '')}{described}")
     return out
 
 

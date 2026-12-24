@@ -36,6 +36,19 @@ PLACE_KEY = "prakta_place"
 #: Kinds of place that belong to a chat outside: a group or a DM with someone,
 #: and the owner's own when they write from one.
 WITH_CHAT = ("chat", "owner_dm")
+#: Kinds by how a conversation's id begins (``store.conversation_id``), where
+#: the kind has another name.
+_BY_ID = {"dm": "owner_dm", "outside": "agent"}
+
+
+def place_of(view: TaskView) -> str:
+    """The kind of conversation a task belongs to; empty when to none. One
+    opened before :data:`PLACE_KEY` was kept says it by its id."""
+    config = view.state.config
+    if place := config.get(PLACE_KEY):
+        return str(place)
+    begins = str(config.get(CONVERSATION_KEY) or "").partition("-")[0]
+    return _BY_ID.get(begins, begins)
 
 
 def current_turn(state: Any) -> dict[str, Any]:
@@ -78,7 +91,7 @@ class RoutingExtension(OutboundChannelExtension):
     def tools(self, view: TaskView) -> list[Any]:
         if not view.state.config.get(CONVERSATION_KEY):
             return []
-        has_chat = view.state.config.get(PLACE_KEY) in WITH_CHAT
+        has_chat = place_of(view) in WITH_CHAT
         return [self._tell, self._post] if has_chat else [self._tell]
 
     # -- events -----------------------------------------------------------

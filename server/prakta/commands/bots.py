@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from prakta_sdk import EFFORTS
-
 from .table import Command, CommandError, Here, Noun, Param, Reply
 from .text import lines, part
 
+#: What a Bot's model can be asked for; a Worker's engine knows more.
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 COLORS = ("olive", "teal", "cyan", "blue", "indigo", "violet", "magenta", "pink")
 
 BOT = Param("id", "The Bot.", required=True, bare=True, shown="BOT")
@@ -85,7 +85,7 @@ async def list_skills(here: Here, bot: str = "") -> Reply:
     items = (await here.api.get("/api/skills"))["items"]
     if bot:
         items = [s for s in items if bot in s["used_by"]]
-    shown = [f"{s['id']}  {s['title']}\n  {s['path']}" for s in items]
+    shown = [f"{s['id']}  {s['title']}\n  {s['folder']}" for s in items]
     return Reply(lines(shown, none="no skills"), items)
 
 

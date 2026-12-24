@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import tarfile
 import zipfile
@@ -13,7 +14,9 @@ from .table import Command, CommandError, Here, Noun, Param, Reply
 from .text import lines, part
 
 TIMEOUT = 300
+#: As the server takes them (``prakta.outputs``).
 MAX_BYTES = 50 * 1024 * 1024
+MAX_FILES = 2000
 
 OUTPUT = Param("id", "The output.", required=True, bare=True, shown="OUTPUT")
 
@@ -27,7 +30,8 @@ async def add(
         params |= {"name": path, "from_worker": "true"}
     else:
         whose = _whose(here, "")
-        data, named = _read(here.path(path))
+        # A tool runs on the server's own loop.
+        data, named = await asyncio.to_thread(_read, here.path(path))
         params |= named
     view = await here.api.upload(
         f"/api/sessions/{part(whose)}/outputs", data, params, timeout=TIMEOUT
@@ -51,15 +55,20 @@ def _read(path: Path) -> tuple[bytes, dict[str, str]]:
         raise CommandError(f"no such file: {path}")
     if not (path / "index.html").is_file():
         raise CommandError(f"{path} has no index.html; hand other files over one by one")
-    packed = io.BytesIO()
+    files: list[Path] = []
     size = 0
+    for file in path.rglob("*"):
+        if file.is_file() and not file.is_symlink():
+            files.append(file)
+            size += file.stat().st_size
+        if len(files) > MAX_FILES:
+            raise CommandError(f"{path} has more than {MAX_FILES} files; hand over the page alone")
+        if size > MAX_BYTES:
+            raise CommandError(f"{path} is larger than {MAX_BYTES // 1024 // 1024} MB")
+    packed = io.BytesIO()
     with tarfile.open(fileobj=packed, mode="w") as tar:
-        for file in sorted(path.rglob("*")):
-            if file.is_file() and not file.is_symlink():
-                size += file.stat().st_size
-                if size > MAX_BYTES:
-                    raise CommandError(f"{path} is larger than {MAX_BYTES // 1024 // 1024} MB")
-                tar.add(file, file.relative_to(path).as_posix(), recursive=False)
+        for file in sorted(files):
+            tar.add(file, file.relative_to(path).as_posix(), recursive=False)
     return packed.getvalue(), {"name": path.resolve().name, "folder": "true"}
 
 
@@ -112,10 +121,10 @@ ADD = Command(
     "hand the owner a file, or a folder with an index.html as a page",
     add,
     (
-        Param("path", "The file or folder.", required=True, bare=True),
+        Param("path", "The file or folder, best by its full path.", required=True, bare=True),
         Param("title", "What the owner sees, in their language; without it, the file's name."),
         Param("replaces", "The output this is a new version of.", shown="OUTPUT"),
-        Param("worker", "Take it from this Worker's folder, on whatever machine that is."),
+        Param("worker", "Take the file from this Worker's folder, on whatever machine that is."),
     ),
 )
 

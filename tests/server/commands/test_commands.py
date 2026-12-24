@@ -12,7 +12,8 @@ import pytest
 from noeta.testing import reply
 
 from prakta import cli
-from prakta.commands import ApiError, CommandError, TimedOut
+from prakta.commands import NOUNS, ApiError, CommandError, TimedOut, noun_page
+from prakta.models import STRENGTHS
 from prakta_sdk import Asked, AskOption, AskQuestion, Ended, InboundMessage, Said, Tool
 from tests.server.api.conftest import ScriptedRun, Sender, git, served
 
@@ -96,6 +97,38 @@ async def test_a_task_that_works_is_stopped(world: dict[str, Any], typed: Type) 
         await typed(f"task stop {task}")
 
 
+async def test_a_task_stops_with_its_worker(world: dict[str, Any], typed: Type) -> None:
+    made, _ = await start(world, typed)
+    worker = made.data["id"]
+    [task] = (await typed("task list")).data
+
+    async def bot_is_done() -> bool:
+        return (await world["container"].sessions.get(task["id"]))["status"] == "idle"
+
+    # Its Bot said what it had to; the task still works, by its Worker.
+    await until(bot_is_done)
+    assert (await typed(f"task show {task['id']}")).data["state"] == "running"
+    stopped = (await typed(f"task stop {task['id']}")).text
+    assert stopped.startswith(f"stopped {task['id']}, and its Worker {worker};")
+    assert (await typed(f"worker show {worker}")).data["status"] == "cancelled"
+
+    async def over() -> bool:
+        return (await typed(f"task show {task['id']}")).data["state"] != "running"
+
+    await until(over)
+
+
+async def test_what_a_task_asked_its_owner_stays_theirs(world: dict[str, Any], typed: Type) -> None:
+    c = world["container"]
+    task = (await typed("task start --title t --prompt p")).data["id"]
+    ask = await c.asks.ask_owner(
+        task_id=task, root_id=task, call_id="c1", question="红的还是蓝的？", options=[]
+    )
+    sent = (await typed(f"task send {task} --text 蓝的")).text
+    assert f"prakta ask answer {ask['id']}" in sent and "红的还是蓝的？" in sent
+    assert [a["id"] for a in (await typed("ask list")).data] == [ask["id"]]
+
+
 async def test_a_worker_belongs_to_the_task_it_is_started_in(
     world: dict[str, Any], typed: Type
 ) -> None:
@@ -134,6 +167,11 @@ async def test_a_worker_on_a_branch_of_the_wanted_name(world: dict[str, Any], ty
     )
     assert f"on {pid}/fix-retry" in again.text and "by itself" not in again.text
     assert again.data["read_only"] is True
+    # Also as the lists show it, project and all; the same for a new one.
+    line = f"worker start --project {pid} --title again --prompt x --read-only --branch {pid}/"
+    assert f"on {pid}/fix-retry" in (await typed(f"{line}fix-retry")).text.splitlines()[0]
+    fresh = (await typed(f"{line}not-there")).data
+    assert (fresh.get("place") or {}).get("branch") == "not-there"
     # The owner's own checkout is only read.
     looking = await typed(f"worker start --project {pid} --title look --prompt x --in-place")
     assert looking.data["read_only"] is True
@@ -187,9 +225,9 @@ async def test_a_worker_is_answered(world: dict[str, Any], typed: Type) -> None:
     )
     run.add(Asked(ask_id="q1", questions=(which,)))
     shown = (await waits(typed, id)).text
-    assert "退避到多久？" in shown and "  2. 5 分钟" in shown
-    # By an option's number.
-    assert "answered" in (await typed(f"worker send {id} --text 2")).text
+    assert "退避到多久？" in shown and "  - 5 分钟" in shown
+    answered = await typed(f"worker send {id} --text '5 分钟'")
+    assert "退避到多久？ -> 5 分钟" in answered.text
     await until(lambda: asyncio.sleep(0, len(run.answers) == 1))
     assert "5 分钟" in run.answers[0][1]
 
@@ -201,6 +239,16 @@ async def test_a_worker_is_answered(world: dict[str, Any], typed: Type) -> None:
     assert "answered" in answered.text
     await until(lambda: asyncio.sleep(0, len(run.answers) == 2))
     assert run.answers[1][0] == "p1" and "allow" in run.answers[1][1]
+
+    # A number is an answer, not the place of an option.
+    times = AskQuestion(
+        question="重试几次？", options=(AskOption(label="3 次"), AskOption(label="5 次"))
+    )
+    run.add(Asked(ask_id="q2", questions=(times,)))
+    await waits(typed, id)
+    await typed(f"worker send {id} --text 2")
+    await until(lambda: asyncio.sleep(0, len(run.answers) == 3))
+    assert "2" in run.answers[2][1] and "5 次" not in run.answers[2][1]
     assert "answered" not in (await typed(f"worker send {id} --text '再加个测试'")).text
 
 
@@ -337,6 +385,14 @@ async def test_who_answers_in_a_chat(world: dict[str, Any], typed: Type) -> None
     assert "scribe" in changed and "every_message" in changed
     assert "off" in (await typed(f"channel update {made['id']} --off --note 只听")).text
     assert len(await c.routing.list_bindings()) == 1
+    # A channel alone names none of its chats, nor a rule for all of them.
+    await c.routing.upsert_binding(
+        {"channel": "bot", "match_type": "allowlist_dms", "agent_id": "main", "allowlist": ["u1"]}
+    )
+    with pytest.raises(CommandError, match="no chat 'bot'"):
+        await typed("channel update bot --off")
+    [rule] = [b for b in await c.routing.list_bindings() if b["match_type"] == "allowlist_dms"]
+    await c.routing.delete_binding(rule["id"])
     assert (await typed("channel list --bot main")).text == "no chats yet"
     with pytest.raises(CommandError, match="no chat 'bot/g2'"):
         await typed("channel update bot/g2 --bot main")
@@ -449,8 +505,18 @@ async def test_a_question_is_answered_for_the_owner(world: dict[str, Any], typed
 
 async def test_a_bots_life(world: dict[str, Any], typed: Type) -> None:
     c = world["container"]
-    made = await typed("bot create scribe --name 书记 --description 记东西 --instructions 记东西。")
+    made = await typed(
+        "bot create scribe --name 书记 --description 记东西 --effort low --instructions 记东西。"
+    )
     assert made.data["dm_session_id"] and made.text == "created scribe  书记  记东西"
+    assert (await c.agents.get_agent("scribe")).effort == "low"
+    assert f"--effort        {', '.join(STRENGTHS)};" in noun_page(NOUNS["bot"])
+    for effort in STRENGTHS:
+        await typed(f"bot update scribe --effort {effort}")
+    # A Worker's engine knows it, a Bot's model does not.
+    for line in ("bot update scribe", "bot create other --name x"):
+        with pytest.raises(ApiError, match=f"one of {', '.join(STRENGTHS)}"):
+            await typed(f"{line} --effort ultra")
     assert {"main", "scribe"} <= {b["id"] for b in (await typed("bot list")).data}
     await typed("bot update scribe --color pink --description 记账 --effort high")
     info = await c.agents.get_agent("scribe")
@@ -471,7 +537,9 @@ async def test_a_bots_life(world: dict[str, Any], typed: Type) -> None:
     with pytest.raises(ApiError, match="already exists"):
         await typed("bot create scribe --name x")
 
-    assert "shared:prakta-bots" in (await typed("skill list --bot scribe")).text
+    listed = await typed("skill list --bot scribe")
+    folder = next(s["folder"] for s in listed.data if s["id"] == "shared:prakta-bots")
+    assert folder in listed.text and (Path(folder) / "SKILL.md").is_file()
     off = await typed("skill allow shared:prakta-bots --bot scribe --off")
     assert off.text == "scribe  shared:prakta-bots  off"
     assert "shared:prakta-bots" not in (await typed("skill list --bot scribe")).text
@@ -600,6 +668,10 @@ async def test_outputs(world: dict[str, Any], typed: Type, tmp_path: Path) -> No
             await run(f"output {wrong}")
     with pytest.raises(CommandError, match="belongs to a task"):
         await typed("output add note.md")
+    for n in range(2000):
+        (site / f"{n}.txt").touch()
+    with pytest.raises(CommandError, match="more than 2000 files"):
+        await run("output add site")
     assert (await run(f"output delete {output}")).text == f"deleted {output}"
 
 

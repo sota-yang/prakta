@@ -454,6 +454,7 @@ class Agents(Facade):
         name: str,
         description: str = "",
         model: str | None = None,
+        effort: str | None = None,
         color: str | None = None,
         body: str = "",
         author: str = OWNER,
@@ -475,6 +476,7 @@ class Agents(Facade):
             ("name", name.strip()),
             ("description", description.strip() or None),
             ("model", model),
+            ("effort", effort),
             ("color", color or await self._unused_color()),
         ):
             text = soul.set_header(text, key, value)

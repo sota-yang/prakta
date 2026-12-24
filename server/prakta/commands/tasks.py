@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from .client import ApiError
 from .table import Command, CommandError, Here, Noun, Param, Reply
-from .text import entry_line, lines, part
+from .text import entry_line, lines, options, part
 
 STATES = ("waiting", "running", "done")
 STEPS = 5
@@ -68,13 +69,31 @@ async def show(here: Here, id: str, steps: int = STEPS) -> Reply:
 async def send(here: Here, id: str, text: str) -> Reply:
     await here.api.get(f"/api/tasks/{part(id)}")
     sent = await here.api.post(f"/api/sessions/{part(id)}/messages", {"text": text})
-    return Reply(f"sent to {id}", sent)
+    said = [f"sent to {id}"]
+    for ask in (await here.api.get("/api/asks", state="open", session_id=id))["items"]:
+        said += [
+            f"It still waits for the owner's answer to {ask['id']}, which this is not. Once they "
+            f"told you, give it with `prakta ask answer {ask['id']}`:",
+            f"  {ask.get('question') or ask.get('title') or ''}",
+            *options(ask),
+        ]
+    return Reply("\n".join(said), sent)
 
 
 async def stop(here: Here, id: str) -> Reply:
-    await here.api.get(f"/api/tasks/{part(id)}")
-    session = await here.api.post(f"/api/sessions/{part(id)}/stop")
-    return Reply(f"stopped {id}; a message to it goes on with it", session)
+    task = await here.api.get(f"/api/tasks/{part(id)}")
+    where = f"/api/sessions/{part(id)}"
+    at_work = [w for w in task["workers"] if w["status"] in ("running", "waiting")]
+    for worker in at_work:
+        await here.api.post(f"/api/sessions/{part(worker['id'])}/stop")
+    # Last, since a Worker that stops reports to the Bot, which would go on.
+    try:
+        await here.api.post(f"{where}/stop")
+    except ApiError as exc:
+        if exc.code != "not_running" or not at_work:
+            raise
+    ids = "".join(f", and its Worker {worker['id']}" for worker in at_work)
+    return Reply(f"stopped {id}{ids}; a message to it goes on with it", await here.api.get(where))
 
 
 async def update(here: Here, id: str, title: str = "") -> Reply:
@@ -114,7 +133,7 @@ SHOW = Command(
     (TASK, Param("steps", f"How many of the last steps while it runs ({STEPS}).", int, shown="N")),
 )
 SEND = Command("task", "send", "say something more in a task", send, (TASK, TEXT))
-STOP = Command("task", "stop", "stop what a task is doing now", stop, (TASK,))
+STOP = Command("task", "stop", "stop a task and its Workers", stop, (TASK,))
 
 TASKS = Noun(
     "task",
