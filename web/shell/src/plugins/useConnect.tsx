@@ -1,23 +1,10 @@
 import { useCallback, useState } from "react";
 import { useConnectPlugin, useReloadPlugin } from "../api/plugins";
 import { useInstallMarketEntry } from "../api/queries";
-import { cjkSpace, type MarketEntry, type Plugin, type PluginSettings } from "../api/types";
+import { cjkSpace, type MarketEntry, type Plugin } from "../api/types";
 import { useShell } from "../frame/shell";
 import { useStartSetup } from "../setup/useStartSetup";
-import type { Field } from "../ui/fields";
 import { isForeign, stateOf } from "./state";
-
-/** What a plugin cannot work without and does not have yet. */
-export function missingSettings(settings: PluginSettings): Field[] {
-  const values = settings.values as Record<string, unknown>;
-  const fields = (settings.fields ?? []) as unknown as Field[];
-  const secrets = (settings.secret_fields ?? []) as unknown as Array<Omit<Field, "type">>;
-  const blank = (v: unknown) => v == null || v === "" || (Array.isArray(v) && !v.length);
-  return [
-    ...fields.filter((f) => f.required && blank(values[f.key])),
-    ...secrets.filter((s) => s.required && !settings.secrets_configured?.includes(s.key)).map((s) => ({ ...s, type: "secret" as const })),
-  ];
-}
 
 /** What running someone else's code means, and what it says it adds. */
 export function TrustNote({ source, gives, note }: { source?: string | null; gives?: MarketEntry["gives"]; note?: string | null }) {

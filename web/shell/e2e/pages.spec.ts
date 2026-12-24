@@ -110,3 +110,19 @@ for (const [name, size] of Object.entries(WIDTHS)) {
     expect(Math.max(...off)).toBeLessThanOrEqual(1);
   });
 }
+
+for (const [name, size] of Object.entries(WIDTHS)) {
+  test(`the way in stands without the rest: ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/?fresh=1&tick=50#/plugins");
+    await expect(page.getByRole("heading", { name: "连接模型服务" })).toBeVisible();
+    await expect(page.locator("#side")).toHaveCount(0);
+    expect(await faults(page)).toEqual([]);
+    for (const [i, value] of ["https://relay.example/v1", "k-1"].entries()) await page.locator("form input").nth(i).fill(value);
+    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await expect(page.getByRole("switch", { name: "启用 Codex" })).toBeChecked();
+    expect(await faults(page)).toEqual([]);
+    await page.getByRole("button", { name: "完成" }).click();
+    await expect(page).toHaveURL(/#\/b\/main$/);
+  });
+}

@@ -37,6 +37,7 @@ export const qk = {
   sessions: ["sessions"] as const,
   ask: (id: string) => ["ask", id] as const,
   session: (id: string) => ["session", id] as const,
+  foundPlugins: ["foundPlugins"] as const,
   entries: (id: string) => ["entries", id] as const,
   /** Cursor of the page before the oldest cached entry; null when the cache starts at the first. */
   olderCursor: (id: string) => ["olderCursor", id] as const,

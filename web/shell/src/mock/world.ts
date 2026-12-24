@@ -9,6 +9,7 @@ import type {
   LiveClientMessage,
   LiveDataFrame,
   MemoryList,
+  ModelsConfig,
   Output,
   OutputComment,
   OutputDetail,
@@ -62,6 +63,8 @@ function load(): Recording {
   return moved;
 }
 
+/** Who the machine is signed in as, for the plugins that find that out. */
+const SIGNED_IN: Record<string, string> = { claude_code: "demo@example.com", codex: "demo@example.com", github_prs: "demo", feishu_own: "演示账号" };
 const INCLUDED = ["model_relay", "noeta_worker", "memory_tidy", "slides"];
 
 /** What the server answers by now and the recording lacks. */
@@ -92,6 +95,8 @@ const SET_UP = "已按要求修改。";
 export interface MockOptions {
   /** Start signed out, so the login page shows. */
   signedOut?: boolean;
+  /** Start a new instance: no models, and nothing done yet. */
+  fresh?: boolean;
   /** How long a Bot takes to answer, and between two pieces of its answer. */
   tickMs?: number;
 }
@@ -120,6 +125,7 @@ export class MockWorld {
     const { "/api/asks?state=open": asks, ...rest } = answers;
     this.answers = { ...rest, "/api/asks": asks };
     this.files = files;
+    if (opts.fresh) this.empty();
     this.signedIn = !opts.signedOut;
     this.tickMs = opts.tickMs ?? 700;
     this.handlers = [
@@ -138,6 +144,14 @@ export class MockWorld {
       }),
       this.live(),
     ];
+  }
+
+  private empty() {
+    this.change<ModelsConfig>("/api/models", { models: [], sources: [], default_model: "", default_picked: false });
+    for (const path of ["/api/tasks", "/api/sessions", "/api/asks"]) this.set(path, { items: [], next_cursor: null });
+    this.change<Overview>("/api/overview", { open_asks: [] });
+    this.change("/api/owner/profile", { body_md: "" });
+    for (const { id, included } of this.get<Items<Plugin>>("/api/plugins").items) this.lay<Plugin>(`/api/plugins/${id}`, { enabled: !!included });
   }
 
   get<T>(path: string): T {
@@ -300,6 +314,10 @@ export class MockWorld {
       case "POST plugins/enable":
       case "POST plugins/disable":
         return json(this.lay(`/api/plugins/${id}`, { enabled: part === "enable" }));
+      case "POST models":
+        return json(this.refreshModels());
+      case "PUT models":
+        return json(this.pickModel(body, id === "usual"));
       case "POST plugins/reload":
         return json(this.lay(`/api/plugins/${id}`, { error: false, sub: null }));
       case "POST plugins/connect":
@@ -336,8 +354,30 @@ export class MockWorld {
 
   private found(): PluginCheck[] {
     return this.get<Items<Plugin>>("/api/plugins")
-      .items.filter((p) => !p.enabled && p.brings?.includes("workers") && !this.missing(p.id).length)
-      .map((plugin) => ({ plugin, ok: true, text: "可用", account: "demo@example.com" }));
+      .items.filter((p) => !p.enabled && SIGNED_IN[p.id])
+      .map((plugin) => ({ plugin, ok: true, text: "可用", account: SIGNED_IN[plugin.id] }));
+  }
+
+  /** The relay lists its models once it has an address and a key. */
+  private refreshModels(): ModelsConfig {
+    const now = this.get<ModelsConfig>("/api/models");
+    if (this.missing("model_relay").length || now.models.some((m) => m.source === "model_relay")) return now;
+    const models = ["example-mini", "example-large", "example-code"].map((id) => ({ id, title: id, source: "model_relay", usual: false, context_window: null }));
+    return this.change<ModelsConfig>("/api/models", {
+      models: [...now.models, ...models],
+      sources: [{ id: "model_relay", title: "模型中转站", plugin_id: "model_relay", icon: "relay", error: null, model_count: models.length }, ...now.sources.filter((s) => s.id !== "model_relay")],
+      suggested_model: "example-large",
+    });
+  }
+
+  private pickModel(body: { model?: string; effort?: ModelsConfig["default_effort"]; usual?: boolean }, usual: boolean): ModelsConfig {
+    const now = this.get<ModelsConfig>("/api/models");
+    return this.change<ModelsConfig>(
+      "/api/models",
+      usual
+        ? { models: now.models.map((m) => (m.id === body.model ? { ...m, usual: !!body.usual } : m)) }
+        : { default_model: body.model ?? now.default_model, default_effort: body.effort ?? now.default_effort, default_picked: now.default_picked || !!body.model },
+    );
   }
 
   private saveSettings(path: string, values: Row): PluginSettings {

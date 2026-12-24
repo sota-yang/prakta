@@ -182,19 +182,6 @@ test("a new version that comes in while a text is corrected is told, and both ar
   expect(bases).toEqual([1, 2]);
 });
 
-test("the first questions never write a file they could not read", async () => {
-  const r = await open("#/start");
-  r.client.removeQueries({ queryKey: ["owner"] });
-  let reads = 0;
-  r.server.use(http.get("*/api/owner/profile", () => (reads++, refusal(500)())));
-  await act(() => r.client.resetQueries());
-  const box = await page().findByRole("textbox", { name: /^(比如|现在记着)/ });
-  await send(box, "小林");
-  await waitFor(() => expect(box).toHaveValue("小林"));
-  expect(reads).toBeGreaterThan(1);
-  expect(r.world.writes).toEqual([]);
-});
-
 test("an example goes under what is typed already, and takes the place of another example", async () => {
   await open("#/new", (world) =>
     world.set("/api/plugins", {

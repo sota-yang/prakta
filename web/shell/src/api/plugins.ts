@@ -132,6 +132,11 @@ export function useReloadPlugin() {
   });
 }
 
+/** What is off and would work right away. Every plugin is asked, which can take a while: once per visit. */
+export function useFoundPlugins() {
+  return useQuery({ queryKey: qk.foundPlugins, staleTime: Infinity, gcTime: 0, queryFn: async () => must(await api.GET("/api/plugins/found")) });
+}
+
 /** Turns a plugin on when it works as it is set up now; says what is in the way otherwise. */
 export function useConnectPlugin() {
   const qc = useQueryClient();

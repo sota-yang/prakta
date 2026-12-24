@@ -60,8 +60,8 @@ export function AboutPart() {
       </Card>
       <Section title="别的" />
       <Card>
-        <Row title="第一次打开时的引导" about="认识你，接上你在用的服务">
-          <Button onClick={() => go("start")}>走一遍</Button>
+        <Row title="初始设置" about="默认模型，检测可启用的插件">
+          <Button onClick={() => go("start")}>打开</Button>
         </Row>
         <Row title="数据放在哪">
           <span className="v mono">{about.data_dir}</span>

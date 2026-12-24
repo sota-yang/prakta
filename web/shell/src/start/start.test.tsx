@@ -1,76 +1,87 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
-import type { ModelsConfig, Plugin, PluginSettings } from "../api/types";
+import type { ModelsConfig, Plugin } from "../api/types";
 import type { MockWorld } from "../mock/world";
 import { renderApp } from "../test/renderApp";
-import { beside, click, page, send, type } from "../test/user";
-import { factOf, nameIn, withFact } from "./facts";
+import { choose, click, page, type } from "../test/user";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
 
-/** A new instance: nothing is connected, nothing was said. */
-function empty(world: MockWorld) {
-  world.change<ModelsConfig>("/api/models", { models: [], sources: [], default_model: "", default_picked: false });
-  world.set("/api/tasks", { items: [], next_cursor: null });
-  world.set("/api/sessions", { items: [] });
-  world.change("/api/owner/profile", { body_md: "" });
-}
-
-const three: Partial<ModelsConfig> = {
-  models: ["a-1", "b-2", "c-3"].map((id) => ({ id, title: id, source: "model_relay", usual: false, context_window: null })),
-  sources: [{ id: "model_relay", title: "模型中转站", plugin_id: "model_relay", icon: "relay", error: null, model_count: 3 }],
+const start = async (opts: Parameters<typeof renderApp>[1] = {}, hash = "#/") => {
+  const r = await renderApp(hash, { fresh: true, ...opts });
+  cleanup = r.cleanup;
+  return r;
 };
+const fill = () => {
+  for (const [key, value] of [["address", "https://relay.example/v1"], ["API_KEY", "k-1"]]) type(document.querySelector(`main [name="${key}"]`)!, value!);
+};
+/** A model is there, and none was picked. */
+const withModels = (world: MockWorld) =>
+  world.change<ModelsConfig>("/api/models", {
+    models: ["a-1", "b-2"].map((id) => ({ id, title: id, source: "demo", usual: false, context_window: null })),
+    default_model: "a-1",
+    suggested_model: "b-2",
+  });
+const enabled = (world: MockWorld, id: string) => world.get<Plugin>(`/api/plugins/${id}`).enabled;
 
-test("a new instance asks for an address and a key, then which model, then the Bot takes over", async () => {
-  const r = await renderApp("#/", { prepare: empty });
-  cleanup = r.cleanup;
-  expect(await page().findByRole("heading", { name: "先给它接上模型" })).toBeInTheDocument();
-  await click(page().findByRole("button", { name: "接上" }));
-  expect(await page().findAllByText("这一项要填")).not.toHaveLength(0);
+test("a new instance takes an address and a key, turns on what the machine is signed in to, and leads to the main Bot", async () => {
+  const r = await start();
+  expect(await page().findByRole("heading", { name: "连接模型服务" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "左栏" })).not.toBeInTheDocument();
+  await click(page().findByRole("button", { name: "连接" }));
+  expect(await page().findAllByText("必填")).toHaveLength(2);
   expect(r.world.writes).toEqual([]);
+  fill();
+  await click(page().getByRole("button", { name: "连接" }));
 
-  const settings = r.world.get<PluginSettings>("/api/plugins/model_relay/settings");
-  for (const f of [...settings.fields!, ...settings.secret_fields!].filter((x) => x.required)) {
-    type(page().getByLabelText(new RegExp(`^${f.title}`)), String(f.key).includes("key") ? "sk-1" : "http://relay.example/v1");
-  }
-  r.server.use(http.post("*/api/models/refresh", () => HttpResponse.json(r.world.change("/api/models", three) as never)));
-  await click(page().getByRole("button", { name: "接上" }));
-  expect(await page().findByRole("heading", { name: "接好了，先用哪个模型？" })).toBeInTheDocument();
-  expect(r.world.get<Plugin>("/api/plugins/model_relay").enabled).toBe(true);
-
-  r.server.use(http.put("*/api/models/default", () => HttpResponse.json(r.world.change("/api/models", { default_model: "b-2", default_picked: true }) as never)));
-  await click(page().getByRole("radio", { name: "b-2" }));
-  await click(page().getByRole("button", { name: "就用它" }));
-
-  await send(await page().findByRole("textbox", { name: /^比如/ }), "叫我小林");
-  expect(await beside().findByText(/怎么称呼：小林/)).toBeInTheDocument();
-  await click(page().getByRole("button", { name: "跳过" }));
-  expect(r.world.get<{ body_md: string }>("/api/owner/profile").body_md).toBe("# 关于主人\n\n- 怎么称呼：小林\n");
-  expect(await page().findByText("这些你在用吗？接上我就能帮你看着。")).toBeInTheDocument();
+  expect(await page().findByRole("button", { name: /^模型 example-large/ })).toBeInTheDocument();
+  await choose(page().getByRole("button", { name: /^模型 example-large/ }), "example-code");
+  // What acts as the owner in their chats is only turned on by hand.
+  expect(await page().findByRole("switch", { name: "启用 飞书本人号" })).toHaveAttribute("aria-checked", "false");
+  await click(page().getByRole("switch", { name: "启用 Codex" }));
+  await click(page().getByRole("button", { name: "完成" }));
+  await waitFor(() => expect(window.location.hash).toBe("#/b/main"));
+  expect(r.world.get<ModelsConfig>("/api/models")).toMatchObject({ default_model: "example-code", default_picked: true });
+  expect(["claude_code", "github_prs", "codex", "feishu_own"].map((id) => enabled(r.world, id))).toEqual([true, true, false, false]);
+  expect(screen.getByRole("navigation", { name: "左栏" })).toBeInTheDocument();
 });
 
-test("a source that answers without models says why, and keeps what was typed", async () => {
-  const r = await renderApp("#/", { prepare: empty });
-  cleanup = r.cleanup;
-  const settings = r.world.get<PluginSettings>("/api/plugins/model_relay/settings");
-  await page().findByRole("button", { name: "接上" });
-  for (const f of [...settings.fields!, ...settings.secret_fields!].filter((x) => x.required)) {
-    type(page().getByLabelText(new RegExp(`^${f.title}`)), "http://relay.example");
-  }
-  const failed = { sources: [{ ...three.sources![0]!, error: "密钥不对", model_count: 0 }] };
-  r.server.use(http.post("*/api/models/refresh", () => HttpResponse.json(r.world.change("/api/models", failed) as never)));
-  await click(page().getByRole("button", { name: "接上" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("没接上：密钥不对");
-  await waitFor(() => expect(page().getAllByDisplayValue("http://relay.example")).not.toHaveLength(0));
+test("a service that does not work says why, and keeps what was typed", async () => {
+  const r = await start();
+  await page().findByRole("button", { name: "连接" });
+  fill();
+  r.server.use(http.post("*/api/plugins/model_relay/connect", () => HttpResponse.json({ plugin: r.world.get("/api/plugins/model_relay"), ok: false, text: "API Key 无效" } as never)));
+  await click(page().getByRole("button", { name: "连接" }));
+  expect(await page().findByRole("alert")).toHaveTextContent("连接失败：API Key 无效");
+  expect(page().getByDisplayValue("https://relay.example/v1")).toBeInTheDocument();
 });
 
-test("each answer is one line in the owner's file, and the rest of it stays", () => {
-  const doc = "# 我\n\n别删这句。\n";
-  const once = withFact(doc, "习惯", "先说结论\n回复短一点");
-  expect(once).toBe("# 我\n\n别删这句。\n\n- 习惯：先说结论；回复短一点\n");
-  expect(factOf(once, "习惯")).toBe("先说结论；回复短一点");
-  expect(withFact(once, "习惯", "$1 直接说")).toContain("- 习惯：$1 直接说\n");
-  expect(["叫我小林。", "你就叫我老戴吧", "我是林一", "小林"].map(nameIn)).toEqual(["小林", "老戴", "林一", "小林"]);
+test("a plugin that cannot be turned on is in nobody's way", async () => {
+  const r = await start({ prepare: withModels });
+  r.server.use(http.post("*/api/plugins/github_prs/connect", () => HttpResponse.json({ plugin: r.world.get("/api/plugins/github_prs"), ok: false, text: "登录已过期" } as never)));
+  await page().findByRole("switch", { name: "启用 GitHub" });
+  await click(page().getByRole("button", { name: "完成" }));
+  expect(await page().findByText("登录已过期")).toBeInTheDocument();
+  expect(page().getAllByRole("status").map((s) => s.textContent)).toEqual(["已启用", "已启用", "失败"]);
+  await click(page().getByRole("button", { name: "继续" }));
+  await waitFor(() => expect(window.location.hash).toBe("#/b/main"));
+  expect(r.world.get<ModelsConfig>("/api/models").default_model).toBe("b-2");
+});
+
+test("whatever the address, the way in comes first; another service can be connected instead", async () => {
+  await start({ prepare: withModels }, "#/plugins");
+  await click(page().findByRole("button", { name: "上一步" }));
+  expect(await page().findByRole("heading", { name: "连接模型服务" })).toBeInTheDocument();
+});
+
+test("it is opened again from the settings, and left without a change", async () => {
+  const r = await start({ fresh: false }, "#/set/about");
+  await click(page().findByRole("button", { name: "打开" }));
+  expect(await page().findByRole("button", { name: /^模型 deepseek/ })).toBeInTheDocument();
+  await click(page().getByRole("button", { name: "取消" }));
+  expect(await page().findByRole("heading", { name: "更新和备份" })).toBeInTheDocument();
+  expect(r.world.writes).toEqual([]);
+  expect(within(screen.getByRole("main")).queryByText("完成设置")).not.toBeInTheDocument();
 });

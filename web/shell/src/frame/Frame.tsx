@@ -42,7 +42,16 @@ export function Frame() {
 function Columns() {
   const shell = useShell();
   const route = useRoute();
+  const notStarted = useNotStarted();
   useNotices();
+  if (notStarted || route.page === "start") {
+    return (
+      <div id="app" className="noside">
+        <StartPage />
+        <ConnectionNotice />
+      </div>
+    );
+  }
   return (
     <div id="app" className={cx(!shell.left.open && "noside")}>
       <LeftColumn />
@@ -69,12 +78,9 @@ function BrokenPage() {
 
 function PageAt({ route }: { route: Route }) {
   const [id = "", tab, item] = route.args;
-  const notStarted = useNotStarted();
   switch (route.page) {
-    case "start":
-      return <StartPage />;
     case "today":
-      return notStarted ? <StartPage /> : <TodayPage />;
+      return <TodayPage />;
     case "focus":
       return <FocusPage />;
     case "new":
