@@ -281,6 +281,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
     name = str(branch.get("name") or "")
     base = text(data, "base") or text(branch, "base")
     in_place = bool(data.get("in_place"))
+    new_branch = branch["mode"] == "new" and bool(name) and not in_place
     if branch["mode"] == "existing":
         if not name:
             raise ApiError(422, "invalid", "an existing branch needs a name")
@@ -292,8 +293,6 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         in_place = in_place or bool(workspace["main_checkout"])
         if workspace["main_checkout"]:
             name = workspace["name"]
-    elif name and not in_place:
-        await api.projects.create_branch(project_id, name, base=base)
     return await api.workers.start(
         worker,
         project_id=project_id,
@@ -305,6 +304,7 @@ async def start_session(api: Api, data: dict[str, Any]) -> str:
         effort=text(data, "effort"),
         read_only=bool(data.get("read_only")),
         in_place=in_place,
+        new_branch=new_branch,
         conversation_id=conversation_id or "",
         started_by=started_by,
     )

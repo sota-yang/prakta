@@ -175,6 +175,11 @@ class _Active:
     counted_at: float = float("-inf")
     #: Whether its end wakes the Bot that started it, or is there to read later.
     wakes: bool = True
+    #: Clear from its end until whoever started it was told.
+    reported: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def __post_init__(self) -> None:
+        self.reported.set()
 
     @property
     def id(self) -> str:
@@ -462,10 +467,12 @@ class Workers(Facade):
         started_by: Mapping[str, Any] | None = None,
         conversation_id: str = "",
         in_place: bool = False,
+        new_branch: bool = False,
     ) -> str:
         """Start a worker session in a project branch; returns its id.
 
-        ``branch`` names an existing branch; empty creates a new branch
+        ``branch`` names an existing branch, or with ``new_branch`` one that
+        must not exist yet; empty creates a new branch
         (from ``base``) through the projects block. ``in_place`` runs a
         read-only worker in the project's main checkout without a branch
         row. ``conversation_id`` is the conversation whose agent started it
@@ -508,6 +515,8 @@ class Workers(Facade):
                 "name": live_branch,
                 "worktree_path": project["path"],
             }
+        elif branch and new_branch:
+            branch_info = await self.projects.create_branch(project_id, branch, base=base)
         elif branch:
             try:
                 branch_info = await self.projects.get_branch(f"{project_id}/{branch}")
@@ -1004,24 +1013,34 @@ class Workers(Facade):
 
     async def stop_all(self, conversation_id: str) -> dict[str, str]:
         """Stop every Worker a conversation started, those too that are being
-        started. Nobody is woken: the Bot reads how they ended with its next
-        message. By Worker, why it goes on; empty when it stopped."""
+        started. Nobody is woken, not by one either that has just ended: the
+        Bot reads how they ended with its next message. By Worker, why it goes
+        on; empty when it stopped."""
         async with self._writing_down:
             self._stops[conversation_id] += 1
             async with self.db.connection() as conn:
-                rows = await store.list_sessions(
-                    conn, states=store.LIVE_STATES, parent_id=conversation_id
-                )
-        ids = [str(row["id"]) for row in reversed(rows)]
-        why = await asyncio.gather(*(self._stop_quietly(run_id) for run_id in ids))
-        return dict(zip(ids, why, strict=True))
+                rows = await store.list_sessions(conn, parent_id=conversation_id)
+        reporting = {a.id for a in self._active.values() if not a.reported.is_set()}
+        at_work = {
+            str(row["id"]): str(row["machine_id"])
+            for row in reversed(rows)
+            if row["state"] in store.LIVE_STATES or row["id"] in reporting
+        }
+        why = await asyncio.gather(*(self._stop_quietly(*one) for one in at_work.items()))
+        return dict(zip(at_work, why, strict=True))
 
-    async def _stop_quietly(self, run_id: str) -> str:
+    async def _stop_quietly(self, run_id: str, machine_id: str) -> str:
         try:
-            active = await self._tracked(run_id)
+            async with asyncio.timeout(STOP_TIMEOUT):
+                if run_id not in self._active:
+                    # Says so at once where the next line would wait for the machine.
+                    await self.machines.get(machine_id)
+                active = await self._tracked(run_id)
             active.wakes = False
             try:
-                await self.stop(run_id)
+                if active.reported.is_set() and active.row["state"] in store.LIVE_STATES:
+                    await self.stop(run_id)
+                await asyncio.wait_for(active.reported.wait(), STOP_TIMEOUT)
             finally:
                 active.wakes = True
         except TimeoutError:
@@ -1114,10 +1133,14 @@ class Workers(Facade):
             while True:
                 async for item in active.run.stream(active.index):
                     active.index = item.index
+                    if isinstance(item.event, Ended):
+                        active.reported.clear()
                     try:
                         await self._on_event(active, item)
                     except Exception:
                         log.exception("workers: handling an event of %s failed", active.id)
+                    finally:
+                        active.reported.set()
                 if not getattr(active.run, "finished", True):
                     continue
                 break

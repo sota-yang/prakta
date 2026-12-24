@@ -3,6 +3,7 @@ engine transcripts; projects, things, routing and plugins are small fakes."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ import pytest
 import prakta_sdk
 from prakta.db import Database
 from prakta.live import Live
+from prakta.machines import MachineOffline
 from prakta.projects import ProjectError
 from prakta.usage import Usage
 from prakta.workers import Workers
@@ -130,13 +132,17 @@ class ServerMachine(LocalMachine):
 class FakeMachines:
     def __init__(self, machine: LocalMachine) -> None:
         self.machine = machine
+        self.away = False
 
     async def get(self, machine_id: str) -> LocalMachine:
         assert machine_id == self.machine.id
+        if self.away:
+            raise MachineOffline(f"machine {machine_id} is not connected")
         return self.machine
 
     async def wait_connection(self, machine_id: str, timeout: float | None = None) -> None:
-        return None
+        while self.away:
+            await asyncio.sleep(0.02)
 
     def is_connected(self, machine_id: str) -> bool:
         return True
@@ -251,6 +257,7 @@ class FakeThings:
 @dataclass
 class FakeRouting:
     reports: list[tuple[str, str, Any]] = field(default_factory=list)
+    notes: list[tuple[str, str]] = field(default_factory=list)
     #: Whether conv-main has people other than the owner in it.
     outsider: bool = False
     place: str = "task"
@@ -258,6 +265,9 @@ class FakeRouting:
     async def deliver_report(self, conversation_id: str, text: str, cause: Any) -> Any:
         self.reports.append((conversation_id, text, cause))
         return None
+
+    async def note(self, conversation_id: str, text: str) -> None:
+        self.notes.append((conversation_id, text))
 
     async def conversation(self, conversation_id: str) -> dict[str, Any]:
         return {"id": "conv-main", "agent_id": "main", "place_kind": self.place}

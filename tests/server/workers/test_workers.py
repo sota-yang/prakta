@@ -581,6 +581,58 @@ async def test_stop_kills_the_process_group(world: World, tmp_path: Path) -> Non
         raise AssertionError("the engine's child survived stop")
 
 
+async def test_stopping_all_says_which_machine_is_away(world: World) -> None:
+    world.worker.queue.append(transcript("cc-askuserquestion"))
+    before = world.workers()
+    session_id = await before.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    await wait_state(world, before, session_id, "waiting")
+    await before.shutdown()
+    # Another server that has not seen the machine since.
+    workers = world.workers()
+    cast(Any, workers.machines).away = True
+    async with asyncio.timeout(5):
+        why = await workers.stop_all("conv-main")
+    assert why == {session_id: "machine local is not connected"}
+    cast(Any, workers.machines).away = False
+    assert await workers.stop_all("conv-main") == {session_id: ""}
+    assert (await workers.get_session(session_id))["state"] == "cancelled"
+    assert await workers.stop_all("conv-main") == {}
+
+
+async def test_one_that_just_ended_wakes_nobody_either(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workers = world.workers()
+    counting, go_on = asyncio.Event(), asyncio.Event()
+
+    async def slowly(branch_id: str) -> dict[str, Any]:
+        counting.set()
+        await go_on.wait()
+        return {}
+
+    world.worker.queue.append(transcript("cc-read-edit"))
+    session_id = await workers.start(
+        "replay", project_id="shop", prompt="hi", conversation_id="conv-main"
+    )
+    await wait_state(world, workers, session_id, "waiting")
+    [ask] = await workers.open_asks()
+    await workers.answer(session_id, ask["ask_id"], "allow")
+    told = len(world.routing.reports)
+    monkeypatch.setattr(world.projects, "sync_branch_facts", slowly)
+    await wait_state(world, workers, session_id, "done")
+    stopping = asyncio.create_task(workers.stop_all("conv-main"))
+    await asyncio.sleep(0.1)
+    assert not stopping.done()
+    go_on.set()
+    assert await stopping == {session_id: ""}
+    assert (await workers.get_session(session_id))["state"] == "done"
+    assert len(world.routing.reports) == told
+    [(conversation, text)] = world.routing.notes
+    assert conversation == "conv-main" and "已完成" in text
+
+
 async def test_registry_check_and_found(world: World) -> None:
     workers = world.workers()
     names = [w["name"] for w in await workers.list_workers()]

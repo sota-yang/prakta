@@ -367,7 +367,7 @@ async def test_what_the_owner_says_while_a_task_stops_is_answered(
     task = (await c.tasks.open("改重试", agent_id="main", project_id=pid, title="改重试"))["id"]
     await until(lambda: _some(world["worker"].runs))
     await bot.idle(task)
-    over = asyncio.create_task(typed(f"task stop {task}"))
+    over = asyncio.ensure_future(typed(f"task stop {task}"))
     await stopping.wait()
     bot.does("先等等", reply("听你的。"))
     await c.routing.owner_message("先等等", conversation_id=task)
@@ -376,8 +376,9 @@ async def test_what_the_owner_says_while_a_task_stops_is_answered(
     assert any("听你的。" in str(e) for e in await _said(c, {"id": task}))
 
 
+@pytest.mark.parametrize("name", ["", "fix-a"])
 async def test_a_worker_being_started_when_its_task_stops_does_not_start(
-    world: dict[str, Any], typed: Type, monkeypatch: Any
+    world: dict[str, Any], typed: Type, monkeypatch: Any, name: str
 ) -> None:
     bot, c, http = Bot(world), world["container"], world["http"]
     pid = await project(world)
@@ -392,7 +393,8 @@ async def test_a_worker_being_started_when_its_task_stops_does_not_start(
         return await create(*args, **kwargs)
 
     monkeypatch.setattr(c.projects, "create_branch", slowly)
-    bot.does("改重试", reply("", ("start_worker", {"title": "改", "prompt": "改 app.py"})))
+    ask = {"title": "改", "prompt": "改 app.py"}
+    bot.does("改重试", reply("", ("start_worker", {**ask, "branch": name})))
     task = (await c.tasks.open("改重试", agent_id="main", project_id=pid, title="改重试"))["id"]
     async with asyncio.timeout(20):
         await making.wait()

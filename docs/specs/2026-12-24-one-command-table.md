@@ -158,3 +158,8 @@ line says about itself.
   under way comes to nothing, and what the Workers say of their end waits for the
   Bot's next message instead of waking it. Known, and older than this: a task
   whose Bot has a sub-agent at work counts as done until that one reports.
+- 2026-12-24: fourth review of that: a start with a named branch still got through
+  (its branch was made before the start was counted), a machine that is away held
+  the stop up, and a Worker that had just ended still woke the Bot. All three
+  mended with a test. It also found that no Bot could use a plugin's action: older
+  than this branch, mended on its own.
