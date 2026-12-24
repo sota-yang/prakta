@@ -111,6 +111,23 @@ class DaemonHarness:
         assert proc.returncode is not None
         return proc.returncode, out.decode()
 
+    async def join(self, machines: Machines, machine_id: str, token: str) -> None:
+        """Join as ``machine_id``, run, and wait for the connection."""
+        code, out = await self.cli("join", self.server_url, token)
+        assert code == 0, out
+        # `join` tries its token over a connection of its own; without this the
+        # one waited for below could still be that one, about to go.
+        async with asyncio.timeout(15):
+            while machines.is_connected(machine_id):
+                await asyncio.sleep(0.01)
+        self.machine_id = machine_id
+        await self.start()
+        try:
+            await machines.wait_connection(machine_id, timeout=15)
+        except MachineOffline:
+            await self.stop()
+            raise AssertionError(f"daemon did not connect:\n{self.log()}") from None
+
     async def start(self) -> None:
         log = open(self.home / "daemon.log", "ab")
         self.process = await asyncio.create_subprocess_exec(
@@ -186,15 +203,7 @@ async def start_daemon(
     url = url or server.url
     created = await machines.create_machine(server_url=url, name="test box")
     daemon = DaemonHarness(home, url, path_prefix, extra_env)
-    code, out = await daemon.cli("join", url, created["join_token"])
-    assert code == 0, out
-    daemon.machine_id = created["id"]
-    await daemon.start()
-    try:
-        await machines.wait_connection(daemon.machine_id, timeout=15)
-    except MachineOffline:
-        await daemon.stop()
-        raise AssertionError(f"daemon did not connect:\n{daemon.log()}") from None
+    await daemon.join(machines, created["id"], created["join_token"])
     return daemon
 
 

@@ -80,11 +80,7 @@ async def live_seed(seed: Seed, tmp_path: Path) -> AsyncIterator[Seed]:
     await server.start()
     local = await machines.ensure_local_join(server.url)
     daemon = DaemonHarness(tmp_path / "daemon-home", server.url)
-    code, out = await daemon.cli("join", server.url, local["token"])
-    assert code == 0, out
-    daemon.machine_id = local["machine_id"]
-    await daemon.start()
-    await machines.wait_connection(daemon.machine_id, timeout=15)
+    await daemon.join(machines, local["machine_id"], local["token"])
     try:
         yield seed
     finally:
