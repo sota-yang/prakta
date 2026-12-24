@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, authState, done, must } from "./client";
 import { patchAskEverywhere, patchUnread, pluginsChanged, putSession, qk, upsertEntry, type LiveTail } from "./liveCache";
 import type {
@@ -441,13 +441,14 @@ export function useSkillFile(skillId: string | null | undefined, path: string | 
   });
 }
 
-export function usePlugin(id: string | null | undefined) {
-  return useQuery({
-    queryKey: qk.plugin(id ?? ""),
-    enabled: !!id,
-    queryFn: async () =>
-      must(await api.GET("/api/plugins/{pluginId}", { params: { path: { pluginId: id! } } })),
+export const pluginQuery = (id: string) =>
+  queryOptions({
+    queryKey: qk.plugin(id),
+    queryFn: async () => must(await api.GET("/api/plugins/{pluginId}", { params: { path: { pluginId: id } } })),
   });
+
+export function usePlugin(id: string | null | undefined) {
+  return useQuery({ ...pluginQuery(id ?? ""), enabled: !!id });
 }
 
 /** `fresh` reads them again also when they were read a moment ago. */

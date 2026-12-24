@@ -1,6 +1,6 @@
 ---
 name: feishu
-description: 用 lark-cli 查找和处理主人的飞书 / Lark：聊天记录、文档、表格、日程、任务、会议纪要等。主人提到飞书里的内容，或要在飞书里做事时用。
+description: 查找和处理主人的飞书 / Lark 内容：聊天记录、文档、表格、日程、任务、会议纪要等。主人提到飞书里的内容，或要在飞书里做事时用。
 ---
 
 # Feishu / Lark
@@ -13,9 +13,11 @@ command:
 | your owner | `--as user` | what they can open: their chats, documents, calendar, tasks |
 | the bot | `--profile prakta-feishu --as bot` | only the chats the bot is in |
 
-- In a conversation with your owner, work as your owner.
-- In a chat with other people, work as the bot. Your owner's documents and chats
-  are not for them.
+- In a conversation with your owner, work as your owner; as the bot when they ask
+  about a chat only the bot is in.
+- In a chat with other people none of this works: no login is within reach there,
+  neither your owner's nor the bot's. You know what the conversation itself holds.
+  When that is not enough, say so, and offer to hand the question to your owner.
 - "not logged in" or a missing permission: your owner signs in on the plugin's
   page, or `prakta plugin login feishu me` (`bot` for the bot) prints the address
   they open. Do not sign in with `lark-cli auth login` yourself.

@@ -610,6 +610,9 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.json()["sign_in"]["url"] == "https://example.com/card"
     assert (await http.get(f"{accounts}/card")).json() == r.json()
     assert (await http.get(f"{accounts}/nobody")).status_code == 404
+    r = await http.delete(f"{accounts}/card/sign-in")
+    assert_matches("cancelPluginSignIn", 200, r.json())
+    assert r.json()["sign_in"] is None
     r = await http.post("/api/plugins/demo_card/check-update")
     assert_matches("checkPluginUpdate", 200, r.json())
     r = await http.post("/api/plugins/demo_card/actions/check_update")

@@ -39,7 +39,7 @@
     {
       "key": "own_channel",
       "title": "在聊天中用 /ai 调用 Bot",
-      "description": "你在任意聊天中发送 /ai 和问题，Bot 用你的账号回复。飞书可能限制自动发送消息的个人账号。",
+      "description": "你在聊天中发送 /ai 和问题，Bot 用你的账号回复。需要先登录上面的「你的飞书账号」。飞书可能限制自动发送消息的个人账号。",
       "type": "boolean",
       "default": false
     },
@@ -96,13 +96,13 @@
     {
       "key": "FEISHU_APP_ID",
       "title": "App ID",
-      "description": "机器人所用应用的凭证，创建机器人时自动填写。",
+      "description": "机器人所用应用的编号，创建机器人时自动填写。",
       "advanced": true
     },
     {
       "key": "FEISHU_APP_SECRET",
       "title": "App Secret",
-      "description": "与 App ID 在同一页。",
+      "description": "机器人所用应用的密钥，创建机器人时自动填写。",
       "advanced": true
     }
   ]

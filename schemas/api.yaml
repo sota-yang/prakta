@@ -4249,6 +4249,22 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+    delete:
+      tags:
+      - plugins
+      operationId: cancelPluginSignIn
+      summary: Stop waiting for the owner to confirm. A sign-in they confirmed already is still saved.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     cookieAuth:
@@ -5475,7 +5491,7 @@ components:
           description: It is signed in and works.
         text:
           type: string
-          description: What is in the way, or worth knowing when it works. Empty when nobody has signed in yet.
+          description: What is in the way, or worth knowing when it works. Empty when nobody has signed in yet, or when only code nobody has let run could tell.
         incomplete:
           type: boolean
           description: It works, but signing in again gives it something it lacks, such as a permission.

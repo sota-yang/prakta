@@ -105,6 +105,9 @@ def _installed_entry_points(group: str) -> Iterable[EntryPoint]:
     return entry_points(group=group)
 
 
+async def _nothing() -> None: ...
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
@@ -183,10 +186,13 @@ class Plugins(Facade):
         #: how many ask.
         self._borrowed: dict[str, Loaded] = {}
         self._borrowers: Counter[str] = Counter()
-        self._sign_ins = SignIns()
+        self._sign_ins = SignIns(self._sign_in_changed)
+        self._sign_in_listeners: list[Callable[[], Awaitable[None]]] = []
+        self._telling: set[asyncio.Task[None]] = set()
         #: Channel objects that have something to listen to.
         self._wanted: set[Any] = set()
         self._machine: Callable[[], prakta_sdk.Machine | None] = lambda: None
+        self._channels_changed: Callable[[], Awaitable[None]] = _nothing
         self._bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]] | None = None
         self._models: Callable[[], Awaitable[Sequence[prakta_sdk.ConnectedModel]]] | None = None
         self.grants = Grants(db)
@@ -235,6 +241,7 @@ class Plugins(Facade):
                 wanted.add(channel)
                 active.setdefault(plugin, set()).add(channel)
         self._wanted = wanted
+        await self._channels_changed()
         for plugin, running in list(self._host_channels.items()):
             for channel in [c for c in running if c not in active.get(plugin, set())]:
                 await self.noeta_host.unregister_channel(running.pop(channel))
@@ -250,7 +257,7 @@ class Plugins(Facade):
         if not isinstance(channel, prakta_sdk.Channel):
             return True
         try:
-            return await channel.wanted(self.context(plugin))
+            return await asyncio.wait_for(channel.wanted(self.context(plugin)), CHECK_TIMEOUT)
         except Exception:
             log.exception("plugin %s: channel %s could not be asked", plugin, channel.name)
             return False
@@ -270,6 +277,11 @@ class Plugins(Facade):
         names none (the composition root hands in the machines block's)."""
         self._machine = provider
 
+    def set_channel_listener(self, callback: Callable[[], Awaitable[None]]) -> None:
+        """Call ``callback`` when :meth:`channels` may answer something else,
+        before a new one starts."""
+        self._channels_changed = callback
+
     def on_change(self, callback: Callable[[], Awaitable[None]]) -> None:
         """Call ``callback`` after the active plugin set changes (enable,
         disable, settings, install, update, uninstall)."""
@@ -281,6 +293,16 @@ class Plugins(Facade):
                 await callback()
             except Exception:
                 log.exception("a plugin change listener failed")
+
+    def on_sign_in(self, callback: Callable[[], Awaitable[None]]) -> None:
+        """Call ``callback`` when a sign-in begins, has an address or ends."""
+        self._sign_in_listeners.append(callback)
+
+    def _sign_in_changed(self) -> None:
+        for callback in self._sign_in_listeners:
+            task = asyncio.ensure_future(callback())
+            self._telling.add(task)
+            task.add_done_callback(self._telling.discard)
 
     # ------------------------------------------------------------ discovery
 
@@ -309,11 +331,29 @@ class Plugins(Facade):
             async with self.db.transaction() as conn:
                 for item in found:
                     await self._upsert(conn, item)
+                await self._forget_gone(conn, [f.name for f in found])
                 await self._refresh(conn)
             self._found = {f.name: f for f in found}
             for name in {*self._found, *self._loaded}:
                 self._apply(name)
         return await self.list_installed()
+
+    async def _forget_gone(self, conn: AsyncConnection[Any], there: list[str]) -> None:
+        """Drop the records of packages Prakta came with once and no longer
+        does, unless the owner turned one on or set it up."""
+        gone = await _rows(
+            conn,
+            "SELECT name, manifest FROM prakta.plugin_installs i"
+            " WHERE bundled AND NOT enabled AND name <> ALL(%s) AND NOT EXISTS"
+            " (SELECT FROM prakta.plugin_settings s WHERE s.plugin_name = i.name)",
+            (there,),
+        )
+        for row in gone:
+            # One that is on from the start was turned off by the owner.
+            if mf.included(row["manifest"]) or await self.auth.plugin_secrets(row["name"]).keys():
+                continue
+            await conn.execute("DELETE FROM prakta.plugin_installs WHERE name = %s", (row["name"],))
+            log.info("plugin %s no longer comes with Prakta", row["name"])
 
     async def _upsert(self, conn: AsyncConnection[Any], found: Found, **source: str) -> None:
         manifest = found.manifest
@@ -630,6 +670,7 @@ class Plugins(Facade):
     async def reread(self, name: str) -> dict[str, Any]:
         """Look at a plugin's folder again: a new one is listed, switched off;
         one that is on is loaded afresh with what changed."""
+        await self._sign_ins.cancel(name)
         async with self._lock:
             self._found.pop(name, None)
             self._unload(name)
@@ -708,7 +749,9 @@ class Plugins(Facade):
     # ------------------------------------------------------------- accounts
 
     async def accounts(self, name: str) -> list[dict[str, Any]]:
-        """The accounts a plugin, on or off, signs in to and how each stands."""
+        """The accounts a plugin, on or off, signs in to and how each stands.
+        How one stands is unknown while code nobody has let run would have to
+        say it."""
         self._require(name)
         entries = [] if self._problems(name) else mf.accounts(self._manifest(name))
         return list(await asyncio.gather(*(self._account(name, entry) for entry in entries)))
@@ -725,12 +768,13 @@ class Plugins(Facade):
         if problems := self._problems(name):
             raise PluginConflict("；".join(problems))
 
-        async def run(show: prakta_sdk.ShowLink) -> tuple[bool, str]:
+        async def run(show: prakta_sdk.ShowLink, confirmed: Callable[[], None]) -> tuple[bool, str]:
             try:
                 async with self._parts(name) as loaded:
                     given = await loaded.accounts[account][1](self.context(name), show)
                 if not isinstance(given, prakta_sdk.SignedIn):
                     raise TypeError(f"sign_in returned {type(given).__name__}, not a SignedIn")
+                confirmed()
                 values = {**given.settings, **given.secrets}
                 if values:
                     await self.update_settings(name, values)
@@ -742,6 +786,12 @@ class Plugins(Facade):
             return bool(result["ok"]), str(result["text"])
 
         await self._sign_ins.start(name, account, run)
+        return await self._account(name, entry)
+
+    async def cancel_sign_in(self, name: str, account: str) -> dict[str, Any]:
+        """Stop waiting for the owner to confirm; the account as it stands."""
+        entry = self._account_entry(name, account)
+        await self._sign_ins.cancel(name, account)
         return await self._account(name, entry)
 
     def _account_entry(self, name: str, account: str) -> dict[str, Any]:
@@ -760,8 +810,10 @@ class Plugins(Facade):
             "action": str(entry.get("action") or "登录"),
             "sign_in": under_way.view() if under_way is not None else None,
         }
-        if under_way is not None and under_way.state in ("starting", "waiting"):
-            # Asked again and again until the owner confirmed.
+        waiting = under_way is not None and under_way.state in ("starting", "waiting")
+        row = self._require(name)
+        # While it waits this is asked again and again.
+        if waiting or not (row["bundled"] or row["enabled"]):
             return {**view, "ok": False, "account": None, "text": "", "incomplete": False}
         context = self.context(name)
         result = await self._ask(name, lambda got: check_account(got, entry["name"], context))
@@ -1767,6 +1819,7 @@ class Plugins(Facade):
         if entry.get("error"):
             raise MarketError(f"{name}: {entry['error']}")
         if entry["commit"] != row["source_commit"]:
+            await self._sign_ins.cancel(name)
             async with self._lock:
                 target = self.plugins_dir / name
                 if not target.is_dir():
@@ -1865,6 +1918,7 @@ class Plugins(Facade):
         """Remove a plugin directory, its install record, settings, secrets,
         what Bots may use of it and what it reported. An installed package
         cannot be uninstalled here."""
+        await self._sign_ins.cancel(name)
         async with self._lock:
             row = self._require(name)
             if row["bundled"] and name in self._found:

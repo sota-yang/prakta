@@ -29,7 +29,9 @@ What is missing is named on the plugin's page; signing in to the bot once more
 adds it.
 
 Without the last one, a Bot that is called in a group does not know what was said
-before, unless it reads the history.
+there before. It cannot look it up either: in a chat with other people a Bot has
+no access to `lark-cli` or any login. You can ask for a summary of a group in your
+own conversation with a Bot, which then reads it as you.
 
 ## How it behaves
 
@@ -41,6 +43,9 @@ before, unless it reads the history.
   choices are cards with buttons.
 
 ## Calling a Bot with /ai
+
+This was the separate plugin `feishu_own` once. If you used it: turn this on, set
+the same advanced settings here, and uninstall the old entry, which no longer runs.
 
 Off at first. With **在聊天中用 /ai 调用 Bot** on, you write `/ai` and a question in
 any chat of yours, and the answer comes from your account, signed `Prakta 代发`.

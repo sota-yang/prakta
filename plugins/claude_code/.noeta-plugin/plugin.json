@@ -6,7 +6,7 @@
   "description": "让 Claude Code 在你的项目里写代码",
   "examples": ["修复登录页在手机上错位的问题", "给最近改过的代码补上测试"],
   "abilities": ["修改代码、运行命令和测试，完成后交回改动", "需要你决定时向你提问", "可在每台装有 Claude Code 的机器上运行"],
-  "limits": ["只在单独的分支上修改", "使用机器上已登录的 Claude 账号，用量计入该账号"],
+  "limits": ["只在单独的分支上修改", "用量计入你的 Claude 账号或 API Key"],
   "enabled_by_default": false,
   "api": 2,
   "brings": { "workers": ["prakta_plugin_claude_code:ClaudeCodeWorker"] },

@@ -66,8 +66,8 @@ async def _worker_session(api: Api, session_id: str) -> dict[str, Any]:
 async def channels(api: Api) -> list[dict[str, Any]]:
     active = set(await api.routing.active_channels())
     titles = {c.name: getattr(c.channel, "title", "") for c in await api.plugins.channels()}
-    out = [
-        {
+    found = {
+        WEB_CHANNEL: {
             "id": WEB_CHANNEL,
             "label": "网页",
             "name": "web",
@@ -75,10 +75,13 @@ async def channels(api: Api) -> list[dict[str, Any]]:
             "fallback_agent_applies": True,
             "enabled": True,
         }
-    ]
+    }
     for plugin in await api.plugins.list_installed(kind="channel"):
-        out += [
-            {
+        for channel in plugin.get("channels") or [plugin["id"]]:
+            # Of two that name the same one, that of the plugin that runs.
+            if channel in found and not plugin["loaded"]:
+                continue
+            found[channel] = {
                 "id": channel,
                 "label": titles.get(channel) or plugin["name"],
                 "name": channel,
@@ -87,9 +90,7 @@ async def channels(api: Api) -> list[dict[str, Any]]:
                 "fallback_agent_applies": True,
                 "enabled": bool(plugin["enabled"]) and channel in active,
             }
-            for channel in plugin.get("channels") or [plugin["id"]]
-        ]
-    return out
+    return list(found.values())
 
 
 async def people(api: Api) -> list[dict[str, Any]]:

@@ -14,13 +14,13 @@ from prakta_sdk import Check, PluginContext, ShowLink, SignedIn
 
 from .api import FeishuApi, FeishuError, LarkApi
 from .lark_cli import (
-    BOT_PROFILE,
-    NOT_FOUND,
     LarkCliApi,
     OpenApi,
     Runner,
     SignedOut,
+    command_of,
     follow_command,
+    own_profile,
     run_command,
 )
 from .scopes import needs
@@ -157,7 +157,6 @@ DOMAINS = "im,contact,docs,drive,wiki,sheets,base,slides,calendar,task,minutes,v
 SEND_AS_OWNER = "im:message.send_as_user"
 #: The lark-cli profile made when the owner has none of their own.
 OWN_PROFILE = "prakta-user"
-MISSING = "这台机器上没有安装飞书的命令行工具 {command}，可以让主 Bot 安装"
 _LINK = re.compile(r"https://\S+")
 
 
@@ -166,9 +165,9 @@ async def me_check(
 ) -> Check:
     """Asks the platform who lark-cli is signed in as, and whether they let it
     read their chats."""
-    command = _command(ctx)
+    command = command_of(ctx.settings)
     if api is None:
-        profile = await _own_profile(ctx, run)
+        profile = await own_profile(ctx.settings, run)
         if profile is None:
             return Check(False)
         api = LarkCliApi(command=command, profile=profile, run=run)
@@ -195,8 +194,8 @@ async def me_check(
 async def me_sign_in(ctx: PluginContext, show: ShowLink, *, run: Runner = run_command) -> SignedIn:
     """Signs lark-cli in as the owner. It needs an app to do that with; who has
     none confirms one first."""
-    command = _command(ctx)
-    profile, step = await _own_profile(ctx, run), ""
+    command = command_of(ctx.settings)
+    profile, step = await own_profile(ctx.settings, run), ""
     if profile is None:
         await _make_profile(command, show, run)
         profile, step = OWN_PROFILE, "第 2 步，共 2 步："
@@ -219,31 +218,6 @@ async def me_sign_in(ctx: PluginContext, show: ShowLink, *, run: Runner = run_co
     return SignedIn()
 
 
-def _command(ctx: PluginContext) -> str:
-    return str(ctx.settings.get("lark_cli") or "lark-cli")
-
-
-async def _own_profile(ctx: PluginContext, run: Runner) -> str | None:
-    """The lark-cli profile of the owner: the one set, else the active one that
-    is not the bot's; ``None`` when there is none."""
-    if chosen := str(ctx.settings.get("lark_cli_profile") or ""):
-        return chosen
-    command = _command(ctx)
-    code, out, _ = await run([command, "profile", "list"], "")
-    if code == NOT_FOUND:
-        raise RuntimeError(MISSING.format(command=command))
-    try:
-        listed = json.loads(out)
-    except ValueError:
-        return None
-    names = [
-        str(p.get("name"))
-        for p in sorted(listed, key=lambda p: not p.get("active"))
-        if p.get("name") != BOT_PROFILE
-    ]
-    return names[0] if names else None
-
-
 async def _make_profile(command: str, show: ShowLink, run: Runner) -> None:
     def on_line(line: str) -> None:
         if found := _LINK.search(line):
@@ -259,8 +233,10 @@ async def _make_profile(command: str, show: ShowLink, run: Runner) -> None:
 
 
 async def _scopes(ctx: PluginContext, run: Runner) -> set[str]:
-    profile = await _own_profile(ctx, run) or ""
-    _, out, _ = await run([_command(ctx), "--profile", profile, "auth", "status", "--json"], "")
+    profile = await own_profile(ctx.settings, run) or ""
+    _, out, _ = await run(
+        [command_of(ctx.settings), "--profile", profile, "auth", "status", "--json"], ""
+    )
     user = (_json(out).get("identities") or {}).get("user") or {}
     return set(str(user.get("scope") or "").split())
 

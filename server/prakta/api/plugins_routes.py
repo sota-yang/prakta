@@ -151,6 +151,13 @@ def routes(api: Api) -> list[BaseRoute]:
             await api.plugins.sign_in(path(request, "pluginId"), path(request, "accountName"))
         )
 
+    async def cancel_sign_in(request: Request) -> Response:
+        return ok(
+            await api.plugins.cancel_sign_in(
+                path(request, "pluginId"), path(request, "accountName")
+            )
+        )
+
     async def get_plugin(request: Request) -> Response:
         return ok(await plugin_detail(api, path(request, "pluginId")))
 
@@ -239,6 +246,7 @@ def routes(api: Api) -> list[BaseRoute]:
         route(plugin + "/accounts", list_plugin_accounts, "GET"),
         route(plugin + "/accounts/{accountName}", get_plugin_account, "GET"),
         route(plugin + "/accounts/{accountName}/sign-in", sign_in_to_account, "POST"),
+        route(plugin + "/accounts/{accountName}/sign-in", cancel_sign_in, "DELETE"),
         route(plugin + "/reload", reload_plugin, "POST"),
         route(plugin + "/update", update_plugin, "POST"),
         route(plugin + "/check-update", check_plugin_update, "POST"),

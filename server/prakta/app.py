@@ -91,7 +91,6 @@ class Container:
     ops: Ops
     commands: Commands
     api: Api
-    channel_senders: ChannelSenders
 
     async def start(self) -> None:
         """Open the pool, migrate and start blocks in dependency order.
@@ -113,10 +112,6 @@ class Container:
         await self.plugins.start()
         # Most models come from plugins.
         await self.models.start()
-        # Channel plugins run under the host (plugins.start queued their
-        # noeta channels); routing needs their senders before the host
-        # launches the channel tasks.
-        await self.channel_senders.sync()
         # The shared skills directories are part of the first agent build.
         self.noeta_host.set_plugin_skill_dirs(self.plugins.plugin_skill_dirs())
         self.noeta_host.set_plugin_mcp_servers(await self.plugins.mcp_servers())
@@ -455,9 +450,9 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     # again when it hears of the plugins.
     plugins.on_change(_refresh_models)
     plugins.on_change(_publish_plugins)
+    plugins.on_sign_in(_publish_plugins)
 
-    channel_senders = ChannelSenders(plugins, routing)
-    plugins.on_change(channel_senders.sync)
+    plugins.set_channel_listener(ChannelSenders(plugins, routing).sync)
 
     api = Api(
         database=db,
@@ -510,7 +505,6 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         ops=ops,
         commands=commands,
         api=api,
-        channel_senders=channel_senders,
     )
 
 

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from prakta_plugin_feishu import bot_check, bot_sign_in, me_check, me_sign_in
+import prakta_sdk
+from prakta_plugin_feishu import FeishuOwnChannel, bot_check, bot_sign_in, me_check, me_sign_in
 from prakta_plugin_feishu.api import FeishuError
 from prakta_plugin_feishu.scopes import ALL_MESSAGES, NEEDS
 from prakta_sdk import Check
@@ -285,7 +287,7 @@ async def test_what_keeps_the_owner_from_signing_in(
     lark_cli: LarkCli, plugin_context: Any, tmp_path: Path
 ) -> None:
     ctx = plugin_context({"lark_cli": str(lark_cli.command)})
-    lark_cli.set(refuse_app=1)
+    lark_cli.set(refuse_app=1, profiles={"ok": False, "error": {"message": "no config"}})
     with pytest.raises(RuntimeError, match="未能创建用于登录的应用"):
         await me_sign_in(ctx, Links())
     lark_cli.set(profiles=[{"name": "work", "active": True}], refuse_login=1)
@@ -295,3 +297,29 @@ async def test_what_keeps_the_owner_from_signing_in(
     for asked in (me_check(missing), me_sign_in(missing, Links())):
         with pytest.raises(RuntimeError, match="没有安装飞书的命令行工具"):
             await asked
+
+
+async def test_ai_in_chats_works_as_the_owner_and_never_as_the_bot(
+    lark_cli: LarkCli, tmp_path: Path
+) -> None:
+    class Host:
+        async def settings(self, _channel: str) -> dict[str, Any]:
+            return {"lark_cli": str(lark_cli.command)}
+
+    lark_cli.set(
+        profiles=[{"name": "prakta-feishu", "active": True}, {"name": "work"}], signed_in="work"
+    )
+    prakta_sdk.set_host(cast(Any, Host()))
+    stop = asyncio.Event()
+    kept = tmp_path / "channel"
+    running = asyncio.create_task(FeishuOwnChannel(data_dir=kept).run(stop))
+    try:
+        async with asyncio.timeout(10):
+            while not (kept / "state.json").exists():
+                await asyncio.sleep(0.05)
+    finally:
+        stop.set()
+        await running
+        prakta_sdk.set_host(None)
+    asked = [call for call in lark_cli.calls() if " api " in call]
+    assert asked and all(call.startswith("--profile work api ") for call in asked)

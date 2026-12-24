@@ -6,7 +6,7 @@
   "description": "让 Codex 在你的项目里写代码",
   "examples": ["检查这个分支的改动有没有问题", "把安装脚本改成可以重复运行"],
   "abilities": ["修改代码、运行命令和测试，完成后交回改动", "需要你决定时向你提问", "可在每台装有 Codex 的机器上运行"],
-  "limits": ["只在单独的分支上修改", "使用机器上已登录的 Codex 账号，用量计入该账号"],
+  "limits": ["只在单独的分支上修改", "用量计入你的 ChatGPT 账号或 API Key"],
   "enabled_by_default": false,
   "api": 2,
   "brings": { "workers": ["prakta_plugin_codex:CodexWorker"] },

@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """The official ``lark-cli``: it keeps the owner's login and refreshes it, so
 the plugin never handles a user's tokens, and it is what the Bots work with in
 Feishu, as the owner or as the bot.
@@ -8,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, Protocol
 
 from .api import FeishuError
@@ -25,6 +26,7 @@ EXPIRED_CODES = frozenset({99991668, 99991677})
 NOT_FOUND = 127
 #: The bot's credentials; its skill passes it, the owner's own stays active.
 BOT_PROFILE = "prakta-feishu"
+MISSING = "这台机器上没有安装飞书的命令行工具 {command}，可以让主 Bot 安装"
 
 
 class RateLimited(FeishuError):
@@ -59,14 +61,16 @@ async def run_command(argv: list[str], stdin: str) -> tuple[int, str, str]:
     try:
         process = await asyncio.create_subprocess_exec(
             *argv,
-            stdin=asyncio.subprocess.PIPE,
+            # A pipe only for something to say: uvloop fails when the program ends
+            # before an empty one is closed.
+            stdin=asyncio.subprocess.PIPE if stdin else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
     except FileNotFoundError:
         return NOT_FOUND, "", f"{argv[0]}: command not found"
     try:
-        out, err = await process.communicate(stdin.encode())
+        out, err = await process.communicate(stdin.encode() if stdin else None)
     except asyncio.CancelledError:
         # communicate() cancellation leaves the child running; stop it so a
         # shutdown cannot orphan a lark-cli process.
@@ -74,6 +78,33 @@ async def run_command(argv: list[str], stdin: str) -> tuple[int, str, str]:
         await process.wait()
         raise
     return process.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
+
+
+def command_of(settings: Mapping[str, Any]) -> str:
+    return str(settings.get("lark_cli") or "lark-cli")
+
+
+async def own_profile(settings: Mapping[str, Any], run: Runner = run_command) -> str | None:
+    """The owner's profile: the one set, else the active one that is not the
+    bot's; ``None`` when there is none."""
+    if chosen := str(settings.get("lark_cli_profile") or ""):
+        return chosen
+    command = command_of(settings)
+    code, out, _ = await run([command, "profile", "list"], "")
+    if code == NOT_FOUND:
+        raise RuntimeError(MISSING.format(command=command))
+    try:
+        listed = json.loads(out)
+    except ValueError:
+        return None
+    if not isinstance(listed, list):  # an error
+        return None
+    names = [
+        str(p.get("name"))
+        for p in sorted(listed, key=lambda p: not p.get("active"))
+        if p.get("name") != BOT_PROFILE
+    ]
+    return names[0] if names else None
 
 
 def _error(code: int, msg: str, kind: str = "") -> FeishuError:

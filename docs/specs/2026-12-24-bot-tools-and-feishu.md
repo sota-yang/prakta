@@ -61,7 +61,8 @@ says first what it is good for.
 5. **The command table and the built-in skill stay.** Each command has a page or a
    Bot's need behind it, and none costs anything before it is used.
 6. **With other people present the home folder does not exist**: the shell and
-   `Read` see the working folder, the Bot's memory, its skills and the system.
+   `Read` see the working folder, the Bot's memory, its skills and the system. A
+   command cannot change the memory; `Write` and `Edit` can.
 7. **A plugin declares its accounts** (`accounts` in the manifest): who it is
    signed in as (`check`) and how to sign in (`sign_in`), which shows a link and
    returns what to save. The page has a button for each, and
@@ -99,12 +100,12 @@ says first what it is good for.
 
 - The tools offered in each kind of conversation are exactly those of decision 1;
   a conversation that used a sub-agent before goes on.
-- From a machine without any Feishu login the plugin works after two
-  confirmations, with nothing typed.
+- On a machine with `lark-cli` and without any Feishu login the bot works after
+  one confirmation and the owner's account after two, with nothing typed.
 - A command in a conversation with others cannot read a file of the home folder,
-  shown with a real sandbox.
-- No page shows an id, a key or a program's name before the owner opens the
-  advanced settings.
+  shown with a real sandbox; nor does noeta read one for it.
+- Feishu's page shows no id, key or program's name before the owner opens the
+  advanced settings, unless the program is not installed.
 - `scripts/check.sh` is green.
 
 ## Risks
@@ -132,3 +133,18 @@ says first what it is good for.
 - 2026-12-24: friction: ending a sign-in inside the query that follows it asked
   again without end, which a test showed by hanging. The demo world can only be
   recorded in the afternoon of its time zone; a shifted clock did it at night.
+- 2026-12-24: reviewed by two readers, both "revise". The worst finding: noeta
+  itself follows a link that a command left in the working folder or the memory,
+  and showed the file behind it to a conversation with others. Every file is now
+  checked once it is open, and commands no longer write the memory.
+- 2026-12-24: also from the review: code that nobody has let run is not run by
+  looking at its page; a sign-in can be given up, and open pages hear of its steps;
+  what the owner confirmed is saved even if the page or the service goes; a message
+  is stored before its files are fetched; a channel is known before it runs;
+  `/ai` never works as the bot; the entry of the plugin that was merged goes away
+  unless it was used.
+- 2026-12-24: left as they are: a group is offered `ToolSearch` when its Bot has an
+  MCP server that only the owner's conversations may use (one idle tool); a merged
+  plugin that was in use is not carried over by itself (its README says how).
+- 2026-12-24: a conversation that had used a sub-agent before was continued by hand
+  from the old version to this one, with the sub-agent ended and still running.

@@ -15,7 +15,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -25,7 +25,7 @@ from prakta_sdk import Channel, OutboundMessage
 
 from .api import FeishuError
 from .content import text_content
-from .lark_cli import LarkCliApi, OpenApi, RateLimited
+from .lark_cli import LarkCliApi, OpenApi, RateLimited, SignedOut, command_of, own_profile
 from .mapping import OWN_CHANNEL, item_inbound, item_sender, item_text, reply_target
 
 log = logging.getLogger("prakta_plugin_feishu")
@@ -46,6 +46,13 @@ LOGIN_RETRY_SECONDS = 300.0
 def _default_data_dir(name: str) -> Path:
     root = os.environ.get("PRAKTA_DATA_DIR") or "~/.prakta/data"
     return Path(root).expanduser() / "plugin-data" / name
+
+
+async def _as_owner(settings: Mapping[str, Any]) -> OpenApi:
+    profile = await own_profile(settings)
+    if profile is None:
+        raise SignedOut(-1, "no login", expired=False)
+    return LarkCliApi(command=command_of(settings), profile=profile)
 
 
 class FeishuOwnChannel(Channel):
@@ -86,13 +93,10 @@ class FeishuOwnChannel(Channel):
 
     async def run(self, stop: Any) -> None:
         settings = await prakta_sdk.get_host().settings(self.name)
-        api = self._given_api or LarkCliApi(
-            command=str(settings.get("lark_cli") or "lark-cli"),
-            profile=str(settings.get("lark_cli_profile") or ""),
-        )
         interval = float(settings.get("poll_seconds") or DEFAULT_POLL_SECONDS)
         max_chats = int(settings.get("max_chats") or DEFAULT_MAX_CHATS)
-        if not await self._login(api, stop):
+        api = await self._login(settings, stop)
+        if api is None:
             return
         self._api = api
         state = self._load_state()
@@ -118,19 +122,20 @@ class FeishuOwnChannel(Channel):
         finally:
             self._api = self._given_api
 
-    async def _login(self, api: OpenApi, stop: asyncio.Event) -> bool:
+    async def _login(self, settings: Mapping[str, Any], stop: asyncio.Event) -> OpenApi | None:
         """Learn who the owner is; until lark-cli is logged in, retry."""
         while not stop.is_set():
             try:
+                api = self._given_api or await _as_owner(settings)
                 me = await api.request("GET", "/open-apis/authen/v1/user_info")
-            except FeishuError as e:
+            except (FeishuError, RuntimeError) as e:
                 log.warning("feishu_own: the owner is not signed in (%s)", e)
                 await _sleep(LOGIN_RETRY_SECONDS, stop)
                 continue
             self._me = str(me.get("open_id") or "")
             self._names[self._me] = str(me.get("name") or "")
-            return True
-        return False
+            return api
+        return None
 
     async def _refresh_chats(
         self, api: OpenApi, state: dict[str, Any], max_chats: int, stop: asyncio.Event

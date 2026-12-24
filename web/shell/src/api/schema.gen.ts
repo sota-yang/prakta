@@ -2531,7 +2531,8 @@ export interface paths {
         put?: never;
         /** Begin to sign in, or take up a sign-in under way. Answers with the address the owner opens; once they confirmed there, what the plugin got is saved and the plugin turned on. */
         post: operations["signInToPluginAccount"];
-        delete?: never;
+        /** Stop waiting for the owner to confirm. A sign-in they confirmed already is still saved. */
+        delete: operations["cancelPluginSignIn"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2934,7 +2935,7 @@ export interface components {
             action: string;
             /** @description It is signed in and works. */
             ok: boolean;
-            /** @description What is in the way, or worth knowing when it works. Empty when nobody has signed in yet. */
+            /** @description What is in the way, or worth knowing when it works. Empty when nobody has signed in yet, or when only code nobody has let run could tell. */
             text: string;
             /** @description It works, but signing in again gives it something it lacks, such as a permission. */
             incomplete: boolean;
@@ -9314,6 +9315,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    cancelPluginSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+                accountName: components["parameters"]["AccountName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginAccount"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

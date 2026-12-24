@@ -293,9 +293,15 @@ async def ended(plugins: Plugins) -> dict[str, Any]:
 
 
 async def test_signing_in_saves_what_it_gives_and_turns_the_plugin_on(post: Plugins) -> None:
+    # Looking does not run code nobody has let run yet.
     bot, me = await post.accounts("post")
-    assert (bot["ok"], bot["text"], bot["sign_in"]) == (False, "没有机器人", None)
-    assert (me["title"], me["ok"], me["text"]) == ("本人账号", False, "没有登录")
+    assert (bot["ok"], bot["text"], bot["sign_in"]) == (False, "", None)
+    assert (me["title"], me["ok"], me["text"]) == ("本人账号", False, "")
+    assert "post_accounts" not in sys.modules
+    await post.enable("post")
+    bot, me = await post.accounts("post")
+    assert (bot["text"], me["text"]) == ("没有机器人", "没有登录")
+    await post.disable("post")
     assert (await post.connect("post"))["ok"] is False
 
     begun = await post.sign_in("post", "bot")
@@ -322,6 +328,18 @@ async def test_signing_in_saves_what_it_gives_and_turns_the_plugin_on(post: Plug
     assert (await post.check("post"))["account"] == "robot、ada"
 
 
+async def test_a_channel_is_known_before_it_runs(post: Plugins, host: Any) -> None:
+    seen: list[tuple[list[str], int]] = []
+
+    async def tell() -> None:
+        seen.append(([c.name for c in await post.channels()], len(host.channels)))
+
+    await post.update_settings("post", {"TOKEN": "all"})
+    post.set_channel_listener(tell)
+    await post.enable("post")
+    assert seen == [(["post"], 0)] and len(host.channels) == 1
+
+
 async def test_a_sign_in_that_fails_says_why_and_can_be_begun_again(post: Plugins) -> None:
     await post.update_settings("post", {"mode": "refuse"})
     await post.sign_in("post", "bot")
@@ -338,6 +356,55 @@ async def test_a_sign_in_that_fails_says_why_and_can_be_begun_again(post: Plugin
         with pytest.raises(KeyError):
             await call("post", "nobody")
     assert await post.accounts("plain") == []
+
+
+async def test_a_sign_in_can_be_given_up_and_is_told_of(post: Plugins) -> None:
+    told: list[str] = []
+
+    async def tell() -> None:
+        now = (await post.account("post", "bot"))["sign_in"]
+        told.append(now["state"] if now else "none")
+
+    post.on_sign_in(tell)
+    await post.sign_in("post", "bot")
+    assert (await post.cancel_sign_in("post", "bot"))["sign_in"] is None
+    assert "post_accounts" not in sys.modules
+    assert (await post.cancel_sign_in("post", "bot"))["sign_in"] is None
+    async with asyncio.timeout(5):
+        while told[-1:] != ["none"]:
+            await asyncio.sleep(0.01)
+    assert "waiting" in told
+
+    # Neither do an address and its code outlive the version that made them.
+    await post.sign_in("post", "bot")
+    await post.reread("post")
+    assert (await post.account("post", "bot"))["sign_in"] is None
+    assert "post_accounts" not in sys.modules
+
+
+async def test_what_the_owner_confirmed_is_saved_whatever_comes(
+    post: Plugins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saving, go_on = asyncio.Event(), asyncio.Event()
+    save = post.update_settings
+
+    async def slow_save(name: str, values: Any) -> Any:
+        saving.set()
+        await go_on.wait()
+        return await save(name, values)
+
+    monkeypatch.setattr(post, "update_settings", slow_save)
+    await post.sign_in("post", "bot")
+    sys.modules["post_accounts"].CONFIRMED.set()
+    await asyncio.wait_for(saving.wait(), 5)
+    given_up = asyncio.create_task(post.cancel_sign_in("post", "bot"))
+    stopped = asyncio.create_task(post.stop())
+    await asyncio.sleep(0.05)
+    assert not given_up.done()
+    go_on.set()
+    assert (await given_up)["ok"] is True
+    await stopped
+    assert (await post.settings("post"))["values"]["mode"] == "made"
 
 
 async def test_a_check_that_is_none_keeps_the_plugin_from_loading(

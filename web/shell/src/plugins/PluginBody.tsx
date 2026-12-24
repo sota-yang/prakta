@@ -29,12 +29,12 @@ export function PluginBody({ manifest, plugin }: { manifest: Manifest; plugin?: 
   const told = !!plugin && !!manifest.abilities?.length;
   const accounts = manifest.accounts ?? [];
   // What it cannot do without stands first, and stays there while it is filled in.
-  const [first] = useState(() => !accounts.length && !!plugin?.needs_configuration);
+  const [first] = useState(() => !!plugin?.needs_configuration);
   const settings = plugin ? <Settings manifest={manifest} plugin={plugin} /> : <DraftSettings manifest={manifest} />;
   return (
     <>
+      {plugin && accounts.length ? <Accounts declared={accounts} plugin={plugin} /> : null}
       {first ? settings : null}
-      {plugin && accounts.length ? <Accounts declared={accounts} pluginId={plugin.id} /> : null}
       {live?.worker ? <EngineMachines plugin={live} /> : null}
       <Abilities abilities={manifest.abilities} limits={manifest.limits} />
       {live?.examples?.length ? <Examples examples={live.examples} /> : null}

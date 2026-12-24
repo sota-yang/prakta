@@ -6,7 +6,7 @@
   "description": "查看和处理 GitHub 上的 PR",
   "examples": ["列出检查未通过的 PR", "这个 PR 的检查通过后通知我"],
   "abilities": ["列出与你有关的 PR，以及检查和评审的结果", "合并 PR、重跑检查、发表评论", "检查未通过、收到评审请求时，可以自动交给 Bot 处理"],
-  "limits": ["使用这台机器上 gh 的登录，权限与它相同"],
+  "limits": ["使用这台机器上已登录的 GitHub 账号，权限与它相同"],
   "enabled_by_default": false,
   "kind": "connection",
   "api": 2,

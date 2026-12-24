@@ -160,14 +160,35 @@ export function useSignIn(pluginId: string) {
   });
 }
 
-/** Looks after a sign-in until the owner confirmed it or it failed, wherever it was started. */
-export function useFollowSignIn(pluginId: string, account: PluginAccount | undefined, ended: (now: PluginAccount) => void) {
+export function useCancelSignIn(pluginId: string) {
   const qc = useQueryClient();
-  const state = account?.sign_in?.state;
+  return useMutation({
+    mutationFn: async (accountName: string) =>
+      must(await api.DELETE("/api/plugins/{pluginId}/accounts/{accountName}/sign-in", { params: { path: { pluginId, accountName } } })),
+    onSuccess: (now) => putAccount(qc, pluginId, now),
+  });
+}
+
+const readAccount = async (pluginId: string, accountName: string) =>
+  must(await api.GET("/api/plugins/{pluginId}/accounts/{accountName}", { params: { path: { pluginId, accountName } } }));
+
+/** Asks the service once more how an account stands. */
+export function useCheckAccount(pluginId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (accountName: string) => readAccount(pluginId, accountName),
+    onSuccess: (now) => putAccount(qc, pluginId, now),
+  });
+}
+
+/** Looks after a sign-in until the owner confirmed it or it failed, wherever it was started. */
+export function useFollowSignIn(pluginId: string, account: PluginAccount, ended: (now: PluginAccount) => void) {
+  const qc = useQueryClient();
+  const state = account.sign_in?.state;
   const underWay = state === "starting" || state === "waiting";
   const was = useRef(underWay);
   const tell = useEffectEvent(() => {
-    if (account) ended(account);
+    ended(account);
     pluginsChanged(qc);
   });
   useEffect(() => {
@@ -175,14 +196,12 @@ export function useFollowSignIn(pluginId: string, account: PluginAccount | undef
     was.current = underWay;
   }, [underWay]);
   useQuery({
-    queryKey: [...qk.pluginAccounts(pluginId), account?.name],
+    queryKey: [...qk.pluginAccounts(pluginId), account.name],
     enabled: underWay,
     refetchInterval: 2000,
     gcTime: 0,
     queryFn: async () => {
-      const now = must(
-        await api.GET("/api/plugins/{pluginId}/accounts/{accountName}", { params: { path: { pluginId, accountName: account!.name } } }),
-      );
+      const now = await readAccount(pluginId, account.name);
       putAccount(qc, pluginId, now);
       return now;
     },

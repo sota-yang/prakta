@@ -64,10 +64,11 @@ function Installed({ plugin, known }: { plugin: PluginDetail; known: boolean }) 
   const starting = useSendingSetup({ kind: "plugin", id: plugin.id });
   const toggle = useSetPluginEnabled();
   const state = stateOf(plugin);
-  // Signing in turns it on; without any login there is nothing to turn on.
+  // Signing in turns it on; without any login there is nothing to turn on. Code of
+  // others is not asked about its logins before the owner trusted it.
   const accounts = !!(plugin.manifest as Manifest | undefined)?.accounts?.length;
   const signedIn = usePluginAccounts(plugin.id, { enabled: accounts }).data?.items.some((a) => a.ok);
-  const ready = known && (!accounts || signedIn);
+  const ready = known && (!accounts || signedIn || state === "problem" || isForeign(plugin));
   const disable = async () => {
     try {
       const now = await toggle.mutateAsync({ pluginId: plugin.id, enabled: false });

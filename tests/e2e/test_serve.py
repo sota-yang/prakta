@@ -129,6 +129,8 @@ def test_serve_shuts_down_fast_while_a_channel_batch_is_in_flight(
     shim = shim_dir / "lark-cli"
     shim.write_text(
         "#!/bin/sh\n"
+        'if [ "$1" = profile ]; then printf \'[{"name":"own","active":true}]\'; exit; fi\n'
+        '[ "$1" = --profile ] && shift 2\n'
         f'echo "$3" >> "{call_log}"\n'
         'case "$3" in\n'
         "  */authen/v1/user_info)\n"

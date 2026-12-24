@@ -39,13 +39,17 @@ job to a Bot (插件 → 创建插件).
   waits, and returns `prakta_sdk.SignedIn` with what to save. Its page gets a
   button for each, and `prakta plugin login` does the same. One account that works
   is enough, and turns the plugin on. `feishu` has two; ask for ids and keys only
-  where a service offers no such page.
+  where a service offers no such page. The owner may give up while `sign_in`
+  waits, which cancels it: end what it started. After an update or a reread an old
+  address is given up too.
 - `guide`, a Markdown file for the main Bot: what is needed, where to get it,
   which command to run, how to tell that it works. Settings that hardly anyone
   touches get `"advanced": true`.
 
 A plugin that needs nothing filled in may ship with `"enabled_by_default": true`;
-one that needs an account ships off. If the check of a plugin that is off
+one that needs an account ships off. Opening the page of one that did not come
+with Prakta runs none of its code: the owner says first that they trust it. If the
+check of a plugin that is off
 succeeds, the shell offers it as found on this machine.
 
 ## What its page says

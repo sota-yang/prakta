@@ -5,7 +5,7 @@
 .setp{display:flex;gap:40px;max-width:960px}.setp nav{width:136px;flex:none;display:grid;gap:3px;align-content:start;padding-top:4px}.setp nav button{height:36px;padding:0 12px;border-radius:9px;color:var(--fg2)}.setp nav button:hover{background:var(--hover)}.setp nav [aria-current]{background:var(--press);color:var(--fg);font-weight:500}.setp h1{margin-bottom:18px}
 .mlist .row{min-height:46px}
 .does ul{padding:14px 18px 14px 36px;line-height:1.6}.does li+li{margin-top:5px}.does li::marker{color:var(--fg3)}.does .less{color:var(--fg3);font-size:14px}
-.signin{display:flex;align-items:center;gap:20px;padding:18px;background:var(--hover)}.signin .qr{width:148px;height:148px;flex:none;border-radius:10px;background:#fff;fill:#000}.signin .acts{margin-top:14px}.signin a.btn{text-decoration:none}
+.signin{display:flex;align-items:center;gap:20px;padding:18px;background:var(--hover)}.signin .qr{width:148px;height:148px;flex:none;border-radius:10px;background:#fff;fill:#000}.signin .acts{margin-top:14px}.signin a.btn{text-decoration:none}.signin .in{margin-top:12px}
 .trust{color:var(--fg2)}.trust ul{margin-top:10px;padding-left:20px;color:var(--fg);font-size:14px}.trust li+li{margin-top:4px}.trust p+p{margin-top:8px}
 .tellbar{display:flex;align-items:center;gap:12px;padding:11px 18px;border-radius:var(--r2);background:var(--accbg);font-size:14.5px;margin:-8px 0 14px}
 .card>.code{max-height:420px;border-radius:0;margin:0}

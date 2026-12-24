@@ -16,6 +16,7 @@ import pytest
 from referencing import Registry, Resource
 
 import prakta_sdk
+from prakta.db import Database
 from prakta.plugins import InvalidSettings, Plugins, manifest_problems
 from tests.server.plugins.conftest import start
 
@@ -547,6 +548,33 @@ async def test_a_plugin_directory_removed_from_disk_is_unloaded_on_sync(
     assert await plugins.views() == []
     await plugins.uninstall("hello")
     assert await plugins.list_installed() == []
+
+
+async def test_a_package_prakta_no_longer_comes_with_leaves_unless_it_was_used(
+    write_plugin: Any, make_plugins: Any, data_dir: Path, db: Database
+) -> None:
+    plugins: Plugins = make_plugins()
+    settings = [{"key": "a", "title": "A", "type": "string"}]
+    folders = [
+        write_plugin(
+            data_dir / "plugins",
+            name,
+            manifest={"settings": settings, "enabled_by_default": name == "turned_off"},
+        )
+        for name in ("plain", "used", "set_up", "turned_off")
+    ]
+    await plugins.sync_installs()
+    async with db.transaction() as conn:
+        await conn.execute("UPDATE prakta.plugin_installs SET bundled = true")
+    await plugins.enable("used")
+    await plugins.update_settings("set_up", {"a": "b"})
+    for folder in folders:
+        shutil.rmtree(folder)
+    assert [p["id"] for p in await plugins.sync_installs()] == [
+        "set_up",
+        "turned_off",
+        "used",
+    ]
 
 
 async def test_a_plugin_marked_off_by_default_installs_disabled_and_keeps_the_owners_choice(

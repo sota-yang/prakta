@@ -313,6 +313,11 @@ export class MockWorld {
       case "POST plugins/accounts":
         return json(this.signIn(id, rest[0]!));
     }
+    if (method === "DELETE" && kind === "plugins" && part === "accounts") {
+      const one = this.accountsOf(id).find((a) => a.name === rest[0])!;
+      one.sign_in = null;
+      return json(one);
+    }
     if (method === "DELETE") return this.remove(path);
     if ((method === "PUT" || method === "PATCH") && this.read(path, new URLSearchParams()).status === 200) {
       return json(this.lay(path, body));
@@ -342,7 +347,7 @@ export class MockWorld {
     return { plugin, ok: !missing.length, text: missing.length ? `未填写：${missing.join("、")}` : "可用", missing };
   }
 
-  private accountsOf(pluginId: string): PluginAccount[] {
+  accountsOf(pluginId: string): PluginAccount[] {
     const { manifest } = this.get<PluginDetail>(`/api/plugins/${pluginId}`);
     const declared = ((manifest as Row).accounts ?? []) as Array<{ name: string; title: string; description?: string; action?: string }>;
     return (this.signIns[pluginId] ??= declared.map(({ name, title, description = "", action = "登录" }) => {
@@ -365,9 +370,10 @@ export class MockWorld {
     return json(one);
   }
 
-  private signIn(pluginId: string, name: string): PluginAccount {
+  signIn(pluginId: string, name: string): PluginAccount {
     const one = this.accountsOf(pluginId).find((a) => a.name === name)!;
     one.sign_in = { state: "waiting", url: "https://example.com/confirm", text: "确认名称和权限", expires_at: Date.now() / 1000 + 600 };
+    this.emit("plugins", "upsert", { items: this.get<Items<Plugin>>("/api/plugins").items });
     return one;
   }
 
