@@ -33,6 +33,16 @@ WHOLE = prakta_sdk.Spot(name="整页", x=0, y=0, width=1, height=1)
 _one_at_a_time = asyncio.Lock()
 
 
+async def check(ctx: prakta_sdk.PluginContext) -> prakta_sdk.Check:
+    """Works in any case; says what stays without a picture."""
+    programs = (("soffice", "LibreOffice"), ("pdftoppm", "poppler"))
+    lacking = [name for program, name in programs if shutil.which(program) is None]
+    if not lacking:
+        return prakta_sdk.Check(True)
+    lost = "PDF 不能预览，幻灯片" if "poppler" in lacking else "幻灯片"
+    return prakta_sdk.Check(True, f"未安装 {' 和 '.join(lacking)}：{lost}只显示文字和位置")
+
+
 async def deck(ctx: prakta_sdk.PluginContext, file: prakta_sdk.OpenedFile) -> prakta_sdk.Pages:
     path, work = Path(file.path), Path(file.work_dir)
     suffix = Path(file.name).suffix.lower()
@@ -41,11 +51,11 @@ async def deck(ctx: prakta_sdk.PluginContext, file: prakta_sdk.OpenedFile) -> pr
         pictures, ratio = _made(work) or await _draw(path, suffix, work)
     if not pictures:
         if read is None:
-            raise RuntimeError("服务器上没有装 LibreOffice 和 poppler，看不了这种文件")
+            raise RuntimeError("未安装 LibreOffice 和 poppler，不能预览这种文件")
         return prakta_sdk.Pages(
             pages=read.pages[:MAX_PAGES],
             ratio=read.ratio,
-            note="服务器上没有装 LibreOffice 和 poppler，只能看到文字和位置",
+            note="未安装 LibreOffice 和 poppler，只显示文字和位置",
         )
     return prakta_sdk.Pages(pages=_pages(pictures, read), ratio=ratio, note=_note(len(pictures)))
 
@@ -63,7 +73,7 @@ def _pages(pictures: Sequence[str], read: Deck | None) -> tuple[prakta_sdk.Page,
 
 
 def _note(shown: int) -> str:
-    return f"只显示前 {MAX_PAGES} 页，后面的下载下来看" if shown >= MAX_PAGES else ""
+    return f"只显示前 {MAX_PAGES} 页" if shown >= MAX_PAGES else ""
 
 
 def _made(work: Path) -> tuple[list[str], float] | None:
@@ -114,7 +124,7 @@ async def _draw(path: Path, suffix: str, work: Path) -> tuple[list[str], float]:
             Path(tmp).glob("page-*.png"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0)
         )
         if not drawn:
-            raise RuntimeError("文件里没有能显示的页")
+            raise RuntimeError("文件没有可显示的页")
         ratio = _ratio(drawn[0])
         pictures = [p.name for p in drawn]
         for picture in drawn:

@@ -17,6 +17,7 @@ import prakta_sdk
 from prakta_plugin_github_prs import (
     PrWatch,
     branch_pull_request,
+    check,
     comment,
     merge,
     pull_requests,
@@ -502,3 +503,33 @@ def test_entry_point_and_manifest() -> None:
         "rerun": False,
         "comment": False,
     }
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "ok", "text", "account"),
+    [
+        (0, "octocat", True, "使用这台机器上 gh 的登录", "octocat"),
+        (
+            4,
+            "To get started with GitHub CLI, please run:  gh auth login",
+            False,
+            "gh auth login",
+            "",
+        ),
+        (127, "", False, "没有找到 gh 命令", ""),
+        (1, "gh: Bad credentials (HTTP 401)", False, "登录已失效", ""),
+        (1, "error connecting to api.github.com", False, "gh auth status", ""),
+    ],
+)
+async def test_check_says_who_gh_is_signed_in_as(
+    code: int, output: str, ok: bool, text: str, account: str
+) -> None:
+    machine = FakeMachine({("gh", "api", "user"): (code, output)})
+    result = await check(prakta_sdk.PluginContext(name="github_prs", machine=machine))
+    assert (result.ok, result.account) == (ok, account)
+    assert text in result.text
+
+
+async def test_check_without_the_main_machine() -> None:
+    result = await check(prakta_sdk.PluginContext(name="github_prs"))
+    assert result == prakta_sdk.Check(False, "主机器离线")

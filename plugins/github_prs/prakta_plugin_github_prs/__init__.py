@@ -12,7 +12,7 @@ from typing import Any
 import prakta_sdk
 
 from .actions import comment, merge, rerun
-from .gh import GhError, check_state, checks_summary, gh, parse_json
+from .gh import GhError, check, check_state, checks_summary, gh, parse_json
 from .watch import PrWatch, checks_status, failed_check_names, parse_repos
 
 SEARCH_FIELDS = "number,title,url,repository,isDraft,updatedAt"
@@ -118,15 +118,15 @@ async def branch_pull_request(
     if review:
         items.append(prakta_sdk.Fact("评审", review))
     rollup = pr.get("statusCheckRollup") or []
-    for check in rollup:
-        if isinstance(check, dict):
-            result = check_state(check)
+    for item in rollup:
+        if isinstance(item, dict):
+            result = check_state(item)
             items.append(
                 prakta_sdk.Fact(
-                    str(check.get("name") or check.get("context") or ""),
+                    str(item.get("name") or item.get("context") or ""),
                     _CHECK_TEXT[result],
                     tone=_TONE[result],
-                    href=str(check.get("detailsUrl") or check.get("targetUrl") or ""),
+                    href=str(item.get("detailsUrl") or item.get("targetUrl") or ""),
                 )
             )
     return prakta_sdk.Facts(
@@ -139,6 +139,7 @@ async def branch_pull_request(
 __all__ = [
     "PrWatch",
     "branch_pull_request",
+    "check",
     "comment",
     "merge",
     "pull_requests",

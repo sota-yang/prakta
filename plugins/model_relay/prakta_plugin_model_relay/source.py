@@ -18,6 +18,7 @@ from prakta_sdk import ModelSource, SourceModel
 from prakta_sdk.contributions import ModelApi
 
 TIMEOUT = 10.0
+CHECK_SECONDS = 10.0
 #: What each format is asked at. Tried in this order: the first one a relay
 #: has is the one that passes a model's strength on most faithfully.
 ENDPOINTS: dict[str, str] = {
@@ -31,22 +32,39 @@ class NoAnswer(Exception):
     """The address cannot be reached or is broken right now."""
 
 
-async def relay(
+async def check(
     ctx: prakta_sdk.PluginContext, *, transport: httpx.AsyncBaseTransport | None = None
+) -> prakta_sdk.Check:
+    """Whether the address answers with models now, remembered ones aside."""
+    try:
+        async with asyncio.timeout(CHECK_SECONDS):
+            source = await relay(ctx, transport=transport, remember=False)
+    except TimeoutError:
+        return prakta_sdk.Check(False, "没有响应：检查 Base URL 和网络")
+    except (ValueError, NoAnswer) as exc:
+        return prakta_sdk.Check(False, str(exc))
+    return prakta_sdk.Check(True, f"可用模型 {len(source.models)} 个")
+
+
+async def relay(
+    ctx: prakta_sdk.PluginContext,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    remember: bool = True,
 ) -> ModelSource:
     """What the relay in the settings has now. While it is down, what it had
-    when it last answered."""
+    when it last answered, unless ``remember`` is off."""
     address = str(ctx.settings.get("address") or "").strip().rstrip("/")
     if not address:
-        raise ValueError("还没填地址")
+        raise ValueError("未填写 Base URL")
     if not address.startswith(("http://", "https://")):
-        raise ValueError("地址要以 http:// 或 https:// 开头")
+        raise ValueError("Base URL 要以 http:// 或 https:// 开头")
     key = await ctx.secret("API_KEY")
     wanted = str(ctx.settings.get("format") or "auto")
     try:
         host = httpx.URL(address).host
     except httpx.InvalidURL as exc:
-        raise ValueError(f"地址不对：{exc}") from None
+        raise ValueError(f"Base URL 格式不正确：{exc}") from None
     if wanted == "auto" and host.endswith("anthropic.com"):
         # Its OpenAI format ignores the strength.
         wanted = "anthropic"
@@ -56,17 +74,18 @@ async def relay(
         try:
             found = await _ask(http, address, key, wanted)
         except NoAnswer as exc:
-            found = _recall(remembered, settings)
+            found = _recall(remembered, settings) if remember else None
             if found is None:
                 raise
             ctx.log.warning("%s; using the models it had before", exc)
         else:
-            _remember(remembered, {**found, "settings": settings})
+            if remember:
+                _remember(remembered, {**found, "settings": settings})
     models = {m["id"]: SourceModel(**m) for m in found["models"]}
     for name in ctx.settings.get("extra_models") or []:
         models.setdefault(name, SourceModel(id=name))
     if not models:
-        raise ValueError("它没给出模型列表，请把模型的名字填在设置里")
+        raise ValueError("没有返回模型列表：在 其他模型 中填写模型名")
     return ModelSource(
         api=cast(ModelApi, found["api"]),
         base_url=found["base_url"],
@@ -103,7 +122,7 @@ async def _ask(http: httpx.AsyncClient, address: str, key: str, wanted: str) -> 
                 # The runtime puts /v1 in front of the Anthropic endpoint itself.
                 url = base.removesuffix("/v1") if api == "anthropic" else base
                 return {"api": api, "base_url": url, "models": listed}
-    raise ValueError("这个地址不是模型接口，请检查地址和格式")
+    raise ValueError("这个地址不是模型接口：检查 Base URL 和接口协议")
 
 
 async def _send(
@@ -112,11 +131,11 @@ async def _send(
     try:
         answer = await http.request(method, url, headers=headers, **kw)
     except httpx.HTTPError as exc:
-        raise NoAnswer(f"连不上：{str(exc) or type(exc).__name__}") from None
+        raise NoAnswer(f"无法连接：{str(exc) or type(exc).__name__}") from None
     if answer.status_code in (401, 403):
-        raise ValueError("密钥不对，或者没有权限")
+        raise ValueError("API Key 不正确或没有权限")
     if answer.status_code >= 500:
-        raise NoAnswer(f"它回了 {answer.status_code}")
+        raise NoAnswer(f"服务返回错误 {answer.status_code}")
     return answer
 
 

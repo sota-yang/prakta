@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Sequence
 from typing import Any
@@ -17,12 +18,15 @@ GH_ENV = {"GH_PROMPT_DISABLED": "1", "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "
 NOT_LOGGED_IN = 4
 
 
+CHECK_SECONDS = 10.0
+
+
 class GhError(RuntimeError):
     """``gh`` exited non-zero; the message carries what it printed."""
 
     def __init__(self, args: Sequence[str], code: int, output: str) -> None:
         super().__init__(
-            "那台机器上的 gh 还没登录 GitHub，在上面运行 gh auth login"
+            "这台机器上的 gh 没有登录 GitHub：运行 gh auth login"
             if code == NOT_LOGGED_IN
             else f"gh {' '.join(args[:2])} exited {code}: {output.strip()[:300]}"
         )
@@ -40,6 +44,27 @@ async def gh(machine: prakta_sdk.Machine, args: Sequence[str], cwd: str | None =
     if code != 0:
         raise GhError(args, code, output)
     return output
+
+
+async def check(ctx: prakta_sdk.PluginContext) -> prakta_sdk.Check:
+    """Whether ``gh`` on the main machine is signed in, and as whom."""
+    if ctx.machine is None:
+        return prakta_sdk.Check(False, "主机器离线")
+    argv = ["gh", "api", "user", "--jq", ".login"]
+    try:
+        async with asyncio.timeout(CHECK_SECONDS):
+            asked = await prakta_sdk.capture(ctx.machine, argv, env=dict(GH_ENV))
+    except TimeoutError:
+        return prakta_sdk.Check(False, "GitHub 没有响应：检查这台机器的网络")
+    if asked.code == 0 and asked.stdout.strip():
+        return prakta_sdk.Check(True, "使用这台机器上 gh 的登录", asked.stdout.strip())
+    if asked.code == 127:
+        return prakta_sdk.Check(False, "没有找到 gh 命令：安装 GitHub CLI 后运行 gh auth login")
+    if asked.code == NOT_LOGGED_IN:
+        return prakta_sdk.Check(False, str(GhError(argv, asked.code, "")))
+    if "401" in asked.stderr + asked.stdout:
+        return prakta_sdk.Check(False, "gh 的登录已失效：重新运行 gh auth login")
+    return prakta_sdk.Check(False, "gh 访问 GitHub 失败：运行 gh auth status 查看原因")
 
 
 def parse_json(output: str) -> Any:

@@ -14,7 +14,7 @@ from typing import Any, cast
 import pytest
 
 import prakta_sdk
-from prakta_plugin_slides import deck
+from prakta_plugin_slides import check, deck
 from prakta_plugin_slides.pptx import read_deck
 
 NS = (
@@ -214,3 +214,18 @@ def test_the_manifest_has_the_package_version() -> None:
 
     manifest = Path(__file__).parents[1] / ".noeta-plugin" / "plugin.json"
     assert json.loads(manifest.read_text())["version"] == version("prakta-plugin-slides")
+
+
+async def test_check_says_which_program_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    context = prakta_sdk.PluginContext(name="slides")
+    without = await check(context)
+    assert without.ok and "LibreOffice 和 poppler" in without.text and "PDF" in without.text
+    for program in ("pdftoppm", "soffice"):
+        (tmp_path / program).write_text("#!/bin/sh\n")
+        (tmp_path / program).chmod(0o755)
+        without = await check(context)
+        assert without.ok and "poppler" not in without.text
+    assert without.text == ""

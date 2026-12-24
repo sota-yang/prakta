@@ -9,9 +9,8 @@
   "limits": ["Claude Code 和 Codex 用它们自己的模型设置"],
   "kind": "connection",
   "api": 2,
-  "brings": {
-    "models": [{ "name": "model_relay", "run": "prakta_plugin_model_relay:relay" }]
-  },
+  "brings": { "models": [{ "name": "model_relay", "run": "prakta_plugin_model_relay:relay" }] },
+  "setup": { "check": "prakta_plugin_model_relay:check" },
   "settings": [
     {
       "key": "address",

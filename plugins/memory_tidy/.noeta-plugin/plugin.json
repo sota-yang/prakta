@@ -1,28 +1,20 @@
 {
   "name": "memory_tidy",
   "title": "整理记忆",
+  "icon": "mem",
   "version": "0.1.0",
   "description": "每天凌晨理一遍每个 Bot 的记忆，把你说过的习惯记进「关于你」",
-  "examples": [
-    "现在就整理一次记忆"
-  ],
+  "examples": ["现在就整理一次记忆"],
   "abilities": [
     "回看你前一天的对话，把新的偏好和习惯写进 USER.md",
     "给每个 Bot 的记忆分文件夹，合并重复的，删掉过期的",
     "两条说法对不上时标出来，让你选"
   ],
-  "limits": [
-    "不看群聊和别人的私聊",
-    "记忆没变过的 Bot 当天跳过"
-  ],
-  "icon": "mem",
+  "limits": ["不看群聊和别人的私聊", "记忆没变过的 Bot 当天跳过"],
   "kind": "capability",
   "api": 2,
-  "brings": {
-    "jobs": [
-      "prakta_plugin_memory_tidy:MemoryTidy"
-    ]
-  },
+  "brings": { "jobs": ["prakta_plugin_memory_tidy:MemoryTidy"] },
+  "setup": { "check": "prakta_plugin_memory_tidy:check" },
   "settings": [
     {
       "key": "prompt",

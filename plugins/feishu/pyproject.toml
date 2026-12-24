@@ -9,6 +9,9 @@ dependencies = ["prakta-sdk", "lark-oapi>=1.4"]
 [project.entry-points."noeta.channels"]
 feishu = "prakta_plugin_feishu:FeishuChannel"
 
+[project.scripts]
+prakta-feishu-app = "prakta_plugin_feishu.create_app:main"
+
 [tool.uv.sources]
 prakta-sdk = { workspace = true }
 

@@ -17,7 +17,7 @@ import jsonschema
 from referencing import Registry, Resource
 
 import prakta_sdk
-from prakta_plugin_news import news
+from prakta_plugin_news import check, news
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
@@ -169,3 +169,21 @@ def test_entry_point_and_manifest() -> None:
     assert manifest["name"] == "news"
     assert manifest["version"] == version("prakta-plugin-news")
     assert manifest["api"] == prakta_sdk.API
+
+
+async def test_check_wants_one_feed_that_can_be_read(tmp_path: Path) -> None:
+    feeds = Feeds()
+    transport = httpx.MockTransport(feeds.handler)
+    both = await check(context(tmp_path), transport=transport)
+    assert both == prakta_sdk.Check(True, "订阅源 2 个可用")
+
+    private = "https://page.example.com/feed?key=s3cret"
+    some = await check(context(tmp_path, sources=[RSS_URL, private]), transport=transport)
+    assert some.ok and "https://page.example.com/feed" in some.text and "s3cret" not in some.text
+
+    feeds.down = {RSS_URL, ATOM_URL}
+    none = await check(context(tmp_path), transport=transport)
+    assert not none.ok and "无法读取" in none.text
+    empty = await check(context(tmp_path, sources=[]), transport=transport)
+    assert not empty.ok and "没有订阅源" in empty.text
+    assert not list(tmp_path.iterdir())

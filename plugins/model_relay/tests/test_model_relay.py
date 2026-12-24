@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 import prakta_sdk
-from prakta_plugin_model_relay import relay
+from prakta_plugin_model_relay import check, relay
 
 KEY = "sk-right"
 MODELS = [{"id": "fast", "display_name": "Fast one", "context_length": 128_000}, {"id": "deep"}]
@@ -52,15 +52,19 @@ class Secrets:
     require = get
 
 
-async def read(
-    server: Relay, tmp_path: Path, *, key: str = KEY, **settings: Any
-) -> prakta_sdk.ModelSource:
-    ctx = prakta_sdk.PluginContext(
+def context(tmp_path: Path, key: str = KEY, **settings: Any) -> prakta_sdk.PluginContext:
+    return prakta_sdk.PluginContext(
         name="model_relay",
         settings={"address": "http://relay.example", "format": "auto", **settings},
         secrets=Secrets(key),
         data_dir=str(tmp_path),
     )
+
+
+async def read(
+    server: Relay, tmp_path: Path, *, key: str = KEY, **settings: Any
+) -> prakta_sdk.ModelSource:
+    ctx = context(tmp_path, key, **settings)
     return await relay(ctx, transport=httpx.MockTransport(server.handler))
 
 
@@ -110,16 +114,33 @@ async def test_what_it_had_is_used_while_it_is_down(tmp_path: Path) -> None:
     server.down = True
     assert await read(server, tmp_path) == before
     # Not for other settings, and never with the key written down.
-    with pytest.raises(Exception, match="连不上"):
+    with pytest.raises(Exception, match="无法连接"):
         await read(server, tmp_path, address="http://other.example")
     assert KEY not in (tmp_path / "models.json").read_text()
 
 
 async def test_what_is_wrong_is_said_plainly(tmp_path: Path) -> None:
     await read(Relay(), tmp_path)
-    with pytest.raises(ValueError, match="密钥不对"):
+    with pytest.raises(ValueError, match="API Key 不正确"):
         await read(Relay(), tmp_path, key="sk-wrong")
     with pytest.raises(ValueError, match="http://"):
         await read(Relay(), tmp_path, address="relay.example")
     with pytest.raises(ValueError, match="不是模型接口"):
         await read(Relay("other", models=None), tmp_path)
+
+
+async def test_check_counts_the_models_there_are_now(tmp_path: Path) -> None:
+    server = Relay()
+    transport = httpx.MockTransport(server.handler)
+    done = await check(context(tmp_path), transport=transport)
+    assert done == prakta_sdk.Check(True, "可用模型 2 个")
+    wrong = await check(context(tmp_path, "sk-wrong"), transport=transport)
+    assert not wrong.ok and "API Key" in wrong.text and "sk-wrong" not in wrong.text
+    empty = await check(context(tmp_path, address=""), transport=transport)
+    assert empty == prakta_sdk.Check(False, "未填写 Base URL")
+
+    # What it had before does not count while it is down.
+    await read(server, tmp_path)
+    server.down = True
+    down = await check(context(tmp_path), transport=transport)
+    assert not down.ok and "无法连接" in down.text

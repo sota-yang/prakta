@@ -1,14 +1,47 @@
 {
   "name": "github_prs",
   "title": "GitHub",
+  "icon": "gh",
   "version": "0.1.0",
   "description": "看 PR、检查和评审，出问题就叫 Bot 去处理",
   "examples": ["把检查没过的 PR 列出来", "这个 PR 的检查过了就告诉我"],
-  "abilities": ["列出等你看的 PR 和检查结果", "合并、重跑检查、写评论", "PR 有变化时叫 Bot 去处理"],
+  "abilities": [
+    "列出等你看的 PR 和检查结果",
+    "合并、重跑检查、写评论",
+    "PR 有变化时叫 Bot 去处理"
+  ],
   "limits": ["用你机器上 gh 的登录，看不到它没权限的仓库"],
-  "icon": "gh",
   "kind": "connection",
   "api": 2,
+  "setup": { "check": "prakta_plugin_github_prs:check" },
+  "settings": [
+    {
+      "key": "repos",
+      "title": "关注哪些仓库",
+      "description": "写成 owner/repo。留空时只列出和你有关的 PR，不报告变化。",
+      "type": "list",
+      "default": []
+    },
+    {
+      "key": "merge_method",
+      "title": "怎么合并",
+      "type": "choice",
+      "options": [
+        { "value": "merge", "label": "保留每个提交" },
+        { "value": "squash", "label": "合成一个提交" },
+        { "value": "rebase", "label": "接在主分支后面" }
+      ],
+      "default": "merge"
+    },
+    {
+      "key": "include_comments",
+      "title": "看评论",
+      "description": "有新评论时也报告。",
+      "type": "boolean",
+      "default": false
+    },
+    { "key": "limit", "title": "最多列几个", "type": "number", "default": 10 }
+  ],
   "actions": [
     {
       "name": "merge",
@@ -101,33 +134,5 @@
       "needs": "branch",
       "run": "prakta_plugin_github_prs:branch_pull_request"
     }
-  ],
-  "settings": [
-    {
-      "key": "repos",
-      "title": "关注哪些仓库",
-      "description": "写成 owner/repo。留空时只列出和你有关的 PR，不报告变化。",
-      "type": "list",
-      "default": []
-    },
-    {
-      "key": "merge_method",
-      "title": "怎么合并",
-      "type": "choice",
-      "options": [
-        { "value": "merge", "label": "保留每个提交" },
-        { "value": "squash", "label": "合成一个提交" },
-        { "value": "rebase", "label": "接在主分支后面" }
-      ],
-      "default": "merge"
-    },
-    {
-      "key": "include_comments",
-      "title": "看评论",
-      "description": "有新评论时也报告。",
-      "type": "boolean",
-      "default": false
-    },
-    { "key": "limit", "title": "最多列几个", "type": "number", "default": 10 }
   ]
 }

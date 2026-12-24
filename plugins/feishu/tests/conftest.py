@@ -176,3 +176,26 @@ def host() -> Iterator[FakeHost]:
 @pytest.fixture
 def fs(host: FakeHost, tmp_path: Path) -> Harness:
     return Harness(host, tmp_path)
+
+
+class FakeSecrets:
+    """A plugin's secrets; what is not given is unset."""
+
+    def __init__(self, **values: str) -> None:
+        self.values = values
+
+    async def get(self, key: str) -> str:
+        return self.values.get(key, "")
+
+    async def require(self, key: str) -> str:
+        return self.values[key]
+
+
+@pytest.fixture
+def plugin_context() -> Any:
+    def make(settings: dict[str, Any] | None = None, **secrets: str) -> prakta_sdk.PluginContext:
+        return prakta_sdk.PluginContext(
+            name="feishu", settings=settings or {}, secrets=FakeSecrets(**secrets)
+        )
+
+    return make

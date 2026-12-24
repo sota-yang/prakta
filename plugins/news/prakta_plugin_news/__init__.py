@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """The news view: the newest items of the owner's RSS and Atom feeds.
 
 Feeds are fetched with httpx at most once per ``refresh_minutes`` and cached
@@ -26,6 +27,7 @@ CACHE_FILE = "feeds.json"
 #: A feed larger than this is refused rather than parsed.
 MAX_FEED_BYTES = 2_000_000
 FETCH_TIMEOUT = 10.0
+CHECK_SECONDS = 10.0
 USER_AGENT = "prakta-news/0.1"
 
 
@@ -63,6 +65,40 @@ async def _fetch(client: httpx.AsyncClient, url: str) -> tuple[str, list[dict[st
     return parse_feed(response.content)
 
 
+def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=transport,
+        timeout=FETCH_TIMEOUT,
+        follow_redirects=True,
+        headers={"User-Agent": USER_AGENT},
+    )
+
+
+async def check(
+    ctx: prakta_sdk.PluginContext, *, transport: httpx.AsyncBaseTransport | None = None
+) -> prakta_sdk.Check:
+    """Whether any of the feeds can be read."""
+    sources = _sources(ctx.settings)
+    if not sources:
+        return prakta_sdk.Check(False, "没有订阅源：添加 RSS 或 Atom 地址")
+    async with _client(transport) as client:
+        reads = [asyncio.create_task(_fetch(client, url)) for url in sources]
+        await asyncio.wait(reads, timeout=CHECK_SECONDS)
+        for read in reads:
+            read.cancel()
+        results = await asyncio.gather(*reads, return_exceptions=True)
+    # A private feed has its key in the query.
+    failed = [
+        url.partition("?")[0]
+        for url, result in zip(sources, results, strict=True)
+        if isinstance(result, BaseException)
+    ]
+    if len(failed) == len(sources):
+        return prakta_sdk.Check(False, "订阅源都无法读取：检查地址和网络")
+    text = f"订阅源 {len(sources) - len(failed)} 个可用"
+    return prakta_sdk.Check(True, f"{text}，无法读取：{'、'.join(failed)}" if failed else text)
+
+
 async def news(
     ctx: prakta_sdk.PluginContext,
     target: prakta_sdk.ViewTarget,
@@ -84,12 +120,7 @@ async def news(
         if url not in feeds or now - float(feeds[url].get("checked_at") or 0) >= refresh
     ]
     if due:
-        async with httpx.AsyncClient(
-            transport=transport,
-            timeout=FETCH_TIMEOUT,
-            follow_redirects=True,
-            headers={"User-Agent": USER_AGENT},
-        ) as client:
+        async with _client(transport) as client:
             results = await asyncio.gather(
                 *(_fetch(client, url) for url in due), return_exceptions=True
             )
@@ -127,4 +158,4 @@ def _newest(feeds: dict[str, Any], sources: list[str], limit: int) -> tuple[prak
     return tuple(rows)
 
 
-__all__ = ["news"]
+__all__ = ["check", "news"]

@@ -50,6 +50,11 @@ class MemoryTidy(prakta_sdk.Job):
                 record.write_text(json.dumps(tidied), encoding="utf-8")
 
 
+async def check(ctx: prakta_sdk.PluginContext) -> prakta_sdk.Check:
+    """Always: it needs nothing but the Bots."""
+    return prakta_sdk.Check(True)
+
+
 def _tidied(record: Path) -> dict[str, float]:
     try:
         return dict(json.loads(record.read_text(encoding="utf-8")))
@@ -57,4 +62,4 @@ def _tidied(record: Path) -> dict[str, float]:
         return {}
 
 
-__all__ = ["MemoryTidy"]
+__all__ = ["MemoryTidy", "check"]

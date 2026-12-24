@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 import prakta_sdk
-from prakta_plugin_memory_tidy import MemoryTidy
+from prakta_plugin_memory_tidy import MemoryTidy, check
 
 MANIFEST = Path(__file__).resolve().parents[1] / ".noeta-plugin" / "plugin.json"
 DEFAULTS = {s["key"]: s["default"] for s in json.loads(MANIFEST.read_text())["settings"]}
@@ -92,3 +92,7 @@ def test_entry_point_default_schedule_and_manifest() -> None:
     assert manifest["name"] == "memory_tidy"
     assert manifest["version"] == version("prakta-plugin-memory-tidy")
     assert manifest["api"] == prakta_sdk.API
+
+
+async def test_check_has_nothing_to_ask_for() -> None:
+    assert (await check(prakta_sdk.PluginContext(name="memory_tidy"))).ok
