@@ -75,7 +75,7 @@ async def create(
     print(f"应用 {app_id} 已创建")
     if any(code != 0 for code, _ in saved):
         host = "open.larksuite.com" if domain == "lark" else "open.feishu.cn"
-        print(f"没能保存到插件，请从 https://{host}/app/{app_id}/baseinfo 复制 App Secret")
+        print(f"保存到插件失败，请从 https://{host}/app/{app_id}/baseinfo 复制 App Secret")
         return 1
     print("App ID、App Secret 已保存到插件" + ("" if user.get("open_id") else "，还缺 owner_id"))
     return 0

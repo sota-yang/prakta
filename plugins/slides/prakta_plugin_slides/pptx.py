@@ -65,7 +65,7 @@ def read_deck(path: Path) -> Deck:
         main = "ppt/presentation.xml"
         presentation = parts.xml(main)
         if presentation is None:
-            raise ValueError("这不是一份幻灯片")
+            raise ValueError("文件不是有效的 PPTX")
         size = presentation.find(f"{P}sldSz")
         wide = int(size.get("cx", 0)) if size is not None else 0
         high = int(size.get("cy", 0)) if size is not None else 0

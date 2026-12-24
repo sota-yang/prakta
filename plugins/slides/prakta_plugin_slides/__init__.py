@@ -160,4 +160,4 @@ async def _run(home: str, *command: str) -> None:
         raise
     if process.returncode:
         said = err.decode("utf-8", "replace").strip().splitlines()
-        raise RuntimeError(f"没能转换：{said[-1] if said else process.returncode}")
+        raise RuntimeError(f"转换失败：{said[-1] if said else process.returncode}")

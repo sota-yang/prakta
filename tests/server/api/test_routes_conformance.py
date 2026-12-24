@@ -626,6 +626,7 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.status_code == 422, r.text
     assert r.json()["error"]["details"] == [{"field": "who", "message": "is required"}]
     # Only a Bot comments on a PR.
+    assert (await http.post("/api/plugins/github_prs/enable")).status_code == 200
     r = await http.post("/api/actions/github_prs.comment/run", json={"input": {}})
     assert (r.status_code, r.json()["error"]["code"]) == (422, "not_for_owner")
     r = await http.get("/api/sessions/dm-main/action-runs")

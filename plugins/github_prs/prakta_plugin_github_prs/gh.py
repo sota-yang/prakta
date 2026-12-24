@@ -90,10 +90,10 @@ def checks_summary(rollup: Any) -> str:
     if not states:
         return ""
     if "failed" in states:
-        return "检查没过"
+        return "检查未通过"
     if "running" in states:
-        return "检查在跑"
-    return "检查过了"
+        return "检查运行中"
+    return "检查通过"
 
 
 def check_state(item: dict[str, Any]) -> str:

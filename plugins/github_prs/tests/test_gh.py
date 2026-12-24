@@ -152,8 +152,8 @@ async def test_the_list_lists_prs_waiting_for_you_with_their_checks() -> None:
     assert shape.rows == (
         prakta_sdk.Row(
             text="#41 转发层重试改成退避",
-            sub="relaydesk，等你评审",
-            aside="检查过了",
+            sub="relaydesk，待你评审",
+            aside="检查通过",
             tone="good",
             href="https://github.com/acme/relaydesk/pull/41",
             actions=(
@@ -163,7 +163,7 @@ async def test_the_list_lists_prs_waiting_for_you_with_their_checks() -> None:
         prakta_sdk.Row(
             text="#12 chat-approvals: buttons",
             sub="noeta-plugins",
-            aside="检查在跑",
+            aside="检查运行中",
             tone="wait",
             href="https://github.com/acme/noeta-plugins/pull/12",
             actions=(
@@ -192,7 +192,7 @@ async def test_the_list_scopes_to_configured_repos_and_limit() -> None:
 
 
 async def test_the_list_without_a_machine_or_with_gh_failing_raises() -> None:
-    with pytest.raises(RuntimeError, match="那台机器没连上"):
+    with pytest.raises(RuntimeError, match="主机器离线"):
         await pull_requests(prakta_sdk.PluginContext(name="github_prs"), HOME)
     failing = FakeMachine(
         {("gh",): (4, "To get started with GitHub CLI, please run: gh auth login")}
@@ -224,11 +224,11 @@ async def test_the_branch_view_shows_the_branch_pr_review_and_checks() -> None:
     SHAPE.validate(prakta_sdk.to_json(shape))
     assert shape.title == "#41 转发层重试改成退避"
     assert [(f.label, f.value) for f in shape.items] == [
-        ("状态", "开着"),
+        ("状态", "打开"),
         ("分支", "fix-502 → main"),
-        ("评审", "通过了"),
-        ("make check", "过了"),
-        ("lint", "没过"),
+        ("评审", "已批准"),
+        ("make check", "通过"),
+        ("lint", "未通过"),
     ]
     assert shape.items[0].href == "https://github.com/acme/relaydesk/pull/41"
     assert [b.action for b in shape.actions] == ["rerun"]
@@ -240,7 +240,7 @@ async def test_the_branch_view_for_a_branch_without_a_pr() -> None:
     shape = await branch_pull_request(
         prakta_sdk.PluginContext(name="github_prs"), branch_target(machine)
     )
-    assert shape == prakta_sdk.Facts(title="这个分支还没有 PR")
+    assert shape == prakta_sdk.Facts(title="当前分支没有 PR")
 
 
 def watch_pr(state: str = "SUCCESS", decision: str = "", updated: str = "1") -> dict:
@@ -463,7 +463,7 @@ async def test_merging_uses_the_chosen_method() -> None:
     done = await merge(acting(machine, merge_method="squash"), {"pr": "acme/widgets#7"})
     assert done == "已合并 acme/widgets#7"
     assert machine.calls[0][0] == ["gh", "pr", "merge", "7", "--repo", "acme/widgets", "--squash"]
-    with pytest.raises(ValueError, match="不是 PR 的地址"):
+    with pytest.raises(ValueError, match="不是 PR 的网址"):
         await merge(acting(machine), {"pr": "seven"})
 
 
@@ -475,13 +475,13 @@ async def test_rerunning_starts_only_failed_runs() -> None:
         }
     )
     url = "https://github.com/acme/relaydesk/pull/41"
-    assert await rerun(acting(machine), {"pr": url}) == "已重跑 acme/relaydesk#41 没过的检查"
+    assert await rerun(acting(machine), {"pr": url}) == "已重跑 acme/relaydesk#41 未通过的检查"
     assert machine.calls[1][0] == [
         "gh", "run", "rerun", "1", "--failed", "--repo", "acme/relaydesk",
     ]  # fmt: skip
 
     machine.answers[("gh", "pr", "view")] = (0, fixture("view_checks_41.json"))
-    assert "没有能重跑的检查" in await rerun(acting(machine), {"pr": url})
+    assert "没有可以重跑的检查" in await rerun(acting(machine), {"pr": url})
 
 
 async def test_commenting_hands_the_text_to_gh_as_one_argument() -> None:

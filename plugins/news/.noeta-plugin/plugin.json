@@ -3,26 +3,27 @@
   "title": "资讯",
   "icon": "doc",
   "version": "0.1.0",
-  "description": "按你订阅的源，挑最新的几条放到首页",
-  "examples": ["给资讯加上这个订阅源"],
-  "abilities": ["在今天页显示最新的几条"],
-  "limits": ["不读取你的对话"],
+  "description": "在今天页显示订阅源的最新内容",
+  "examples": ["添加一个订阅源"],
+  "abilities": ["汇总多个订阅源，按发布时间排序"],
+  "limits": ["只支持 RSS 和 Atom"],
+  "enabled_by_default": false,
   "kind": "connection",
   "api": 2,
-  "setup": { "check": "prakta_plugin_news:check" },
+  "setup": { "check": "prakta_plugin_news:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "sources",
       "title": "订阅源",
-      "description": "RSS 或 Atom 的地址。",
+      "description": "RSS 或 Atom 地址。",
       "type": "list",
       "default": []
     },
-    { "key": "limit", "title": "最多几条", "type": "number", "default": 5 },
+    { "key": "limit", "title": "显示数量", "type": "number", "default": 5 },
     {
       "key": "refresh_minutes",
       "advanced": true,
-      "title": "隔多久再取（分钟）",
+      "title": "更新间隔（分钟）",
       "type": "number",
       "default": 60
     }
@@ -30,7 +31,7 @@
   "views": [
     {
       "name": "news",
-      "title": "值得你看",
+      "title": "资讯",
       "places": ["home", "page"],
       "run": "prakta_plugin_news:news"
     }

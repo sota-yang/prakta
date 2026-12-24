@@ -203,7 +203,7 @@ def observe_pr(
         if status == "failed" and old.get("checks") != "failed":
             event_fp = fingerprint("checks", failed)
             summary = checks_summary(rollup)
-            names = "、".join(failed) or "名字未知的检查"
+            names = "、".join(failed) or "未命名的检查"
             events.append(
                 WatchEvent(
                     kind="checks_failed",
@@ -336,7 +336,7 @@ def _data(repo: str, pr: dict[str, Any]) -> dict[str, str]:
 
 class PrWatch(prakta_sdk.Job):
     name = "pr_watch"
-    title = "看 PR 有没有变化"
+    title = "检查 PR 更新"
     default_schedule = "*/2 * * * *"
 
     async def run(self, ctx: prakta_sdk.PluginContext) -> None:
@@ -344,7 +344,7 @@ class PrWatch(prakta_sdk.Job):
         if not repos:
             return
         if ctx.machine is None:
-            raise RuntimeError("装着 Prakta 的那台机器没连上")
+            raise RuntimeError("主机器离线")
         path = Path(ctx.data_dir or ".") / STATE_FILE
         try:
             state = load_state(path)
@@ -401,7 +401,7 @@ class PrWatch(prakta_sdk.Job):
             if url:
                 view = parse_json(await gh(ctx.machine, ["pr", "view", url, "--json", "state"]))
                 if view.get("state") == "MERGED":
-                    text = f"{repo} #{known.get('number')} {known.get('title')} 合并了"
+                    text = f"{repo} #{known.get('number')} {known.get('title')} 已合并"
                     await ctx.emit("merged", key=key, text=text, data=_data(repo, known))
             del state["prs"][key]
 
@@ -419,7 +419,7 @@ class PrWatch(prakta_sdk.Job):
             url = str(pr.get("url") or "")
             if before is not None and url not in before:
                 repo = str((pr.get("repository") or {}).get("nameWithOwner") or "")
-                text = f"{repo} #{pr.get('number')} {pr.get('title')} 请你评审"
+                text = f"{repo} #{pr.get('number')} {pr.get('title')} 请求你评审"
                 await ctx.emit("review_requested", key=url, text=text, data=_data(repo, pr))
         state["reviews"] = [str(pr.get("url") or "") for pr in asked]
 

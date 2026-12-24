@@ -3,18 +3,19 @@
   "title": "Telegram 机器人",
   "icon": "tg",
   "version": "0.0.0",
-  "description": "在 Telegram 里和 Bot 说话，或让它替你答复用户",
-  "examples": ["把今天用户群里没回的问题列出来", "有人报错就马上告诉我"],
-  "abilities": ["收发机器人所在群和私聊的消息"],
-  "limits": ["看不到机器人进群之前的消息"],
+  "description": "在 Telegram 的群聊和私聊中使用 Bot",
+  "examples": ["列出今天用户群里未回复的问题", "用户报告故障时通知我"],
+  "abilities": ["收发机器人所在群聊和私聊的消息"],
+  "limits": ["不能读取机器人入群前的消息，不能搜索历史消息"],
+  "enabled_by_default": false,
   "api": 2,
   "brings": { "channels": ["telegram"], "skills": ["telegram-history"] },
-  "setup": { "check": "prakta_plugin_telegram:check" },
+  "setup": { "check": "prakta_plugin_telegram:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "owner_user_id",
-      "title": "你的 Telegram 用户 ID",
-      "description": "这个用户 ID 发来的消息算你（主人）的；其他人都是聊天里的外人。",
+      "title": "你的用户 ID",
+      "description": "你的 Telegram 数字 ID。用于识别你的消息。",
       "type": "string",
       "required": true
     }
@@ -23,7 +24,7 @@
     {
       "key": "TELEGRAM_BOT_TOKEN",
       "title": "Bot Token",
-      "description": "找 @BotFather 要（/newbot 或 /token）。",
+      "description": "在 @BotFather 发送 /newbot 或 /token 获取。",
       "required": true
     }
   ]

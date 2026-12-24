@@ -180,6 +180,21 @@ def test_built_in_plugin_manifests_validate(plugin_schema: dict, path: Path) -> 
     assert manifest["api"] == sdk.API
 
 
+@pytest.mark.parametrize("path", BUILT_IN_MANIFESTS, ids=lambda path: path.parent.parent.name)
+def test_built_in_plugins_can_be_checked_and_set_up(path: Path) -> None:
+    manifest, folder = json.loads(path.read_text()), path.parent.parent
+    # A Worker is checked by its own ``check``.
+    assert manifest["setup"].get("check") or manifest["brings"].get("workers")
+    guide = (folder / manifest["setup"]["guide"]).resolve()
+    assert guide.is_relative_to(folder) and guide.read_text("utf-8").startswith("# ")
+
+
+def test_only_plugins_that_need_nothing_are_on_from_the_start() -> None:
+    manifests = [json.loads(path.read_text()) for path in BUILT_IN_MANIFESTS]
+    on = {m["name"] for m in manifests if m["enabled_by_default"]}
+    assert on == {"memory_tidy", "model_relay", "noeta_worker", "slides"}
+
+
 def test_manifest_with_settings_and_secrets_validates(plugin_schema: dict) -> None:
     manifest = {
         "name": "news",

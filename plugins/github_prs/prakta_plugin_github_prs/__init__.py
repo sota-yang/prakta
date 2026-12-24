@@ -20,13 +20,13 @@ VIEW_FIELDS = (
     "number,title,url,state,isDraft,headRefName,baseRefName,reviewDecision,statusCheckRollup"
 )
 
-_STATE_TEXT = {"OPEN": "开着", "MERGED": "合并了", "CLOSED": "关了"}
+_STATE_TEXT = {"OPEN": "打开", "MERGED": "已合并", "CLOSED": "已关闭"}
 _REVIEW_TEXT = {
-    "APPROVED": "通过了",
-    "CHANGES_REQUESTED": "要改",
-    "REVIEW_REQUIRED": "等评审",
+    "APPROVED": "已批准",
+    "CHANGES_REQUESTED": "要求修改",
+    "REVIEW_REQUIRED": "待评审",
 }
-_CHECK_TEXT = {"passed": "过了", "failed": "没过", "running": "在跑"}
+_CHECK_TEXT = {"passed": "通过", "failed": "未通过", "running": "运行中"}
 _TONE: dict[str, prakta_sdk.Tone] = {"passed": "good", "failed": "bad", "running": "wait"}
 
 
@@ -46,11 +46,11 @@ async def pull_requests(
     drafts, with how their checks stand."""
     machine = ctx.machine
     if machine is None:
-        raise RuntimeError("装着 Prakta 的那台机器没连上")
+        raise RuntimeError("主机器离线")
     limit = _limit(ctx.settings)
     scope = [arg for repo in _repos(ctx.settings) for arg in ("--repo", repo)]
     found: dict[str, tuple[dict[str, Any], str]] = {}
-    searches = (("--review-requested=@me", "等你评审"), ("--author=@me", ""))
+    searches = (("--review-requested=@me", "待你评审"), ("--author=@me", ""))
     search = ["search", "prs", "--state=open", "--json", SEARCH_FIELDS, "--limit", str(limit)]
     outputs = await asyncio.gather(
         *(gh(machine, [*search[:2], who, *search[2:], *scope]) for who, _ in searches)
@@ -83,7 +83,7 @@ def _row(url: str, pr: dict[str, Any], why: str, view: dict[str, Any]) -> prakta
         aside=checks,
         tone=_TONE.get(checks_status(rollup), ""),
         href=url,
-        body="\n\n".join(p for p in (about, f"没过：{'、'.join(failed)}" if failed else "") if p),
+        body="\n\n".join(p for p in (about, f"未通过：{'、'.join(failed)}" if failed else "") if p),
         actions=_buttons(url, checks_status(rollup)),
     )
 
@@ -104,7 +104,7 @@ async def branch_pull_request(
         output = await gh(target.machine, ["pr", "view", ref, "--json", VIEW_FIELDS], target.path)
     except GhError as exc:
         if "no pull requests found" in exc.output.lower():
-            return prakta_sdk.Facts(title="这个分支还没有 PR")
+            return prakta_sdk.Facts(title="当前分支没有 PR")
         raise
     pr = parse_json(output)
     url = str(pr.get("url") or "")

@@ -26,7 +26,7 @@ $P plugin connect claude_code
 **用 Claude 账号登录**：登录命令会给出网址，并等一个验证码。
 
 ```sh
-d=$(mktemp -d); mkfifo $d/in
+d=/tmp/prakta-claude-login; mkdir -m 700 $d && mkfifo $d/in
 (sleep 900 > $d/in &) ; nohup claude auth login < $d/in > $d/out 2>&1 &
 sleep 5; grep -o 'https://[^ ]*' $d/out
 ```

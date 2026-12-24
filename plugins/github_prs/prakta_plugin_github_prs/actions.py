@@ -16,7 +16,7 @@ _RUN = re.compile(r"/actions/runs/(\d+)")
 
 def _machine(ctx: prakta_sdk.PluginContext) -> prakta_sdk.Machine:
     if ctx.machine is None:
-        raise RuntimeError("没有连上能运行 gh 的机器")
+        raise RuntimeError("机器离线，不能运行 gh")
     return ctx.machine
 
 
@@ -24,7 +24,7 @@ def reference(value: Any) -> tuple[str, str]:
     """``owner/repo#12`` or a PR's address as (repo, number)."""
     found = _REFERENCE.match(str(value or "").strip())
     if found is None:
-        raise ValueError(f"{value!r} 不是 PR 的地址，也不是 owner/repo#编号")
+        raise ValueError(f"{value!r} 不是 PR 的网址，也不是 owner/repo#编号")
     return found[1], found[2]
 
 
@@ -48,10 +48,10 @@ async def rerun(ctx: prakta_sdk.PluginContext, input: dict[str, Any]) -> str:
         and (found := _RUN.search(str(check.get("detailsUrl") or "")))
     }
     if not runs:
-        return f"{repo}#{number} 没有能重跑的检查"
+        return f"{repo}#{number} 没有可以重跑的检查"
     for run in sorted(runs):
         await gh(machine, ["run", "rerun", run, "--failed", "--repo", repo])
-    return f"已重跑 {repo}#{number} 没过的检查"
+    return f"已重跑 {repo}#{number} 未通过的检查"
 
 
 async def comment(ctx: prakta_sdk.PluginContext, input: dict[str, Any]) -> str:

@@ -32,7 +32,7 @@ async def test_check_names_the_bot(plugin_context: Any) -> None:
     done = await check(plugin_context(OWNER, **KEYS), api=bot)
     assert (done.ok, done.account) == (True, "Prakta")
     no_owner = await check(plugin_context(**KEYS), api=bot)
-    assert not no_owner.ok and "飞书 ID" in no_owner.text
+    assert not no_owner.ok and "open_id" in no_owner.text
     draft = Platform({"app_name": "Prakta", "activate_status": 3})
     unpublished = await check(plugin_context(OWNER, **KEYS), api=draft)
     assert not unpublished.ok and "发布版本" in unpublished.text

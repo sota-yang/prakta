@@ -5,14 +5,7 @@ the agents they are bound to, and the agents answer through the bot.
 
 ## Set up
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and paste
-   its token as the **Bot token** secret.
-2. Fill in **Your Telegram user id** (a numeric id; bots such as @userinfobot
-   tell you yours). Your messages count as the owner's; everyone else is a
-   person in the chat.
-3. Turn the bot's privacy mode **off** in @BotFather (`/setprivacy` →
-   *Disable*), then remove the bot from each group and add it back — Telegram
-   applies the change only to groups the bot joins afterwards.
+The main Bot does it from the plugin's page, following [SETUP.md](SETUP.md).
 
 With privacy mode on, a bot in a group only receives messages that @-mention
 it, reply to it, or are commands. That breaks two things:

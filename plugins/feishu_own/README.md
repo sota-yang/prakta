@@ -26,18 +26,10 @@ Messages that arrived while Prakta was down are picked up when it starts again.
 
 ## Set up
 
+The main Bot does it from the plugin's page, following [SETUP.md](SETUP.md).
+
 Everything goes through the official `lark-cli`, which keeps your login and
 refreshes it; Prakta never stores your tokens.
-
-1. Install `lark-cli` on the machine running Prakta and set it up with an app
-   of your tenant (`lark-cli config init`).
-2. Log in as yourself: `lark-cli auth login --domain im,contact`. The app needs
-   the user scopes to read your chats and messages (`im:chat:readonly`,
-   `im:message:readonly`), read names (`contact:user.base:readonly`) and send
-   as you (`im:message.send_as_user`).
-3. If that login lives in a non-default lark-cli profile, put its name in
-   **lark-cli profile**. If the Prakta service cannot find `lark-cli` on its
-   PATH, give the full path in **lark-cli command**.
 
 ## How it behaves
 

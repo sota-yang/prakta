@@ -38,7 +38,7 @@ async def check(ctx: prakta_sdk.PluginContext, *, api: BotApi | None = None) -> 
     if webhook:
         return prakta_sdk.Check(False, "这个机器人设置了 Webhook：删除后才能接收消息", name)
     if not str(ctx.settings.get("owner_user_id") or "").strip():
-        return prakta_sdk.Check(False, "未填写你的 Telegram 用户 ID", name)
+        return prakta_sdk.Check(False, "未填写你的用户 ID", name)
     if not me.get("can_read_all_group_messages"):
         return prakta_sdk.Check(True, "机器人可用；隐私模式已开启，群里只能收到 @ 它的消息", name)
     return prakta_sdk.Check(True, "机器人可用", name)

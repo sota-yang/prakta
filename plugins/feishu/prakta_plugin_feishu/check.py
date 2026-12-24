@@ -38,7 +38,7 @@ async def check(ctx: prakta_sdk.PluginContext, *, api: FeishuApi | None = None) 
     if bot.get("activate_status") in INACTIVE:
         return prakta_sdk.Check(False, "应用没有启用：在开发者后台发布版本并通过审核", name)
     if not str(ctx.settings.get("owner_id") or "").strip():
-        return prakta_sdk.Check(False, "未填写你的飞书 ID", name)
+        return prakta_sdk.Check(False, "未填写你的 open_id", name)
     return prakta_sdk.Check(True, "机器人可用", name)
 
 

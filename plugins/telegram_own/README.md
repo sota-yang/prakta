@@ -15,18 +15,7 @@ lose for anything heavier.
 
 ## Set up
 
-1. Create an app at [my.telegram.org](https://my.telegram.org) → *API
-   development tools* and paste **api_id** and **api_hash** as secrets.
-2. Log in once on the machine running Prakta:
-
-   ```sh
-   TELEGRAM_API_ID=… TELEGRAM_API_HASH=… prakta-telegram-login
-   ```
-
-   It asks for your phone number, the login code and your 2FA password, and
-   saves the session to `plugin-data/telegram_own/account.session` (only you
-   can read it). `prakta-telegram-login --string` prints a session string to
-   paste as the **Session string** secret instead.
+The main Bot does it from the plugin's page, following [SETUP.md](SETUP.md).
 
 The session is your account: whoever holds it can read and send as you.
 

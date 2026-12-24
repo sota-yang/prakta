@@ -3,41 +3,42 @@
   "title": "模型中转站",
   "icon": "relay",
   "version": "0.1.0",
-  "description": "一个地址用上它的所有模型，有新模型自动出现",
-  "examples": ["把默认模型换成新的那个"],
-  "abilities": ["读出中转站有哪些模型，每小时再读一次", "让 Bot 用这些模型回答和做事"],
-  "limits": ["Claude Code 和 Codex 用它们自己的模型设置"],
+  "description": "通过一个 Base URL 使用多个模型",
+  "examples": ["把默认模型换成最新的"],
+  "abilities": ["自动读取模型列表，每小时更新", "供 Bot 和 noeta 使用"],
+  "limits": ["Claude Code 和 Codex 使用各自的模型设置"],
+  "enabled_by_default": true,
   "kind": "connection",
   "api": 2,
   "brings": { "models": [{ "name": "model_relay", "run": "prakta_plugin_model_relay:relay" }] },
-  "setup": { "check": "prakta_plugin_model_relay:check" },
+  "setup": { "check": "prakta_plugin_model_relay:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "address",
-      "title": "地址",
+      "title": "Base URL",
       "description": "例如 https://relay.example.com/v1",
       "type": "string",
       "required": true
     },
     {
       "key": "format",
-      "title": "格式",
+      "title": "接口协议",
       "type": "choice",
       "options": [
         { "value": "auto", "label": "自动" },
         { "value": "openai_responses", "label": "OpenAI Responses" },
-        { "value": "openai_compat", "label": "OpenAI Chat" },
+        { "value": "openai_compat", "label": "OpenAI Chat Completions" },
         { "value": "anthropic", "label": "Anthropic" }
       ],
       "default": "auto"
     },
     {
       "key": "extra_models",
-      "title": "它没列出来的模型",
-      "description": "中转站不给列表，或者列表里少了时填。",
+      "title": "其他模型",
+      "description": "模型列表中没有的模型名。",
       "type": "list",
       "default": []
     }
   ],
-  "secrets": [{ "key": "API_KEY", "title": "密钥", "required": true }]
+  "secrets": [{ "key": "API_KEY", "title": "API Key", "required": true }]
 }

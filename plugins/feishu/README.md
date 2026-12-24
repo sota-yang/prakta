@@ -5,24 +5,7 @@ is in reach the agents they are bound to, and the agents answer as the bot.
 
 ## Set up
 
-1. In the developer console (open.feishu.cn/app, or open.larksuite.com/app for
-   Lark) create a custom app and turn on its **Bot** capability.
-2. Paste the app's **App ID** and **App Secret** as secrets, pick the
-   **Platform**, and fill in **Your Feishu id** (your `open_id` under this app,
-   `ou_…`; your `user_id` or `union_id` work too).
-3. Permissions (*Permissions & Scopes*):
-   - receive DMs to the bot: `im:message.p2p_msg:readonly`
-   - receive messages that @-mention the bot in groups: `im:message.group_at_msg:readonly`
-   - receive **all** group messages: `im:message.group_msg` — see below
-   - send as the bot: `im:message:send_as_bot`
-   - read a replied-to message, chat names and people's names:
-     `im:message:readonly`, `im:chat:readonly`, `contact:user.base:readonly`
-4. Events (*Events & Callbacks*): choose **receive events through a persistent
-   connection** (long connection) and add `im.message.receive_v1`. Enable the
-   plugin first: the console only saves this mode while a connection is open.
-   Nothing needs to be reachable from the internet.
-5. Publish a version of the app and have it approved, then add the bot to the
-   groups you want.
+The main Bot does it from the plugin's page, following [SETUP.md](SETUP.md).
 
 ### All group messages need admin approval
 

@@ -3,31 +3,32 @@
   "title": "Telegram 本人号",
   "icon": "tg-own",
   "version": "0.0.0",
-  "description": "用你自己的 Telegram 号收发，读历史、搜消息。它以你本人的身份收发，可能违反平台规则，账号有被限制或封禁的风险。",
-  "examples": ["搜一下上周谁提过退款"],
-  "abilities": ["用你的账号收发消息", "读历史、搜消息"],
+  "description": "以你本人的 Telegram 账号收发消息，在聊天中用 /ai 调用 Bot",
+  "examples": ["搜索上周提到退款的消息"],
+  "abilities": ["收发你所在聊天的消息", "读取和搜索历史消息"],
+  "limits": ["自动化操作个人账号可能违反平台规则，导致账号受限或封禁"],
   "enabled_by_default": false,
   "api": 2,
   "brings": { "channels": ["telegram_own"], "skills": ["telegram"] },
-  "setup": { "check": "prakta_plugin_telegram_own:check" },
+  "setup": { "check": "prakta_plugin_telegram_own:check", "guide": "SETUP.md" },
   "secrets": [
     {
       "key": "TELEGRAM_API_ID",
       "title": "api_id",
-      "description": "在 my.telegram.org → API development tools 里拿。",
+      "description": "my.telegram.org → API development tools。",
       "required": true
     },
     {
       "key": "TELEGRAM_API_HASH",
       "title": "api_hash",
-      "description": "和 api_id 在同一页。",
+      "description": "与 api_id 在同一页。",
       "required": true
     },
     {
       "key": "TELEGRAM_SESSION",
       "advanced": true,
-      "title": "登录串（session string）",
-      "description": "可选：`prakta-telegram-login --string` 打出来的那一串。不填就用 `prakta-telegram-login` 写在插件数据目录里的登录文件。"
+      "title": "Session string",
+      "description": "运行 prakta-telegram-login --string 得到。已在这台机器上登录时不用填。"
     }
   ]
 }

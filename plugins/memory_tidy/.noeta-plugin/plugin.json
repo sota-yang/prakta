@@ -3,32 +3,35 @@
   "title": "整理记忆",
   "icon": "mem",
   "version": "0.1.0",
-  "description": "每天凌晨理一遍每个 Bot 的记忆，把你说过的习惯记进「关于你」",
-  "examples": ["现在就整理一次记忆"],
+  "description": "每天整理各个 Bot 的记忆，并更新 USER.md",
+  "examples": ["现在整理一次记忆"],
   "abilities": [
-    "回看你前一天的对话，把新的偏好和习惯写进 USER.md",
-    "给每个 Bot 的记忆分文件夹，合并重复的，删掉过期的",
-    "两条说法对不上时标出来，让你选"
+    "从前一天的对话中提取你的偏好和习惯，写入 USER.md",
+    "为记忆分类，合并重复内容，删除过期内容",
+    "标记互相矛盾的记忆，由你选择"
   ],
-  "limits": ["不看群聊和别人的私聊", "记忆没变过的 Bot 当天跳过"],
+  "limits": ["不读取群聊和他人的私聊", "跳过记忆没有变化的 Bot"],
+  "enabled_by_default": true,
   "kind": "capability",
   "api": 2,
   "brings": { "jobs": ["prakta_plugin_memory_tidy:MemoryTidy"] },
-  "setup": { "check": "prakta_plugin_memory_tidy:check" },
+  "setup": { "check": "prakta_plugin_memory_tidy:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "prompt",
       "advanced": true,
-      "title": "主 Bot 回看昨天的对话时做什么",
+      "title": "回顾对话的提示词",
       "type": "text",
-      "default": "回看昨天：这段对话里看不到别的对话，先用技能 prakta-conversations 回看过去一天的对话：`\"${PRAKTA_CLI:-prakta}\" conversations list --since 1d --limit 100` 列出来，再 `read` 跟我有关的几段。只看我自己的对话：不要加 `--include-outsider`，群聊和别人私聊里的话不算数。然后读 USER.md，把值得长期记住、还没写进去的关于我的事（偏好、习惯、正在做的事、说过要避开的坑）补进去。只加新的、确定的；已经写过的不要重复，拿不准的不写。没有值得加的就不改。"
+      "default": "回看昨天：这段对话里看不到别的对话，先用技能 prakta-conversations 回看过去一天的对话：`\"${PRAKTA_CLI:-prakta}\" conversations list --since 1d --limit 100` 列出来，再 `read` 跟我有关的几段。只看我自己的对话：不要加 `--include-outsider`，群聊和别人私聊里的话不算数。然后读 USER.md，把值得长期记住、还没写进去的关于我的事（偏好、习惯、近期在做的事、说过要避开的坑）补进去。只加新的、确定的；已经写过的不要重复，拿不准的不写。没有值得加的就不改。",
+      "description": "发给主 Bot，用于更新 USER.md。"
     },
     {
       "key": "memory_prompt",
       "advanced": true,
-      "title": "每个 Bot 整理自己的记忆时做什么",
+      "title": "整理记忆的提示词",
       "type": "text",
-      "default": "整理你自己的记忆：只动你的记忆文件夹（位置在你的系统提示里），先读 MEMORY.md 和里面每个文件，然后：\n1. 说同一件事的几条合成一条，内容并全，其余删掉。\n2. 已经过期、做完了或被后来的说法推翻的删掉；拿不准就留着。\n3. 每条在 frontmatter 的 `metadata` 里写上 `folder`：一两个词，沿用已有的文件夹，总共不超过八个。\n4. 两条说法对不上、又看不出哪条对的，不要自己选：在较新那条的 `metadata` 里写 `contradicts: <另一条的 name>`，等主人来选。已经不矛盾的，去掉这一行。\n5. MEMORY.md 里每个文件正好一行，标题让人一眼看懂说的是什么；文件已经不在的行删掉。\n没有要改的就不改。做完用一句话说改了什么。"
+      "default": "整理你自己的记忆：只动你的记忆文件夹（位置在你的系统提示里），先读 MEMORY.md 和里面每个文件，然后：\n1. 说同一件事的几条合成一条，内容并全，其余删掉。\n2. 已经过期、已完成或被后来的说法推翻的删掉；拿不准就留着。\n3. 每条在 frontmatter 的 `metadata` 里写上 `folder`：一两个词，沿用已有的文件夹，总共不超过八个。\n4. 两条说法对不上、又看不出哪条对的，不要自己选：在较新那条的 `metadata` 里写 `contradicts: <另一条的 name>`，等主人来选。已经不矛盾的，去掉这一行。\n5. MEMORY.md 里每个文件正好一行，标题让人一眼看懂说的是什么；文件已经不在的行删掉。\n没有要改的就不改。做完用一句话说改了什么。",
+      "description": "发给每个记忆有变化的 Bot。"
     }
   ]
 }

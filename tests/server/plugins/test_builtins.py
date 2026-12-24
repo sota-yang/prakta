@@ -48,6 +48,8 @@ def test_every_builtin_directory_validates_and_loads_independently(name: str) ->
 async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     plugins: Plugins = make_plugins(entry_points=None)
     await start(plugins)
+    for name in ("github_prs", "news"):
+        await plugins.enable(name)
 
     listed = {p["id"]: p for p in await plugins.list_installed()}
     for name, kind in BUILT_INS.items():
@@ -57,7 +59,7 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     assert listed["github_prs"]["name"] == "GitHub"
 
     home = {v["id"]: v["title"] for v in await plugins.views("home")}
-    assert home == {"github_prs.prs": "PR", "news.news": "值得你看"}
+    assert home == {"github_prs.prs": "PR", "news.news": "资讯"}
     on_a_branch = prakta_sdk.ViewTarget(path="/work/repo", branch="fix")
     side = [v["id"] for v in await plugins.views("side", target=on_a_branch)]
     assert side == ["github_prs.branch_pr"]
@@ -71,7 +73,7 @@ async def test_built_in_plugins_load_and_contribute(make_plugins: Any) -> None:
     assert news["data"] == {"type": "rows", "rows": [], "title": "", "actions": []}
     no_machine = await plugins.view_data("github_prs.prs", HOME)
     SHAPE.validate(no_machine["data"])
-    assert no_machine["error"] == "装着 Prakta 的那台机器没连上"
+    assert no_machine["error"] == "主机器离线"
     settings = await plugins.settings("memory_tidy")
     assert "USER.md" in settings["values"]["prompt"]
     assert "不要加 `--include-outsider`" in settings["values"]["prompt"]

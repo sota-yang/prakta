@@ -50,7 +50,7 @@
       "key": "base_url",
       "advanced": true,
       "title": "Base URL",
-      "description": "使用 Prakta 以外的模型来源时填写。",
+      "description": "使用 Prakta 以外的模型服务时填写。",
       "type": "string",
       "default": ""
     },

@@ -304,9 +304,9 @@ class NoetaWorker(Worker):
         if models:
             detail = f"可用模型 {len(models)} 个"
         elif own:
-            detail = "使用 Prakta 中填写的模型来源"
+            detail = "使用填写的模型服务"
         else:
-            detail = "没有可用的模型：先在 设置 → 模型 中连接一个"
+            detail = "未配置模型：请在 设置 → 模型 中添加"
         if models and not any(m.default for m in models):
             detail = f"默认模型 {self.setting('model')} 没有连接"
         left_out = len(await self.context.models()) - len(await self.connected())

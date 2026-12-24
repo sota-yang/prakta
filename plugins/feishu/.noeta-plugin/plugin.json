@@ -3,18 +3,19 @@
   "title": "飞书机器人",
   "icon": "fs",
   "version": "0.0.0",
-  "description": "在飞书的群和私聊里和 Bot 说话，或让它替你答复",
-  "examples": ["值班群有人问我就提醒我", "把这个群昨天的讨论总结一下"],
-  "abilities": ["收发机器人所在群和私聊的消息", "读取、搜索这些聊天里更早的消息"],
-  "limits": ["看不到机器人不在的群"],
+  "description": "在飞书的群聊和私聊中使用 Bot",
+  "examples": ["总结这个群昨天的讨论", "值班群有人提问时通知我"],
+  "abilities": ["收发机器人所在群聊和私聊的消息", "读取和搜索历史消息"],
+  "limits": ["不能读取机器人未加入的群聊"],
+  "enabled_by_default": false,
   "api": 2,
   "brings": { "channels": ["feishu"], "skills": ["feishu-history"] },
-  "setup": { "check": "prakta_plugin_feishu:check" },
+  "setup": { "check": "prakta_plugin_feishu:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "owner_id",
-      "title": "你的飞书 ID",
-      "description": "你在这个应用下的 open_id（ou_…），或你的 user_id / union_id。从它发来的消息算你（主人）的。",
+      "title": "你的 open_id",
+      "description": "你在这个应用下的 open_id（ou_…），也可以填 user_id 或 union_id。用于识别你的消息。",
       "type": "string",
       "required": true
     },
@@ -33,13 +34,13 @@
     {
       "key": "FEISHU_APP_ID",
       "title": "App ID",
-      "description": "在开发者后台这个应用的凭证页里（cli_…）。",
+      "description": "开发者后台 → 应用 → 凭证与基础信息（cli_…）。",
       "required": true
     },
     {
       "key": "FEISHU_APP_SECRET",
       "title": "App Secret",
-      "description": "和 App ID 在同一页。",
+      "description": "与 App ID 在同一页。",
       "required": true
     }
   ]

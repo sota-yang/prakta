@@ -3,18 +3,19 @@
   "title": "飞书本人号",
   "icon": "fs-own",
   "version": "0.0.0",
-  "description": "用你自己的飞书号，你在消息里写 /ai 叫它。它以你本人的身份收发，可能违反平台规则，账号有被限制或封禁的风险。",
-  "examples": ["在聊天里写 /ai 替我拟一句回复"],
-  "abilities": ["用你的账号收发消息", "读取、搜索你所在的聊天"],
+  "description": "以你本人的飞书账号收发消息，在聊天中用 /ai 调用 Bot",
+  "examples": ["/ai 起草一条回复"],
+  "abilities": ["收发你所在聊天的消息", "读取和搜索历史消息"],
+  "limits": ["自动化操作个人账号可能违反平台规则，导致账号受限", "新消息延迟约 20 秒"],
   "enabled_by_default": false,
   "api": 2,
   "brings": { "channels": ["feishu_own"], "skills": ["feishu-own-history"] },
-  "setup": { "check": "prakta_plugin_feishu_own:check" },
+  "setup": { "check": "prakta_plugin_feishu_own:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "lark_cli_profile",
-      "title": "lark-cli 配置",
-      "description": "以你本人登录的 lark-cli 配置（`lark-cli auth login`）；留空用 lark-cli 当前的配置。",
+      "title": "lark-cli 配置名",
+      "description": "以你本人登录的 lark-cli 配置。留空时使用当前配置。",
       "type": "string",
       "default": ""
     },
@@ -22,7 +23,7 @@
       "key": "lark_cli",
       "advanced": true,
       "title": "lark-cli 命令",
-      "description": "lark-cli 不在服务的 PATH 里时，填它的路径。",
+      "description": "服务的 PATH 中没有 lark-cli 时，填写完整路径。",
       "type": "string",
       "default": "lark-cli"
     },
@@ -30,7 +31,7 @@
       "key": "poll_seconds",
       "advanced": true,
       "title": "检查间隔（秒）",
-      "description": "多久查一次你最近的聊天有没有新消息。",
+      "description": "检查新消息的频率。",
       "type": "number",
       "default": 20
     },
@@ -38,7 +39,7 @@
       "key": "max_chats",
       "advanced": true,
       "title": "检查的聊天数",
-      "description": "查你最近活跃的多少个聊天。",
+      "description": "只检查最近活跃的聊天。",
       "type": "number",
       "default": 20
     }

@@ -3,44 +3,45 @@
   "title": "GitHub",
   "icon": "gh",
   "version": "0.1.0",
-  "description": "看 PR、检查和评审，出问题就叫 Bot 去处理",
-  "examples": ["把检查没过的 PR 列出来", "这个 PR 的检查过了就告诉我"],
+  "description": "查看和处理 GitHub 上的 PR、检查和评审",
+  "examples": ["列出检查未通过的 PR", "这个 PR 的检查通过后通知我"],
   "abilities": [
-    "列出等你看的 PR 和检查结果",
-    "合并、重跑检查、写评论",
-    "PR 有变化时叫 Bot 去处理"
+    "列出与你有关的 PR 和检查结果",
+    "合并 PR、重跑检查、发表评论",
+    "PR 有变化时触发自动化"
   ],
-  "limits": ["用你机器上 gh 的登录，看不到它没权限的仓库"],
+  "limits": ["权限与这台机器上 gh 的登录相同"],
+  "enabled_by_default": false,
   "kind": "connection",
   "api": 2,
-  "setup": { "check": "prakta_plugin_github_prs:check" },
+  "setup": { "check": "prakta_plugin_github_prs:check", "guide": "SETUP.md" },
   "settings": [
     {
       "key": "repos",
-      "title": "关注哪些仓库",
-      "description": "写成 owner/repo。留空时只列出和你有关的 PR，不报告变化。",
+      "title": "关注的仓库",
+      "description": "格式为 owner/repo。留空时只列出与你有关的 PR，不触发自动化。",
       "type": "list",
       "default": []
     },
     {
       "key": "merge_method",
-      "title": "怎么合并",
+      "title": "合并方式",
       "type": "choice",
       "options": [
-        { "value": "merge", "label": "保留每个提交" },
-        { "value": "squash", "label": "合成一个提交" },
-        { "value": "rebase", "label": "接在主分支后面" }
+        { "value": "merge", "label": "合并提交（merge）" },
+        { "value": "squash", "label": "压缩合并（squash）" },
+        { "value": "rebase", "label": "变基合并（rebase）" }
       ],
       "default": "merge"
     },
     {
       "key": "include_comments",
-      "title": "看评论",
-      "description": "有新评论时也报告。",
+      "title": "评论通知",
+      "description": "有新评论时触发自动化。",
       "type": "boolean",
       "default": false
     },
-    { "key": "limit", "title": "最多列几个", "type": "number", "default": 10 }
+    { "key": "limit", "title": "显示数量", "type": "number", "default": 10 }
   ],
   "actions": [
     {
@@ -51,7 +52,7 @@
         {
           "key": "pr",
           "title": "PR",
-          "description": "PR 的地址，或 owner/repo#编号",
+          "description": "PR 的网址，或 owner/repo#编号",
           "type": "string",
           "required": true
         }
@@ -67,7 +68,7 @@
         {
           "key": "pr",
           "title": "PR",
-          "description": "PR 的地址，或 owner/repo#编号",
+          "description": "PR 的网址，或 owner/repo#编号",
           "type": "string",
           "required": true
         }
@@ -76,18 +77,18 @@
     },
     {
       "name": "comment",
-      "title": "写评论",
+      "title": "发表评论",
       "description": "Comment on a pull request.",
       "by": ["bot"],
       "input": [
         {
           "key": "pr",
           "title": "PR",
-          "description": "PR 的地址，或 owner/repo#编号",
+          "description": "PR 的网址，或 owner/repo#编号",
           "type": "string",
           "required": true
         },
-        { "key": "text", "title": "评论", "type": "text", "required": true }
+        { "key": "text", "title": "评论内容", "type": "text", "required": true }
       ],
       "run": "prakta_plugin_github_prs:comment"
     }
@@ -95,29 +96,29 @@
   "events": [
     {
       "name": "checks_failed",
-      "title": "检查没过",
-      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+      "title": "检查未通过",
+      "data": { "repo": "仓库", "pr": "PR 网址", "title": "PR 标题", "branch": "PR 分支" }
     },
     {
       "name": "review_requested",
-      "title": "有人请你评审",
-      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+      "title": "收到评审请求",
+      "data": { "repo": "仓库", "pr": "PR 网址", "title": "PR 标题", "branch": "PR 分支" }
     },
     {
       "name": "changes_requested",
       "title": "评审要求修改",
-      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+      "data": { "repo": "仓库", "pr": "PR 网址", "title": "PR 标题", "branch": "PR 分支" }
     },
     {
       "name": "comment",
-      "title": "有新评论",
-      "description": "要先打开「看评论」。",
-      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+      "title": "新评论",
+      "description": "需要启用「评论通知」。",
+      "data": { "repo": "仓库", "pr": "PR 网址", "title": "PR 标题", "branch": "PR 分支" }
     },
     {
       "name": "merged",
-      "title": "PR 合并了",
-      "data": { "repo": "仓库", "pr": "PR 的地址", "title": "PR 的标题", "branch": "PR 的分支" }
+      "title": "PR 已合并",
+      "data": { "repo": "仓库", "pr": "PR 网址", "title": "PR 标题", "branch": "PR 分支" }
     }
   ],
   "views": [
@@ -129,7 +130,7 @@
     },
     {
       "name": "branch_pr",
-      "title": "这个分支的 PR",
+      "title": "当前分支的 PR",
       "places": ["side"],
       "needs": "branch",
       "run": "prakta_plugin_github_prs:branch_pull_request"

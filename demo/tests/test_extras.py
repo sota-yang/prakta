@@ -50,7 +50,7 @@ async def test_six_schedules_with_world_titles(seeded: Seed) -> None:
     world_titles = [str(s["title"]) for s in seeded.world["schedules"]]
     assert len(schedules) == 7
     assert set(world_titles) <= {str(s["title"]) for s in schedules}
-    assert "看 PR 有没有变化" in {str(s["title"]) for s in schedules}
+    assert "检查 PR 更新" in {str(s["title"]) for s in schedules}
     by_world = {str(item["id"]): seeded.ids[str(item["id"])] for item in seeded.world["schedules"]}
     for world_id, real_id in by_world.items():
         assert real_id, world_id
