@@ -29,6 +29,8 @@ from .contributions import (
     Job,
     ModelSource,
     OpenedFile,
+    ShowLink,
+    SignedIn,
     SourceModel,
     ViewTarget,
 )
@@ -183,6 +185,8 @@ __all__ = [
     "Session",
     "SessionEntry",
     "Shape",
+    "ShowLink",
+    "SignedIn",
     "SourceModel",
     "Spot",
     "StartOptions",

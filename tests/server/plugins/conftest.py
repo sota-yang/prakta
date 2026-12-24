@@ -55,7 +55,7 @@ async def auth(db: Database, tmp_path: Path) -> Auth:
 
 @dataclass
 class FakeNoetaHost:
-    """The two seams the plugins block calls on the noeta host."""
+    """What the plugins block calls on the noeta host."""
 
     extensions: list[Any] = field(default_factory=list)
     channels: list[Any] = field(default_factory=list)
@@ -68,6 +68,9 @@ class FakeNoetaHost:
 
     async def unregister_channel(self, channel: Any) -> None:
         self.channels.remove(channel)
+
+    def channel_health(self) -> list[dict[str, Any]]:
+        return []
 
 
 @pytest.fixture

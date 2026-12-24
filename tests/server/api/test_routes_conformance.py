@@ -603,6 +603,13 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert_matches("listFoundPlugins", 200, r.json())
     r = await http.post("/api/plugins/demo_card/connect")
     assert_matches("connectPlugin", 200, r.json())
+    accounts = "/api/plugins/demo_card/accounts"
+    [account] = (await http.get(accounts)).json()["items"]
+    assert (account["name"], account["ok"], account["sign_in"]) == ("card", True, None)
+    r = await http.post(f"{accounts}/card/sign-in")
+    assert r.json()["sign_in"]["url"] == "https://example.com/card"
+    assert (await http.get(f"{accounts}/card")).json() == r.json()
+    assert (await http.get(f"{accounts}/nobody")).status_code == 404
     r = await http.post("/api/plugins/demo_card/check-update")
     assert_matches("checkPluginUpdate", 200, r.json())
     r = await http.post("/api/plugins/demo_card/actions/check_update")

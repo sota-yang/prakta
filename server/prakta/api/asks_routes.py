@@ -65,6 +65,7 @@ async def _worker_session(api: Api, session_id: str) -> dict[str, Any]:
 
 async def channels(api: Api) -> list[dict[str, Any]]:
     active = set(await api.routing.active_channels())
+    titles = {c.name: getattr(c.channel, "title", "") for c in await api.plugins.channels()}
     out = [
         {
             "id": WEB_CHANNEL,
@@ -76,18 +77,18 @@ async def channels(api: Api) -> list[dict[str, Any]]:
         }
     ]
     for plugin in await api.plugins.list_installed(kind="channel"):
-        channel = plugin.get("channel") or plugin["id"]
-        out.append(
+        out += [
             {
                 "id": channel,
-                "label": plugin["name"],
+                "label": titles.get(channel) or plugin["name"],
                 "name": channel,
                 "account": None,
                 "plugin_id": plugin["id"],
                 "fallback_agent_applies": True,
                 "enabled": bool(plugin["enabled"]) and channel in active,
             }
-        )
+            for channel in plugin.get("channels") or [plugin["id"]]
+        ]
     return out
 
 

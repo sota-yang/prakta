@@ -159,6 +159,7 @@ class Container:
                 self.asks.stop,
                 self.workers.shutdown,
                 self.schedules.stop,
+                self.plugins.stop,
                 self.things.stop,
                 self.noeta_host.stop,
                 self.machines.stop,

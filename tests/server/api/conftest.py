@@ -117,6 +117,8 @@ class ScriptedWorker(Worker):
 
 
 DEMO_PLUGIN = """
+import asyncio
+
 import prakta_sdk
 
 
@@ -136,6 +138,15 @@ async def greet(ctx, input):
         text=ctx.settings["greeting"] + " " + input["who"],
         shape=prakta_sdk.Facts(items=(prakta_sdk.Fact("who", input["who"]),)),
     )
+
+
+async def card_check(ctx):
+    return prakta_sdk.Check(True, "", "ada", incomplete=True)
+
+
+async def card_sign_in(ctx, show):
+    show("https://example.com/card", text="confirm the card")
+    await asyncio.sleep(60)
 """
 
 
@@ -178,6 +189,14 @@ def write_fake_plugin(root: Path, tag: str) -> None:
                     }
                 ],
                 "events": [{"name": "greeted", "title": "Someone was greeted"}],
+                "accounts": [
+                    {
+                        "name": "card",
+                        "title": "Card",
+                        "check": f"{module}:card_check",
+                        "sign_in": f"{module}:card_sign_in",
+                    }
+                ],
                 "settings": [
                     {"key": "greeting", "title": "Greeting", "type": "string", "default": "hi"}
                 ],

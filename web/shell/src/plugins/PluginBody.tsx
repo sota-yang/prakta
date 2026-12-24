@@ -28,7 +28,7 @@ export function PluginBody({ manifest, plugin }: { manifest: Manifest; plugin?: 
     <>
       {plugin ? <Settings manifest={manifest} plugin={plugin} /> : <DraftSettings manifest={manifest} />}
       {live?.worker ? <EngineMachines plugin={live} /> : null}
-      {live?.channel ? <ChannelRows channel={live.channel} /> : null}
+      {live?.channels?.length ? <ChannelRows channels={live.channels} /> : null}
       <Abilities manifest={manifest} />
       {live ? <Access pluginId={live.id} /> : null}
       <Brings manifest={manifest} plugin={live} />

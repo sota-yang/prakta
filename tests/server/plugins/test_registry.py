@@ -455,7 +455,7 @@ async def test_jobs_and_noeta_host_contributions(
     assert plugins.job("chatty", "digest") is job.job
     assert [c.name for c in await plugins.channels()] == ["pigeon"]
     item = await plugins.get("chatty")
-    assert item["kind"] == "channel" and item["channel"] == "pigeon"
+    assert item["kind"] == "channel" and item["channels"] == ["pigeon"]
     assert item["restart_required"] is False
 
     assert [type(c).__name__ for c in host.channels] == ["ChannelRunner"]
@@ -500,7 +500,7 @@ async def test_a_stopped_channel_shows_its_sanitized_error_on_the_plugin_row(
     plugins: Plugins = make_plugins()
     await start(plugins)
     health = {"name": "pigeon", "running": False, "last_error": "RuntimeError", "restarts": 2}
-    host.channel_health = lambda name: [health] if name == "pigeon" else []
+    host.channel_health = lambda: [{**health, "name": "other", "last_error": "No"}, health]
 
     stopped = await plugins.get("pigeons")
     assert stopped["sub"] == "渠道已停止，稍后自动重启：RuntimeError"  # noqa: RUF001

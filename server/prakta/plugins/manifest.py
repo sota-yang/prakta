@@ -136,9 +136,9 @@ def entries(manifest: dict[str, Any], kind: str) -> list[dict[str, Any]]:
 
 def _repeated_names(manifest: dict[str, Any]) -> list[str]:
     out = []
-    for kind in (*DECLARED, "events"):
+    for kind in (*DECLARED, "events", "accounts"):
         seen: set[str] = set()
-        for entry in entries(manifest, kind):
+        for entry in accounts(manifest) if kind == "accounts" else entries(manifest, kind):
             if entry["name"] in seen:
                 out.append(f"{kind}: {entry['name']!r} is declared twice")
             seen.add(entry["name"])
@@ -229,6 +229,17 @@ def _setup(manifest: dict[str, Any], key: str) -> str:
 def check_target(manifest: dict[str, Any]) -> str:
     """``module:attr`` of what tells whether the plugin works, or ``""``."""
     return _setup(manifest, "check")
+
+
+def accounts(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """The accounts the plugin signs in to."""
+    values = manifest.get("accounts")
+    return [
+        v
+        for v in (values if isinstance(values, list) else [])
+        if isinstance(v, dict)
+        and all(isinstance(v.get(k), str) for k in ("name", "title", "check", "sign_in"))
+    ]
 
 
 def guide_file(manifest: dict[str, Any]) -> str:

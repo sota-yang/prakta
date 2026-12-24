@@ -7,12 +7,12 @@ import { Pick } from "../ui/controls";
 import { BotMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
 
-/** Which Bot answers in each chat of one chat service. */
-export function ChannelRows({ channel }: { channel: string }) {
+/** Which Bot answers in each chat of a chat service. */
+export function ChannelRows({ channels }: { channels: readonly string[] }) {
   const shell = useShell();
   const bots = useAgents().data?.items ?? [];
-  const rows = useBindings().data?.items.filter((b) => b.channel === channel && b.enabled !== false);
-  const waiting = useUnboundChats().data?.items.filter((c) => c.channel === channel).length ?? 0;
+  const rows = useBindings().data?.items.filter((b) => channels.includes(b.channel) && b.enabled !== false);
+  const waiting = useUnboundChats().data?.items.filter((c) => channels.includes(c.channel)).length ?? 0;
   const update = useUpdateBinding().mutateAsync;
   return (
     <Section title="渠道" about={waiting ? `${waiting} 个会话未分配 Bot` : undefined}>

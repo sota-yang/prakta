@@ -605,7 +605,7 @@ async def test_a_failing_channel_restarts_and_reports_sanitized_health(
     world.host.register_channel(channel)
     await start(world)
     for _ in range(100):
-        health = world.host.channel_health("flaky")
+        health = world.host.channel_health()
         if health and health[0]["running"]:
             break
         await asyncio.sleep(0.05)

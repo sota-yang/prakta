@@ -43,6 +43,8 @@ class Loaded:
     items: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: The manifest's ``setup.check``.
     check: Any = None
+    #: Account name -> its ``check`` and its ``sign_in``.
+    accounts: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     #: Where a directory plugin's code is; ``None`` for an installed package.
     root: Path | None = None
 
@@ -108,29 +110,54 @@ def _make(kind: str, obj: Any, made: Made) -> Any:
     return instance
 
 
-def _check(found: Found) -> Any:
-    target = mf.check_target(found.manifest)
-    if not target:
-        return None
+def _function(found: Found, what: str, target: str) -> Any:
     try:
-        check = _import(found, Contribution(kind="check", target=target))
+        made = _import(found, Contribution(kind="check", target=target))
     except LoadError:
         raise
     except Exception as exc:
-        raise LoadError(f"setup.check {target}: {type(exc).__name__}: {exc}") from exc
-    if not inspect.iscoroutinefunction(check):
-        raise LoadError(f"setup.check {target} does not name an async function")
-    return check
+        raise LoadError(f"{what} {target}: {type(exc).__name__}: {exc}") from exc
+    if not inspect.iscoroutinefunction(made):
+        raise LoadError(f"{what} {target} does not name an async function")
+    return made
+
+
+async def check_account(
+    loaded: Loaded, account: str, context: prakta_sdk.PluginContext
+) -> prakta_sdk.Check:
+    result = await loaded.accounts[account][0](context)
+    if not isinstance(result, prakta_sdk.Check):
+        raise TypeError(f"accounts {account}: check returned {type(result).__name__}, not a Check")
+    return result
+
+
+async def _any_account(loaded: Loaded, context: prakta_sdk.PluginContext) -> prakta_sdk.Check:
+    """One that is signed in is enough."""
+    results = await asyncio.gather(
+        *(check_account(loaded, account, context) for account in loaded.accounts),
+        return_exceptions=True,
+    )
+    checks = [r for r in results if isinstance(r, prakta_sdk.Check)]
+    if not checks:
+        raise next(r for r in results if isinstance(r, BaseException))
+    works = [c for c in checks if c.ok]
+    named = list(dict.fromkeys(c.account for c in works if c.account))
+    return prakta_sdk.Check(
+        bool(works), (works or checks)[0].text if len(works) < 2 else "", "、".join(named)
+    )
 
 
 async def run_check(loaded: Loaded, context: prakta_sdk.PluginContext) -> prakta_sdk.Check:
     """Whether the plugin works as it is set up: what its ``setup.check``
-    says, else its engine on the main machine. One with neither needs nothing."""
+    says, else one of its accounts, else its engine on the main machine. One
+    with none of them needs nothing."""
     if loaded.check is not None:
         result = await loaded.check(context)
         if not isinstance(result, prakta_sdk.Check):
             raise TypeError(f"setup.check returned {type(result).__name__}, not a Check")
         return result
+    if loaded.accounts:
+        return await _any_account(loaded, context)
     for engine in loaded.get("workers").values():
         if context.machine is None:
             return prakta_sdk.Check(ok=False, text="主机器离线")
@@ -188,7 +215,12 @@ def load(found: Found, made: Made | None = None) -> Loaded:
                 ) from exc
             name = _item_name(item, instance, obj)
             loaded.items.setdefault(item.kind, {})[name] = instance
-        loaded.check = _check(found)
+        if target := mf.check_target(found.manifest):
+            loaded.check = _function(found, "setup.check", target)
+        for entry in mf.accounts(found.manifest):
+            what = f"accounts {entry['name']}:"
+            check, sign_in = (_function(found, what, entry[k]) for k in ("check", "sign_in"))
+            loaded.accounts[entry["name"]] = (check, sign_in)
     except LoadError:
         unload(loaded)
         raise
@@ -224,6 +256,7 @@ def unload(loaded: Loaded) -> None:
     importlib.invalidate_caches()
     loaded.items.clear()
     loaded.check = None
+    loaded.accounts.clear()
 
 
 class ChannelRunner(NoetaChannel):

@@ -2478,6 +2478,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugins/{pluginId}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+            };
+            cookie?: never;
+        };
+        /** The accounts a plugin signs in to, on or off, and how each stands now. */
+        get: operations["listPluginAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{pluginId}/accounts/{accountName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+                accountName: components["parameters"]["AccountName"];
+            };
+            cookie?: never;
+        };
+        /** One account, to follow while its sign-in waits for the owner. */
+        get: operations["getPluginAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{pluginId}/accounts/{accountName}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+                accountName: components["parameters"]["AccountName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin to sign in, or take up a sign-in under way. Answers with the address the owner opens; once they confirmed there, what the plugin got is saved and the plugin turned on. */
+        post: operations["signInToPluginAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2866,6 +2925,31 @@ export interface components {
             account?: string | null;
             /** @description Settings and secrets it cannot work without. */
             missing?: string[];
+        };
+        PluginAccount: {
+            name: string;
+            title: string;
+            description: string;
+            /** @description It is signed in and works. */
+            ok: boolean;
+            /** @description What is in the way, or worth knowing when it works. */
+            text: string;
+            /** @description It works, but signing in again gives it something it lacks, such as a permission. */
+            incomplete: boolean;
+            /** @description Who it is signed in as. */
+            account: string | null;
+            sign_in: components["schemas"]["PluginSignIn"] | null;
+        };
+        /** @description The last sign-in since the server started. */
+        PluginSignIn: {
+            /** @enum {string} */
+            state: "starting" | "waiting" | "done" | "failed";
+            /** @description What the owner opens while it is `waiting`, on any device. */
+            url: string | null;
+            /** @description What to confirm there while it is `waiting`; how it went after. */
+            text: string;
+            /** @description Epoch seconds. */
+            expires_at: number | null;
         };
         /** @description Settings and secrets of a plugin to fill in on the card. They are saved with the plugin and are in no message. */
         AskFields: {
@@ -3600,7 +3684,7 @@ export interface components {
             update?: components["schemas"]["PluginUpdate"] | null;
             source?: string | null;
             source_commit?: string | null;
-            channel?: string | null;
+            channels?: string[];
             has_settings?: boolean;
             /** @description Things the owner can say once it is connected. */
             examples?: string[];
@@ -4809,6 +4893,7 @@ export interface components {
         ScheduleId: string;
         SkillId: string;
         PluginId: string;
+        AccountName: string;
         MarketEntryId: string;
         /** @description Opaque cursor from the previous page's `next_cursor`. */
         Cursor: string;
@@ -9150,6 +9235,83 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listPluginAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PluginAccount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPluginAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+                accountName: components["parameters"]["AccountName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginAccount"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    signInToPluginAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pluginId: components["parameters"]["PluginId"];
+                accountName: components["parameters"]["AccountName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginAccount"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

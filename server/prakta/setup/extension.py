@@ -11,7 +11,7 @@ from prakta.routing import place_of
 
 #: What setting something up takes; the help has the rest.
 _COMMANDS = {
-    "plugin": ("list", "show", "update", "enable", "disable", "allow", "run"),
+    "plugin": ("list", "show", "update", "enable", "login", "disable", "allow", "run"),
     "bot": ("list", "show", "update"),
     "skill": ("list", "allow"),
     "model": ("list",),

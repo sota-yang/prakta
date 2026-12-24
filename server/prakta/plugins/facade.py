@@ -17,6 +17,7 @@ in a git marketplace repo; install copies code and runs nothing.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -24,8 +25,8 @@ import re
 import shutil
 import tempfile
 import uuid
-from collections import defaultdict
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections import Counter
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
@@ -43,9 +44,19 @@ from prakta.noeta_host import NoetaHost
 
 from . import manifest as mf
 from . import market
+from .accounts import SignIns
 from .discovery import EntryPointSource, Found, discover, from_directory
 from .grants import Grants, Mode
-from .loading import Loaded, LoadError, Made, as_noeta_channel, load, run_check, unload
+from .loading import (
+    Loaded,
+    LoadError,
+    Made,
+    as_noeta_channel,
+    check_account,
+    load,
+    run_check,
+    unload,
+)
 from .market import MarketError
 from .parts import (
     ActionFailed,
@@ -168,9 +179,13 @@ class Plugins(Facade):
         #: registered with the host (channels start and stop at runtime).
         self._host_channels: dict[str, dict[Any, Any]] = {}
         self._lock = asyncio.Lock()
-        #: One check of a plugin that is off at a time: it loads the plugin and
-        #: unloads it again.
-        self._checking: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        #: Plugins that are off, loaded while something of theirs is asked, and
+        #: how many ask.
+        self._borrowed: dict[str, Loaded] = {}
+        self._borrowers: Counter[str] = Counter()
+        self._sign_ins = SignIns()
+        #: Channel objects that have something to listen to.
+        self._wanted: set[Any] = set()
         self._machine: Callable[[], prakta_sdk.Machine | None] = lambda: None
         self._bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]] | None = None
         self._models: Callable[[], Awaitable[Sequence[prakta_sdk.ConnectedModel]]] | None = None
@@ -214,8 +229,12 @@ class Plugins(Facade):
         channel whose plugin was disabled (or reloaded, making a new one)
         stops, a new one starts."""
         active: dict[str, set[Any]] = {}
+        wanted = set()
         for plugin, _item, channel in self._active("channels").values():
-            active.setdefault(plugin, set()).add(channel)
+            if await self._is_wanted(plugin, channel):
+                wanted.add(channel)
+                active.setdefault(plugin, set()).add(channel)
+        self._wanted = wanted
         for plugin, running in list(self._host_channels.items()):
             for channel in [c for c in running if c not in active.get(plugin, set())]:
                 await self.noeta_host.unregister_channel(running.pop(channel))
@@ -226,6 +245,15 @@ class Plugins(Facade):
             for channel in channels - set(running):
                 running[channel] = as_noeta_channel(channel)
                 self.noeta_host.register_channel(running[channel])
+
+    async def _is_wanted(self, plugin: str, channel: Any) -> bool:
+        if not isinstance(channel, prakta_sdk.Channel):
+            return True
+        try:
+            return await channel.wanted(self.context(plugin))
+        except Exception:
+            log.exception("plugin %s: channel %s could not be asked", plugin, channel.name)
+            return False
 
     def set_bot_list(self, bots: Callable[[], Awaitable[Sequence[prakta_sdk.BotInfo]]]) -> None:
         """What :meth:`prakta_sdk.PluginContext.bots` answers."""
@@ -521,14 +549,9 @@ class Plugins(Facade):
         lacking = missing(manifest, self._settings.get(name, {}), secrets_set)
         host_kinds = bool(brings.get("extensions"))
         update_restart = self._update_errors.get(name, ("", False))[1]
-        channel_name = (brings.get("channels") or [None])[0]
-        health_fn = getattr(self.noeta_host, "channel_health", None)
-        raw_health = health_fn(str(channel_name)) if channel_name and callable(health_fn) else []
-        health: list[dict[str, Any]] = raw_health if isinstance(raw_health, list) else []
-        stopped = next(
-            (h for h in health if isinstance(h, dict) and not h.get("running")),
-            None,
-        )
+        channel_names = set(brings.get("channels") or [])
+        health = self.noeta_host.channel_health() if channel_names else []
+        stopped = next((h for h in health if h["name"] in channel_names and not h["running"]), None)
         sub = ""
         if stopped is not None and stopped.get("last_error"):
             sub = f"渠道已停止，稍后自动重启：{stopped['last_error']}"
@@ -572,7 +595,7 @@ class Plugins(Facade):
             "market": row["market_id"] or None,
             "source_url": row["source_url"] or None,
             "source_commit": row["source_commit"] or None,
-            "channel": (brings.get("channels") or [None])[0],
+            "channels": list(brings.get("channels") or []),
             "has_settings": bool(mf.setting_fields(manifest) or mf.secret_fields(manifest)),
             "needs_configuration": bool(lacking),
             "missing": lacking,
@@ -629,13 +652,6 @@ class Plugins(Facade):
     async def check(self, name: str) -> dict[str, Any]:
         """Whether a plugin, on or off, works as it is set up now: ``{ok,
         text, account, missing}``."""
-        if name in self._loaded:
-            return await self._check(name)
-        self._require(name)
-        async with self._checking[name]:
-            return await self._check(name)
-
-    async def _check(self, name: str) -> dict[str, Any]:
         self._require(name)
         if problems := self._problems(name):
             return _checked(False, "；".join(problems))
@@ -648,26 +664,117 @@ class Plugins(Facade):
             }
             said = "未填写：" + "、".join(titles.get(key, key) for key in lacking)
             return _checked(False, said, missing=lacking)
-        loaded, borrowed = self._loaded.get(name), None
+        context = self.context(name)
+        result = await self._ask(name, lambda loaded: run_check(loaded, context))
+        return _checked(result.ok, result.text, account=result.account)
+
+    @contextlib.asynccontextmanager
+    async def _parts(self, name: str) -> AsyncIterator[Loaded]:
+        """The plugin's parts, also those of one that is off. All who ask one
+        at the same time share its code, which goes with the last of them."""
+        if (loaded := self._loaded.get(name)) is not None:
+            yield loaded
+            return
+        async with self._lock:
+            if (loaded := self._borrowed.get(name)) is None:
+                made = Made(context=self.context(name), data_dir=self.plugin_data_dir(name))
+                loaded = self._borrowed[name] = load(self._found[name], made)
+        self._borrowers[name] += 1
         try:
-            context = self.context(name)
-            if loaded is None:
-                async with self._lock:
-                    if (loaded := self._loaded.get(name)) is None:
-                        made = Made(context=context, data_dir=self.plugin_data_dir(name))
-                        loaded = borrowed = load(self._found[name], made)
-            result = await asyncio.wait_for(run_check(loaded, context), CHECK_TIMEOUT)
+            yield loaded
+        finally:
+            self._borrowers[name] -= 1
+            if not self._borrowers[name]:
+                del self._borrowed[name]
+                # Turned on meanwhile, it uses the same modules.
+                if name not in self._loaded:
+                    unload(loaded)
+
+    async def _ask(
+        self, name: str, check: Callable[[Loaded], Awaitable[prakta_sdk.Check]]
+    ) -> prakta_sdk.Check:
+        """A check of the plugin's own, whatever becomes of it."""
+        try:
+            async with self._parts(name) as loaded:
+                result = await asyncio.wait_for(check(loaded), CHECK_TIMEOUT)
         except TimeoutError:
-            return _checked(False, f"{CHECK_TIMEOUT:.0f} 秒内没有响应")
+            return prakta_sdk.Check(False, f"{CHECK_TIMEOUT:.0f} 秒内没有响应")
         except Exception as exc:  # noqa: BLE001 -- a plugin may fail in any way
             detail = await self._scrub(name, str(exc) or type(exc).__name__)
             log.warning("plugin %s check failed: %s: %s", name, type(exc).__name__, detail)
-            return _checked(False, detail)
-        finally:
-            # Turned on meanwhile, it uses the same modules.
-            if borrowed is not None and name not in self._loaded:
-                unload(borrowed)
-        return _checked(result.ok, await self._scrub(name, result.text), account=result.account)
+            return prakta_sdk.Check(False, detail)
+        return replace(result, text=await self._scrub(name, result.text))
+
+    # ------------------------------------------------------------- accounts
+
+    async def accounts(self, name: str) -> list[dict[str, Any]]:
+        """The accounts a plugin, on or off, signs in to and how each stands."""
+        self._require(name)
+        entries = [] if self._problems(name) else mf.accounts(self._manifest(name))
+        return list(await asyncio.gather(*(self._account(name, entry) for entry in entries)))
+
+    async def account(self, name: str, account: str) -> dict[str, Any]:
+        """One of :meth:`accounts`; ``KeyError`` when there is none."""
+        return await self._account(name, self._account_entry(name, account))
+
+    async def sign_in(self, name: str, account: str) -> dict[str, Any]:
+        """Begin to sign in, or take up what is under way: the account with
+        the address the owner has to open. Once they confirmed there, what the
+        plugin got is saved, and the plugin turned on when it works."""
+        entry = self._account_entry(name, account)
+        if problems := self._problems(name):
+            raise PluginConflict("；".join(problems))
+
+        async def run(show: prakta_sdk.ShowLink) -> tuple[bool, str]:
+            try:
+                async with self._parts(name) as loaded:
+                    given = await loaded.accounts[account][1](self.context(name), show)
+                if not isinstance(given, prakta_sdk.SignedIn):
+                    raise TypeError(f"sign_in returned {type(given).__name__}, not a SignedIn")
+                values = {**given.settings, **given.secrets}
+                if values:
+                    await self.update_settings(name, values)
+                result = await self.connect(name)
+            except Exception as exc:  # noqa: BLE001 -- a plugin may fail in any way
+                detail = await self._scrub(name, str(exc) or type(exc).__name__)
+                log.warning("plugin %s sign-in failed: %s: %s", name, type(exc).__name__, detail)
+                return False, detail
+            return bool(result["ok"]), str(result["text"])
+
+        await self._sign_ins.start(name, account, run)
+        return await self._account(name, entry)
+
+    def _account_entry(self, name: str, account: str) -> dict[str, Any]:
+        self._require(name)
+        for entry in mf.accounts(self._manifest(name)):
+            if entry["name"] == account:
+                return entry
+        raise KeyError(f"plugin {name!r} has no account {account!r}")
+
+    async def _account(self, name: str, entry: dict[str, Any]) -> dict[str, Any]:
+        under_way = self._sign_ins.of(name, entry["name"])
+        view = {
+            "name": entry["name"],
+            "title": entry["title"],
+            "description": str(entry.get("description") or ""),
+            "sign_in": under_way.view() if under_way is not None else None,
+        }
+        if under_way is not None and under_way.state in ("starting", "waiting"):
+            # Asked again and again until the owner confirmed.
+            return {**view, "ok": False, "account": None, "text": "", "incomplete": False}
+        context = self.context(name)
+        result = await self._ask(name, lambda got: check_account(got, entry["name"], context))
+        return {
+            **view,
+            "ok": result.ok,
+            "account": result.account or None,
+            "text": result.text,
+            "incomplete": result.ok and result.incomplete,
+        }
+
+    async def stop(self) -> None:
+        """Give up the sign-ins under way."""
+        await self._sign_ins.close()
 
     async def connect(self, name: str) -> dict[str, Any]:
         """:meth:`check` a plugin and turn it on when it works; the result has
@@ -697,7 +804,11 @@ class Plugins(Facade):
             if self._rows[name]["bundled"]
             and not self._rows[name]["enabled"]
             and not found.problems
-            and (mf.check_target(found.manifest) or found.brings().get("workers"))
+            and (
+                mf.check_target(found.manifest)
+                or mf.accounts(found.manifest)
+                or found.brings().get("workers")
+            )
         ]
         looked = await asyncio.gather(*(look(name) for name in off), return_exceptions=True)
         for name, result in zip(off, looked, strict=True):
@@ -1377,10 +1488,11 @@ class Plugins(Facade):
         ]
 
     async def channels(self) -> list[PluginChannel]:
-        """Active channel contributions (for routing's outbound sends)."""
+        """The channels that run (for routing's outbound sends)."""
         return [
             PluginChannel(plugin=plugin, name=item, channel=channel)
             for plugin, item, channel in self._active("channels").values()
+            if channel in self._wanted
         ]
 
     # --------------------------------------------------------------- market

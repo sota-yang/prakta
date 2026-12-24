@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -42,10 +43,12 @@ async def list_(here: Here) -> Reply:
 async def show(here: Here, id: str) -> Reply:
     item = await here.api.get(_path(id))
     settings = await here.api.get(_path(id, "settings"))
+    accounts = (await here.api.get(_path(id, "accounts"), timeout=CHECK_WAIT))["items"]
     said = [_line(item), *filter(None, [item.get("desc")]), f"folder: {item['path']}"]
     if guide := (item["manifest"].get("setup") or {}).get("guide"):
         said.append(f"guide: {Path(item['path']) / guide}")
     said += [f"problem: {problem}" for problem in item["problems"]]
+    said += [f"account {_account_line(account)}" for account in accounts]
     values, there = settings["values"], set(settings["secrets_configured"])
     for field in settings["fields"]:
         value = values.get(field["key"], field.get("default"))
@@ -55,7 +58,21 @@ async def show(here: Here, id: str) -> Reply:
     for field in settings["secret_fields"]:
         state = "set" if field["key"] in there else "not set"
         said.append(f"  {field['key']}: {state}  ({_about(field, 'secret')})")
-    return Reply("\n".join(said), {"plugin": item, "settings": settings})
+    return Reply("\n".join(said), {"plugin": item, "settings": settings, "accounts": accounts})
+
+
+def _account_line(account: Mapping[str, Any]) -> str:
+    state = "signed in" if account["ok"] else "not signed in"
+    if account["incomplete"]:
+        state += ", something is missing"
+    if (account["sign_in"] or {}).get("state") == "waiting":
+        state = f"waiting for the owner to confirm at {account['sign_in']['url']}"
+    return "  ".join(
+        filter(
+            None,
+            (account["name"], state, account["title"], account["account"], account["text"]),
+        )
+    )
 
 
 def _about(field: Mapping[str, Any], *kind: str) -> str:
@@ -116,6 +133,29 @@ async def enable(here: Here, id: str) -> Reply:
         raise CommandError(f"{id} does not work yet: {result['text']}")
     told = "  ".join(filter(None, (result.get("account"), result["text"])))
     return Reply(f"{_line(result['plugin'])}  works{f': {told}' if told else ''}", result)
+
+
+async def login(here: Here, id: str, account: str = "") -> Reply:
+    manifest = (await here.api.get(_path(id)))["manifest"]
+    names = [a["name"] for a in manifest.get("accounts") or []]
+    if not names:
+        raise CommandError(f"{id} signs in to nothing; set it up with its settings")
+    if not account and len(names) > 1:
+        raise CommandError(f"which account: {' or '.join(names)}")
+    where = _path(id, "accounts", part(account or names[0]), "sign-in")
+    result = await here.api.post(where, timeout=CHECK_WAIT)
+    now = result["sign_in"]
+    if now["state"] == "failed":
+        raise CommandError(f"could not sign in: {now['text']}")
+    if now["state"] == "waiting":
+        minutes = max(1, round((now["expires_at"] - time.time()) / 60))
+        return Reply(
+            f"{now['url']}\nThe owner opens this address within {minutes} minutes and confirms: "
+            f"{now['text'] or result['title']}. It is done by itself then; "
+            f"`prakta plugin show {id}` says how it went.",
+            result,
+        )
+    return Reply(_account_line(result), result)
 
 
 async def disable(here: Here, id: str) -> Reply:
@@ -252,6 +292,13 @@ PLUGINS = Noun(
             ),
         ),
         Command("plugin", "enable", "check that it works, and turn it on if so", enable, (PLUGIN,)),
+        Command(
+            "plugin",
+            "login",
+            "sign in to one of its accounts: prints the address the owner has to open",
+            login,
+            (PLUGIN, Param("account", "Which one, if it has several.", bare=True)),
+        ),
         Command("plugin", "disable", "turn it off", disable, (PLUGIN,)),
         Command(
             "plugin",

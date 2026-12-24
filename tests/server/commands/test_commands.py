@@ -604,9 +604,15 @@ async def test_a_plugin_is_set_up(typed: Type) -> None:
 
     assert "demo_card  off" in (await typed("plugin disable demo_card")).text
     on = await typed("plugin enable demo_card")
-    assert on.text == "demo_card  on  Demo Card Plugin  works: 可用"
+    assert on.text == "demo_card  on  Demo Card Plugin  works: ada  可用"
     assert "demo_card  on" in (await typed("plugin list")).text
     assert "demo_card" in (await typed("plugin reload demo_card")).text
+    assert "account card  signed in, something is missing  Card  ada" in await shown()
+    login = await typed("plugin login demo_card")
+    assert login.text.startswith("https://example.com/card\n") and "within 10 min" in login.text
+    assert "waiting for the owner to confirm at https://example.com/card" in await shown()
+    with pytest.raises(CommandError, match="signs in to nothing"):
+        await typed("plugin login github_prs")
     with pytest.raises(ApiError, match="nothing"):
         await typed("plugin enable nothing")
 

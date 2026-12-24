@@ -442,8 +442,8 @@ class NoetaHost(Facade):
             except Exception:
                 log.exception("noeta_host: a model usage callback failed")
 
-    def channel_health(self, name: str | None = None) -> list[dict[str, Any]]:
-        """Run/restart state by channel name.
+    def channel_health(self) -> list[dict[str, Any]]:
+        """Run/restart state of each channel.
 
         ``running`` only says the channel's ``run`` has not returned: a noeta
         channel reports no provider connectivity, so one retrying a dropped
@@ -451,13 +451,10 @@ class NoetaHost(Facade):
         only the exception type: provider exceptions can include request URLs
         or credentials and must not reach API status.
         """
-        out = []
-        for channel, state in self._channel_health.items():
-            channel_name = str(getattr(channel, "name", "") or "")
-            if name is not None and channel_name != name:
-                continue
-            out.append({"name": channel_name, **state})
-        return out
+        return [
+            {"name": str(getattr(channel, "name", "") or ""), **state}
+            for channel, state in self._channel_health.items()
+        ]
 
     def _run_channel(self, channel: Channel) -> None:
         stop = asyncio.Event()

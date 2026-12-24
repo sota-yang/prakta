@@ -8,14 +8,17 @@ Titles, inputs and places are declared in ``.noeta-plugin/plugin.json``; the
 * an opener:      ``async def deck(ctx, file: OpenedFile) -> Shape``
 * a model source: ``async def relay(ctx) -> ModelSource``
 * a setup check:  ``async def check(ctx) -> Check``
+* an account:     ``async def check(ctx) -> Check`` and
+  ``async def sign_in(ctx, show: ShowLink) -> SignedIn``
 
 ``ctx`` is the plugin's :class:`~prakta_sdk.PluginContext`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from .machine import Machine
 from .shapes import Shape
@@ -104,12 +107,34 @@ class ConnectedModel:
 
 @dataclass(frozen=True, slots=True)
 class Check:
-    """Whether a plugin works as it is set up now. ``text`` tells the owner
-    what was found or what is in the way, ``account`` who it is signed in as."""
+    """Whether a plugin, or one of its accounts, works as it is set up now.
+    ``text`` tells the owner what was found or what is in the way, ``account``
+    who it is signed in as. ``incomplete``, of an account: it works, and
+    signing in once more adds what ``text`` says is missing."""
 
     ok: bool
     text: str = ""
     account: str = ""
+    incomplete: bool = False
+
+
+class ShowLink(Protocol):
+    """Puts the address before the owner that they open to sign in: once for
+    each step, ``text`` saying what they confirm there. It is good for
+    ``seconds``."""
+
+    def __call__(self, url: str, *, text: str = "", seconds: float = 600) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SignedIn:
+    """What signing in to an account gave. Prakta saves ``settings`` and
+    ``secrets`` with the plugin, under the keys its manifest declares, and
+    turns the plugin on when it works. A sign-in that fails raises, with words
+    for the owner."""
+
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    secrets: Mapping[str, str] = field(default_factory=dict, repr=False)
 
 
 class Job:

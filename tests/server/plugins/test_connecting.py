@@ -183,8 +183,12 @@ async def test_checks_and_turning_on_do_not_take_the_code_from_each_other(
         return code
 
     first, second = (asyncio.create_task(plugins.check("slow")) for _ in range(2))
-    for check in (first, second):
-        (await waiting()).GO[0].set()
+    code = await waiting()
+    async with asyncio.timeout(10):
+        while len(code.GO) < 2:
+            await asyncio.sleep(0.01)
+    for n, check in enumerate((first, second)):
+        code.GO[n].set()
         assert (await check)["text"] == "late"
     # What was imported on the way is gone as well.
     assert not {"slow_check", "slow_late"} & set(sys.modules)
@@ -197,6 +201,143 @@ async def test_checks_and_turning_on_do_not_take_the_code_from_each_other(
     assert sys.modules["slow_check"] is code
     await plugins.disable("slow")
     assert not {"slow_check", "slow_late"} & set(sys.modules)
+
+
+ACCOUNTS = """\
+import asyncio
+
+import prakta_sdk
+
+CONFIRMED = asyncio.Event()
+
+
+async def bot_check(ctx):
+    token = await ctx.secret("TOKEN")
+    if not token:
+        return prakta_sdk.Check(False, "没有机器人")
+    lacks = token != "all"
+    return prakta_sdk.Check(True, "缺少权限" if lacks else "", "robot", incomplete=lacks)
+
+
+async def bot_sign_in(ctx, show):
+    show("https://example.com/new", text="创建机器人", seconds=300)
+    await CONFIRMED.wait()
+    if ctx.settings["mode"] == "refuse":
+        raise RuntimeError("用户取消了")
+    return prakta_sdk.SignedIn(settings={"mode": "made"}, secrets={"TOKEN": "all"})
+
+
+async def me_check(ctx):
+    if ctx.settings["mode"] == "me":
+        return prakta_sdk.Check(True, "", "ada")
+    raise RuntimeError("没有登录")
+
+
+async def me_sign_in(ctx, show):
+    return None
+
+
+class Post(prakta_sdk.Channel):
+    name = "post"
+    title = "机器人"
+
+    async def wanted(self, ctx):
+        return bool(await ctx.secret("TOKEN"))
+
+    async def run(self, stop):
+        await stop.wait()
+
+    async def send(self, msg):
+        return "1"
+
+
+class Own(Post):
+    name = "post_own"
+
+    async def wanted(self, ctx):
+        return ctx.settings["mode"] == "me"
+"""
+
+
+@pytest.fixture
+async def post(write_plugin: Any, plugins: Plugins, data_dir: Path) -> Plugins:
+    """A plugin with two accounts, either of which is enough."""
+    write_plugin(
+        data_dir / "plugins",
+        "post",
+        manifest={
+            "settings": FIELDS,
+            "secrets": [{"key": "TOKEN", "title": "T"}],
+            "accounts": [
+                {
+                    "name": name,
+                    "title": title,
+                    "check": f"post_accounts:{name}_check",
+                    "sign_in": f"post_accounts:{name}_sign_in",
+                }
+                for name, title in (("bot", "机器人"), ("me", "本人账号"))
+            ],
+        },
+        modules={"post_accounts": ACCOUNTS},
+        brings={"channels": ["post_accounts:Post", "post_accounts:Own"]},
+    )
+    await plugins.sync_installs()
+    return plugins
+
+
+async def ended(plugins: Plugins) -> dict[str, Any]:
+    async with asyncio.timeout(10):
+        while (found := await plugins.account("post", "bot"))["sign_in"]["state"] == "waiting":
+            await asyncio.sleep(0.01)
+    return found
+
+
+async def test_signing_in_saves_what_it_gives_and_turns_the_plugin_on(post: Plugins) -> None:
+    bot, me = await post.accounts("post")
+    assert (bot["ok"], bot["text"], bot["sign_in"]) == (False, "没有机器人", None)
+    assert (me["title"], me["ok"], me["text"]) == ("本人账号", False, "没有登录")
+    assert (await post.connect("post"))["ok"] is False
+
+    begun = await post.sign_in("post", "bot")
+    link = begun["sign_in"]
+    assert (link["state"], link["url"]) == ("waiting", "https://example.com/new")
+    assert link["text"] == "创建机器人" and link["expires_at"] > 0
+    # Asked for again it is the same one, and looking at the plugin meanwhile
+    # leaves it its code.
+    assert (await post.sign_in("post", "bot"))["sign_in"] == link
+    await post.accounts("post")
+    sys.modules["post_accounts"].CONFIRMED.set()
+
+    done = await ended(post)
+    assert (done["ok"], done["account"], done["incomplete"]) == (True, "robot", False)
+    assert (done["sign_in"]["state"], done["sign_in"]["url"]) == ("done", None)
+    assert (await post.settings("post"))["values"]["mode"] == "made"
+    assert (await post.get("post"))["enabled"] is True
+    # Only the account that is signed in is listened to.
+    assert [c.name for c in await post.channels()] == ["post"]
+    await post.update_settings("post", {"mode": "me", "TOKEN": "some"})
+    assert [c.name for c in await post.channels()] == ["post", "post_own"]
+    bot, me = await post.accounts("post")
+    assert (bot["ok"], bot["incomplete"], bot["text"]) == (True, True, "缺少权限")
+    assert (await post.check("post"))["account"] == "robot、ada"
+
+
+async def test_a_sign_in_that_fails_says_why_and_can_be_begun_again(post: Plugins) -> None:
+    await post.update_settings("post", {"mode": "refuse"})
+    await post.sign_in("post", "bot")
+    sys.modules["post_accounts"].CONFIRMED.set()
+    failed = await ended(post)
+    assert (failed["sign_in"]["state"], failed["sign_in"]["text"]) == ("failed", "用户取消了")
+    assert (await post.get("post"))["enabled"] is False
+    assert (await post.sign_in("post", "bot"))["sign_in"]["state"] == "waiting"
+    await post.stop()
+
+    wrong = await post.sign_in("post", "me")
+    assert wrong["sign_in"]["state"] == "failed" and "not a SignedIn" in wrong["sign_in"]["text"]
+    for call in (post.sign_in, post.account):
+        with pytest.raises(KeyError):
+            await call("post", "nobody")
+    assert await post.accounts("plain") == []
 
 
 async def test_a_check_that_is_none_keeps_the_plugin_from_loading(

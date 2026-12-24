@@ -39,7 +39,7 @@ def _plugin_row(item: dict[str, Any]) -> dict[str, Any]:
         "update": item.get("update"),
         "source": item.get("source"),
         "source_commit": item.get("source_commit"),
-        "channel": item.get("channel"),
+        "channels": item.get("channels") or [],
         "has_settings": bool(item.get("has_settings")),
         "needs_configuration": bool(item.get("needs_configuration")),
         "restart_required": bool(item.get("restart_required")),
@@ -57,9 +57,10 @@ async def plugin_detail(api: Api, plugin_id: str) -> dict[str, Any]:
     item = await api.plugins.get(plugin_id)
     out = _plugin_row(item)
     out["sections"] = item.get("sections") or []
+    channels = item.get("channels") or []
     out["routes"] = (
-        [b for b in await api.routing.list_bindings() if b.get("channel") == item.get("channel")]
-        if item.get("channel")
+        [b for b in await api.routing.list_bindings() if b.get("channel") in channels]
+        if channels
         else []
     )
     workers = await views.workers(api)
@@ -136,6 +137,19 @@ def routes(api: Api) -> list[BaseRoute]:
 
     async def connect_plugin(request: Request) -> Response:
         return ok(_check_view(await api.plugins.connect(path(request, "pluginId"))))
+
+    async def list_plugin_accounts(request: Request) -> Response:
+        return ok({"items": await api.plugins.accounts(path(request, "pluginId"))})
+
+    async def get_plugin_account(request: Request) -> Response:
+        return ok(
+            await api.plugins.account(path(request, "pluginId"), path(request, "accountName"))
+        )
+
+    async def sign_in_to_account(request: Request) -> Response:
+        return ok(
+            await api.plugins.sign_in(path(request, "pluginId"), path(request, "accountName"))
+        )
 
     async def get_plugin(request: Request) -> Response:
         return ok(await plugin_detail(api, path(request, "pluginId")))
@@ -222,6 +236,9 @@ def routes(api: Api) -> list[BaseRoute]:
         route(plugin + "/enable", enable_plugin, "POST"),
         route(plugin + "/disable", disable_plugin, "POST"),
         route(plugin + "/connect", connect_plugin, "POST"),
+        route(plugin + "/accounts", list_plugin_accounts, "GET"),
+        route(plugin + "/accounts/{accountName}", get_plugin_account, "GET"),
+        route(plugin + "/accounts/{accountName}/sign-in", sign_in_to_account, "POST"),
         route(plugin + "/reload", reload_plugin, "POST"),
         route(plugin + "/update", update_plugin, "POST"),
         route(plugin + "/check-update", check_plugin_update, "POST"),

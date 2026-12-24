@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from noeta.core.events import Recorded
     from noeta.core.extension import TaskView
 
+    from .context import PluginContext
+
 log = logging.getLogger("prakta_sdk.channels")
 
 
@@ -176,6 +178,9 @@ class Channel(ABC):
     """
 
     name: str = ""
+    #: What the owner reads; empty is the plugin's title. A plugin with several
+    #: channels gives each its own.
+    title: str = ""
     #: Send features. The host clears ``reply_to_id`` / ``mention_ids`` for a
     #: channel without them, so it only ever gets plain messages.
     supports_reply_to: bool = False
@@ -183,6 +188,12 @@ class Channel(ABC):
     #: The channel posts from the owner's own account; the host appends the
     #: signature line to every message it sends through it.
     owner_account: bool = False
+
+    async def wanted(self, ctx: PluginContext) -> bool:
+        """Whether there is something to listen to as the plugin is set up now.
+        One that is not wanted does not run and is no place to write to; it is
+        asked again when the settings change."""
+        return True
 
     @abstractmethod
     async def run(self, stop: Any) -> None:

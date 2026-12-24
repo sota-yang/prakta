@@ -157,6 +157,33 @@
         }
       }
     },
+    "accounts": {
+      "type": "array",
+      "maxItems": 4,
+      "description": "Accounts the plugin signs in to. Its page has a button for each. One that works is enough for the plugin to be turned on, unless `setup.check` says otherwise.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "title", "check", "sign_in"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "description": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "What this account is used for."
+          },
+          "check": {
+            "$ref": "#/$defs/Target",
+            "description": "`async def check(ctx) -> prakta_sdk.Check`: whether it is signed in, and as whom. It also runs while the plugin is off."
+          },
+          "sign_in": {
+            "$ref": "#/$defs/Target",
+            "description": "`async def sign_in(ctx, show) -> prakta_sdk.SignedIn`: shows the owner an address, waits until they confirmed there and returns what to save."
+          }
+        }
+      }
+    },
     "setup": {
       "type": "object",
       "additionalProperties": false,

@@ -4181,6 +4181,74 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/plugins/{pluginId}/accounts:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    get:
+      tags:
+      - plugins
+      operationId: listPluginAccounts
+      summary: The accounts a plugin signs in to, on or off, and how each stands now.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PluginAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/plugins/{pluginId}/accounts/{accountName}:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      tags:
+      - plugins
+      operationId: getPluginAccount
+      summary: One account, to follow while its sign-in waits for the owner.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/plugins/{pluginId}/accounts/{accountName}/sign-in:
+    parameters:
+    - $ref: '#/components/parameters/PluginId'
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      tags:
+      - plugins
+      operationId: signInToPluginAccount
+      summary: Begin to sign in, or take up a sign-in under way. Answers with the address the owner opens; once they confirmed there, what the plugin got is saved and the plugin turned on.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     cookieAuth:
@@ -4274,6 +4342,12 @@ components:
         type: string
     PluginId:
       name: pluginId
+      in: path
+      required: true
+      schema:
+        type: string
+    AccountName:
+      name: accountName
       in: path
       required: true
       schema:
@@ -5374,6 +5448,72 @@ components:
           description: Settings and secrets it cannot work without.
           items:
             type: string
+    PluginAccount:
+      type: object
+      required:
+      - name
+      - title
+      - description
+      - ok
+      - text
+      - incomplete
+      - account
+      - sign_in
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        ok:
+          type: boolean
+          description: It is signed in and works.
+        text:
+          type: string
+          description: What is in the way, or worth knowing when it works.
+        incomplete:
+          type: boolean
+          description: It works, but signing in again gives it something it lacks, such as a permission.
+        account:
+          type:
+          - string
+          - 'null'
+          description: Who it is signed in as.
+        sign_in:
+          anyOf:
+          - allOf:
+            - $ref: '#/components/schemas/PluginSignIn'
+          - type: 'null'
+    PluginSignIn:
+      type: object
+      description: The last sign-in since the server started.
+      required:
+      - state
+      - url
+      - text
+      - expires_at
+      properties:
+        state:
+          type: string
+          enum:
+          - starting
+          - waiting
+          - done
+          - failed
+        url:
+          type:
+          - string
+          - 'null'
+          description: What the owner opens while it is `waiting`, on any device.
+        text:
+          type: string
+          description: What to confirm there while it is `waiting`; how it went after.
+        expires_at:
+          type:
+          - number
+          - 'null'
+          description: Epoch seconds.
     AskFields:
       type: object
       description: Settings and secrets of a plugin to fill in on the card. They are saved with the plugin and are in no message.
@@ -7311,10 +7451,10 @@ components:
           type:
           - string
           - 'null'
-        channel:
-          type:
-          - string
-          - 'null'
+        channels:
+          type: array
+          items:
+            type: string
         has_settings:
           type: boolean
         examples:

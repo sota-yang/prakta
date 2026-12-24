@@ -26,7 +26,7 @@ export function NoticesPart() {
   const quiet = { on: true, from: "23:00", to: "08:00", ...general.quiet_hours };
   const nameOf = (channel: string) => (channel === WEB ? "仅网页" : `${channels?.find((c) => c.id === channel)?.label ?? channel} 私聊`);
   const markOf = (channel: string) =>
-    channel === WEB ? <Icon name="web" /> : <PluginMark icon={plugins?.find((p) => p.channel === channel)?.icon} id={channel} />;
+    channel === WEB ? <Icon name="web" /> : <PluginMark icon={plugins?.find((p) => p.channels?.includes(channel))?.icon} id={channel} />;
   const silent = (channel: string) => !!general.notify_unreachable?.includes(channel);
   const now = general.notify_channel;
   const time = (key: "from" | "to", label: string) => (
