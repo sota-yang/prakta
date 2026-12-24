@@ -49,6 +49,8 @@ DEFAULTS: dict[str, str] = {
 #: The CODEX_HOME Prakta keeps, for runs with a login filled in. The skills it
 #: shares are written below it for every run, never into the owner's folder.
 OWN_HOME = "~/.prakta/workers/codex"
+#: Where codex looks when no home is named.
+OWNER_HOME = "~/.codex"
 #: Efforts assumed for a configured model codex has not described.
 CLI_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 #: API-key secrets, laid over the environment under both names codex reads.
@@ -131,29 +133,34 @@ class CodexWorker(Worker):
 
     async def own_home(self, machine: Machine) -> str:
         """The CODEX_HOME Prakta keeps for its runs; empty when they use the
-        owner's, which they do until a login or a folder is filled in."""
+        owner's, which they do until a login or another folder is filled in.
+        Nothing is written into the owner's, also when it is named."""
         home = self.setting("home")
         if not home and self.context.secrets is not None:
             for key in (KEY_SECRET, AUTH_JSON_SECRET):
                 if (await self.context.secret(key)).strip():
                     home = OWN_HOME
-        return home_path(machine, home).rstrip("/")
+        home = home_path(machine, home).rstrip("/")
+        return "" if home == home_path(machine, OWNER_HOME) else home
 
-    async def environment(self, machine: Machine) -> dict[str, str]:
-        codex_home = await self.own_home(machine)
-        if not codex_home:
-            return {"PRAKTA_KEEP": "CODEX_HOME"}
-        env = {
-            "CODEX_HOME": codex_home,
-            "HOME": f"{codex_home}/home",
-            "TMPDIR": f"{codex_home}/tmp",
-        }
+    async def environment(self, machine: Machine, codex_home: str) -> dict[str, str]:
+        """What is laid over the daemon environment for a run in
+        ``codex_home``, an :meth:`own_home`."""
+        env = (
+            {
+                "CODEX_HOME": codex_home,
+                "HOME": f"{codex_home}/home",
+                "TMPDIR": f"{codex_home}/tmp",
+            }
+            if codex_home
+            else {}
+        )
         if self.context.secrets is not None:
             key = await self.context.secret(KEY_SECRET)
             if key:
                 env["OPENAI_API_KEY"] = key
                 env["CODEX_API_KEY"] = key
-        env["PRAKTA_KEEP"] = " ".join(sorted(env))
+        env["PRAKTA_KEEP"] = " ".join(sorted({*env, "CODEX_HOME"}))
         return env
 
     def base_command(self) -> list[str]:
@@ -170,14 +177,14 @@ class CodexWorker(Worker):
         return ["sh", "-lc", "npm install -g @openai/codex@latest"]
 
     async def check(self, machine: Machine) -> CheckResult:
-        env = await self.environment(machine)
+        codex_home = await self.own_home(machine)
+        env = await self.environment(machine, codex_home)
         base = self.base_command()
         version = await capture(machine, [*base, "--version"], env=env)
         if version.code != 0:
             said = (version.stderr or version.stdout).strip()
             missing = version.code == 127 or not said
             return CheckResult(installed=False, detail="没有找到 codex 命令" if missing else said)
-        codex_home = await self.own_home(machine)
         if codex_home:
             await self._provision_auth(machine, codex_home)
         status = await capture(machine, [*base, "login", "status"], cwd=NEUTRAL_CWD, env=env)
@@ -215,24 +222,22 @@ class CodexWorker(Worker):
         effort: str | None,
         read_only: bool,
     ) -> CodexSpec:
+        home = await self.own_home(machine)
         return CodexSpec(
             argv=self.command(),
             cwd=where,
-            env=await self.environment(machine),
+            env=await self.environment(machine, home),
             model=model or self.setting("model"),
             effort=effort or self.setting("effort"),
             sandbox="read-only" if read_only else "workspace-write",
             approval_policy=self.setting("approval_policy"),
-            skill_roots=await self.skill_roots(machine),
+            skill_roots=self.skill_roots(machine, home),
+            home=home,
         )
 
-    async def skill_roots(self, machine: Machine) -> tuple[str, ...]:
+    def skill_roots(self, machine: Machine, codex_home: str) -> tuple[str, ...]:
         """Where the skills Prakta shares are, when that is not codex's home."""
-        return (
-            ()
-            if await self.own_home(machine)
-            else (home_path(machine, f"{OWN_HOME}/prakta-skills"),)
-        )
+        return () if codex_home else (home_path(machine, f"{OWN_HOME}/prakta-skills"),)
 
     async def start(
         self,
@@ -245,21 +250,19 @@ class CodexWorker(Worker):
         read_only: bool,
         resume: str | None = None,
     ) -> Run:
-        await self.prepare_home(machine)
-        roots = await self.skill_roots(machine)
+        spec = await self.spec(machine, where, model=model, effort=effort, read_only=read_only)
+        await self.prepare_home(machine, spec.home)
         await install_skills(
             machine,
             self.context.skill_dirs(),
-            roots[0] if roots else f"{await self.own_home(machine)}/skills",
+            next(iter(spec.skill_roots), f"{spec.home}/skills"),
             exclude=SERVER_ONLY_SKILLS,
         )
         client = CodexClient(machine)
-        spec = await self.spec(machine, where, model=model, effort=effort, read_only=read_only)
         await client.start(spec, prompt, thread_id=resume or "")
         return client
 
-    async def prepare_home(self, machine: Machine) -> None:
-        codex_home = await self.own_home(machine)
+    async def prepare_home(self, machine: Machine, codex_home: str) -> None:
         if not codex_home:
             return
         for directory in ("home", "tmp"):
@@ -297,16 +300,22 @@ class CodexWorker(Worker):
         if state is None:
             raise ValueError("codex has no owner terminal sessions to attach")
         launch = dict(state.get("launch") or {})
-        await self.prepare_home(machine)
+        # Its thread is where it began, whatever was filled in since. Runs from
+        # before that was kept were in Prakta's own home.
+        home = launch.get("home")
+        if home is None:
+            home = home_path(machine, self.setting("home") or OWN_HOME).rstrip("/")
+        await self.prepare_home(machine, home)
         spec = CodexSpec(
             argv=self.command(),
             cwd=str(launch.get("cwd") or ""),
-            env=await self.environment(machine),
+            env=await self.environment(machine, home),
             model=str(launch.get("model") or ""),
             effort=str(launch.get("effort") or ""),
             sandbox=str(launch.get("sandbox") or "workspace-write"),
             approval_policy=str(launch.get("approval_policy") or self.setting("approval_policy")),
-            skill_roots=await self.skill_roots(machine),
+            skill_roots=self.skill_roots(machine, home),
+            home=home,
         )
         client = CodexClient(machine)
         await client.attach(spec, state, after_line)

@@ -86,6 +86,8 @@ class StreamSpec:
     #: Include ``--include-partial-messages`` (live text deltas).
     partial_messages: bool = True
     extra_args: Sequence[str] = ()
+    #: What the plugin has to know again on attach; stored as it is, so no secrets.
+    keep: Mapping[str, str] = field(default_factory=dict)
 
     def command(self, session_id: str, *, resume: bool) -> list[str]:
         if not self.permission_mode:
@@ -224,6 +226,7 @@ class StreamJsonClient(BufferedRun):
                 "effort": spec.effort,
                 "permission_mode": spec.permission_mode,
                 "extra_args": list(spec.extra_args),
+                "keep": dict(spec.keep),
             }
             if spec is not None
             else {}

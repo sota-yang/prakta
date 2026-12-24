@@ -2,7 +2,10 @@
 
 Writes the Telethon session file into the plugin data dir (or, with
 ``--string``, prints a session string for the ``TELEGRAM_SESSION`` secret).
-Telegram asks for the phone number, the login code and the 2FA password.
+Telegram asks for the phone number, the login code and the 2FA password. The
+api_id, api_hash and password are taken from the environment when they are
+there: ``prakta plugin run telegram_own -- prakta-telegram-login`` passes what
+the plugin has.
 """
 
 from __future__ import annotations
@@ -25,7 +28,9 @@ async def _login(data_dir: Path, api_id: int, api_hash: str, as_string: bool) ->
         client: Any = TelegramClient(StringSession(), api_id, api_hash)
     else:
         client = make_client(data_dir, api_id, api_hash)
-    await client.start()  # prompts on the terminal
+    password = os.environ.get("TELEGRAM_PASSWORD")
+    # Prompts on the terminal for what it is not given.
+    await client.start(**({"password": password} if password else {}))
     try:
         me = await client.get_me()
         print(f"Logged in as {getattr(me, 'username', None) or getattr(me, 'first_name', '')}.")

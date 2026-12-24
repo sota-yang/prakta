@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import urllib.parse
 from pathlib import Path
@@ -24,7 +25,7 @@ from prakta.plugins import (
     try_part,
 )
 
-from .conversation_cli import Client, CliError
+from .conversation_cli import Client, CliError, read_secrets
 
 MODES = ("allow", "ask", "off")
 #: The server gives a plugin's own check a minute.
@@ -60,7 +61,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     put = sub.add_parser("set", help="save settings, or one secret read from stdin")
     put.add_argument("name")
     put.add_argument("values", nargs="*", metavar="key=value", help="an empty value resets it")
-    put.add_argument("--secret", metavar="KEY", help="save what comes on stdin as this secret")
+    secret = put.add_mutually_exclusive_group()
+    secret.add_argument("--secret", metavar="KEY", help="save what comes on stdin as this secret")
+    secret.add_argument("--clear", metavar="KEY", help="remove this secret")
 
     connect = sub.add_parser("connect", help="check that a plugin works, and turn it on if so")
     connect.add_argument("name")
@@ -72,6 +75,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     allow.add_argument("--bot", required=True, help="Bot id")
     allow.add_argument("--action", action="append", default=[], metavar="name=allow|ask|off")
     allow.add_argument("--off", action="store_true", help="nothing of it")
+
+    execute = sub.add_parser(
+        "run", help="run a command with a plugin's secrets in its environment, under their keys"
+    )
+    execute.add_argument("name")
+    execute.add_argument("argv", nargs=argparse.REMAINDER, metavar="-- command …")
 
     search = sub.add_parser("search", help="list what the plugin sources offer")
     search.add_argument("text", nargs="?", help="only entries with this in them")
@@ -103,6 +112,7 @@ def run(args: argparse.Namespace) -> None:
         "connect": _connect,
         "disable": _disable,
         "allow": _allow,
+        "run": _run,
         "search": _search,
         "install": _install,
     }
@@ -191,11 +201,12 @@ def _about(field: dict[str, Any], kind: str) -> str:
 
 
 def _set(args: argparse.Namespace) -> None:
-    if not args.values and not args.secret:
-        raise CliError("give key=value or --secret KEY")
+    if not (args.values or args.secret or args.clear):
+        raise CliError("give key=value, --secret KEY or --clear KEY")
     client = Client.from_env()
     path = _path(args.name, "settings")
-    kinds = {f["key"]: f["type"] for f in client.get(path)["fields"]}
+    settings = client.get(path)
+    kinds = {f["key"]: f["type"] for f in settings["fields"]}
     body: dict[str, Any] = {}
     for pair in args.values:
         key, equals, value = pair.partition("=")
@@ -205,7 +216,13 @@ def _set(args: argparse.Namespace) -> None:
             raise CliError(f"{key!r} is not a setting of {args.name}; a secret goes in by --secret")
         body[key] = _typed(kinds[key], value)
     if args.secret:
-        body[args.secret] = sys.stdin.read().strip()
+        if not (given := sys.stdin.read().strip()):
+            raise CliError(f"nothing came on stdin; to remove it use --clear {args.secret}")
+        body[args.secret] = given
+    if args.clear:
+        if args.clear not in {f["key"] for f in settings["secret_fields"]}:
+            raise CliError(f"{args.clear!r} is not a secret of {args.name}")
+        body[args.clear] = ""
     client.request("PUT", path, body=body)
     print(f"saved {', '.join(body)}")
 
@@ -226,6 +243,18 @@ def _typed(kind: str, text: str) -> Any:
         if kind == "list":
             return [part.strip() for part in text.split(",") if part.strip()]
         raise CliError(f"{text!r} is not a number") from None
+
+
+def _run(args: argparse.Namespace) -> None:
+    argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+    if not argv:
+        raise CliError("give the command after --")
+    Client.from_env().get(_path(args.name))  # says so when there is no such plugin
+    kept = read_secrets(config.secrets_path()).get("plugins", {}).get(args.name, {})
+    try:
+        os.execvpe(argv[0], argv, {**os.environ, **kept})
+    except OSError as exc:
+        raise CliError(f"{argv[0]}: {exc.strerror}") from None
 
 
 def _connect(args: argparse.Namespace) -> None:

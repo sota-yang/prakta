@@ -233,8 +233,8 @@ def _redact_error_text(text: str) -> str:
     return _URL_USERINFO.sub(r"\g<scheme>[redacted]@", text)
 
 
-def owner_token(path: Path) -> str:
-    """The owner token from the secrets file; never creates one."""
+def read_secrets(path: Path) -> dict[str, Any]:
+    """The secrets file; never creates one."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -245,8 +245,12 @@ def owner_token(path: Path) -> str:
             "(only the owner's own shells can)"
         ) from None
     except (OSError, ValueError) as exc:
-        raise CliError(f"cannot read the owner token from {path}: {exc}") from None
-    token = data.get("owner_token") if isinstance(data, dict) else None
+        raise CliError(f"cannot read {path}: {exc}") from None
+    return data if isinstance(data, dict) else {}
+
+
+def owner_token(path: Path) -> str:
+    token = read_secrets(path).get("owner_token")
     if not isinstance(token, str) or not token:
         raise CliError(f"{path} holds no owner token; run `prakta token`")
     return token

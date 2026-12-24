@@ -40,7 +40,8 @@ Key 在 https://platform.openai.com/api-keys 创建，按 API 用量计费。
 **用别的机器上的登录**：`fields` 的 `keys` 写 `["CODEX_AUTH_JSON"]`，请主人粘贴那台机器上
 `~/.codex/auth.json` 的全部内容。
 
-填了 Key 或 auth.json，Worker 就改用 Prakta 自己的目录 `~/.prakta/workers/codex`，不再读主人的登录和配置。
+填了 Key 或 auth.json，Worker 就改用 Prakta 自己的目录 `~/.prakta/workers/codex`，不再读主人的登录和配置；
+正在进行的会话不受影响。主人的 `~/.codex` 从不写入。
 清空后恢复成用机器上的登录。
 
 ## 可以改的设置

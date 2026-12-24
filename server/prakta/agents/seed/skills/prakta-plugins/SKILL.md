@@ -12,7 +12,8 @@ description: 连接、配置、安装或编写 Prakta 插件：接入外部服�
 $P plugin list                              # 全部插件和状态
 $P plugin show <id>                         # 设置、密钥填了没有、问题、配置说明文件的路径
 $P plugin set <id> key=value …              # 改设置；key= 恢复默认
-printf %s "<密钥>" | $P plugin set <id> --secret KEY
+$P plugin set <id> --secret KEY < <存有密钥的文件>    # --clear KEY 删除
+$P plugin run <id> -- <命令>    # 命令的环境变量里有这个插件的密钥
 $P plugin connect <id>                      # 检查能不能用，能用就启用
 $P plugin disable <id>
 $P plugin allow <id> --bot <bot> [--action 名称=allow|ask|off] [--off]
@@ -23,7 +24,8 @@ $P plugin install <条目 id>
 1. `plugin show <id>`，有配置说明就先读它。
 2. 能自己查到的自己查：命令装了没有、登录的是谁、文件里写了什么。要在这台机器上安装命令或改配置，直接做。
 3. 只有主人才有的（密钥、账号），用 `ask_owner` 的 `fields` 一次问完：他在卡片上填，填的内容直接存进插件。
-   他把密钥发在对话里也可以，用 `--secret` 存好，不要重复它。
+   他把密钥发在对话里也可以：用写文件的工具存成文件，用 `--secret` 读入，再删掉文件，不要重复它。
+   命令里不要出现密钥。
 4. `plugin connect <id>`。失败时按它给出的原因处理，再试，直到可用。
 5. 用一两句话说明现在能用什么、还缺什么。
 

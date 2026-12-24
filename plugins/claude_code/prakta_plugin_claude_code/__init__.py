@@ -50,6 +50,8 @@ DEFAULTS: dict[str, str] = {
 OWN_DIR = "~/.prakta/workers/claude-code"
 #: Where the CLI looks when no folder is named.
 OWNER_DIR = "~/.claude"
+#: The config folder of a run, in what is kept of it.
+FOLDER = "config_dir"
 #: Auth secrets, in the order they are preferred.
 AUTH_SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 #: Prompts longer than this go through a file the first message points at.
@@ -272,10 +274,12 @@ class ClaudeCodeWorker(Worker):
             folder = OWN_DIR
         return home_path(machine, folder or machine.info.claude_config_dir or OWNER_DIR)
 
-    async def environment(self, machine: Machine) -> dict[str, str]:
-        """What is laid over the daemon environment for a run."""
+    async def environment(self, machine: Machine, folder: str = "") -> dict[str, str]:
+        """What is laid over the daemon environment for a run, one that began
+        in ``folder`` when that is given."""
         env: dict[str, str] = {}
-        folder = (await self.config_dir(machine)).rstrip("/")
+        chosen = (await self.config_dir(machine)).rstrip("/")
+        folder = folder or chosen
         # Naming the default folder is not the same as naming none: the CLI
         # then looks elsewhere for .claude.json and the macOS keychain entry.
         if folder != home_path(machine, OWNER_DIR):
@@ -283,7 +287,7 @@ class ClaudeCodeWorker(Worker):
         name, value = await self._key()
         if name:
             env[name] = value
-        if self.setting("base_url"):
+        if self.setting("base_url") and (name or folder == chosen):
             env["ANTHROPIC_BASE_URL"] = self.setting("base_url")
         env["PRAKTA_KEEP"] = " ".join(sorted(env))
         return env
@@ -391,6 +395,7 @@ class ClaudeCodeWorker(Worker):
         if read_only:
             extra += read_only_args()
         extra = with_deny_settings(extra)
+        folder = (await self.config_dir(machine)).rstrip("/")
         return StreamSpec(
             argv=self.command(),
             cwd=where,
@@ -402,6 +407,7 @@ class ClaudeCodeWorker(Worker):
             effort=effort or self.setting("effort"),
             permission_mode="plan" if read_only else "auto",
             extra_args=extra,
+            keep={FOLDER: folder},
         )
 
     async def _deliverable(self, machine: Machine, prompt: str) -> str:
@@ -456,14 +462,20 @@ class ClaudeCodeWorker(Worker):
         if launch.get("permission_mode") == "plan" and "--disallowedTools" not in replayed:
             replayed += read_only_args()
         extra = with_deny_settings(replayed)
+        # Its transcript is where it began, whatever was filled in since. Runs
+        # from before that was kept were in Prakta's own folder.
+        folder = (launch.get("keep") or {}).get(FOLDER) or home_path(
+            machine, self.setting("config_dir") or OWN_DIR
+        ).rstrip("/")
         spec = StreamSpec(
             argv=self.command(),
             cwd=str(launch.get("cwd") or ""),
-            env=await self.environment(machine),
+            env=await self.environment(machine, folder),
             model=str(launch.get("model") or ""),
             effort=str(launch.get("effort") or ""),
             permission_mode=str(launch.get("permission_mode") or "auto"),
             extra_args=extra,
+            keep={FOLDER: folder},
         )
         client = self.client(machine)
         await client.attach(spec, state, after_line)
@@ -475,8 +487,7 @@ class ClaudeCodeWorker(Worker):
         if spec is None or not client.session_id:
             return None
         path = (
-            f"{await self.config_dir(machine)}/projects/{project_dir_name(spec.cwd)}/"
-            f"{client.session_id}.jsonl"
+            f"{spec.keep[FOLDER]}/projects/{project_dir_name(spec.cwd)}/{client.session_id}.jsonl"
         )
         if not await machine.exists(path):
             return None

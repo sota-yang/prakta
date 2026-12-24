@@ -37,6 +37,10 @@ def machine(tmp_path: Path) -> LocalMachine:
     return LocalMachine(tmp_path / "spool", home=str(tmp_path / "home"))
 
 
+async def environment(engine: CodexWorker, machine: LocalMachine) -> dict[str, str]:
+    return await engine.environment(machine, await engine.own_home(machine))
+
+
 async def collect(run: Any, until: type | None = None) -> list[WorkerEvent]:
     events: list[WorkerEvent] = []
 
@@ -153,7 +157,7 @@ async def test_attach_after_restart(machine: LocalMachine, tmp_path: Path) -> No
 
 
 async def test_codex_home_is_never_under_tmpdir(machine: LocalMachine) -> None:
-    env = await worker("codex-steer", home="/tmp/codex").environment(machine)
+    env = await environment(worker("codex-steer", home="/tmp/codex"), machine)
     assert env["TMPDIR"] == "/tmp/codex/tmp"
     assert not env["CODEX_HOME"].startswith(env["TMPDIR"])
 
@@ -234,11 +238,45 @@ class AuthFile:
 
 async def test_which_home_codex_runs_in(machine: LocalMachine, tmp_path: Path) -> None:
     own = f"{tmp_path}/home/.prakta/workers/codex"
-    assert await CodexWorker().environment(machine) == {"PRAKTA_KEEP": "CODEX_HOME"}
+    assert await environment(CodexWorker(), machine) == {"PRAKTA_KEEP": "CODEX_HOME"}
     stored = CodexWorker(PluginContext(name="codex", secrets=AuthFile()))
-    assert (await stored.environment(machine))["CODEX_HOME"] == own
+    assert (await environment(stored, machine))["CODEX_HOME"] == own
     named = CodexWorker(PluginContext(name="codex", settings={"home": "~/mine"}))
-    assert (await named.environment(machine))["CODEX_HOME"] == f"{tmp_path}/home/mine"
+    assert (await environment(named, machine))["CODEX_HOME"] == f"{tmp_path}/home/mine"
+
+
+async def test_the_owners_login_is_never_written_over(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    login = tmp_path / "home" / ".codex" / "auth.json"
+    login.parent.mkdir(parents=True)
+    login.write_text("mine")
+    for home in ("~/.codex", f"{tmp_path}/home/.codex/"):
+        engine = listing(tmp_path, home=home)
+        engine.context = PluginContext(
+            name="codex", settings=engine.context.settings, secrets=AuthFile()
+        )
+        await engine.check(machine)
+        await engine.prepare_home(machine, await engine.own_home(machine))
+    assert login.read_text() == "mine"
+    assert [p.name for p in login.parent.iterdir()] == ["auth.json"]
+
+
+async def test_a_run_stays_in_the_home_it_began_in(machine: LocalMachine, tmp_path: Path) -> None:
+    async def goes_on(engine: CodexWorker, launch: dict[str, Any]) -> dict[str, Any]:
+        run = await engine.attach(machine, "w-1", state={"idle": True, "launch": launch})
+        return dict(json.loads(json.dumps(run.state()))["launch"])
+
+    spec = await CodexWorker().spec(machine, str(tmp_path), model="", effort=None, read_only=False)
+    begun = await goes_on(CodexWorker(), {"cwd": str(tmp_path), "home": spec.home})
+    assert begun["home"] == ""
+    # A key was filled in since: new runs go elsewhere, this one does not.
+    keyed = CodexWorker(PluginContext(name="codex", secrets=AuthFile()))
+    assert await goes_on(keyed, begun) == begun
+    # What was running before that was kept ran in Prakta's own.
+    del begun["home"]
+    own = f"{tmp_path}/home/.prakta/workers/codex"
+    assert (await goes_on(CodexWorker(), begun))["home"] == own
 
 
 LISTING_CODEX = """

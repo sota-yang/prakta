@@ -36,7 +36,11 @@ ALTER TABLE prakta.asks ADD COLUMN IF NOT EXISTS fields JSONB;
 -- When a task was last set to work: lists are in this order, so that finishing
 -- one or looking at it moves nothing.
 ALTER TABLE prakta.tasks ADD COLUMN started_at TIMESTAMPTZ;
-UPDATE prakta.tasks SET started_at = created_at;
+UPDATE prakta.tasks t SET started_at = coalesce(
+    (SELECT max(d.created_at) FROM prakta.routing_deliveries d
+     WHERE d.conversation_id = t.id AND NOT d.mid_turn),
+    t.created_at
+);
 ALTER TABLE prakta.tasks
     ALTER COLUMN started_at SET DEFAULT now(),
     ALTER COLUMN started_at SET NOT NULL;

@@ -200,7 +200,7 @@ Bot（`agents/<id>/`）用 `agent` 管，不要手写目录：`create` 一步写
 
 ```sh
 "$P" plugin list | show <id> | connect <id> | disable <id>
-"$P" plugin set <id> key=value …            # 密钥：printf %s "…" | "$P" plugin set <id> --secret KEY
+"$P" plugin set <id> key=value …            # 密钥：--secret KEY < 文件，--clear KEY 删除
 "$P" plugin allow <id> --bot <bot> [--action 名称=allow|ask|off] [--off]
 ```
 

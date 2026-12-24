@@ -1363,7 +1363,11 @@ class Asks(Facade):
             return
         lines = [f"待确认：{view['title'] or view['question']}", view["question"]]
         lines += [f"{n}. {o['label']}" for n, o in enumerate(view["options"], 1)]
-        lines.append(f"回复本通知并输入序号；多个事项时可发送“{view['id']} <序号>”。")
+        lines.append(
+            "请在 Prakta 中打开这一项并填写。"
+            if view["fields"]
+            else f"回复本通知并输入序号；多个事项时可发送“{view['id']} <序号>”。"
+        )
         # Inline buttons for channels that render them (Telegram). The numbered
         # text stays as the fallback for every channel and for typing a reply.
         buttons: tuple[tuple[tuple[str, str], ...], ...] = tuple(

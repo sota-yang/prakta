@@ -54,6 +54,8 @@ class CodexSpec:
     approval_policy: str = "on-request"
     #: Folders of skills codex reads beside the ones in its home.
     skill_roots: Sequence[str] = ()
+    #: Prakta's CODEX_HOME for it; empty when it runs in the owner's.
+    home: str = ""
 
 
 class CodexClient(BufferedRun):
@@ -176,6 +178,7 @@ class CodexClient(BufferedRun):
                 "effort": spec.effort,
                 "sandbox": spec.sandbox,
                 "approval_policy": spec.approval_policy,
+                "home": spec.home,
             }
             if spec is not None
             else {}

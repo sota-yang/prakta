@@ -135,6 +135,25 @@ async def test_without_a_key_the_cli_runs_in_the_owners_folder(
     assert relayed["CLAUDE_CONFIG_DIR"] == own
 
 
+async def test_a_run_stays_in_the_folder_it_began_in(machine: LocalMachine, tmp_path: Path) -> None:
+    home = f"{tmp_path}/home"
+    state = {"idle": True, "launch": {"cwd": str(tmp_path), "extra_args": []}}
+    begun = {**state, "launch": {**state["launch"], "keep": {"config_dir": f"{home}/.claude"}}}  # type: ignore[dict-item]
+
+    async def goes_on(state: dict[str, Any], **settings: Any) -> dict[str, str]:
+        key = {"ANTHROPIC_API_KEY": "key"} if not settings else {}
+        run = await worker("claude", key, **settings).attach(machine, "w-1", state=state)
+        return dict(run._spec.env)  # type: ignore[attr-defined]
+
+    # A key was filled in since; the transcript is where it was.
+    env = await goes_on(begun)
+    assert env["ANTHROPIC_API_KEY"] == "key" and "CLAUDE_CONFIG_DIR" not in env
+    # An address that came without a key still does not get the owner's login.
+    assert "ANTHROPIC_BASE_URL" not in await goes_on(begun, base_url="http://relay")
+    # What was running before that was kept ran in Prakta's own folder.
+    assert (await goes_on(state))["CLAUDE_CONFIG_DIR"] == f"{home}/.prakta/workers/claude-code"
+
+
 async def test_nothing_is_written_into_the_owners_folder(
     machine: LocalMachine, tmp_path: Path
 ) -> None:

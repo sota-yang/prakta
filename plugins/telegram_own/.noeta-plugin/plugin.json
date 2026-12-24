@@ -25,6 +25,12 @@
       "required": true
     },
     {
+      "key": "TELEGRAM_PASSWORD",
+      "advanced": true,
+      "title": "两步验证密码",
+      "description": "只在登录时使用，登录后可删除。"
+    },
+    {
       "key": "TELEGRAM_SESSION",
       "advanced": true,
       "title": "Session string",

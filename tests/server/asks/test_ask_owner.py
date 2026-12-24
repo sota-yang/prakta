@@ -137,6 +137,7 @@ async def test_settings_of_a_plugin_are_filled_in_on_the_card(world: World) -> N
         return list(keys)
 
     world.asks.check_fields = check
+    await world.asks.set_notify_target("bot", "owner-dm")
     wanted = {"plugin_id": "mailbox", "keys": ["TOKEN"]}
     asked = {"question": "填写邮箱令牌", "fields": wanted}
     world.script(
@@ -154,6 +155,9 @@ async def test_settings_of_a_plugin_are_filled_in_on_the_card(world: World) -> N
     [ask] = await world.asks.list_open()
     assert_matches("getAsk", 200, ask)
     assert ask["fields"] == wanted and ask["options"] == []
+    # There is no number to answer it with from a chat.
+    assert "在 Prakta 中" in world.channel.sent[-1].text
+    assert "序号" not in world.channel.sent[-1].text
 
     await world.asks.answer(ask["id"], "已填写")
     await world.settle()

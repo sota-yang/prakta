@@ -20,12 +20,14 @@ with before and after, and takes it back with one click.
 Ask only for what is left, all of it in one question.
 - What your owner has to fill in, settings and above all keys, you ask for with `ask_owner` and \
 `fields`: they get those fields on a card and what they type is saved with the plugin. A key they \
-write to you here is fine too; save it with `--secret` and do not repeat it.
+write to you here is fine too: put it in a file with your file tool, save it from there, delete \
+the file and do not repeat it. A command must never have a key in it.
 - Change things with these commands, not by writing their files (a skill's files you do write):
 
     P="${PRAKTA_CLI:-prakta}"
     "$P" plugin list | show <id> | set <id> key=value … | connect <id> | disable <id>
-    printf %s "<value>" | "$P" plugin set <id> --secret KEY
+    "$P" plugin set <id> --secret KEY < <file with the value>        (--clear KEY removes it)
+    "$P" plugin run <id> -- <command>        (its secrets are in the command's environment)
     "$P" plugin allow <id> --bot <bot id> [--action <name>=allow|ask|off] [--off]
     "$P" agent show <id>
     "$P" agent update <id> --name … --description … --model … --effort … --persona-file <file>

@@ -5,14 +5,20 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+
+def _words(*patterns: str) -> re.Pattern[str]:
+    """Whole words of a name: "gemini" is no "mini", "latest" no "test"."""
+    return re.compile(rf"(?<![a-z])(?:{'|'.join(patterns)})(?![a-z])", re.IGNORECASE)
+
+
 #: Not for talking and using tools, whatever family they are of.
-_OTHER_WORK = re.compile(
-    r"test|bench|embed|rerank|moderation|image|imagen|dall|video|sora|veo|tts|audio|speech|"
-    r"voice|whisper|transcri|realtime|ocr|guard",
-    re.IGNORECASE,
-)
+_OTHER_WORK = _words(
+    "(?:load)?test", "bench(?:mark)?", "embed(?:ding)?s?", "rerank(?:er)?", "moderation",
+    "images?", "imagen", "dall", "videos?", "sora", "veo", "seedream", "seedance", "tts", "asr",
+    "audio", "speech", "voice", "whisper", "transcri(?:be|ption)", "realtime", "ocr", "guard",
+)  # fmt: skip
 #: The small one of a family: only when there is no larger.
-_SMALL = re.compile(r"mini|nano|lite|flash|haiku|small|tiny|air|turbo", re.IGNORECASE)
+_SMALL = _words("mini", "nano", "lite", "flash", "haiku", "small", "tiny", "air", "turbo")
 #: Families that work well with tools, the best first.
 _FAMILIES = tuple(
     re.compile(pattern, re.IGNORECASE)
