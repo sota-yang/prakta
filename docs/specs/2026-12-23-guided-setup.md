@@ -44,9 +44,10 @@ of terms.
 2. **Changes are found by comparing.** The thing's state is kept when a message
    goes in and compared when the turn ends; a difference becomes a change with
    before and after, shown in the conversation. Undo writes `before` back where
-   the present value still is `after`. How the Bot made the change does not
-   matter, and no command has to report it. Secrets are never part of a state;
-   that one was set is.
+   the present value still is `after`: all of it, or nothing when a part
+   refuses. How the Bot made the change does not matter, and no command has to
+   report it. Of a secret only a keyed digest is kept, so undo takes out a key
+   that was put in, but cannot bring one back, and the card says so.
 3. **Two ways to connect a plugin.** 连接 checks and turns it on without a Bot;
    when the check fails or something is missing, the setup conversation opens
    and starts. 让主 Bot 配置 opens it at any time, also to repair.
@@ -99,12 +100,12 @@ of terms.
 - [x] Setup guides and checks for every bundled plugin; what is on from the start
 - [x] Suggested default model
 - [x] Task order and how long a finished one stays
-- [ ] Shell: setup pane on Bot, plugin and skill pages, changes with undo, fields card
-- [ ] Shell: plugin pages with two ways to connect, built-in ones apart
-- [ ] Shell: the way in
-- [ ] Shell: still lists
-- [ ] Terms across shell, plugins and server texts, with the test
-- [ ] Demo world and recording
+- [x] Shell: setup pane on Bot, plugin and skill pages, changes with undo, fields card
+- [x] Shell: plugin pages with two ways to connect, built-in ones apart
+- [x] Shell: the way in
+- [x] Shell: still lists
+- [x] Terms across shell, plugins and server texts, with the test
+- [x] Demo world and recording
 - [x] Tried with real models: a Bot made and changed, Claude Code, Codex, noeta and GitHub connected, a chat plugin set up by the Bot as far as an account allows
 - [x] `CONTEXT.md`, `docs/plugins.md`
 
@@ -128,6 +129,8 @@ of terms.
 
 - A coding engine on the owner's own config folder also runs the owner's hooks
   and plugins of that engine.
+- What goes on after a turn ended (a command left running) is not among its
+  changes; it shows in the page, without an undo.
 - A weak default model sets things up badly; the check at the end and undo
   limit the damage.
 
@@ -139,3 +142,5 @@ of terms.
 - 2026-12-23: tried on a throwaway instance (own database and home, the machine's logins linked in): Claude Code, Codex and GitHub connected without typing anything, a Worker of each engine read, changed and committed a file. The home of such an instance must not be under `/tmp`: Codex then runs no command in its sandbox and asks for each.
 - 2026-12-23: the owner's own chat accounts are found on the machine too, so the first run must not preselect plugins that bring a channel.
 - 2026-12-23: tried with a real relay (28 models): a sentence beside a new Bot gave it instructions and a weekly automation in 11 s and undo took both back; a shared skill rewritten; news set up with a source that works in place of one that timed out; Telegram ends at a card for the token, Feishu at the page where the owner confirms the app. A noeta Worker failed with 404 on the relay's Responses endpoint, which the local stand-in had not shown; mended and it committed a file.
+- 2026-12-23: a first review of server and plugins sent undo back: it took out a key the owner had typed later, stopped half way, and called a part restored that was not. Also mended: a message sent during a turn lost that turn's changes; a chat or automation taken from another Bot was deleted instead of returned; filling in a key cut off Workers under way; a Codex home named `~/.codex` was written to; checks of a plugin that is off left its code loaded.
+- 2026-12-23: parallel test runs need a database each; two on one base collide over the `_gwN` names.
