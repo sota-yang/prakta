@@ -590,9 +590,9 @@ class StreamJsonClient(BufferedRun):
 
     async def _close_when_idle(self) -> None:
         """End the input, and with it the process, when nothing is left to do."""
-        if self._stdin_closed or self._process is None or self._result is None:
-            return
         async with self._lock:
+            if self._process is None or self._result is None:
+                return
             # Under the lock no write is in flight; a message written but not
             # echoed yet has its answer still to come. An engine that echoed
             # nothing by its first result does not echo at all.
