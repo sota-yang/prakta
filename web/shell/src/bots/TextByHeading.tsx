@@ -1,5 +1,5 @@
 import { SavedTextArea, type SaveText } from "../ui/SavedText";
-import { readSections, writeSections } from "./soulSections";
+import { ownWords, readSections, writeSections } from "./soulSections";
 
 /** A Markdown text shown by its headings, each part corrected where it stands. */
 export function TextByHeading({
@@ -30,7 +30,10 @@ export function TextByHeading({
           label={s.title || label}
           rows={2}
           value={s.text}
-          onSave={(typed) => onSave(writeSections(sections.map((x, n) => (n === i ? { ...x, text: typed } : x))))}
+          onSave={async (typed) => {
+            const saved = await onSave(writeSections(sections.map((x, n) => (n === i ? { ...x, text: typed } : x))));
+            return saved !== false && ownWords(typed);
+          }}
         />
       </section>
     ),

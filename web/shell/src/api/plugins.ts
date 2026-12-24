@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, must } from "./client";
 import { pluginsChanged, qk } from "./liveCache";
 import type { ActionMode, AgentPlugin, ViewData } from "./types";
@@ -47,10 +47,29 @@ export function useActionRuns(sessionId: string | null | undefined) {
   });
 }
 
+interface ActionInput {
+  actionId: string;
+  input?: Record<string, unknown>;
+  sessionId?: string;
+}
+
+const RUN_ACTION = ["runAction"];
+
+/** Whether an action is being run with at least this input, also when it was started on a page left since. */
+export function useRunningActions(): (actionId: string, input?: Record<string, unknown>) => boolean {
+  const runs = useMutationState({
+    filters: { mutationKey: RUN_ACTION, status: "pending" },
+    select: (m) => m.state.variables as ActionInput,
+  });
+  return (actionId, input = {}) =>
+    runs.some((r) => r.actionId === actionId && Object.entries(input).every(([key, value]) => JSON.stringify(r.input?.[key]) === JSON.stringify(value)));
+}
+
 export function useRunAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ actionId, input, sessionId }: { actionId: string; input?: Record<string, unknown>; sessionId?: string }) =>
+    mutationKey: RUN_ACTION,
+    mutationFn: async ({ actionId, input, sessionId }: ActionInput) =>
       must(
         await api.POST("/api/actions/{actionId}/run", {
           params: { path: { actionId } },

@@ -1,6 +1,7 @@
 // The one place that draws what plugins hand over, the same on 今天, on a page
 // of its own, beside a conversation and in it.
 import { useState, type ReactNode } from "react";
+import { useRunningActions } from "../api/plugins";
 import type { Shape, ShapeAgenda, ShapeButton, ShapeFileNode, ShapeForm, ShapeRow, ShapeTone } from "../api/types";
 import { PagesView } from "../outputs/PagesView";
 import { Icon } from "../icons";
@@ -168,13 +169,14 @@ function ShapeButtons({
 }) {
   const { actions, start } = useStartAction();
   const [busy, setBusy] = useState<number | null>(null);
+  const running = useRunningActions();
   const shown = (buttons ?? []).filter((b) => actions?.some((a) => a.id === b.action));
   if (!shown.length) return null;
   const list: ReactNode = shown.map((b, i) => (
     <Button
       key={i}
       kind={lead && !i ? "pri" : "plain"}
-      busy={busy === i}
+      busy={busy === i || running(b.action, b.input)}
       disabled={busy !== null}
       onClick={() => {
         setBusy(i);
@@ -327,6 +329,7 @@ function FormView({ form, sessionId }: { form: ShapeForm; sessionId?: string }) 
   const [changed, setChanged] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const running = useRunningActions();
   if (!action) return null;
   const values = { ...initialValues(fields, form.values as Record<string, unknown> | undefined), ...changed };
   if (done) {
@@ -353,7 +356,7 @@ function FormView({ form, sessionId }: { form: ShapeForm; sessionId?: string }) 
         <FieldRow key={f.key} field={f} live value={values[f.key]} onChange={(v) => setChanged((all) => ({ ...all, [f.key]: v }))} />
       ))}
       <div className="acts">
-        <Button kind="pri" submit busy={busy} disabled={!!missingFields(fields, values).length}>
+        <Button kind="pri" submit busy={busy || running(form.action, values)} disabled={!!missingFields(fields, values).length}>
           {action.title}
         </Button>
       </div>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { cx } from "./controls";
 
 /**
@@ -36,6 +36,11 @@ export function Dialog({
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
+  // The button that was pressed is disabled while it works: the keys stay in the box.
+  useEffect(() => {
+    const dialog = ref.current;
+    if (stays && dialog && !dialog.contains(document.activeElement)) dialog.focus();
+  }, [stays]);
   const isBeside = (e: MouseEvent<HTMLDialogElement>) => {
     if (e.target !== e.currentTarget) return false;
     const box = e.currentTarget.getBoundingClientRect();
@@ -46,6 +51,14 @@ export function Dialog({
       ref={ref}
       className={cx("box", className)}
       aria-label={label}
+      tabIndex={-1}
+      onClose={(e) => {
+        // A browser closes it by itself when Escape is pressed again and again.
+        const dialog = e.currentTarget;
+        if (dialog.open || !dialog.isConnected) return;
+        if (stays) dialog.showModal();
+        else onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         if (!stays) onClose();

@@ -12,7 +12,7 @@ import { Card, Section } from "../ui/rows";
 import { SavedInput } from "../ui/SavedText";
 import { BotFrame, botPath } from "./BotFrame";
 import { ProfilePane } from "./ProfilePane";
-import { OWNER_SECTION, readSections, withSection } from "./soulSections";
+import { OWNER_SECTION, ownWords, readSections, withSection } from "./soulSections";
 import { TextByHeading } from "./TextByHeading";
 import { TrialPane } from "./TrialPane";
 import { WholeSoulPane } from "./WholeSoulPane";
@@ -131,7 +131,7 @@ export function BotSoul({ bot, beside }: { bot: Agent; beside?: string }) {
             label="在它这里，你是谁"
             placeholder="比如：对外只用真名"
             value={own}
-            onSave={(text) => change({ persona: withSection(body, OWNER_SECTION, text.trim(), { drop: true }) })}
+            onSave={async (text) => (await change({ persona: withSection(body, OWNER_SECTION, text.trim(), { drop: true }) })) && ownWords(text)}
           />
         </div>
         <button type="button" className="line tr" onClick={() => go(botPath(bot.id, "memory"))}>

@@ -201,7 +201,11 @@ test("a slow action goes on when its box is closed, and cannot be started twice"
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(start).toBeDisabled();
   await waitFor(() => expect(runs).toBe(1));
+  await visit("#/skills");
+  await visit("#/today");
+  const again = await page().findByRole("button", { name: "提醒大家" });
+  expect(again).toBeDisabled();
   done();
   expect(await screen.findByText("提醒过了")).toBeInTheDocument();
-  await waitFor(() => expect(start).toBeEnabled());
+  await waitFor(() => expect(again).toBeEnabled());
 });

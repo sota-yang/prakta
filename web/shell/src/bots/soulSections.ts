@@ -23,6 +23,12 @@ export function readSections(body: string): SoulSection[] {
   return sections.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.title || s.text);
 }
 
+/** What a section keeps of the words typed into it: a heading in them starts a section of its own. */
+export function ownWords(typed: string): string {
+  const first = readSections(typed)[0];
+  return first && !first.title ? first.text : "";
+}
+
 export function writeSections(sections: readonly SoulSection[]): string {
   return `${sections.map((s) => [s.title ? `## ${s.title}` : "", s.text.trim()].filter(Boolean).join("\n")).join("\n\n")}\n`;
 }

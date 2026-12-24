@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useClearMissed, useCorrectAnswer, usePostToChat } from "../api/chats";
 import { useSessionViews } from "../api/plugins";
 import { useSendMessage, useSession, useSessionEntries } from "../api/queries";
 import type { ChatsOverview } from "../api/types";
 import { Conversation } from "../conversation/Conversation";
 import { Composer } from "../conversation/Composer";
+import { useDraft } from "../conversation/drafts";
 import { go, path } from "../frame/route";
 import { PaneHead } from "../frame/Page";
 import { useShell } from "../frame/shell";
@@ -34,7 +35,9 @@ export function TalkPane({
   const entries = useSessionEntries(sessionId).data;
   const offered = useSessionViews(sessionId).data?.items;
   const shown = useShownViews().shown;
-  const [as, setAs] = useState<As>("bot");
+  // Kept as long as what is typed: words for the other side must not go to the Bot.
+  const [kept, setAs] = useDraft(shell.drafts, `talk-to:${sessionId}`);
+  const as: As = kept === "me" ? "me" : "bot";
   const tell = useSendMessage().mutateAsync;
   const post = usePostToChat().mutateAsync;
   const clear = useClearMissed();

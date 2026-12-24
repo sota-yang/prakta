@@ -55,6 +55,28 @@ test("a slip of the pointer closes no box with something in it", async ({ page }
   await expect(main(page).getByRole("button", { name: "添加" })).toBeFocused();
 });
 
+test("pressing Escape again and again does not hide a box that is sending", async ({ page }) => {
+  await page.goto("/#/bots");
+  // The mock answers in a service worker, where `page.route` does not reach.
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = async (asked, init) => {
+      const request = new Request(asked, init);
+      if (request.method !== "POST" || !request.url.endsWith("/api/agents")) return send(request);
+      await new Promise((done) => window.addEventListener("answer", done, { once: true }));
+      return Response.json({ error: { code: "x", message: "名字用过了" } }, { status: 422 });
+    };
+  });
+  await main(page).getByRole("button", { name: "新建 Bot" }).click();
+  await box(page).getByRole("textbox", { name: "名字" }).fill("对账");
+  await box(page).getByRole("button", { name: "新建" }).click();
+  await expect(box(page).getByRole("button", { name: "取消" })).toBeDisabled();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
+  await expect(box(page)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("answer")));
+  await expect(box(page).getByRole("alert")).toHaveText("名字用过了");
+});
+
 for (const width of [1100, 390]) {
   test(`files and branches open in one step and close in one: ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });

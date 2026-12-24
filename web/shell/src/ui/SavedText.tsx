@@ -1,7 +1,10 @@
 import { useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
-/** Saves a text; false when it could not be saved, and what was typed then stays. */
-export type SaveText = (value: string) => Promise<boolean>;
+/**
+ * Saves a text; false when it could not be saved, and what was typed then
+ * stays. A text says what was kept, where that is not all that was typed.
+ */
+export type SaveText = (value: string) => Promise<boolean | string>;
 
 /**
  * What is typed, handed over when the box is left. What is saved elsewhere
@@ -20,7 +23,10 @@ function useTyped(value: string, onSave: SaveText, required?: boolean) {
     const { text, saved, unsaved } = now;
     if (!unsaved) return;
     if (text === saved || (required && !text.trim())) return setNow({ text: value, saved: value, unsaved: false });
-    if (await onSave(text)) setNow((later) => ({ text: later.text, saved: text, unsaved: later.text !== text }));
+    const done = await onSave(text);
+    if (done === false) return;
+    const kept = done === true ? text : done;
+    setNow((later) => (later.text === text ? { text: kept, saved: kept, unsaved: false } : { ...later, saved: text }));
   };
   return { text: now.text, type: (text: string) => setNow((was) => ({ ...was, text, unsaved: true })), commit };
 }

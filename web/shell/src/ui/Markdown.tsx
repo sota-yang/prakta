@@ -76,10 +76,16 @@ export function nameBareFences(text: string): string {
     .join("\n");
 }
 
-const PICTURE = String.raw`!\[([^\]\n]*)\]\((?!data:image/|blob:)([^)\s]+)[^)\n]*\)`;
-const LINKED_PICTURE = new RegExp(String.raw`\[${PICTURE}\](?=\()`, "g");
+// `![name](address)` or `![name][reference]`.
+const PICTURE = String.raw`!\[([^\]\n]*)\](?:\((?!data:image/|blob:)([^)\s]+)[^)\n]*\)|\[([^\]\n]*)\])`;
+const LINKED_PICTURE = new RegExp(String.raw`\[${PICTURE}\](?=[([])`, "g");
 const ALONE = new RegExp(PICTURE, "g");
-const named = (alt: string, url: string) => `图片：${alt || url}`;
+const named = (alt: string, url?: string, ref?: string) => `图片：${alt || url || ref}`;
+const linked = (_: string, alt: string, url?: string, ref?: string) => {
+  const name = named(alt, url, ref);
+  if (!url) return `[${name}][${ref || alt}]`;
+  return /^https?:/i.test(url) ? `[${name}](${url})` : name;
+};
 
 /** Pictures from elsewhere are never loaded; noeta-ui names what stands for one in English. */
 const linkPictures = (text: string) =>
@@ -90,8 +96,8 @@ const linkPictures = (text: string) =>
           i % 2
             ? part
             : part
-                .replace(LINKED_PICTURE, (_, alt: string, url: string) => `[${named(alt, url)}]`)
-                .replace(ALONE, (_, alt: string, url: string) => (/^https?:/i.test(url) ? `[${named(alt, url)}](${url})` : named(alt, url))),
+                .replace(LINKED_PICTURE, (_, alt: string, url?: string, ref?: string) => `[${named(alt, url, ref)}]`)
+                .replace(ALONE, linked),
         )
         .join("")
     : text;

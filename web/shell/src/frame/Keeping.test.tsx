@@ -86,6 +86,19 @@ test("a heading written into a part becomes a part of its own, once", async () =
   expect(told().match(/^## 语气$/gm)).toHaveLength(1);
 });
 
+test("words kept as they were beside a new heading do not bring it back", async () => {
+  const r = await open("#/b/cs/soul");
+  const told = () => r.world.get<{ soul: { body_md: string } }>("/api/agents/cs").soul.body_md;
+  const part = await page().findByRole<HTMLTextAreaElement>("textbox", { name: "你是谁" });
+  const before = part.value;
+  retype(part, `${before}\n\n## 语气\n短一点`);
+  expect(await page().findByRole("textbox", { name: "语气" })).toHaveValue("短一点");
+  await waitFor(() => expect(part).toHaveValue(before));
+  retype(part, `${before}还管退款。`);
+  await waitFor(() => expect(told()).toContain("还管退款。"));
+  expect(told().match(/^## 语气$/gm)).toHaveLength(1);
+});
+
 test("what is being sent is not cancelled, and leads nowhere once the owner went on", async () => {
   const r = await open("#/bots");
   let answer = () => {};

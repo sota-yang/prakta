@@ -69,11 +69,11 @@ describe("Markdown", () => {
 
   test("a picture from elsewhere is named and linked, a badge links where it leads", () => {
     const { container } = render(
-      <Markdown text={"[![CI](https://ci.example.com/b.svg)](https://ci.example.com) ![图](https://example.com/a.png) ![架构](docs/a.png)"} />,
+      <Markdown text={"[![CI](https://ci.example.com/b.svg)](https://ci.example.com) ![图](https://example.com/a.png) ![架构](docs/a.png) ![参考][r]\n\n[r]: https://example.com/r.png"} />,
     );
     expect(screen.getByRole("link", { name: "图片：CI" })).toHaveAttribute("href", "https://ci.example.com");
     expect(screen.getByRole("link", { name: "图片：图" })).toHaveAttribute("href", "https://example.com/a.png");
-    expect(container.textContent).toBe("图片：CI 图片：图 图片：架构");
+    expect(container.textContent).toBe("图片：CI 图片：图 图片：架构 图片：参考");
   });
 
   test("raw HTML is not rendered", () => {

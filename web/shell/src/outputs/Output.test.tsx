@@ -93,13 +93,15 @@ describe("a document a Bot made", () => {
     await click(page().findByRole("button", { name: /上周用户反馈/ }));
     expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
     await visit("#/b/cs/talk/cs-group");
+    await click(beside().findByRole("button", { name: "我自己回" }));
     await click(beside().findByRole("button", { name: /上周用户反馈/ }));
     expect(await beside().findByRole("heading", { level: 2, name: "上周用户反馈" })).toBeInTheDocument();
     await click(beside().getByRole("button", { name: "放大" }));
     expect(document.querySelector("aside")).toHaveClass("full");
     await click(beside().getByRole("button", { name: "返回" }));
     expect(document.querySelector("aside")).not.toHaveClass("full");
-    expect(await beside().findByRole("button", { name: "告诉 Bot 怎么回" })).toBeInTheDocument();
+    // What is typed there would go to someone else otherwise.
+    expect(await beside().findByRole("button", { name: "我自己回" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a new version shows by itself; an older one can be looked at and taken back", async () => {
