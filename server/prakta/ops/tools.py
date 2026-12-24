@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 
 class RequestSelfUpgradeTool:
+    read_only = False
+    clearable = False
     name = "request_self_upgrade"
     description = (
         "Ask Prakta to upgrade and restart itself now. Only use this when the owner has "

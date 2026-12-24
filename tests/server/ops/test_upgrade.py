@@ -216,6 +216,8 @@ async def test_the_self_upgrade_tool_refuses_in_conversations_with_outsiders(
     await ops.set_self_upgrade_enabled(True)
     outsiders = {"chat-1"}
     [tool] = OpsToolsExtension(ops, lambda ctx: ctx.root_id in outsiders).tools(None)
+    # Noeta reads these before it runs a call.
+    assert not tool.read_only and not tool.clearable
 
     refused = await tool.run({}, SimpleNamespace(root_id="chat-1"))
     assert refused.is_error and "owner's own conversations" in str(refused.content)

@@ -75,6 +75,9 @@ def tool_name(action: PluginAction, taken: Collection[str] = ()) -> str:
 
 
 class ActionTool:
+    read_only = False
+    clearable = False
+
     def __init__(
         self, name: str, action: PluginAction, bot_id: str, asks_first: bool, owner: PluginActions
     ) -> None:
