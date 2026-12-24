@@ -6,4 +6,4 @@
 
 .comp .pick:has(.av){flex-shrink:0}
 .pick .lv{flex:none;margin-left:-2px;color:var(--fg3)}.menu .seg{display:flex;margin:2px 5px 8px}.menu .seg button{flex:1;display:block;width:auto;min-height:0;padding:0;text-align:center;font-size:13.5px}.menu .seg button[aria-pressed=true]:hover{background:var(--raise)}.mdls{display:flex;gap:8px;min-width:0;margin-top:10px}.pb h3>small{margin-left:9px;font-weight:400;font-size:12.5px;color:var(--fg3)}.memu{min-height:46px}.memu>svg{width:16px;height:16px;flex:none}.memu>svg:last-child{width:13px}
-@container(max-width:480px){.cb .pick:has(.av) .el,.sect:has(.find) .hint{display:none}.row:has(>.x>small):has(>:is(.pick,.in,.chips)){flex-wrap:wrap}.row:has(>:is(.pick,.in,.chips))>.x:has(small){flex:1 0 calc(100% - 44px)}}
+@container(max-width:480px){.hero>:not(:first-child).x:not(:last-child){flex:1 0 calc(100% - 66px)}.cb .pick:has(.av) .el,.sect:has(.find) .hint{display:none}.row:has(>.x>small):has(>:is(.pick,.in,.chips)){flex-wrap:wrap}.row:has(>:is(.pick,.in,.chips))>.x:has(small){flex:1 0 calc(100% - 44px)}}
