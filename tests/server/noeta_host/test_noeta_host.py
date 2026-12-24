@@ -427,6 +427,37 @@ async def test_turn_end_reports_the_agent(world: World) -> None:
     assert turns == [TurnEnd(task_id=task_id, root_id=task_id, agent_id="main", ended=False)]
 
 
+async def test_waiting_without_a_turn_is_not_the_end_of_one(world: World) -> None:
+    turns: list[TurnEnd] = []
+
+    async def on_turn_end(turn: TurnEnd) -> None:
+        turns.append(turn)
+
+    world.host.register_turn_end(on_turn_end)
+    world.provider.add(reply("ok"), reply("ok"))
+    await start(world)
+
+    async def waits(task_id: str) -> int:
+        async with asyncio.timeout(30):
+            while (row := await world.host.task_row(task_id)).status != "waiting":
+                await asyncio.sleep(0.02)
+        await asyncio.sleep(0.1)
+        return row.last_seq
+
+    task_id = await world.host.create_task("main")
+    await waits(task_id)
+    assert turns == []
+    for said in (1, 2):
+        await world.host.send(task_id, "hi")
+        async with asyncio.timeout(30):
+            while len(turns) < said:
+                await asyncio.sleep(0.02)
+        await waits(task_id)
+        await world.host.pick_model(task_id, model="", effort="low")
+        await waits(task_id)
+        assert len(turns) == said
+
+
 async def test_a_failing_turn_end_hook_does_not_skip_the_next(world: World) -> None:
     reported = asyncio.Event()
 

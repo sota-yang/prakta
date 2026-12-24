@@ -562,6 +562,8 @@ class HostHooks(Extension):
         self._outsider = outsider
         self._runs_on = runs_on
         self._models: dict[str, str] = {}
+        #: By task: which turn's end was reported last.
+        self._ended: dict[str, int] = {}
         self._running: set[asyncio.Task[None]] = set()
 
     def inherit(self, state: TaskState) -> dict[str, Any]:
@@ -628,6 +630,13 @@ class HostHooks(Extension):
             return
         if isinstance(event, TaskEnded):
             self._models.pop(state.task_id, None)
+            self._ended.pop(state.task_id, None)
+        elif state.turn_seq == self._ended.get(state.task_id, 0):
+            # It waits with no turn before it: for its first message, or again
+            # after its settings changed.
+            return
+        else:
+            self._ended[state.task_id] = state.turn_seq
         turn = TurnEnd(
             task_id=state.task_id,
             root_id=state.root_id or state.task_id,
