@@ -428,6 +428,17 @@ async def test_files_folders_and_links_in_each_others_place_are_committed(
     assert (await agents.sync("main")).commit is None
 
 
+async def test_a_name_is_no_pattern(setup: tuple[Agents, SpyHost]) -> None:
+    agents, _ = setup
+    memory = agents.agent_dir("main") / "memory"
+    for name in ("怎么办?.md", "怎么办1.md"):
+        (memory / name).write_text(name)
+    await agents.sync("main")
+    (memory / "怎么办?.md").unlink()
+    commit = (await agents.sync("main")).commit
+    assert commit is not None and commit.files == ("agents/main/memory/怎么办?.md",)
+
+
 async def test_soul_naming_another_machine_is_rejected_and_the_last_good_stays(
     setup: tuple[Agents, SpyHost],
 ) -> None:

@@ -32,6 +32,8 @@ def _env() -> dict[str, str]:
         GIT_CONFIG_GLOBAL=os.devnull,
         GIT_CONFIG_NOSYSTEM="1",
         GIT_TERMINAL_PROMPT="0",
+        # A path is a file's name, whatever is in it, never a pattern.
+        GIT_LITERAL_PATHSPECS="1",
         GIT_COMMITTER_NAME="prakta",
         GIT_COMMITTER_EMAIL="prakta@localhost",
         LC_ALL="C",
@@ -105,9 +107,10 @@ class GitRepo:
         they hold no change."""
         # Not ``commit --only``: it fails where a folder took a file's place.
         await self.run("reset", "-q")
+        paths = await self.changed(paths)
         gone = [path for path in paths if self._gone(path)]
         if gone:
-            await self.run("rm", "-rq", "--cached", "--ignore-unmatch", "--", *gone)
+            await self.run("rm", "-q", "--cached", "--ignore-unmatch", "--", *gone)
         if there := [path for path in paths if path not in gone]:
             await self.run("add", "-A", "--", *there)
         if not (await self.run("diff", "--cached", "--name-only", "-z")).strip("\0"):

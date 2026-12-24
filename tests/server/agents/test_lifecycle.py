@@ -3,6 +3,7 @@ other blocks are told."""
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import cast
@@ -144,3 +145,10 @@ async def test_deleting_leaves_a_name_and_history(
     assert (gone.message, saved.message) == ("Delete agent cs", "Save files")
     with pytest.raises(ValueError):
         await made.delete_agent("main")
+
+
+async def test_a_repository_without_a_commit_is_in_no_ones_way(made: Agents) -> None:
+    await made.create_agent("cs", name="客服")
+    subprocess.run(["git", "init", "-q", str(made.agent_dir("cs") / "new")], check=True)
+    await made.delete_agent("cs")
+    assert not made.agent_dir("cs").exists()
