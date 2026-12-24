@@ -365,6 +365,22 @@ async def test_diff_files_and_facts_include_uncommitted_work(
     ]
 
 
+async def test_looking_at_a_branch_takes_no_lock(projects: Projects, daemon: DaemonHarness) -> None:
+    """Changes are counted behind the owner's back; a commit of theirs at that
+    moment must not find the index locked."""
+    repo = make_repo(daemon.home / "code" / "app", {"a.py": "one\n"})
+    project = await add_project(projects, daemon, repo)
+    branch = await projects.create_branch(project["id"], "look")
+    worktree = Path(branch["worktree_path"])
+    index = Path((worktree / ".git").read_text().removeprefix("gitdir: ").strip()) / "index"
+    # Git would like to note the file's new time in the index.
+    os.utime(worktree / "a.py", (1, 1))
+    before = index.stat().st_ino
+    await projects.sync_branch_facts(branch["id"])
+    await projects.branch_status(branch["id"])
+    assert index.stat().st_ino == before
+
+
 async def test_branch_file_sha_language_names_and_optimistic_save(
     projects: Projects, daemon: DaemonHarness
 ) -> None:

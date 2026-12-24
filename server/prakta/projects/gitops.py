@@ -9,6 +9,13 @@ from prakta_sdk import GitResult
 
 from .errors import ProjectError
 
+#: What only reads takes no lock on the index, since it runs beside the work of
+#: others: the first is for ``status``, the setting for ``diff``.
+ALWAYS = (
+    "--no-optional-locks",
+    *("-c", "diff.autoRefreshIndex=false"),
+    *("-c", "core.quotepath=off"),
+)
 FALLBACK_IDENTITY = ["-c", "user.name=Prakta", "-c", "user.email=prakta@localhost"]
 
 
@@ -16,7 +23,7 @@ async def git(
     handle: MachineHandle, cwd: str, *args: str, check: bool = True, timeout: float | None = None
 ) -> GitResult:
     try:
-        result = await handle.git(["-c", "core.quotepath=off", *args], cwd, timeout=timeout)
+        result = await handle.git([*ALWAYS, *args], cwd, timeout=timeout)
     except MachineError as exc:
         if exc.code == "not_found":
             raise ProjectError("not_found", f"{cwd} does not exist") from exc
