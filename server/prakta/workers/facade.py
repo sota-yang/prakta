@@ -160,6 +160,7 @@ def _with_project_memory(note: str, project_id: str, data_dir: Path) -> str:
 COUNT_INTERVAL = 10.0
 #: Seconds before each new try to deliver a report; a restart tries again too.
 HANDBACK_RETRIES = (5.0, 30.0, 120.0, 600.0, 3600.0)
+NEVER_STARTED = "它还没开始就断了，重新派一个就行"
 
 
 @dataclass(slots=True)
@@ -563,57 +564,59 @@ class Workers(Facade):
             "parent_kind": "conversation" if conversation_id else "",
             "parent_id": conversation_id,
         }
-        async with self.db.transaction() as conn:
-            await store.insert_session(conn, row)
-        row["thing_id"] = await self._record_start(session_id, edge, conversation_id)
-        base_checkout = branch_info.get("id") is None
-        if base_checkout:
-            note = BASE_CHECKOUT_NOTE.format(branch=branch_info["name"], cwd=cwd)
-        elif read_only:
-            note = REVIEW_NOTE.format(branch=branch_info["name"], cwd=cwd)
-        else:
-            note = BRANCH_NOTE.format(branch=branch_info["name"], cwd=cwd)
-        note = _with_project_memory(note, project_id, self.data_dir)
-        reaching = await self._reaching(machine, machine_id, session_id)
-        if isinstance(reaching, _Reaching) and not read_only:
-            note = f"{note}\n\n{OUTPUT_NOTE}"
-        try:
-            run = await engine.start(
-                cast(Any, reaching),
-                cwd,
-                f"{prompt}\n\n{note}",
-                model=model,
-                effort=self._engine_effort(worker, model, effort or "") or None,
-                read_only=read_only,
-                resume=resume,
-            )
-        except Exception as exc:
+        # Whoever looks for its run meanwhile waits for it.
+        async with self._attaching.setdefault(session_id, asyncio.Lock()):
             async with self.db.transaction() as conn:
-                await store.update_session(
+                await store.insert_session(conn, row)
+            row["thing_id"] = await self._record_start(session_id, edge, conversation_id)
+            base_checkout = branch_info.get("id") is None
+            if base_checkout:
+                note = BASE_CHECKOUT_NOTE.format(branch=branch_info["name"], cwd=cwd)
+            elif read_only:
+                note = REVIEW_NOTE.format(branch=branch_info["name"], cwd=cwd)
+            else:
+                note = BRANCH_NOTE.format(branch=branch_info["name"], cwd=cwd)
+            note = _with_project_memory(note, project_id, self.data_dir)
+            reaching = await self._reaching(machine, machine_id, session_id)
+            if isinstance(reaching, _Reaching) and not read_only:
+                note = f"{note}\n\n{OUTPUT_NOTE}"
+            try:
+                run = await engine.start(
+                    cast(Any, reaching),
+                    cwd,
+                    f"{prompt}\n\n{note}",
+                    model=model,
+                    effort=self._engine_effort(worker, model, effort or "") or None,
+                    read_only=read_only,
+                    resume=resume,
+                )
+            except Exception as exc:
+                async with self.db.transaction() as conn:
+                    await store.update_session(
+                        conn,
+                        session_id,
+                        state="failed",
+                        failure="error",
+                        message=str(exc),
+                        ended_at="now()",
+                        # Whoever asked for it hears of the failure right here.
+                        handback_at="now()",
+                    )
+                raise
+            run.id = session_id
+            async with self.db.transaction() as conn:
+                full = await store.update_session(
                     conn,
                     session_id,
-                    state="failed",
-                    failure="error",
-                    message=str(exc),
-                    ended_at="now()",
-                    # Whoever asked for it hears of the failure right here.
-                    handback_at="now()",
+                    engine_session_id=run.session_id,
+                    engine_state=run.state(),
+                    thing_id=row["thing_id"] or None,
                 )
-            raise
-        run.id = session_id
-        async with self.db.transaction() as conn:
-            full = await store.update_session(
-                conn,
-                session_id,
-                engine_session_id=run.session_id,
-                engine_state=run.state(),
-                thing_id=row["thing_id"] or None,
+                await self.live.publish(conn, TOPIC.format(session_id), "upsert", self._view(full))
+            active = _Active(
+                full, engine, run, seq=0, state_json=json.dumps(run.state(), sort_keys=True)
             )
-            await self.live.publish(conn, TOPIC.format(session_id), "upsert", self._view(full))
-        active = _Active(
-            full, engine, run, seq=0, state_json=json.dumps(run.state(), sort_keys=True)
-        )
-        self._active[session_id] = active
+            self._active[session_id] = active
         self._ensure_pump(active)
         await self._touch_branch(full, live=True)
         return session_id
@@ -674,7 +677,6 @@ class Workers(Facade):
                 # several events and the watermark advances with the first. The
                 # line's events are de-duplicated by (process, line, line_seq).
                 after_line = max(0, int(row["last_line"]) - 1) if same else 0
-            lost = False
             try:
                 run = await engine.attach(machine, row["run_id"], after_line, state=state)
             except MachineError as exc:
@@ -683,14 +685,14 @@ class Workers(Facade):
                 # Without a process it is picked up idle: the next message starts one.
                 state["process_id"] = ""
                 run = await engine.attach(machine, row["run_id"], after_line, state=state)
-                lost = row["state"] in store.LIVE_STATES
             run.id = row["run_id"]
             active = _Active(
                 row, engine, run, seq=seq, state_json=json.dumps(state, sort_keys=True)
             )
             self._active[session_id] = active
-            if lost:
-                await self._break_off(active, "机器上已经没有它的进程了，再发一条消息可以接着做")
+            if row["state"] in store.LIVE_STATES and getattr(run, "finished", False):
+                gone = "机器上已经没有它的进程了，再发一条消息可以接着做"
+                await self._break_off(active, NEVER_STARTED if _never_started(row) else gone)
             self._ensure_pump(active)
             return active
 
@@ -910,6 +912,8 @@ class Workers(Facade):
         # session in between.
         if live_only and active.row["state"] not in store.LIVE_STATES:
             raise ValueError(f"{run_id} has finished")
+        if _never_started(active.row):
+            raise ValueError(NEVER_STARTED)
         await active.run.say(text)
         async with self.db.transaction() as conn:
             active.row = await store.update_session(
@@ -933,6 +937,8 @@ class Workers(Facade):
         next turn; None keeps what it has."""
         active = await self._tracked(run_id)
         row = active.row
+        if _never_started(row):
+            raise ValueError(NEVER_STARTED)
         new_model = str(row["model"] if model is None else model)
         new_effort = str(row["effort"] if effort is None else effort)
         await active.run.configure(
@@ -1649,6 +1655,11 @@ def _ask_report(row: Mapping[str, Any], event: Asked, worker: str) -> str:
         f'{row["id"]} --text "你的回答"；拿不准就问主人。',
     )
     return "\n".join(lines)
+
+
+def _never_started(row: Mapping[str, Any]) -> bool:
+    """Without what its engine keeps of a run, nothing says where it was to work."""
+    return not row["engine_state"]
 
 
 def _end_report(row: Mapping[str, Any], event: Ended, worker: str) -> str:

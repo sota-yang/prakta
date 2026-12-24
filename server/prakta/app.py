@@ -415,7 +415,10 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
 
     async def _model_sources() -> list[Source]:
         inputs = await plugins.model_inputs()
-        found = [
+        # Before asking: what changes while a slow source answers is asked for again.
+        models_read_with.clear()
+        models_read_with.update(inputs)
+        return [
             Source(
                 id=s.plugin if s.name == s.plugin else f"{s.plugin}.{s.name}",
                 title=s.title,
@@ -427,9 +430,6 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
             )
             for s in await plugins.model_sources()
         ]
-        models_read_with.clear()
-        models_read_with.update(inputs)
-        return found
 
     async def _refresh_models() -> None:
         # Asking takes as long as the slowest source: only when it can matter.

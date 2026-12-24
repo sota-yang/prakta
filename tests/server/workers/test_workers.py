@@ -351,6 +351,38 @@ async def test_a_worker_whose_process_is_gone_ends_and_can_go_on(
     assert session["failure"] == "auth_expired"  # what the replayed engine says
 
 
+async def test_a_worker_cut_off_while_it_was_launched_ends(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launching = asyncio.Event()
+
+    async def hangs(*_: Any, **__: Any) -> Any:
+        launching.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(world.worker, "start", hangs)
+    workers = world.workers()
+    start = asyncio.create_task(
+        workers.start("replay", project_id="shop", prompt="hi", conversation_id="conv-main")
+    )
+    await launching.wait()
+    [session] = await workers.list_sessions(conversation_id="conv-main")
+    # Whoever looks for it meanwhile neither ends it nor attaches a second one.
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(workers.attach(session["id"]), 0.2)
+    assert (await workers.get_session(session["id"]))["state"] == "running"
+    start.cancel()
+    await asyncio.gather(start, return_exceptions=True)
+
+    again = world.workers()
+    await again.resume_sessions()
+    session = await again.get_session(session["id"])
+    assert (session["state"], session["handed_back"]) == ("failed", True)
+    assert "重新派一个" in world.routing.reports[-1][1]
+    with pytest.raises(ValueError, match="重新派一个"):
+        await again.send(session["id"], "go on")
+
+
 async def test_send_continues_an_ended_session(world: World) -> None:
     workers = world.workers()
     world.worker.queue.append(transcript("cc-error-401"))

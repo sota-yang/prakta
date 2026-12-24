@@ -408,7 +408,9 @@ class Tasks(Facade):
                 task_done(**told),
                 Cause("task", ref=task_id, metadata={"what": "done", "text": row["title"]}),
                 answer=asked,
-                once=f"task-done:{task_id}",
+                # Where an answer is due outside, telling twice is better than
+                # a turn that does not know where it belongs.
+                once="" if asked.get("reply_target") else f"task-done:{task_id}",
             )
         async with self.db.transaction() as conn:
             await store.update(conn, task_id, reported_at=datetime.now(UTC))

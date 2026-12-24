@@ -30,7 +30,7 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, DataError
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -949,16 +949,24 @@ class Plugins(Facade):
                     action.name,
                     problem,
                 )
+        text = text.replace("\0", "").encode("utf-8", "replace").decode()
+        try:
+            run = await self._end_action(run_id, status, text, shape)
+        except DataError as exc:
+            log.warning("plugin %s action %s: %s", action.plugin, action.name, exc)
+            run = await self._end_action(run_id, status, text, None)
+        if status == "failed":
+            raise ActionFailed(text)
+        return run
+
+    async def _end_action(self, run_id: str, status: str, text: str, shape: Any) -> dict[str, Any]:
         async with self.db.transaction() as conn:
             await conn.execute(
                 "UPDATE prakta.action_runs SET status = %s, text = %s, shape = %s, "
                 "finished_at = now() WHERE id = %s",
                 (status, text, None if shape is None else Jsonb(shape), run_id),
             )
-            run = (await self._action_runs(conn, "id = %s", run_id))[0]
-        if status == "failed":
-            raise ActionFailed(text)
-        return run
+            return (await self._action_runs(conn, "id = %s", run_id))[0]
 
     async def _action_runs(
         self, conn: AsyncConnection[Any], where: str, value: str

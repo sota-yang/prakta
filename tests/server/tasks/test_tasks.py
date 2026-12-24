@@ -419,11 +419,34 @@ async def test_a_note_for_the_owner_and_that_it_was_left_go_together(
 async def test_a_report_sent_but_not_written_down_is_read_once(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    world.script("cs", reply("稍等。"), reply("查完了。"), reply("告诉大家了。"))
+    world.script("cs", reply("在查。"), reply("知道了。"), reply("知道了。"))
+    world.script("main", reply("查完了。"))
+    asking = (await world.tasks.open("查 502", agent_id="cs"))["id"]
+    await finished(world, asking)
+    send = world.host.send
+
+    async def stops(*args: Any, **kwargs: Any) -> int:
+        await send(*args, **kwargs)
+        raise RuntimeError("stopped")
+
+    task = await world.tasks.open("看一眼", agent_id="main", asked_in=asking)
+    monkeypatch.setattr(world.host, "send", stops)
+    await finished(world, task["id"])
+    monkeypatch.setattr(world.host, "send", send)
+    await world.tasks.start()
+    await finished(world, task["id"])
+    said = [m for m in prompts(world, "cs") if "看一眼" in m]
+    assert len(said) == 1
+
+
+async def test_a_report_cut_off_in_a_chat_with_others_still_gets_answered_there(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.script("cs", reply("稍等。"), reply("查完了。"))
     await world.group_message("一直报 502，帮看下", "m1")
     await world.settle()
     [chat] = [c["id"] for c in await world.routing.conversations() if c["place_kind"] == "chat"]
-    send = world.host.send
+    send, before = world.host.send, len(world.channel.sent)
 
     async def stops(*args: Any, **kwargs: Any) -> int:
         await send(*args, **kwargs)
@@ -435,8 +458,7 @@ async def test_a_report_sent_but_not_written_down_is_read_once(
     monkeypatch.setattr(world.host, "send", send)
     await world.tasks.start()
     await finished(world, task["id"])
-    said = [m for m in prompts(world, "cs") if "看一眼" in m]
-    assert len(said) == 1
+    assert {m.chat_id for m in world.channel.sent[before:]} == {"g1"}
 
 
 async def test_what_a_rule_opens(world: World) -> None:

@@ -38,6 +38,13 @@ async def odd(ctx, input):
     RUNS.append("odd")
     if input["what"] == "number":
         return 7
+    if input["what"] == "nul":
+        return "sent\\0"
+    if input["what"] == "nan":
+        shape = prakta_sdk.Metrics(items=(prakta_sdk.Metric("n", float("nan")),))
+        return prakta_sdk.ActionResult(text="sent", shape=shape)
+    if input["what"] == "nul shape":
+        return prakta_sdk.ActionResult(text="sent", shape=prakta_sdk.Markdown(text="a\\0b"))
     return prakta_sdk.ActionResult(text="sent", shape=prakta_sdk.Rows(rows=(prakta_sdk.Row(9),)))
 
 
@@ -141,7 +148,13 @@ async def test_a_failing_action_is_recorded_without_its_secret(plugins: Plugins)
 async def test_an_action_that_worked_is_done_whatever_it_returned(
     plugins: Plugins, caplog: pytest.LogCaptureFixture
 ) -> None:
-    for what, text, problem in (("number", "", "returned int"), ("row", "sent", "rows/0/text")):
+    for what, text, problem in (
+        ("number", "", "returned int"),
+        ("row", "sent", "rows/0/text"),
+        ("nul", "sent", ""),
+        ("nan", "sent", "not JSON compliant"),
+        ("nul shape", "sent", "unsupported Unicode"),
+    ):
         run = await plugins.run_action("post.odd", {"what": what}, caller="owner")
         assert (run["status"], run["text"], run["shape"]) == ("done", text, None)
         assert problem in caplog.text

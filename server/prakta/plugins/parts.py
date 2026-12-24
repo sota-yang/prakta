@@ -120,6 +120,7 @@ def shape_json(value: Any, plugin: str = "") -> Any:
     if not isinstance(value, _SHAPES):
         raise TypeError(f"returned {type(value).__name__}, not a prakta_sdk shape")
     shape = prakta_sdk.to_json(value)
+    json.dumps(shape, allow_nan=False)
     problem = best_match(_schema_of(type(value).__name__).iter_errors(shape))
     if problem is not None:
         where = "/".join(str(p) for p in problem.absolute_path) or type(value).__name__
