@@ -35,6 +35,12 @@ export class DraftStore {
   }
 }
 
+/** Puts an example into a draft: in place of another example, but under the owner's own words. */
+export function addExample(store: DraftStore, key: string, example: string, examples: readonly string[]) {
+  const typed = store.get(key).trimEnd();
+  store.set(key, typed && !examples.includes(typed) ? `${typed}\n${example}` : example);
+}
+
 /** The draft under `key` and its setter; re-renders when that draft changes. */
 export function useDraft(store: DraftStore, key: string): [string, (value: string) => void] {
   const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [store, key]);

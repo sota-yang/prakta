@@ -19,6 +19,7 @@ from typing import Any
 
 from prakta import Facade
 from prakta.agents import Agents
+from prakta.asks import Asks
 from prakta.db import Database
 from prakta.live import Live
 from prakta.noeta_host import TurnEnd
@@ -71,7 +72,7 @@ class Setup(Facade):
       when that is different from what it was last told.
     """
 
-    dependencies = (Database, Live, Agents, Plugins, Things, Routing, Schedules)
+    dependencies = (Database, Live, Agents, Plugins, Things, Routing, Schedules, Asks)
 
     def __init__(
         self,
@@ -82,11 +83,13 @@ class Setup(Facade):
         things: Things,
         routing: Routing,
         schedules: Schedules,
+        asks: Asks,
     ) -> None:
         self.db = db
         self.live = live
         self.routing = routing
         self.plugins = plugins
+        self.asks = asks
         self._subjects: dict[str, Subject] = {
             "bot": BotSubject(agents, plugins, schedules, routing),
             "plugin": PluginSubject(agents, plugins),
@@ -131,8 +134,8 @@ class Setup(Facade):
 
     async def send(self, kind: str, subject_id: str, text: str = "") -> dict[str, Any]:
         """The owner says what to set up; without ``text`` the Bot looks for
-        itself, unless it is at it already. Raises :class:`KeyError` when there
-        is no such thing."""
+        itself, unless it is at it already or waits for an answer. Raises
+        :class:`KeyError` when there is no such thing."""
         subject = self._subject(kind)
         name = await subject.name(subject_id)
         conversation = await self.routing.setup_conversation(f"{kind}:{subject_id}", name)
@@ -150,7 +153,7 @@ class Setup(Facade):
                 note = f"{note}\n\n{await self._checked(subject_id)}".strip()
         async with self._line[conversation_id]:
             joins = await self.routing.in_turn(conversation_id)
-            if joins and not said:
+            if not said and (joins or await self.asks.list_open(session_id=conversation_id)):
                 return await self.get(kind, subject_id)
             began = await self._begin(conversation_id, joins=joins)
             self._sending.add(conversation_id)
@@ -281,13 +284,12 @@ class Setup(Facade):
     async def _put_back(self, kind: str, subject_id: str, fields: Sequence[dict[str, Any]]) -> None:
         subject = self._subject(kind)
         done: list[dict[str, Any]] = []
-        # What was not there goes last: renamed, a file is never missing.
-        for field in sorted(fields, key=lambda f: f["was"] is None):
+        for field in sorted(fields, key=lambda f: _rank(f, "was")):
             try:
                 await subject.put(subject_id, field["key"], field["was"])
             except Exception as exc:
                 state = await self._state(kind, subject_id)
-                for other in reversed([*done, field]):
+                for other in sorted(reversed([*done, field]), key=lambda f: _rank(f, "now")):
                     if _value(state, other["key"]) == other["now"]:
                         continue
                     try:
@@ -311,6 +313,14 @@ def _value(state: State, key: str) -> Any:
 
 def _first(key: str) -> str:
     return key.partition("/")[0]
+
+
+def _rank(field: dict[str, Any], side: str) -> int:
+    """When a part is put as ``side`` has it, among the others."""
+    if field[side] is not None:
+        return 1
+    # A file or chat that goes may be in the place of one that comes back.
+    return 0 if _first(field["key"]) in ("file", "chat") else 2
 
 
 def _carried(kept: State, before: State, after: State, keys: Iterable[str]) -> State:

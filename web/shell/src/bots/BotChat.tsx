@@ -1,6 +1,7 @@
 import { useTaskList } from "../api/tasks";
 import { cjkSpace, type Agent, type Task } from "../api/types";
 import { Conversation } from "../conversation/Conversation";
+import { addExample } from "../conversation/drafts";
 import { PaneHead } from "../frame/Page";
 import { TaskRow } from "../frame/LeftColumn";
 import { go, path } from "../frame/route";
@@ -37,7 +38,7 @@ export function BotChat({ bot }: { bot: Agent }) {
           bot.is_owner_assistant ? (
             <div className="tries v">
               {EXAMPLES.map((text) => (
-                <button key={text} type="button" onClick={() => drafts.set(sessionId, text)}>
+                <button key={text} type="button" onClick={() => addExample(drafts, sessionId, text, EXAMPLES)}>
                   {text}
                 </button>
               ))}

@@ -72,7 +72,7 @@ export function SetupPane({ kind, id }: Subject) {
   // Not on the conversation's own page: what is said there reaches the Bot without how the thing is now.
   if (output) return <OutputPane outputId={output} back={() => setOutput(null)} full={full} onFull={setFull} />;
   return (
-    <div className="same" onFocus={(e) => setTyping(e.target instanceof HTMLTextAreaElement)} onBlur={() => setTyping(false)}>
+    <div className="same" onFocus={(e) => setTyping(!!e.target.closest(".comp"))} onBlur={() => setTyping(false)}>
       <PaneHead title={main ? cjkSpace(`由${main.name}配置`) : ""} />
       {sessionId ? (
         <Conversation

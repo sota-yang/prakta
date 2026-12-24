@@ -111,7 +111,7 @@ export function BotTalk({ bot, sessionId }: { bot: Agent; sessionId?: string }) 
               </Button>
             }
           />
-          <Card empty={chats ? "暂无会话。连接渠道插件，在群里 @ 机器人或向它发送私聊，然后在此添加。" : ""}>
+          <Card empty={chats ? "暂无会话。启用渠道插件，在群里 @ 机器人或向它发送私聊，然后在此添加。" : ""}>
             {(chats?.places ?? []).map((p) => (
               <PlaceRow key={p.binding.id} bot={bot} binding={p.binding} today={p.today} />
             ))}
@@ -314,7 +314,7 @@ function useAddChat(bot: Agent) {
   const create = useCreateBinding().mutateAsync;
   return (at: MenuAnchor) => {
     if (!unbound.length) {
-      shell.menu(at, [{ label: "连接渠道插件", icon: <Icon name="plug" />, run: () => go("plugins") }], {
+      shell.menu(at, [{ label: "启用渠道插件", icon: <Icon name="plug" />, run: () => go("plugins") }], {
         heading: "暂无可添加的会话。在群里 @ 机器人或向它发送私聊后显示在这里",
       });
       return;

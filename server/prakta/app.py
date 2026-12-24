@@ -234,7 +234,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
     )
     tasks = Tasks(db, live, routing, things, sessions, outputs, projects)
     schedules = Schedules(db, routing, plugins, tasks, live=live)
-    setup = Setup(db, live, agents, plugins, things, routing, schedules)
+    setup = Setup(db, live, agents, plugins, things, routing, schedules, asks)
     ops = Ops(db, auth, config=config)
 
     # Runtime seams: noeta loads the agent-tool extensions owned by blocks

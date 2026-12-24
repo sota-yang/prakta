@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test } from "vitest";
 import type { AgentPlugin, Plugin, PluginDetail, PluginSettings, Shape } from "../api/types";
@@ -168,6 +168,35 @@ describe("a plugin's page is drawn from its manifest", () => {
     await click(two.getByRole("button", { name: "暂不填写" }));
     await waitFor(() => expect(answers()).toHaveLength(2));
     expect(answers()[1]).toBe("暂不填写");
+  });
+
+  test("a key that is there already is said to be as it was", async () => {
+    const r = await open("#/", (world) => {
+      withWeather({ enabled: false })(world);
+      asksFor(world, "one");
+      world.change<PluginSettings>("/api/plugins/weather/settings", { secrets_configured: ["api_key"] });
+    });
+    const one = await asked("one");
+    await click(one.findByRole("button", { name: "保存" }));
+    expect(await one.findByRole("alert")).toHaveTextContent("请至少填写一项");
+    type(one.getByRole("textbox", { name: "城市" }), "北京");
+    await click(one.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(r.world.writes.at(-1)?.body).toEqual({ text: "已填写，未修改：API Key" }));
+  });
+
+  test("a field of several lines beside keeps the cursor", async () => {
+    await open("#/plugins/weather", (world) => {
+      withWeather({ enabled: false })(world);
+      const settings = world.get<PluginSettings>("/api/plugins/weather/settings");
+      const fields = settings.fields?.map((f) => (f.key === "city" ? { ...f, type: "text" } : f));
+      world.change<PluginSettings>("/api/plugins/weather/settings", { fields } as Partial<PluginSettings>);
+    });
+    await click(page().findByRole("button", { name: "启用" }));
+    const city = await beside().findByRole("textbox", { name: "城市" });
+    act(() => city.focus());
+    type(city, "北京\n上海");
+    expect(city).toHaveFocus();
+    expect(city).toHaveValue("北京\n上海");
   });
 
   test("settings a question could not read can be read again", async () => {

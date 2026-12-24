@@ -346,6 +346,87 @@ async def test_files_come_back_as_they_were(world: dict[str, Any]) -> None:
     assert not (folder / "new").exists()
 
 
+@pytest.mark.parametrize("subject", ["skill/shared:tea", "bot/main"])
+async def test_files_folders_and_links_change_places_and_back(
+    world: dict[str, Any], subject: str
+) -> None:
+    agents = world["container"].agents
+    home = agents.data_dir if subject.startswith("skill") else agents.agent_dir("main")
+    folder = home / "skills" / "tea"
+    (folder / "ref").mkdir(parents=True)
+    (folder / "SKILL.md").write_text("# Tea\n")
+    (folder / "ref" / "a.md").write_text("mine")
+    (folder / "cup").write_text("a file")
+    await agents.sync("main")
+    own = world["tmp"] / "own"
+    own.mkdir()
+    (own / "a.md").write_text("the owner's")
+
+    def files() -> dict[str, str]:
+        found = sorted(folder.rglob("*"))
+        return {f.name: f.read_text() for f in found if f.is_file() and not f.is_symlink()}
+
+    async def act() -> None:
+        (folder / "ref" / "a.md").unlink()
+        (folder / "ref").rmdir()
+        (folder / "ref").symlink_to(own)
+        (folder / "cup").unlink()
+        (folder / "cup").mkdir()
+        (folder / "cup" / "b.md").write_text("in a folder")
+
+    [change] = (await turn(world, subject, act, "改"))["changes"]
+    undone = await undo(world, change)
+    assert undone.status_code == 200, undone.text
+    assert (own / "a.md").read_text() == "the owner's"
+    assert not (folder / "ref").is_symlink()
+    assert files() == {"SKILL.md": "# Tea\n", "a.md": "mine", "cup": "a file"}
+
+
+@pytest.mark.parametrize("subject", ["skill/shared:tea", "bot/main"])
+async def test_nothing_is_put_back_through_a_link(world: dict[str, Any], subject: str) -> None:
+    agents = world["container"].agents
+    home = agents.data_dir if subject.startswith("skill") else agents.agent_dir("main")
+    folder = home / "skills" / "tea"
+    (folder / "ref").mkdir(parents=True)
+    (folder / "SKILL.md").write_text("# Tea\n")
+    (folder / "ref" / "a.md").write_text("mine")
+    (folder / "z.md").write_text("z")
+    own = agents.data_dir / "own"
+    own.mkdir()
+    (own / "a.md").write_text("the owner's")
+
+    async def act() -> None:
+        (folder / "ref" / "a.md").unlink()
+        (folder / "SKILL.md").write_text("# Coffee\n")
+
+    [change] = (await turn(world, subject, act, "改"))["changes"]
+    (folder / "ref").rmdir()
+    (folder / "ref").symlink_to(own)
+    refused = await undo(world, change)
+    assert refused.status_code == 409 and "是一个链接" in refused.json()["error"]["message"]
+    assert (own / "a.md").read_text() == "the owner's"
+    assert (folder / "SKILL.md").read_text() == "# Coffee\n"
+
+    (folder / "ref").unlink()
+    (folder / "ref").mkdir()
+    assert (await undo(world, change)).status_code == 200
+    assert (folder / "ref" / "a.md").read_text() == "mine"
+
+
+async def test_a_chat_rule_named_anew_gets_its_old_name_back(world: dict[str, Any]) -> None:
+    routing = world["container"].routing
+    rule = {"channel": "demo", "match": "大群", "match_type": "allowlist_dms", "agent_id": "main"}
+    made = await routing.create_binding(rule)
+
+    async def act() -> None:
+        await routing.update_binding(made["id"], {"match": "小群"})
+
+    [change] = (await turn(world, "bot/main", act, "改名"))["changes"]
+    undone = await undo(world, change)
+    assert undone.status_code == 200, undone.text
+    assert [b["match"] for b in await routing.list_bindings()] == ["大群"]
+
+
 async def test_only_what_is_the_bots_own_is_its_change(world: dict[str, Any]) -> None:
     http, container = world["http"], world["container"]
     await http.post("/api/agents", json={"name": "评审", "id": "review", "persona": "评审。"})
@@ -573,6 +654,42 @@ async def test_a_click_without_words_starts_nothing_while_the_bot_is_at_it(
         go.set()
     await over(world, "plugin/demo_card")
     assert await said(world, again) == ["配置"]
+
+
+async def test_a_click_without_words_waits_for_an_open_question(world: dict[str, Any]) -> None:
+    setup = await turn(world, "plugin/demo_card", nothing)
+    ask = await world["container"].asks.ask_owner(
+        task_id=setup["session_id"],
+        root_id=setup["session_id"],
+        call_id="c1",
+        question="用哪个账号",
+        options=[{"label": "公司"}, {"label": "个人"}],
+    )
+    await send(world, "plugin/demo_card")
+    assert await said(world, setup) == ["配置"]
+    await world["container"].asks.expire(ask["id"])
+    await turn(world, "plugin/demo_card", nothing)
+    assert await said(world, setup) == ["配置", "配置"]
+
+
+async def test_a_message_that_is_slow_to_go_in_loses_no_change(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = world["container"].noeta_host
+    put_in = host.send
+
+    async def late(*args: Any, **kwargs: Any) -> int:
+        # The new conversation is waiting for its first message by now.
+        await asyncio.sleep(0.3)
+        return await put_in(*args, **kwargs)
+
+    monkeypatch.setattr(host, "send", late)
+
+    async def act() -> None:
+        await world["http"].patch("/api/agents/main", json={"effort": "low"})
+
+    [change] = (await turn(world, "bot/main", act, "省一点"))["changes"]
+    assert [f["title"] for f in change["fields"]] == ["推理强度"]
 
 
 async def test_two_clicks_at_once_start_one_turn(world: dict[str, Any]) -> None:

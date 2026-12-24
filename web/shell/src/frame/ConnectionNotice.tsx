@@ -2,8 +2,6 @@ import { useQueryClient, type Query } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
 import { useLiveStatus } from "../api/LiveProvider";
-import { useModels } from "../api/queries";
-import { go } from "./route";
 
 /** A first connect that takes longer than this (a proxy that drops the
  *  upgrade, say) shows too; a normal page load never flashes it. */
@@ -19,7 +17,6 @@ export function ConnectionNotice() {
   const [slow, setSlow] = useState(false);
   const qc = useQueryClient();
   const cache = qc.getQueryCache();
-  const models = useModels().data;
   const missing = useSyncExternalStore(
     useCallback((cb) => cache.subscribe(cb), [cache]),
     () => cache.getAll().some(unread),
@@ -40,19 +37,7 @@ export function ConnectionNotice() {
       </div>
     );
   }
-  if (!missing) {
-    // Before the way in is done there cannot be one.
-    if (!models?.default_picked || models.models.length) return null;
-    return (
-      <div id="offline" role="status">
-        <span className="dot err" />
-        没有可用的模型
-        <button type="button" className="tx" onClick={() => go("set/model")}>
-          查看设置
-        </button>
-      </div>
-    );
-  }
+  if (!missing) return null;
   return (
     <div id="offline" role="status">
       <span className="dot err" />

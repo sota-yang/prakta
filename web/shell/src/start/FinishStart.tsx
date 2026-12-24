@@ -128,7 +128,7 @@ function FoundRow({ found, on, result, disabled, onFlip }: { found: PluginCheck;
     <Row icon={<PluginMark icon={plugin.icon} id={plugin.id} size="l" />} title={plugin.name} about={problem ? <span className="bad">{problem}</span> : about}>
       {result ? (
         <span className={problem ? "v bad" : result === true ? "v ok" : "v"} role="status">
-          {problem ? "失败" : result === true ? "已启用" : "连接中"}
+          {problem ? "失败" : result === true ? "已启用" : "启用中"}
         </span>
       ) : (
         <Switch on={on} label={`启用 ${plugin.name}`} disabled={disabled} onChange={onFlip} />

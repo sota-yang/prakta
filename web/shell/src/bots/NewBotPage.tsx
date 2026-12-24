@@ -2,6 +2,7 @@ import { useCreateBot } from "../api/bots";
 import { useAgents } from "../api/queries";
 import { useSendSetup } from "../api/setup";
 import { Composer } from "../conversation/Composer";
+import { addExample } from "../conversation/drafts";
 import { Page } from "../frame/Page";
 import { go, stillHere } from "../frame/route";
 import { useShell } from "../frame/shell";
@@ -56,7 +57,7 @@ export function NewBotPage() {
         />
         <div className="tries">
           {EXAMPLES.map((text) => (
-            <button key={text} type="button" onClick={() => shell.drafts.set(DRAFT, text)}>
+            <button key={text} type="button" onClick={() => addExample(shell.drafts, DRAFT, text, EXAMPLES)}>
               {text}
             </button>
           ))}

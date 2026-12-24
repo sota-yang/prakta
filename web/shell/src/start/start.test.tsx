@@ -106,10 +106,10 @@ test("it cannot be finished while the accounts of this machine are still looked 
   expect(page().getByRole("button", { name: "完成" })).toBeEnabled();
 });
 
-test("once done it stays done: a service that is away is a notice, not the way in", async () => {
-  await start({ fresh: false, prepare: (world) => world.change<ModelsConfig>("/api/models", { models: [], default_model: "" }) });
+test("once done it stays done: a service that is away is said where a model is picked", async () => {
+  const away = (world: MockWorld) => world.change<ModelsConfig>("/api/models", { models: [], default_model: "" });
+  await start({ fresh: false, prepare: away }, "#/new");
   expect(await left().findByRole("button", { name: /^今天/ })).toBeInTheDocument();
-  const notice = (await screen.findByText("没有可用的模型")).closest<HTMLElement>("[role=status]")!;
-  await click(within(notice).getByRole("button", { name: "查看设置" }));
+  await choose(page().findByRole("button", { name: /暂无模型/ }), "连接模型服务");
   expect(window.location.hash).toBe("#/set/model");
 });

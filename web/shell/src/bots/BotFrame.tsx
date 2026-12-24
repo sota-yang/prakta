@@ -67,7 +67,7 @@ export function BotFrame({
         <>
           {bot.paused ? <Button onClick={() => void goOn()}>启用</Button> : null}
           {pane || tab === "chat" || shell.pane.open ? null : (
-            <Button aria-label="让主 Bot 配置" onClick={() => openSetup({ kind: "bot", id: bot.id })}>
+            <Button aria-label="让主 Bot 配置" onClick={openSetup}>
               {shell.phone ? "配置" : "让主 Bot 配置"}
             </Button>
           )}

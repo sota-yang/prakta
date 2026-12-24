@@ -49,13 +49,16 @@ function Form({ pluginId, fields, saved, busy, onDone }: FormProps) {
   const [tried, setTried] = useState(false);
   const missing = missingFields(fields, values);
   const blank = blankFields(fields, values);
-  const nothing = blank.length === fields.length;
+  // Said apart: a key that is there already may be the one that was refused.
+  const kept = fields.filter((f) => f.stored && !values[f.key]);
+  const nothing = blank.length + kept.length === fields.length;
   const submit = async () => {
     setTried(true);
     if (missing.length || nothing) return;
     try {
       await save.mutateAsync(filledIn(fields, values));
-      onDone(blank.length ? `已填写，留空：${blank.map((f) => f.title).join("、")}` : "已填写");
+      const those = (what: string, of: Field[]) => (of.length ? `，${what}：${of.map((f) => f.title).join("、")}` : "");
+      onDone(`已填写${those("未修改", kept)}${those("留空", blank)}`);
     } catch (error) {
       shell.failed(error, "保存失败，请重试");
     }

@@ -117,6 +117,24 @@ def _file_part(title: str, value: Mapping[str, Any]) -> Any:
     return part(title, value, f"{value['bytes']} 字节的文件")
 
 
+def _make_way(skills: Path, path: str) -> None:
+    """Before ``path`` is put or taken away. Nothing is done through a link, it
+    may lead to the owner's own files; and only an empty folder is no loss."""
+    file = skills / path
+    for folder in file.parents:
+        if folder == skills:
+            break
+        name = folder.relative_to(skills)
+        if folder.is_symlink():
+            raise ValueError(f"{name} 现在是一个链接")
+        if folder.exists() and not folder.is_dir():
+            raise ValueError(f"{name} 现在是一个文件")
+    if file.is_dir() and not file.is_symlink():
+        if any(not entry.is_dir() or entry.is_symlink() for entry in file.rglob("*")):
+            raise ValueError(f"{path} 现在是一个非空文件夹")
+        shutil.rmtree(file)
+
+
 def _put_file(file: Path, value: Mapping[str, Any] | None) -> None:
     if value is None or "link" in value or file.is_symlink():
         file.unlink(missing_ok=True)
@@ -167,6 +185,7 @@ async def _put_bot_file(
         return
     skills = agents.agent_dir(bot) / "skills"
     file = skills / path
+    _make_way(skills, path)
     # What is in a repository of its own cannot be committed to the agents'.
     cloned = any((folder / ".git").exists() for folder in file.parents if skills in folder.parents)
     if cloned or file.is_symlink() or (value is not None and "link" in value):
@@ -510,7 +529,9 @@ class SkillSubject:
         elif owner != "shared":
             await _put_bot_file(self.agents, owner, f"{name}/{rest}", value)
         elif value is None or "digest" not in value:
-            _put_file(self.agents.data_dir / "skills" / name / rest, value)
+            skills = self.agents.data_dir / "skills"
+            _make_way(skills, f"{name}/{rest}")
+            _put_file(skills / name / rest, value)
 
     def tidy(self, subject_id: str, keys: Iterable[str]) -> None:
         owner, _, name = subject_id.partition(":")

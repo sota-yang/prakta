@@ -5,17 +5,13 @@ import { go } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { pageOfSubject } from "./setupHome";
 
-/** Opens the main Bot beside a thing, ready to be told what to do. */
-export function useOpenSetup(): (subject: Subject) => void {
+/** Opens the main Bot beside the page the owner is on, ready to be told what to do. */
+export function useOpenSetup(): () => void {
   const { pane } = useShell();
-  return useCallback(
-    (subject) => {
-      go(pageOfSubject(subject));
-      pane.set(true);
-      requestAnimationFrame(() => document.querySelector<HTMLElement>("#panel .comp textarea")?.focus({ preventScroll: true }));
-    },
-    [pane],
-  );
+  return useCallback(() => {
+    pane.set(true);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("#panel .comp textarea")?.focus({ preventScroll: true }));
+  }, [pane]);
 }
 
 /** Has the main Bot set a thing up, unless it is at that already; `show` opens it beside the thing. */

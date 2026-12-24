@@ -72,10 +72,10 @@ of terms.
    tidy, slides and PDF. Everything else ships off. The relay is
    set up under 设置 → 模型.
 9. **The way in covers the whole window** until a default model was picked, and
-   never again: a service that is away later is a notice. Address and key, then
-   what was found on this machine, all picked. The default model
-   is suggested by the server and can be changed there. No questions about the
-   owner afterwards.
+   never again: when a service is away later, the model picker says so. Address
+   and key, then what was found on this machine, all picked. The default model is
+   suggested by the server and can be changed there. No questions about the owner
+   afterwards.
 10. **The task list is by last start**, with a tab for the automations of all
     Bots. Pinned, then waiting, then the rest by
     when the owner or an event last set them to work. Finishing or looking does
@@ -149,3 +149,5 @@ of terms.
 - 2026-12-23: parallel test runs need a database each; two on one base collide over the `_gwN` names.
 - 2026-12-23: a review of the shell found the first run coming back whenever the relay was away, its second step skipped with a single model, a setup conversation started twice by two clicks, slow answers leading the owner off another page, and a fields card that said 已填写 for nothing. Mended with a test each. A second review of the server found another Bot's automations missing from what is compared and forbidden actions lost by an undo; both mended.
 - 2026-12-23: 连接 on a plugin became 启用: the dialog, the message, the switch and the state already said so.
+- 2026-12-23: a third review of the server found undo writing through a link into the owner's own folder, and files and folders in each other's place never undone; both mended. The same swap in a Bot's folder had stopped the commits of all Bots (`git commit --only` fails on it), older than this work, mended in a commit of its own.
+- 2026-12-23: tests that failed only under load were real races. A new conversation's task waited for its first message and that counted as the end of a turn, so what the first turn then changed was in no change card; and one conversation begun twice at once was refused with 409. Both mended.

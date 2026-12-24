@@ -157,11 +157,24 @@ test("on a skill it opens the box and starts nothing by itself", async () => {
 });
 
 test("a Bot's page names what its closed right column is for", async () => {
-  await open("#/b/cs/soul");
+  await open("#/b/cs/tools");
   await click(beside().findByRole("button", { name: "关闭右栏" }));
   await click(page().getByRole("button", { name: "让主 Bot 配置" }));
   await waitFor(() => expect(beside().getByRole("textbox", { name: BOX })).toHaveFocus());
   expect(page().queryByRole("button", { name: "让主 Bot 配置" })).not.toBeInTheDocument();
+  expect(window.location.hash).toBe("#/b/cs/tools");
+});
+
+test("an example for a new Bot goes under the owner's own words, and in place of another one", async () => {
+  await open("#/bots/new");
+  const box = await page().findByRole("textbox", { name: /^描述职责/ });
+  const [one, two] = [...document.querySelectorAll<HTMLButtonElement>("main .tries button")];
+  await click(one!);
+  await click(two!);
+  expect(box).toHaveValue(two!.textContent);
+  type(box, "叫它小助");
+  await click(one!);
+  expect(box).toHaveValue(`叫它小助\n${one!.textContent}`);
 });
 
 test("a link to its conversation opens the right column with it", async () => {

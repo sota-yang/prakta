@@ -1,4 +1,5 @@
 import { usePlugins } from "../api/queries";
+import { addExample } from "../conversation/drafts";
 import { Page } from "../frame/Page";
 import { useShell } from "../frame/shell";
 import { NewTaskBox } from "./NewTaskBox";
@@ -10,8 +11,6 @@ export function NewTaskPage() {
   const shell = useShell();
   const plugins = usePlugins().data?.items ?? [];
   const tries = plugins.filter((p) => p.enabled && !p.error).flatMap((p) => p.examples ?? []).slice(0, SHOWN);
-  // Another example takes the place of one, but not of the owner's own words.
-  const withTry = (typed: string, t: string) => (typed && !tries.includes(typed) ? `${typed}\n${t}` : t);
   return (
     <Page>
       <div className="page center">
@@ -20,7 +19,7 @@ export function NewTaskPage() {
         {tries.length ? (
           <div className="tries">
             {tries.map((t) => (
-              <button key={t} type="button" onClick={() => shell.drafts.set("new", withTry(shell.drafts.get("new").trimEnd(), t))}>
+              <button key={t} type="button" onClick={() => addExample(shell.drafts, "new", t, tries)}>
                 {t}
               </button>
             ))}
