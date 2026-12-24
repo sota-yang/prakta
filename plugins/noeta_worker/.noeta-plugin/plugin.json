@@ -3,77 +3,101 @@
   "title": "noeta",
   "icon": "noeta",
   "version": "0.0.0",
-  "description": "在你的项目里写代码，模型用你自己接的",
+  "description": "编码 Agent，使用 Prakta 中已连接的模型",
   "examples": ["给这个项目写一份上手说明"],
-  "abilities": ["读写你添加的项目", "在项目里运行命令"],
-  "limits": ["改动都在单独的分支上，由你决定要不要合并"],
+  "abilities": ["读写项目文件", "运行命令", "向你提问"],
+  "limits": ["只在单独的分支上修改"],
+  "enabled_by_default": true,
   "api": 2,
   "brings": { "workers": ["prakta_plugin_noeta_worker:NoetaWorker"] },
+  "setup": { "guide": "SETUP.md" },
   "settings": [
     {
-      "key": "command",
+      "key": "model",
       "advanced": true,
-      "title": "命令",
-      "description": "那台机器上的 noeta 命令。",
+      "title": "默认模型",
+      "description": "留空时使用 Prakta 的默认模型。",
       "type": "string",
-      "default": "noeta"
+      "default": ""
     },
-    {
-      "key": "home",
-      "advanced": true,
-      "title": "它的文件夹",
-      "description": "Worker 运行时用的 NOETA_HOME，任务存储也在里面。",
-      "type": "string",
-      "default": "~/.prakta/workers/noeta"
-    },
-    {
-      "key": "permission_mode",
-      "advanced": true,
-      "title": "权限模式",
-      "description": "总是显式传入：noeta 自己默认是 bypassPermissions。",
-      "type": "choice",
-      "options": [
-        { "value": "auto", "label": "自动（先让一个分类模型过一遍要问的）" },
-        { "value": "default", "label": "改之前问" },
-        { "value": "acceptEdits", "label": "改文件不问" }
-      ],
-      "default": "auto"
-    },
-    { "key": "model", "title": "默认模型", "type": "string", "default": "" },
     {
       "key": "effort",
-      "title": "默认强度",
+      "title": "推理强度",
       "type": "choice",
       "options": [
+        { "value": "", "label": "默认" },
         { "value": "low", "label": "低" },
         { "value": "medium", "label": "中" },
         { "value": "high", "label": "高" },
         { "value": "xhigh", "label": "极高" },
         { "value": "max", "label": "最高" }
       ],
-      "default": "medium"
+      "default": ""
+    },
+    {
+      "key": "permission_mode",
+      "advanced": true,
+      "title": "权限模式",
+      "type": "choice",
+      "options": [
+        { "value": "auto", "label": "自动" },
+        { "value": "default", "label": "修改前确认" },
+        { "value": "acceptEdits", "label": "自动接受编辑" }
+      ],
+      "default": "auto"
+    },
+    {
+      "key": "base_url",
+      "advanced": true,
+      "title": "Base URL",
+      "description": "使用 Prakta 以外的模型来源时填写。",
+      "type": "string",
+      "default": ""
     },
     {
       "key": "provider",
-      "title": "提供方",
+      "advanced": true,
+      "title": "接口协议",
       "type": "choice",
       "options": [
-        { "value": "", "label": "noeta 自己的默认" },
+        { "value": "", "label": "默认" },
         { "value": "anthropic", "label": "Anthropic" },
-        { "value": "openai_compat", "label": "OpenAI 兼容" },
+        { "value": "openai_compat", "label": "OpenAI Chat Completions" },
         { "value": "openai_responses", "label": "OpenAI Responses" }
       ],
       "default": ""
     },
-    { "key": "base_url", "title": "API 地址", "type": "string", "default": "" },
+    {
+      "key": "command",
+      "advanced": true,
+      "title": "命令",
+      "description": "留空时使用已安装的 noeta，没有安装则使用 Prakta 自带的。",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "key": "home",
+      "advanced": true,
+      "title": "数据目录",
+      "description": "NOETA_HOME。",
+      "type": "string",
+      "default": "~/.prakta/workers/noeta"
+    },
     {
       "key": "plugin_dirs",
       "advanced": true,
-      "title": "技能插件目录",
-      "description": "每行一个路径，各自作为 --plugin-dir 传入。",
+      "title": "noeta 插件目录",
+      "description": "每行一个路径。",
       "type": "text",
       "default": ""
     }
   ],
-  "secrets": [{ "key": "NOETA_API_KEY", "title": "提供方 API Key" }]
+  "secrets": [
+    {
+      "key": "NOETA_API_KEY",
+      "advanced": true,
+      "title": "API Key",
+      "description": "与 Base URL 一起使用。"
+    }
+  ]
 }

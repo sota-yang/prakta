@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from prakta_plugin_noeta_worker import DENY_RULES, NoetaWorker, with_deny_settings
-from prakta_sdk import Asked, Ended, PluginContext, Said, Tool, Usage
+from prakta_sdk import Asked, ConnectedModel, Ended, PluginContext, Said, Tool, Usage
 from prakta_sdk.events import WorkerEvent
 from prakta_sdk.testing import LocalMachine
 
@@ -51,6 +51,39 @@ def script(tmp_path: Path, *steps: dict[str, Any]) -> None:
 
 def worker(**settings: Any) -> NoetaWorker:
     return NoetaWorker(PluginContext(name="noeta_worker", settings={"command": NOETA, **settings}))
+
+
+class Secrets:
+    def __init__(self, key: str = "") -> None:
+        self.key = key
+
+    async def get(self, key: str) -> str:
+        return self.key if key == "NOETA_API_KEY" else ""
+
+    async def require(self, key: str) -> str:
+        return await self.get(key)
+
+
+def on_models(
+    *models: ConnectedModel, key: str = "", **settings: Any
+) -> tuple[NoetaWorker, list[ConnectedModel]]:
+    """A worker with ``models`` connected to Prakta; the list can be changed."""
+    connected = list(models)
+
+    async def model_list() -> list[ConnectedModel]:
+        return connected
+
+    context = PluginContext(
+        name="noeta_worker",
+        settings={"command": NOETA, **settings},
+        secrets=Secrets(key),
+        model_list=model_list,
+    )
+    return NoetaWorker(context), connected
+
+
+def model(name: str, base_url: str = "http://relay/v1", key: str = "sk-1") -> ConnectedModel:
+    return ConnectedModel(f"relay:{name}", name, "openai_compat", base_url, key, name.title())
 
 
 async def run_all(run: Any, answers: dict[str, str] | None = None) -> list[WorkerEvent]:
@@ -234,3 +267,109 @@ def test_deny_settings_helper_replaces_an_old_pair() -> None:
     assert json.loads(args[args.index("--settings") + 1]) == {
         "permissions": {"deny": list(DENY_RULES)}
     }
+
+
+async def test_check_offers_the_connected_models(machine: LocalMachine) -> None:
+    engine, connected = on_models(model("big"), model("small"))
+    checked = await engine.check(machine)
+    assert checked.logged_in and checked.detail == "可用模型 2 个"
+    assert [(m.id, m.name, m.default) for m in checked.models] == [
+        ("relay:big", "Big", True),
+        ("relay:small", "Small", False),
+    ]
+    assert tuple(engine.models()) == checked.models
+    # A default of its own, by the name the source knows it under.
+    engine, _ = on_models(model("big"), model("small"), model="small")
+    assert [m.id for m in (await engine.check(machine)).models] == ["relay:small", "relay:big"]
+    engine, _ = on_models(model("big"), model="gone")
+    checked = await engine.check(machine)
+    assert "gone" in checked.detail and not any(m.default for m in checked.models)
+
+    connected.append(
+        ConnectedModel("other:x", "x", "anthropic", "http://other", headers={"X-Team": "a"})
+    )
+    engine, _ = on_models(*connected)
+    checked = await engine.check(machine)
+    assert len(checked.models) == 2 and "1 个模型需要自定义请求头" in checked.detail
+
+
+async def test_without_any_model_the_check_says_where_to_connect_one(
+    machine: LocalMachine,
+) -> None:
+    checked = await on_models()[0].check(machine)
+    assert checked.installed and not checked.logged_in and "设置 → 模型" in checked.detail
+    own, _ = on_models(model="mine", base_url="http://own/v1", key="sk-own")
+    checked = await own.check(machine)
+    assert checked.logged_in and [m.id for m in checked.models] == ["mine"]
+
+
+async def test_a_run_goes_where_the_picked_model_is_reached(
+    machine: LocalMachine, tmp_path: Path, chat_server: Any
+) -> None:
+    with chat_server("from one") as (one, asked), chat_server("from two") as (two, asked_two):
+        engine, connected = on_models(model("big", one, "sk-one"), model("small", two, ""))
+        run = await engine.start(
+            machine, str(tmp_path), "hi", model="", effort="low", read_only=True
+        )
+        events = await run_all(run)
+        assert isinstance(events[-1], Ended) and events[-1].final_text == "from one"
+        assert asked[0] == {
+            "path": "/v1/chat/completions",
+            "key": "sk-one",
+            "model": "big",
+            "effort": "low",
+        }
+        argv, _cwd, env = machine.spawned[0]
+        assert env["NOETA_API_KEY"] == "sk-one"
+        state = json.loads(json.dumps(run.state()))
+        assert state["launch"]["model"] == "relay:big"
+        assert "sk-one" not in f"{argv}{state}" and one not in f"{argv}{state}"
+
+        # Another model's source, and after a restart still that one.
+        await run.configure(model="relay:small", effort="")
+        await run.say("and now?")
+        assert (await run_all(run))[-1].final_text == "from two"  # type: ignore[union-attr]
+        assert (asked_two[0]["model"], asked_two[0]["key"]) == ("small", "none")
+        again = await engine.attach(machine, "w-1", state=json.loads(json.dumps(run.state())))
+        await again.say("still there?")
+        assert (await run_all(again))[-1].final_text == "from two"  # type: ignore[union-attr]
+
+        # The key in use is the one Prakta has at that moment.
+        connected[1] = model("small", two, "sk-new")
+        await again.say("once more")
+        await run_all(again)
+        assert asked_two[-1]["key"] == "sk-new"
+
+        del connected[1]
+        with pytest.raises(ValueError, match="relay:small 没有连接"):
+            await engine.start(
+                machine, str(tmp_path), "hi", model="relay:small", effort=None, read_only=True
+            )
+
+
+async def test_a_source_in_the_plugins_settings_goes_first(machine: LocalMachine) -> None:
+    engine, _ = on_models(
+        model("big"), model="mine", provider="anthropic", base_url="http://own", key="sk-own"
+    )
+    own = {
+        "NOETA_PROVIDER": "anthropic",
+        "NOETA_BASE_URL": "http://own",
+        "NOETA_API_KEY": "sk-own",
+    }
+    assert await engine.reach("") == ("mine", "mine", own)
+    model_id, name, source = await engine.reach("relay:big")
+    assert (model_id, name, source["NOETA_API_KEY"]) == ("relay:big", "big", "sk-1")
+    assert [m.id for m in (await engine.check(machine)).models] == ["mine", "relay:big"]
+
+
+async def test_the_shipped_command_serves_where_none_is_installed(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    shipped = await worker(command="").check(machine)
+    assert shipped.installed and shipped.version == "1.2.5"
+    installed = tmp_path / "bin" / "noeta"
+    installed.parent.mkdir()
+    installed.write_text("#!/bin/sh\necho 9.9.9\n")
+    installed.chmod(0o755)
+    machine.base_env["PATH"] = f"{installed.parent}:/usr/bin:/bin"
+    assert (await worker(command="").check(machine)).version == "9.9.9"

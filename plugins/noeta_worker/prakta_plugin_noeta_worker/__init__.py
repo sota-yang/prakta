@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """The noeta CLI as a Prakta worker (Decisions 16-18, 21).
 
 noeta's headless mode speaks Claude Code's stream-json protocol, so this
@@ -6,6 +7,11 @@ worker drives it with the shared :class:`prakta_sdk.StreamJsonClient`
 permission mode is always explicit because noeta defaults to
 ``bypassPermissions``; read-only runs use ``plan`` and are never offered the
 file-editing tools or ``ExitPlanMode``.
+
+It runs on the models connected to Prakta: each launch looks up where the
+picked one is reached and hands noeta its address, format and key in the
+environment, never on the command line or in the run's saved state. The
+plugin's own settings can name another source.
 """
 
 from __future__ import annotations
@@ -13,14 +19,18 @@ from __future__ import annotations
 import dataclasses
 import json
 import shlex
-from collections.abc import Mapping, Sequence
+import sys
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from prakta_sdk import (
     SERVER_ONLY_SKILLS,
     CheckResult,
+    ConnectedModel,
     Machine,
     ModelInfo,
+    PluginContext,
     Run,
     StreamJsonClient,
     StreamSpec,
@@ -32,12 +42,8 @@ from prakta_sdk import (
 )
 
 DEFAULTS: dict[str, str] = {
-    "command": "noeta",
     "home": "~/.prakta/workers/noeta",
     "permission_mode": "auto",
-    "provider": "",
-    "base_url": "",
-    "plugin_dirs": "",
 }
 
 #: The daemon may itself run inside a Claude Code session; inherited
@@ -48,6 +54,13 @@ SCRUB = (
     'case " $PRAKTA_KEEP " in *" $v "*) ;; *) unset "$v" ;; esac; done; '
     'unset PRAKTA_KEEP; exec "$@"'
 )
+#: Puts the noeta on the PATH in front of the arguments, else the one named
+#: first: the copy that ships with Prakta, for the machine Prakta runs on.
+FIND = (
+    "shipped=$1; shift; if command -v noeta >/dev/null 2>&1; "
+    'then set -- noeta "$@"; else set -- "$shipped" "$@"; fi; '
+)
+SHIPPED = str(Path(sys.executable).with_name("noeta"))
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 #: Prakta's private files on the worker machine: the server's secrets and
@@ -149,58 +162,162 @@ def with_deny_settings(extra_args: Sequence[str]) -> list[str]:
     ]
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class NoetaSpec(StreamSpec):
+    """``model`` is the one picked in Prakta, ``upstream_model`` what its
+    source is asked for."""
+
+    upstream_model: str = ""
+
+    def command(self, session_id: str, *, resume: bool) -> list[str]:
+        asked = dataclasses.replace(self, model=self.upstream_model or self.model)
+        return StreamSpec.command(asked, session_id, resume=resume)
+
+
+class NoetaRun(StreamJsonClient):
+    """A noeta session whose every process is aimed at the model picked then."""
+
+    def __init__(
+        self, machine: Machine, aim: Callable[[StreamSpec], Awaitable[StreamSpec]]
+    ) -> None:
+        super().__init__(machine, dialect="noeta")
+        self._aim = aim
+
+    async def _launch(self, *, resume: bool, prompt: str) -> None:
+        assert self._spec is not None
+        self._spec = await self._aim(self._spec)
+        await StreamJsonClient._launch(self, resume=resume, prompt=prompt)
+
+
 class NoetaWorker(Worker):
     name = "noeta"
+
+    def __init__(self, context: PluginContext | None = None) -> None:
+        super().__init__(context)
+        self._offered: tuple[ModelInfo, ...] = ()
 
     def setting(self, key: str) -> str:
         value = self.context.settings.get(key)
         return str(value) if value not in (None, "") else DEFAULTS.get(key, "")
 
     def models(self) -> Sequence[ModelInfo]:
+        """What :meth:`offered` last found; before that, the configured one."""
         model = self.setting("model")
-        return (ModelInfo(model, model, EFFORTS, default=True),) if model else ()
+        return self._offered or ((_model_info(model),) if model else ())
+
+    async def connected(self) -> list[ConnectedModel]:
+        """The models connected to Prakta that noeta can reach. It takes
+        request headers only from its config file, so not those that need some."""
+        return [m for m in await self.context.models() if not m.headers]
+
+    async def own_source(self) -> dict[str, str]:
+        """The source named in the plugin's settings, as noeta's environment."""
+        source = {
+            "NOETA_PROVIDER": self.setting("provider"),
+            "NOETA_BASE_URL": self.setting("base_url"),
+            "NOETA_API_KEY": (
+                await self.context.secret("NOETA_API_KEY") if self.context.secrets else ""
+            ),
+        }
+        return {name: value for name, value in source.items() if value}
+
+    async def offered(self) -> tuple[ModelInfo, ...]:
+        """The models a run can be started with, the default one first."""
+        connected = await self.connected()
+        configured = self.setting("model")
+        listed = [_model_info(m.id, m.title or m.name) for m in connected]
+        default = _find(connected, configured) if configured else next(iter(connected), None)
+        if configured and (await self.own_source() or not connected):
+            listed.insert(0, _model_info(configured))
+        elif default is not None:
+            listed.sort(key=lambda m: m.id != default.id)
+        if listed and (default is not None or listed[0].id == configured):
+            listed[0] = dataclasses.replace(listed[0], default=True)
+        self._offered = tuple(listed)
+        return self._offered
+
+    async def reach(self, model: str) -> tuple[str, str, dict[str, str]]:
+        """How to run ``model`` (empty: the default one): its id here, what
+        its source is asked for, and the environment that names the source."""
+        configured = self.setting("model")
+        wanted = model or configured
+        own = await self.own_source()
+        if own and wanted == configured:
+            return wanted, wanted, own
+        connected = await self.connected()
+        found = _find(connected, wanted) if wanted else next(iter(connected), None)
+        if found is None:
+            if wanted and connected and not own:
+                raise ValueError(f"模型 {wanted} 没有连接")
+            return wanted, wanted, own
+        return (
+            found.id,
+            found.name,
+            {
+                "NOETA_PROVIDER": found.api,
+                "NOETA_BASE_URL": found.base_url,
+                # noeta does not start without a key, also where none is needed.
+                "NOETA_API_KEY": found.api_key or "none",
+            },
+        )
 
     def home(self, machine: Machine) -> str:
         return home_path(machine, self.setting("home"))
 
-    async def environment(self, machine: Machine) -> dict[str, str]:
+    def environment(self, machine: Machine, source: Mapping[str, str]) -> dict[str, str]:
         home = self.home(machine)
-        env = {"NOETA_HOME": home, "NOETA_STORE": f"sqlite:///{home}/tasks.db"}
-        if self.context.secrets is not None:
-            key = await self.context.secret("NOETA_API_KEY")
-            if key:
-                env["NOETA_API_KEY"] = key
+        env = {"NOETA_HOME": home, "NOETA_STORE": f"sqlite:///{home}/tasks.db", **source}
         env["PRAKTA_KEEP"] = " ".join(sorted(env))
         return env
 
+    def client(self, machine: Machine) -> NoetaRun:
+        async def aim(spec: StreamSpec) -> StreamSpec:
+            model, upstream, source = await self.reach(spec.model)
+            values = {f.name: getattr(spec, f.name) for f in dataclasses.fields(StreamSpec)}
+            values |= {"model": model, "env": self.environment(machine, source)}
+            return NoetaSpec(**values, upstream_model=upstream)
+
+        return NoetaRun(machine, aim)
+
     def command(self) -> list[str]:
-        return ["sh", "-c", SCRUB, "prakta-noeta", *shlex.split(self.setting("command"))]
+        if self.setting("command"):
+            return ["sh", "-c", SCRUB, "prakta-noeta", *shlex.split(self.setting("command"))]
+        return ["sh", "-c", FIND + SCRUB, "prakta-noeta", SHIPPED]
 
     def extra_args(self) -> list[str]:
         args: list[str] = []
-        if self.setting("provider"):
-            args += ["--provider", self.setting("provider")]
-        if self.setting("base_url"):
-            args += ["--base-url", self.setting("base_url")]
         for path in self.setting("plugin_dirs").splitlines():
             if path.strip():
                 args += ["--plugin-dir", path.strip()]
         return args
 
     async def check(self, machine: Machine) -> CheckResult:
-        version = await capture(
-            machine, [*self.command(), "--version"], env=await self.environment(machine)
-        )
+        env = self.environment(machine, {})
+        version = await capture(machine, [*self.command(), "--version"], env=env)
         if version.code != 0:
-            detail = (version.stderr or version.stdout).strip()
-            return CheckResult(installed=False, detail=detail or "noeta not found")
+            said = (version.stderr or version.stdout).strip()
+            missing = version.code == 127 or not said
+            return CheckResult(installed=False, detail="没有找到 noeta 命令" if missing else said)
         text = version.stdout.strip()
+        models = await self.offered()
+        own = await self.own_source()
+        if models:
+            detail = f"可用模型 {len(models)} 个"
+        elif own:
+            detail = "使用 Prakta 中填写的模型来源"
+        else:
+            detail = "没有可用的模型：先在 设置 → 模型 中连接一个"
+        if models and not any(m.default for m in models):
+            detail = f"默认模型 {self.setting('model')} 没有连接"
+        left_out = len(await self.context.models()) - len(await self.connected())
+        if left_out:
+            detail += f"；另有 {left_out} 个模型需要自定义请求头，noeta 不能使用"
         return CheckResult(
             installed=True,
             version=text.split()[0] if text else "",
-            # noeta reports a missing key only when a run starts.
-            logged_in=True,
-            models=tuple(self.models()),
+            logged_in=bool(models or own),
+            detail=detail,
+            models=models,
         )
 
     async def found(self, machine: Machine) -> Sequence[TerminalSession]:
@@ -210,7 +327,6 @@ class NoetaWorker(Worker):
         self,
         where: str,
         prompt: str,
-        env: Mapping[str, str],
         *,
         model: str,
         effort: str | None,
@@ -220,11 +336,10 @@ class NoetaWorker(Worker):
         return StreamSpec(
             argv=self.command(),
             cwd=where,
-            env=env,
             prompt=prompt,
             session_id=resume or "",
             resume=bool(resume),
-            model=model or self.setting("model"),
+            model=model,
             effort=effort or self.setting("effort"),
             permission_mode="plan" if read_only else self.setting("permission_mode"),
             extra_args=with_deny_settings(
@@ -243,11 +358,10 @@ class NoetaWorker(Worker):
         read_only: bool,
         resume: str | None = None,
     ) -> Run:
-        client = StreamJsonClient(machine, dialect="noeta")
+        client = self.client(machine)
         spec = self.spec(
             where,
             prompt,
-            await self.environment(machine),
             model=model,
             effort=effort,
             read_only=read_only,
@@ -282,12 +396,22 @@ class NoetaWorker(Worker):
         spec = StreamSpec(
             argv=self.command(),
             cwd=str(launch.get("cwd") or ""),
-            env=await self.environment(machine),
             model=str(launch.get("model") or ""),
             effort=str(launch.get("effort") or ""),
             permission_mode=str(launch.get("permission_mode") or self.setting("permission_mode")),
             extra_args=extra,
         )
-        client = StreamJsonClient(machine, dialect="noeta")
+        client = self.client(machine)
         await client.attach(spec, state, after_line)
         return client
+
+
+def _model_info(model: str, title: str = "") -> ModelInfo:
+    return ModelInfo(model, title or model, EFFORTS)
+
+
+def _find(models: Sequence[ConnectedModel], wanted: str) -> ConnectedModel | None:
+    """The one with that id, else with that upstream name."""
+    return next(
+        (m for m in models if m.id == wanted), next((m for m in models if m.name == wanted), None)
+    )
