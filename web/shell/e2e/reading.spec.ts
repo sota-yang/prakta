@@ -84,3 +84,8 @@ test("what is at work turns, in the open conversation and in the lists", async (
   await expect.poll(() => turning("#main .work.live")).toEqual(["spin"]);
   await expect.poll(() => turning(".tk")).toEqual(["spin"]);
 });
+
+test("a page a Bot made is shown in its frame", async ({ page }) => {
+  await page.goto("/#/t/k-traffic");
+  await expect(page.frameLocator("iframe.web").getByRole("heading", { name: "一周请求量" })).toBeVisible();
+});
