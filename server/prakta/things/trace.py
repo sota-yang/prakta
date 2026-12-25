@@ -149,7 +149,8 @@ class _Builder:
         if lane is None:
             return
         entry = item.entry.entry
-        text = entry.get("text") or ""
+        pictures = [one["name"] for one in entry.get("pictures") or []]
+        text = "\n".join(filter(None, (entry.get("text"), *pictures)))
         speaker = entry.get("speaker") or {}
         if speaker.get("kind") == "agent" and entry.get("visible_in_chat"):
             part = self.participants.get(item.session_id)

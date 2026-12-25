@@ -98,6 +98,15 @@ Bot goes on with the round it belongs to. A conversation runs as long as an agen
 it started in the background does. What a Worker is told after its start is a
 `told` event of its run.
 
+## A picture is a line of its message
+
+What comes with a message, from a chat or pasted into the shell, is kept in
+`received/<conversation>/` and named in the text by one line
+(`server/prakta/routing/received.py`); the Bot or Worker opens the file. So
+whatever carries text carries pictures, and what shows such text to people goes
+through `without_places` or `with_pictures` first. Only what is a picture by its
+bytes is served.
+
 ## Outputs are handed over, not found
 
 A file counts as the result of a task once the Bot hands it over;

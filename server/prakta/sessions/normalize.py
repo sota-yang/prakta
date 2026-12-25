@@ -22,7 +22,7 @@ from noeta.toolkit.notices import NOTICE_GUARD
 
 from prakta.asks import classify_failure, failure_wording, noeta_ask_id, worker_ask_id
 from prakta.noeta_host import TaskEvent
-from prakta.routing import without_notes, without_places
+from prakta.routing import with_pictures, without_notes, without_places
 from prakta.things import Cause, Start
 from prakta.workers import WORKER_TAIL
 
@@ -449,7 +449,7 @@ class ConversationTimeline:
         cause: Cause | None,
         delivery: Mapping[str, Any] | None,
     ) -> None:
-        text = without_places(without_notes(text))
+        text = without_notes(text)
         if text.startswith(NOTICE_GUARD):
             said, ended = _background_note(text)
             note = self._note(turn, at, said, icon="clock")
@@ -769,7 +769,7 @@ def ask_extra(ask: Mapping[str, Any] | None) -> dict[str, Any]:
     return {
         "question": ask["question"],
         "open": ask["status"] == "open",
-        "answer": ask["answer"] or None,
+        "answer": without_places(ask["answer"] or "") or None,
         "answered_at": ask["answered_at"],
     }
 
@@ -971,8 +971,16 @@ def _asked_text(event: Mapping[str, Any]) -> str:
 
 
 def number(session_id: str, items: Sequence[Item]) -> list[Item]:
-    """Give each entry its id and seq (log order)."""
+    """Give each entry its id and seq (log order), and its text as people read
+    it: files by name, the pictures of a message apart from it."""
     for seq, item in enumerate(items, 1):
+        if text := item.entry.get("text"):
+            if item.entry["kind"] in ("message", "brief"):
+                item.entry["text"], pictures = with_pictures(text)
+                if pictures:
+                    item.entry["pictures"] = pictures
+            else:
+                item.entry["text"] = without_places(text)
         item.entry["id"] = f"{session_id}#{seq}"
         item.entry["seq"] = seq
         item.entry["at"] = item.at.isoformat()

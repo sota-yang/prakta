@@ -111,7 +111,8 @@ def _parts(entry: Mapping[str, Any], speaker: str) -> tuple[str, str] | None:
     """An entry's head (when, who, what) and its body (what was said)."""
     kind = entry.get("kind")
     at = stamp(entry.get("at"))
-    text = clip(entry.get("text"))
+    pictures = [f"[picture: {one['name']}]" for one in entry.get("pictures") or []]
+    text = "\n".join(filter(None, (clip(entry.get("text")), *pictures)))
     if kind == "message":
         return f"[{at}] {speaker}", text
     if kind == "tool":

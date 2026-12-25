@@ -18,7 +18,7 @@ from prakta import Facade
 from prakta.db import Database
 from prakta.live import Live
 from prakta.noeta_host import NoetaHost, PendingRequest, TurnEnd
-from prakta.routing import Routing
+from prakta.routing import Routing, without_places
 from prakta.things import Things
 from prakta.workers import Workers
 from prakta_sdk import CallbackResult, InboundMessage, OutboundMessage
@@ -1506,7 +1506,7 @@ def _view(row: dict[str, Any], notified: list[str]) -> dict[str, Any]:
         answer = {
             "kind": "option" if picked is not None else "text",
             "option_index": picked,
-            "text": row["answer"],
+            "text": without_places(row["answer"]),
             "at": _iso(row["answered_at"]),
             "by": row["answered_by"] or {"kind": "owner", "id": "owner", "name": "你"},
         }

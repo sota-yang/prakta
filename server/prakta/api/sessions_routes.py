@@ -16,6 +16,7 @@ from starlette.routing import BaseRoute
 import prakta_sdk
 from prakta.models import STRENGTHS
 from prakta.projects import ProjectError
+from prakta.routing import with_pictures
 
 from . import store, views
 from .http import (
@@ -189,10 +190,14 @@ async def sent_entry(api: Api, session_id: str, sent: str, before: set[str]) -> 
     """The owner entry a message produced; a provisional one until the
     timeline shows it."""
     entries = await timeline(api, session_id)
+    said, pictures = with_pictures(sent)
+    shown = {"text": said, **({"pictures": pictures} if pictures else {})}
     for entry in reversed(entries):
         if entry["id"] in before:
             break
-        if entry["speaker"].get("kind") == "owner" and entry.get("text") == sent:
+        if entry["speaker"].get("kind") == "owner" and shown == {
+            key: entry[key] for key in ("text", "pictures") if key in entry
+        }:
             return entry
     return {
         "id": f"{session_id}#sent-{len(entries) + 1}",
@@ -200,7 +205,7 @@ async def sent_entry(api: Api, session_id: str, sent: str, before: set[str]) -> 
         "at": datetime.now(UTC).isoformat(),
         "speaker": dict(views.OWNER_ACTOR),
         "kind": "message",
-        "text": sent,
+        **shown,
         "session_id": session_id,
     }
 

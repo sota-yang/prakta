@@ -3456,6 +3456,75 @@ paths:
             schema:
               type: string
               format: binary
+  /api/pictures:
+    post:
+      tags:
+      - sessions
+      operationId: addPicture
+      summary: Keep a picture to send with a message. The body is the picture (PNG, JPEG, GIF or WebP, at most 20 MB); the
+        message then carries its `mention` on a line of its own.
+      parameters:
+      - name: name
+        in: query
+        schema:
+          type: string
+          description: The file name; its ending follows what the picture is.
+      - name: session_id
+        in: query
+        schema:
+          type: string
+          description: The session it is sent to, once there is one.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentPicture'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/pictures/{folder}/{file}:
+    parameters:
+    - name: folder
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: file
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - sessions
+      operationId: getPicture
+      summary: A picture that came with a message, at the `url` its entry names. The oldest that came through a chat go in time, pasted ones stay.
+      responses:
+        '200':
+          description: OK.
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/outputs/{outputId}:
     parameters:
     - name: outputId
@@ -5089,6 +5158,11 @@ components:
           type:
           - string
           - 'null'
+        pictures:
+          type: array
+          description: Pictures that came with a message; its `text` does not name them.
+          items:
+            $ref: '#/components/schemas/Picture'
         tool:
           $ref: '#/components/schemas/ToolCall'
         tools:
@@ -5177,6 +5251,26 @@ components:
           type:
           - string
           - 'null'
+    Picture:
+      type: object
+      required:
+      - name
+      - url
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+    SentPicture:
+      allOf:
+      - $ref: '#/components/schemas/Picture'
+      - type: object
+        required:
+        - mention
+        properties:
+          mention:
+            type: string
+            description: The line that carries it in the text of a message.
     Quote:
       type: object
       required:

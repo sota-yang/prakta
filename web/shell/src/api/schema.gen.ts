@@ -2053,6 +2053,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a picture to send with a message. The body is the picture (PNG, JPEG, GIF or WebP, at most 20 MB); the message then carries its `mention` on a line of its own. */
+        post: operations["addPicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pictures/{folder}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        /** A picture that came with a message, at the `url` its entry names. The oldest that came through a chat go in time, pasted ones stay. */
+        get: operations["getPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/outputs/{outputId}": {
         parameters: {
             query?: never;
@@ -2784,6 +2821,8 @@ export interface components {
             /** @description True when the item is invisible to the external chat (the grey band). */
             side_talk?: boolean;
             text?: string | null;
+            /** @description Pictures that came with a message; its `text` does not name them. */
+            pictures?: components["schemas"]["Picture"][];
             tool?: components["schemas"]["ToolCall"];
             /** @description All steps of a multi-step tool card (the first/last also mirror `tool`). */
             tools?: components["schemas"]["ToolCall"][];
@@ -2813,6 +2852,14 @@ export interface components {
             /** @description Divider label, e.g. `今天`. */
             label?: string | null;
             icon?: string | null;
+        };
+        Picture: {
+            name: string;
+            url: string;
+        };
+        SentPicture: components["schemas"]["Picture"] & {
+            /** @description The line that carries it in the text of a message. */
+            mention: string;
         };
         Quote: {
             from: string;
@@ -8496,6 +8543,62 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    addPicture: {
+        parameters: {
+            query?: {
+                name?: string;
+                session_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentPicture"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getOutput: {

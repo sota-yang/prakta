@@ -32,7 +32,7 @@ from prakta.live import Live
 from prakta.machines import MachineError, Machines
 from prakta.plugins import Plugins
 from prakta.projects import ProjectError, Projects, read_notes
-from prakta.routing import Cause, Routing
+from prakta.routing import Cause, Routing, without_places
 from prakta.things import Things
 from prakta.usage import Usage
 from prakta_sdk import (
@@ -486,7 +486,7 @@ class Workers(Facade):
         await self._check_reach(worker, conversation_id)
         project = await self.projects.get_project(project_id)
         if not title and prompt.strip():
-            title = prompt.strip().splitlines()[0][:80]
+            title = without_places(prompt.strip()).splitlines()[0][:80]
         default_branch = str(project.get("default_branch") or "main")
         if in_place or branch == "@base":
             in_place = True

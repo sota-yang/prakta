@@ -16,6 +16,7 @@ from prakta_plugin_claude_code import (
     NOT_IN_A_RUN,
     READ_ONLY_DISALLOWED,
     ClaudeCodeWorker,
+    allow_rules,
     project_dir_name,
     with_deny_settings,
 )
@@ -222,7 +223,7 @@ async def test_run_flags_permission_and_final_cost(machine: LocalMachine, tmp_pa
     ):
         assert argv[argv.index(flag) + 1] == value
     settings = json.loads(argv[argv.index("--settings") + 1])
-    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert settings == {"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}
     assert len([a for a in argv if a == "--settings"]) == 1
     config = tmp_path / "home" / ".claude"
     transcript_file = config / "projects" / project_dir_name(where) / f"{run.session_id}.jsonl"
@@ -338,8 +339,21 @@ async def test_attach_refreshes_deny_settings(machine: LocalMachine, tmp_path: P
     extra = run.state()["launch"]["extra_args"]
     assert len([a for a in extra if a == "--settings"]) == 1
     settings = json.loads(extra[extra.index("--settings") + 1])
-    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert settings == {"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}
     assert extra[extra.index("--effort") + 1] == "low"
+
+
+def test_received_pictures_may_be_read_through_a_linked_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "home").symlink_to(tmp_path / "real")
+    monkeypatch.setenv("PRAKTA_HOME", str(tmp_path / "home"))
+    # Claude Code looks for a rule that fits the file with its links followed.
+    assert allow_rules() == [
+        f"Read(/{tmp_path}/home/received/**)",
+        f"Read(/{tmp_path.resolve()}/real/received/**)",
+    ]
 
 
 def test_deny_settings_helper_replaces_an_old_pair() -> None:
@@ -347,7 +361,7 @@ def test_deny_settings_helper_replaces_an_old_pair() -> None:
     assert args.count("--settings") == 1
     assert args[:2] == ["--effort", "low"]
     assert json.loads(args[args.index("--settings") + 1]) == {
-        "permissions": {"deny": list(DENY_RULES)}
+        "permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}
     }
 
 

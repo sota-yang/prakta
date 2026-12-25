@@ -20,6 +20,7 @@ from prakta_plugin_noeta_worker import (
     READ_ONLY_DISALLOWED,
     READ_ONLY_PROMPT,
     NoetaWorker,
+    allow_rules,
     with_settings,
 )
 from prakta_sdk import Asked, ConnectedModel, Ended, PluginContext, Said, Tool, Usage
@@ -148,7 +149,7 @@ async def test_edit_with_explicit_permission_mode(machine: LocalMachine, tmp_pat
     assert argv[argv.index("--permission-mode") + 1] == "default"
     assert argv[argv.index("--permission-prompt-tool") + 1] == "stdio"
     settings = json.loads(argv[argv.index("--settings") + 1])
-    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert settings == {"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}
     assert len([a for a in argv if a == "--settings"]) == 1
     assert len(run.session_id) == 32
     asked = [e for e in events if isinstance(e, Asked)]
@@ -161,6 +162,29 @@ async def test_edit_with_explicit_permission_mode(machine: LocalMachine, tmp_pat
     assert isinstance(ended, Ended) and ended.failure is None
     assert ended.final_text == "Updated greet()."
     assert any(isinstance(e, Said) and not e.partial for e in events)
+
+
+@pytest.mark.parametrize("place", ["received/web", "data"])
+async def test_received_pictures_are_read_unasked(
+    machine: LocalMachine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, place: str
+) -> None:
+    real = tmp_path / "real" / place
+    real.mkdir(parents=True)
+    (real / "a.txt").write_text("seen")
+    (tmp_path / "linked").symlink_to(tmp_path / "real")
+    monkeypatch.setenv("PRAKTA_HOME", str(tmp_path / "linked"))
+    file = tmp_path / "linked" / place / "a.txt"
+    script(
+        tmp_path, {"calls": [{"name": "Read", "input": {"file_path": str(file)}}]}, {"text": "."}
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run = await worker(permission_mode="default").start(
+        machine, str(repo), "look", model="", effort=None, read_only=False
+    )
+    events = await run_all(run, {"Read": "deny"})
+    asked = [e.tool_name for e in events if isinstance(e, Asked)]
+    assert asked == ([] if place.startswith("received") else ["Read"])
 
 
 async def test_ask_user_question_and_denied_permission(
@@ -346,7 +370,7 @@ async def test_resume_continues_the_same_session(machine: LocalMachine, tmp_path
     argv = machine.spawned[-1][0]
     assert argv[argv.index("--resume") + 1] == run.session_id
     settings = json.loads(argv[argv.index("--settings") + 1])
-    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert settings == {"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}
 
 
 async def test_attach_refreshes_deny_settings(machine: LocalMachine, tmp_path: Path) -> None:
@@ -362,7 +386,7 @@ async def test_attach_refreshes_deny_settings(machine: LocalMachine, tmp_path: P
     extra = run.state()["launch"]["extra_args"]
     assert len([a for a in extra if a == "--settings"]) == 1
     settings = json.loads(extra[extra.index("--settings") + 1])
-    assert settings == {"permissions": {"deny": list(DENY_RULES)}}
+    assert settings == {"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}
     assert extra[extra.index("--effort") + 1] == "low"
 
 
@@ -371,7 +395,7 @@ def test_deny_settings_helper_replaces_an_old_pair() -> None:
     assert args.count("--settings") == 1
     assert args[:2] == ["--effort", "low"]
     assert json.loads(args[args.index("--settings") + 1]) == {
-        "permissions": {"deny": list(DENY_RULES)}
+        "permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}
     }
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import shlex
 import sys
@@ -188,6 +189,15 @@ def with_tools(extra_args: Sequence[str], *, read_only: bool) -> list[str]:
     return [*kept, "--disallowedTools", ",".join(denied)]
 
 
+def allow_rules() -> list[str]:
+    """Pictures sent along with a message may be read; they lie outside the
+    working directory. A rule must fit the file as it is named and as it is once
+    links are followed, such as those of a home directory."""
+    home = Path(os.environ.get("PRAKTA_HOME") or "~/.prakta").expanduser()
+    folders = dict.fromkeys((home / "received", (home / "received").resolve()))
+    return [f"Read(/{folder}/**)" for folder in folders]
+
+
 def with_settings(extra_args: Sequence[str], *, confined: bool = False) -> list[str]:
     """Append the current inline settings pair, replacing an older one:
     the deny rules, and the sandbox of a read-only run.
@@ -210,7 +220,7 @@ def with_settings(extra_args: Sequence[str], *, confined: bool = False) -> list[
         "--settings",
         json.dumps(
             {
-                "permissions": {"deny": list(DENY_RULES)},
+                "permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)},
                 **({"sandbox": READ_ONLY_SANDBOX} if confined else {}),
             }
         ),

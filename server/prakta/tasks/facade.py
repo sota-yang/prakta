@@ -22,6 +22,7 @@ from prakta.routing import (
     task_done,
     task_done_note,
     task_project,
+    without_places,
 )
 from prakta.sessions import Sessions
 from prakta.things import Things
@@ -149,7 +150,7 @@ class Tasks(Facade):
         bot = agent_id or str(source.get("agent_id") or "") or self.routing.fallback_agent
         # What happened names a rule's task, however long it is.
         named = cut_title(title) if rule_id else title.strip()
-        first = named or cut_title(text)
+        first = named or cut_title(without_places(text))
         conv = await self.routing.open_task(bot, first, model=model, effort=effort)
         task_id = str(conv["id"])
         async with self.db.transaction() as conn:
@@ -186,7 +187,7 @@ class Tasks(Facade):
         else:
             await self.routing.owner_message(text, conversation_id=task_id)
         if not named:
-            self._later(self._name(task_id, first, text))
+            self._later(self._name(task_id, first, without_places(text)))
         return await self.get(task_id)
 
     async def _place_of_work(self, project_id: str) -> str:
@@ -277,7 +278,7 @@ class Tasks(Facade):
             {
                 "id": row["id"],
                 "title": row["title"],
-                "goal": row["goal"],
+                "goal": without_places(row["goal"]),
                 "bot_id": row["agent_id"],
                 "state": row["state"],
                 "seen": row["seen"],

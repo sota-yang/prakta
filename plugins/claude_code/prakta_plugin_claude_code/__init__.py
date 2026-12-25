@@ -15,12 +15,14 @@ here. Read-only runs are also never offered the file-editing tools or
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from prakta_sdk import (
@@ -167,9 +169,21 @@ def with_tools(extra_args: Sequence[str], *, read_only: bool) -> list[str]:
     return [*kept, "--disallowedTools", ",".join(denied)]
 
 
+def allow_rules() -> list[str]:
+    """Pictures sent along with a message may be read; they lie outside the
+    working directory. A rule must fit the file as it is named and as it is once
+    links are followed, such as those of a home directory."""
+    home = Path(os.environ.get("PRAKTA_HOME") or "~/.prakta").expanduser()
+    folders = dict.fromkeys((home / "received", (home / "received").resolve()))
+    return [f"Read(/{folder}/**)" for folder in folders]
+
+
 def deny_settings_args() -> list[str]:
     """Inline ``--settings`` JSON enforcing :data:`DENY_RULES`."""
-    return ["--settings", json.dumps({"permissions": {"deny": list(DENY_RULES)}})]
+    return [
+        "--settings",
+        json.dumps({"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}),
+    ]
 
 
 def with_deny_settings(extra_args: Sequence[str]) -> list[str]:
