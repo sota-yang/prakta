@@ -17,7 +17,7 @@ root=$(pwd -P)
 hash=$(printf '%s' "$root" | sha1sum | cut -c1-10)
 [ "${1:-}" = --empty ] && hash="${hash}_empty"
 # The daemon runs with HOME moved; keep uv's cache where it was.
-export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir --color never)}"
 
 dir="${PRAKTA_E2E_DIR:-${TMPDIR:-/tmp}/prakta-e2e-$hash}"
 port="${PRAKTA_E2E_PORT:-$(uv run --no-sync python -c \
