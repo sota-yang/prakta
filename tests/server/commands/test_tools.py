@@ -419,10 +419,14 @@ async def test_a_worker_being_started_when_its_task_stops_does_not_start(
     async def there() -> bool:
         return len(await c.projects.list_branches(pid)) > before
 
+    async def done() -> bool:
+        return (await c.tasks.get(task))["state"] == "done"
+
     await until(there)
+    await until(done)  # it is written down a moment after the stop has answered
     await asyncio.sleep(0.2)
     assert world["worker"].runs == [] and (await c.tasks.get(task))["workers"] == []
-    assert (await c.tasks.get(task))["state"] == "done"
+    assert await done()
 
 
 async def test_a_call_that_cannot_be_says_why(world: dict[str, Any]) -> None:
