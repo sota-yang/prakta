@@ -6,6 +6,8 @@
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,"PingFang SC","Noto Sans Mono CJK SC",monospace;
   --ease:cubic-bezier(.22,1,.36,1);
   --r1:8px; --r2:12px; --r3:18px;
+  /* What the screen's edges take: the notch, the home indicator. */
+  --et:env(safe-area-inset-top,0px); --er:env(safe-area-inset-right,0px); --eb:env(safe-area-inset-bottom,0px); --el:env(safe-area-inset-left,0px);
 }
 :root,[data-theme=light]{
   --shell:oklch(.955 .007 165); --sheet:#fff; --raise:#fff; --sunk:oklch(.977 .004 165);

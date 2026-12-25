@@ -5,6 +5,7 @@ import { LiveProvider } from "./api/LiveProvider";
 import { useAuthSession } from "./api/queries";
 import { Frame } from "./frame/Frame";
 import { Login } from "./frame/Login";
+import { useKeyboardRoom } from "./hooks/useKeyboardRoom";
 
 function makeQueryClient() {
   return new QueryClient({
@@ -37,6 +38,7 @@ function SignedIn({ live }: { live: boolean }) {
 
 export function App({ client, live = true }: { client?: QueryClient; live?: boolean }) {
   const [qc] = useState(() => client ?? makeQueryClient());
+  useKeyboardRoom();
   return (
     <QueryClientProvider client={qc}>
       <SignedIn live={live} />

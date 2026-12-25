@@ -44,6 +44,8 @@ export interface Shell {
   narrow: boolean;
   /** Under 720 px the left column covers it too. */
   phone: boolean;
+  /** Used with fingers: no pointer to pass over things, and a keyboard on the screen. */
+  touch: boolean;
   theme: Theme;
   /** What `theme` comes to on this screen. */
   dark: boolean;

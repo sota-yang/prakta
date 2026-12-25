@@ -17,6 +17,7 @@ import { PluginMark } from "../ui/marks";
 import { clock } from "../ui/when";
 import { splitChanges } from "./changeNotes";
 import { Handover } from "./Handover";
+import { Pictures } from "./Pictures";
 import { planTimeline, spanLabel, stretches, type Stretch, type TimelineGroup } from "./timelineModel";
 import { WorkFold } from "./WorkFold";
 
@@ -167,9 +168,7 @@ const Entry = memo(function Entry({
       return (
         <div className="them">
           <small>来自 {e.speaker.name}</small>
-          <div>
-            <LongText text={e.text ?? ""} />
-          </div>
+          <Words entry={e} />
         </div>
       );
     case "task":
@@ -204,19 +203,22 @@ function Said({ entry: e, session }: { entry: SessionEntry; session: Session }) 
     // In a chat with others the owner speaks to the Bot, or in the chat as themselves.
     const toBot = session.place.kind === "chat" && e.side_talk;
     return (
-      <div className={toBot ? "tell" : "me"} title={at}>
-        {toBot ? "给 Bot 的指示：" : null}
-        <LongText text={e.text ?? ""} />
-      </div>
+      <>
+        {e.pictures ? <Pictures pictures={e.pictures} /> : null}
+        {e.text || toBot ? (
+          <div className={toBot ? "tell" : "me"} title={at}>
+            {toBot ? "给 Bot 的指示：" : null}
+            <LongText text={e.text ?? ""} />
+          </div>
+        ) : null}
+      </>
     );
   }
   if (e.speaker.kind === "person" || e.speaker.id !== session.actor.id) {
     return (
       <div className="them" title={at}>
         <small>{e.speaker.name}</small>
-        <div>
-          <LongText text={e.text ?? ""} />
-        </div>
+        <Words entry={e} />
       </div>
     );
   }
@@ -224,6 +226,20 @@ function Said({ entry: e, session }: { entry: SessionEntry; session: Session }) 
     <div className="say" title={at}>
       <Markdown text={splitChanges(e.text ?? "").text} streaming={e.live} />
     </div>
+  );
+}
+
+/** What someone else said, with the pictures that came along. */
+function Words({ entry }: { entry: SessionEntry }) {
+  return (
+    <>
+      {entry.pictures ? <Pictures pictures={entry.pictures} /> : null}
+      {entry.text ? (
+        <div>
+          <LongText text={entry.text} />
+        </div>
+      ) : null}
+    </>
   );
 }
 

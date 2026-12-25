@@ -175,6 +175,9 @@ function isProvisionalEntry(e: SessionEntry): boolean {
   return PROVISIONAL_ID.test(e.id);
 }
 
+const saysTheSame = (a: SessionEntry, b: SessionEntry) =>
+  a.text === b.text && JSON.stringify(a.pictures?.map((p) => p.url)) === JSON.stringify(b.pictures?.map((p) => p.url));
+
 /**
  * Reconcile the optimistic send bubble with the real timeline entry.
  *
@@ -200,7 +203,7 @@ function matchingProvisional(list: SessionEntry[], real: SessionEntry): number {
       !isProvisionalEntry(p) ||
       p.kind !== "message" ||
       p.speaker?.kind !== "owner" ||
-      p.text !== real.text
+      !saysTheSame(p, real)
     ) {
       return;
     }
@@ -227,7 +230,7 @@ function hasMatchingReal(list: SessionEntry[], provisional: SessionEntry): boole
       !isProvisionalEntry(r) &&
       r.kind === "message" &&
       r.speaker?.kind === "owner" &&
-      r.text === provisional.text &&
+      saysTheSame(r, provisional) &&
       r.seq === provisional.seq,
   );
 }

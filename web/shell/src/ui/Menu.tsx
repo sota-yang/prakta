@@ -61,15 +61,21 @@ export function Menu({ at, entries, heading, find, top, onClose }: MenuSpec & { 
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
-    const box = boxOf(at);
-    const left = Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8));
-    const over = box.bottom + 4 + menu.offsetHeight > window.innerHeight - 8;
-    setPlace(
-      over && box.top - menu.offsetHeight - 4 > 8
-        ? { left, bottom: window.innerHeight - box.top + 4 }
-        : { left, top: Math.max(8, over ? window.innerHeight - menu.offsetHeight - 8 : box.bottom + 4) },
-    );
+    const put = () => {
+      const box = boxOf(at);
+      const left = Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8));
+      const over = box.bottom + 4 + menu.offsetHeight > window.innerHeight - 8;
+      setPlace(
+        over && box.top - menu.offsetHeight - 4 > 8
+          ? { left, bottom: window.innerHeight - box.top + 4 }
+          : { left, top: Math.max(8, over ? window.innerHeight - menu.offsetHeight - 8 : box.bottom + 4) },
+      );
+    };
+    put();
     (menu.querySelector<HTMLElement>("input") ?? menu.querySelector<HTMLElement>('[role="menuitem"]'))?.focus({ preventScroll: true });
+    // The keyboard of a phone goes away when the menu opens, and what it hangs from moves.
+    window.visualViewport?.addEventListener("resize", put);
+    return () => window.visualViewport?.removeEventListener("resize", put);
   }, [at]);
 
   useEffect(() => {

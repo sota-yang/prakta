@@ -24,7 +24,7 @@ export function useSetup({ kind, id }: Subject) {
 let sent = 0;
 
 /** Shows what was said at once; the entry the server records takes its place (`upsertEntry`). */
-function showSent(qc: QueryClient, sessionId: string, text: string) {
+function showSent(qc: QueryClient, sessionId: string, shown: Pick<SessionEntry, "text" | "pictures">) {
   qc.setQueryData<SessionEntry[]>(qk.entries(sessionId), (list) => {
     if (!list?.length) return list;
     const entry: SessionEntry = {
@@ -34,7 +34,7 @@ function showSent(qc: QueryClient, sessionId: string, text: string) {
       session_id: sessionId,
       kind: "message",
       speaker: { kind: "owner", id: "owner", name: "" },
-      text,
+      ...shown,
     };
     return upsertEntry(list, entry);
   });
@@ -65,11 +65,11 @@ export function useSendSetup() {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: SENDING,
-    mutationFn: async ({ text, ...subject }: Subject & { text?: string }) =>
+    mutationFn: async ({ text, ...subject }: Subject & { text?: string; shown?: Pick<SessionEntry, "text" | "pictures"> }) =>
       must(await api.POST("/api/setup/{kind}/{subjectId}/messages", { ...inPath(subject), body: text ? { text } : {} })),
     onMutate: ({ kind, id }) => qc.getQueryData<Setup>(qk.setup(kind, id))?.session_id,
-    onSuccess: (setup, { kind, id, text }, before) => {
-      if (before && text) showSent(qc, before, text);
+    onSuccess: (setup, { kind, id, text, shown = { text } }, before) => {
+      if (before && text) showSent(qc, before, shown);
       qc.setQueryData(qk.setup(kind, id), setup);
     },
   });

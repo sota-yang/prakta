@@ -1,0 +1,8 @@
+{
+  "name": "Prakta",
+  "short_name": "Prakta",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone"
+}

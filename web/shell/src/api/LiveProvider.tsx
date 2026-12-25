@@ -21,7 +21,14 @@ export function LiveProvider({ children, url }: { children: ReactNode; url?: str
   );
   useEffect(() => {
     client.start();
-    return () => client.stop();
+    const wake = () => document.visibilityState === "visible" && client.wake();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      client.stop();
+    };
   }, [client]);
   return <LiveContext.Provider value={client}>{children}</LiveContext.Provider>;
 }

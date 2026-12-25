@@ -73,6 +73,12 @@ const refuse = (status: number, code: string, message: string) => json({ error: 
 const nothing = () => new HttpResponse(null, { status: 204 });
 
 const OWNER: SessionEntry["speaker"] = { kind: "owner", id: "owner", name: "你" };
+/** How a message carries a picture here; the server's lines name a file on its disk. */
+const MENTION = /\n?\[received file: \/received\/web\/([^\]\n]+)\]/g;
+const pictured = (text: string): Pick<SessionEntry, "text" | "pictures"> => {
+  const pictures = [...text.matchAll(MENTION)].map(([, file]) => ({ name: file!.replace(/^\d+-/, ""), url: `/api/pictures/web/${encodeURIComponent(file!)}` }));
+  return pictures.length ? { text: text.replace(MENTION, "").trim(), pictures } : { text };
+};
 const REPLY = "记下了，我这就去办。";
 const SET_UP = "已按要求修改。";
 
@@ -96,6 +102,7 @@ export class MockWorld {
   readonly handlers: Array<HttpHandler | WebSocketHandler>;
   private readonly answers: Record<string, unknown>;
   private readonly files: Record<string, string>;
+  private readonly pictures = new Map<string, Blob>();
   private readonly listeners = new Set<(frame: LiveDataFrame) => void>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly tickMs: number;
@@ -118,7 +125,10 @@ export class MockWorld {
       http.all("*/api/*", async ({ request }) => {
         const url = new URL(request.url);
         const path = url.pathname.replace(/^.*?(?=\/api\/)/, "");
+        const picture = this.pictures.get(path);
+        if (picture) return new HttpResponse(picture);
         if (request.method === "GET") return this.read(path, url.searchParams);
+        if (path === "/api/pictures") return json(this.keepPicture(url.searchParams.get("name") ?? "", await request.blob()), 201);
         const text = await request.text();
         const body = (text ? JSON.parse(text) : {}) as Row;
         this.writes.push({ method: request.method, path, body });
@@ -469,11 +479,13 @@ export class MockWorld {
     const open = this.get<Items<Ask>>("/api/asks");
     const asked = open.items.find((a) => a.id === askId)!;
     const option = given.option_index;
+    // Without its picture an answer is told by the picture's name.
+    const said = given.text?.replace(MENTION, (_, file: string) => ` ${file.replace(/^\d+-/, "")}`).trim();
     const ask: Ask = {
       ...asked,
       state: "answered",
       answered_at: this.now(),
-      answer: option === undefined ? { kind: "text", text: given.text } : { kind: "option", option_index: option, text: given.text },
+      answer: option === undefined ? { kind: "text", text: said } : { kind: "option", option_index: option, text: said },
     };
     open.items = open.items.filter((a) => a.id !== askId);
     const overview = this.get<Overview>("/api/overview");
@@ -482,7 +494,7 @@ export class MockWorld {
     this.emit("asks", "upsert", ask);
     if (this.answers[`/api/tasks/${ask.session_id}`]) this.changeTask(ask.session_id, { state: "running", started_at: this.now() });
     if (this.answers[`/api/sessions/${ask.session_id}/entries`]) {
-      if (given.text !== undefined) this.say(ask.session_id, { speaker: OWNER, text: given.text, ask_id: askId });
+      if (given.text !== undefined) this.say(ask.session_id, { speaker: OWNER, ...pictured(given.text), ask_id: askId });
       const { fields } = ask;
       const setUp = ask.session_id.startsWith("setup-") && fields && !this.missing(fields.plugin_id).length;
       if (setUp) this.goOn(ask.session_id, SET_UP, () => this.changeSubject("plugin", fields.plugin_id, ""));
@@ -491,14 +503,23 @@ export class MockWorld {
     return { ask, sessions: [] };
   }
 
+  private keepPicture(name: string, content: Blob) {
+    const mention = `[received file: /received/web/${++this.made}-${name}]`;
+    const [picture] = pictured(mention).pictures!;
+    this.pictures.set(picture!.url, content);
+    this.writes.push({ method: "POST", path: "/api/pictures", body: { name, size: content.size } });
+    return { ...picture!, mention };
+  }
+
   private openTask(asked: TaskCreate): Task {
     const id = `k-new-${++this.made}`;
     const bot = asked.bot_id ?? "main";
     const at = this.now();
+    const said = pictured(asked.prompt);
     const task: Task = {
       id,
-      title: asked.title ?? asked.prompt.slice(0, 20),
-      goal: asked.prompt,
+      title: asked.title ?? (said.text || said.pictures![0]!.name).slice(0, 20),
+      goal: said.text!,
       bot_id: bot,
       state: "running",
       seen: true,
@@ -538,7 +559,7 @@ export class MockWorld {
     const setup = (this.answers[path] ?? { session_id: sessionId, changes: [] }) as Setup;
     if (!this.answers[path]) this.openSession(sessionId, "main", id);
     this.set(path, setup);
-    this.say(sessionId, { speaker: OWNER, text: text ?? `配置「${this.nameOf(kind, id)}」` });
+    this.say(sessionId, { speaker: OWNER, ...pictured(text ?? `配置「${this.nameOf(kind, id)}」`) });
     const missing = kind === "plugin" ? this.missing(id) : [];
     if (missing.length) this.goOn(sessionId, "需要先填写以下设置。", () => this.askFor(sessionId, id, missing));
     else this.goOn(sessionId, SET_UP, () => this.changeSubject(kind, id, text ?? ""));
@@ -609,7 +630,7 @@ export class MockWorld {
 
   /** The owner's message goes in, and the Bot goes on. */
   private take(sessionId: string, text: string) {
-    const entry = this.say(sessionId, { speaker: OWNER, text });
+    const entry = this.say(sessionId, { speaker: OWNER, ...pictured(text) });
     this.goOn(sessionId);
     return { entry };
   }

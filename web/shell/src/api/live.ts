@@ -14,6 +14,8 @@ interface LiveOptions {
   pingMs?: number;
   /** Close and reconnect when a pong takes longer than this. */
   pongTimeoutMs?: number;
+  /** The same once the page is looked at again. */
+  wakeTimeoutMs?: number;
   maxBackoffMs?: number;
   socketFactory?: (url: string) => WebSocket;
 }
@@ -52,6 +54,18 @@ export class LiveClient {
     this.ws = null;
     if (ws && ws.readyState <= 1) ws.close();
     this.setStatus("closed");
+  }
+
+  /** The page is looked at again. A phone stops it in the background, and its socket may be dead without knowing. */
+  wake() {
+    if (this.stopped) return;
+    this.backoff = 500;
+    if (this.ws) {
+      this.ping(this.opts.wakeTimeoutMs ?? 2_500);
+      return;
+    }
+    clearTimeout(this.retryTimer);
+    this.open();
   }
 
   get status(): LiveStatus {
@@ -132,17 +146,19 @@ export class LiveClient {
       this.setStatus("open");
     };
     ws.onmessage = (ev) => this.handle(String(ev.data));
-    ws.onclose = () => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      this.clearPing();
-      if (!opened) this.opts.onRefused?.();
-      if (this.everOpened) this.setStatus("closed");
-      this.scheduleRetry();
-    };
+    ws.onclose = () => this.dropped(ws, opened);
     ws.onerror = () => {
       /* onclose follows and drives the retry */
     };
+  }
+
+  private dropped(ws: WebSocket, opened: boolean) {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    this.clearPing();
+    if (!opened) this.opts.onRefused?.();
+    if (this.everOpened) this.setStatus("closed");
+    this.scheduleRetry();
   }
 
   private handle(raw: string) {
@@ -168,14 +184,22 @@ export class LiveClient {
     this.clearPing();
     const every = this.opts.pingMs ?? 25_000;
     this.pingTimer = setInterval(() => {
-      this.send({ op: "ping" });
-      if (this.pongTimer === undefined) {
-        this.pongTimer = setTimeout(() => {
-          this.pongTimer = undefined;
-          this.ws?.close();
-        }, this.opts.pongTimeoutMs ?? 10_000);
-      }
+      if (this.pongTimer === undefined) this.ping(this.opts.pongTimeoutMs ?? 10_000);
+      else this.send({ op: "ping" });
     }, every);
+  }
+
+  private ping(waitMs: number) {
+    this.send({ op: "ping" });
+    clearTimeout(this.pongTimer);
+    const ws = this.ws;
+    this.pongTimer = setTimeout(() => {
+      this.pongTimer = undefined;
+      if (!ws) return;
+      ws.close();
+      // It can take a minute until a dead socket says that it is closed.
+      this.dropped(ws, true);
+    }, waitMs);
   }
 
   private clearPing() {

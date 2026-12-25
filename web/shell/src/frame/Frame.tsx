@@ -57,6 +57,7 @@ function Columns() {
   return (
     <div id="app" className={cx(!shell.left.open && "noside", notStarted === undefined && "unsure")} data-sized style={shell.phone ? undefined : sized}>
       <LeftColumn />
+      {shell.phone && shell.left.open ? <div className="scrim" onClick={shell.left.toggle} /> : null}
       <ErrorBoundary of={route} instead={<BrokenPage />}>
         <PageAt route={route} />
       </ErrorBoundary>

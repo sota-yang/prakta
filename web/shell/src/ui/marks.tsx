@@ -31,11 +31,14 @@ export function PluginMark({ icon, id, size = "" }: { icon?: string | null; id: 
   return <BrandMark name={icon || id} size={size} />;
 }
 
-/** The product's own mark. */
+/** The product's own mark: work leaves the trunk, goes round its owner and comes back. `brand/` has it as files. */
 export function Logo({ size = "" }: { size?: "" | "s" | "xl" }) {
   return (
     <span className={cx("mk", size)} aria-hidden="true">
-      P
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M7.2 18.95V9.85A4.8 4.8 0 1 1 12 14.65" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="12" cy="9.85" r="1.7" fill="#ff9a4d" />
+      </svg>
     </span>
   );
 }

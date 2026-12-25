@@ -83,7 +83,7 @@ function Lines({ field: { before, after } }: { field: SetupChangeField }) {
         );
       })}
       {lines.length > LINES ? (
-        <button type="button" className="tx" onClick={() => setAll(!all)}>
+        <button type="button" className="tx" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? "收起" : `展开全部 ${lines.length} 行`}
         </button>
       ) : null}

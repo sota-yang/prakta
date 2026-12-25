@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import { renderApp } from "../test/renderApp";
@@ -8,6 +8,7 @@ let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
 
 const ASK = "待确认：额度页的提示合并吗？";
+const ASK_WITH_WORDS = "待确认：合并 PR #41 并部署？";
 
 test("an answer given on the day's page leaves every place that asked", async () => {
   const r = await renderApp("#/");
@@ -41,6 +42,24 @@ test("a draft reply goes out the way the owner left it", async () => {
   await click(card.querySelector<HTMLElement>(".acts .pri")!);
   await waitFor(() => expect(r.world.writes.map((w) => [w.method, w.path])).toContainEqual(["POST", "/api/asks/ask-work-jia/answer"]));
   expect(r.world.writes[0]).toMatchObject({ method: "PATCH", path: "/api/asks/ask-work-jia", body: { draft: "能来，14:30 见。" } });
+});
+
+test("a picture pasted into an answer goes along with it", async () => {
+  const r = await renderApp("#/");
+  cleanup = r.cleanup;
+  const card = within(await screen.findByRole("article", { name: ASK_WITH_WORDS }));
+  const field = card.getByRole("textbox", { name: "输入回复" });
+  type(field, "先别合，看这里");
+  const files = [new File(["x"], "image.png", { type: "image/png" })];
+  await act(async () => void fireEvent.paste(field, { clipboardData: { files, getData: () => "" } }));
+  await card.findByRole("button", { name: "查看 截图.png" });
+  fireEvent.submit(field.closest("form")!);
+  await waitFor(() =>
+    expect(r.world.writes.at(-1)).toMatchObject({
+      path: expect.stringMatching(/\/answer$/),
+      body: { text: expect.stringMatching(/^先别合，看这里\n\[received file: .*截图\.png\]$/) },
+    }),
+  );
 });
 
 test("one after another: skipping and answering both go on to the next", async () => {

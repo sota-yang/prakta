@@ -60,7 +60,7 @@ function ToolResult({ given, lines, error }: { given: string; lines?: number; er
     <>
       <pre className={error ? "err" : undefined}>{long && !open ? all.slice(0, FOLD_LINES).join("\n") : text}</pre>
       {long ? (
-        <button type="button" className="tx" onClick={() => setOpen(!open)}>
+        <button type="button" className="tx" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "收起" : `展开全部 ${total} 行`}
         </button>
       ) : null}

@@ -48,6 +48,7 @@ export function NewBotPage() {
         <h1>创建 Bot</h1>
         <Composer
           draft={DRAFT}
+          picturesFor={null}
           label="描述职责，例如：回复用户群的问题"
           rows={2}
           autoFocus

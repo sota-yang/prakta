@@ -37,6 +37,8 @@ export function useThemeOnPage(theme: Theme): { dark: boolean } {
   const dark = theme === "auto" ? system : theme === "dark";
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    // The bar of the phone above the page goes on in the colour of the page.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
   }, [dark]);
   return { dark };
 }
@@ -48,6 +50,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const save = useSaveAppearance().mutate;
   const narrow = useMedia(NARROW);
   const phone = useMedia("(max-width: 720px)");
+  const touch = useMedia("(hover: none) and (pointer: coarse)");
   const [drafts] = useState(() => new DraftStore());
   const [menu, setMenu] = useState<(MenuSpec & { id: number }) | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -153,13 +156,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       pane: { open: paneOpen, set: setPane },
       narrow,
       phone,
+      touch,
       theme,
       dark,
       setTheme: (next) => save({ theme: next }),
       movement,
       setMovement: (on) => save({ movement: on }),
     }),
-    [dark, drafts, leftOpen, leftOver, movement, narrow, paneOpen, phone, save, setPane, theme],
+    [dark, drafts, leftOpen, leftOver, movement, narrow, paneOpen, phone, save, setPane, theme, touch],
   );
 
   return (

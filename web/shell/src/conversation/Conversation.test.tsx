@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import { qk } from "../api/liveCache";
@@ -39,6 +39,91 @@ test("Enter that ends a word being composed does not send", async () => {
   fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
   expect(r.world.writes).toEqual([]);
   expect(box).toHaveValue("ni hao");
+});
+
+const shot = (name = "image.png", type = "image/png") => new File([name], name, { type });
+const paste = (box: HTMLElement, files: File[], text = "") => act(async () => void fireEvent.paste(box, { clipboardData: { files, getData: () => text } }));
+
+test("pasted pictures go along with the words, wait with them, and come back when they were not sent", async () => {
+  const r = await open("#/b/cs");
+  const box = await page().findByRole("textbox", { name: BOX });
+  await paste(box, [shot(), shot("页面.webp", "image/webp")]);
+  await page().findByRole("button", { name: "查看 截图.png" });
+  await click(page().findByRole("button", { name: "移除 页面.webp" }));
+  await visit("#/b/main");
+  expect(page().queryByRole("button", { name: "查看 截图.png" })).not.toBeInTheDocument();
+  await visit("#/b/cs");
+  expect(await page().findByRole("button", { name: "查看 截图.png" })).toBeInTheDocument();
+
+  r.server.use(http.post("*/api/sessions/:id/messages", () => HttpResponse.json({ error: { code: "x", message: "没有连上" } }, { status: 502 }), { once: true }));
+  await send(await page().findByRole("textbox", { name: BOX }), "哪里不对");
+  await screen.findByText("没有连上");
+  expect(await page().findByRole("button", { name: "移除 截图.png" })).toBeInTheDocument();
+
+  await send(page().getByRole("textbox", { name: BOX }), "哪里不对");
+  await waitFor(() => expect(page().queryByRole("button", { name: "移除 截图.png" })).not.toBeInTheDocument());
+  const log = within(page().getByRole("log"));
+  expect(await log.findByText("哪里不对")).toBeInTheDocument();
+  expect(log.getAllByRole("button", { name: "查看 截图.png" })).toHaveLength(1);
+  expect(r.world.writes.at(-1)!.body).toEqual({ text: expect.stringMatching(/^哪里不对\n\[received file: .*截图\.png\]$/) });
+});
+
+test("a picture alone is a message; words that come with a picture of themselves are words", async () => {
+  const r = await open("#/b/cs");
+  const box = await page().findByRole("textbox", { name: BOX });
+  await paste(box, [shot()], "从表格里复制的字");
+  expect(r.world.writes).toEqual([]);
+  await paste(box, [shot("a.svg", "image/svg+xml")]);
+  expect(await screen.findByText(/^只支持 20 MB 以内的/)).toBeInTheDocument();
+  expect(page().getByRole("button", { name: "发送" })).toBeDisabled();
+  await paste(box, [shot()]);
+  await page().findByRole("button", { name: "查看 截图.png" });
+  await click(page().getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(r.world.writes.at(-1)!.path).toBe("/api/sessions/dm-cs/messages"));
+});
+
+test("a picture still on its way holds the message back, also for a box that was left; it can be called off", async () => {
+  const r = await open("#/b/cs");
+  let arrive = () => {};
+  const held = (name: string) =>
+    http.post("*/api/pictures", async () => {
+      await new Promise<void>((done) => (arrive = done));
+      return HttpResponse.json({ name, url: `/api/pictures/web/${name}`, mention: `[received file: /received/web/1-${name}]` });
+    }, { once: true });
+  r.server.use(held("a.png"));
+  const box = () => page().findByRole("textbox", { name: BOX });
+  type(await box(), "看这张");
+  await paste(await box(), [shot("a.png")]);
+  await visit("#/b/main");
+  await visit("#/b/cs");
+  expect(await page().findByRole("status", { name: "图片上传中" })).toBeInTheDocument();
+  expect(page().getByRole("button", { name: "发送" })).toBeDisabled();
+  await act(async () => arrive());
+  expect(await page().findByRole("button", { name: "移除 a.png" })).toBeInTheDocument();
+  expect(page().getByRole("button", { name: "发送" })).toBeEnabled();
+
+  r.server.use(held("b.png"));
+  await paste(await box(), [shot("b.png")]);
+  await click(page().findByRole("button", { name: "取消上传" }));
+  expect(page().getByRole("button", { name: "发送" })).toBeEnabled();
+  expect(await box()).toHaveFocus();
+  await act(async () => arrive());
+  expect(page().queryByRole("button", { name: "移除 b.png" })).not.toBeInTheDocument();
+});
+
+test("a picture copied from a folder comes with its name, which is not what was meant", async () => {
+  await open("#/b/cs");
+  const box = await page().findByRole("textbox", { name: BOX });
+  await paste(box, [shot("首页.png")], "首页.png");
+  expect(await page().findByRole("button", { name: "移除 首页.png" })).toBeInTheDocument();
+});
+
+test("no picture goes where the owner speaks to others themselves", async () => {
+  const r = await open("#/b/cs/talk/cs-group");
+  await click(beside().findByRole("button", { name: "直接回复" }));
+  await paste(beside().getByRole("textbox"), [shot()]);
+  expect(await screen.findByText("此处不能发送图片")).toBeInTheDocument();
+  expect(r.world.writes.filter((w) => w.path === "/api/pictures")).toEqual([]);
 });
 
 test("a skill of the Bot is put into what is being written", async () => {

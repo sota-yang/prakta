@@ -142,6 +142,7 @@ export function TalkPane({
             </div>
             <Composer
               draft={`talk:${sessionId}`}
+              picturesFor={as === "me" ? null : sessionId}
               label={as === "me" ? "输入回复，对方可见" : "输入给 Bot 的指示，对方不可见"}
               onSend={(text) => (as === "me" ? post({ sessionId, text }) : tell({ sessionId, text }))}
             />

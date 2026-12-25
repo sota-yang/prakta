@@ -10,7 +10,7 @@ import { Icon } from "../icons";
 import { cx } from "../ui/controls";
 import { Markdown } from "../ui/Markdown";
 import { ActorMark } from "../ui/marks";
-import { Composer } from "./Composer";
+import { Composer, type Shown } from "./Composer";
 import { splitChanges } from "./changeNotes";
 import { EarlierEntries } from "./EarlierEntries";
 import { Thread, type OpenBeside, type Placed } from "./Thread";
@@ -41,7 +41,7 @@ interface ConversationProps {
   top?: ReactNode;
   /** Instead of the box. */
   foot?: ReactNode;
-  onSend?: (text: string) => Promise<unknown>;
+  onSend?: (text: string, shown: Shown) => Promise<unknown>;
   /** What came of it, shown where it happened. */
   placed?: readonly Placed[];
 }
@@ -114,9 +114,9 @@ export function Conversation({
   // Work at the end that is still going on says itself what it is at.
   const told = useMemo(() => !!entries && stretches(entries, { running }).at(-1)?.end === entries.length, [entries, running]);
 
-  const say = async (text: string) => {
+  const say = async (text: string, shown: Shown) => {
     if (ask?.allow_text) await give(ask, { text });
-    else if (onSend) await onSend(text);
+    else if (onSend) await onSend(text, shown);
     else await send({ sessionId, text });
   };
 
@@ -140,6 +140,7 @@ export function Conversation({
             model={model}
             botId={session?.agent_id ?? undefined}
             sessionId={sessionId}
+            picturesFor={ask?.allow_text ? ask.session_id : sessionId}
             files={session?.project_id && session.branch ? { projectId: session.project_id, branch: session.branch } : null}
           />
         ))}

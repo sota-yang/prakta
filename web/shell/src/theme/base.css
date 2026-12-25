@@ -1,5 +1,6 @@
 *{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 html,body,#root{height:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overscroll-behavior-y:none}
 body{font:15px/1.6 var(--sans);color:var(--fg);background:var(--shell);-webkit-font-smoothing:antialiased;overflow:hidden;text-autospace:normal}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0;padding:0}

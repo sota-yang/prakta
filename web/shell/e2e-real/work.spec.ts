@@ -31,6 +31,40 @@ test("a message to the main Bot is answered without a reload", async ({ page }) 
   await expect(main(page).getByText(text, { exact: true })).toHaveCount(1);
 });
 
+test("pasted screenshots are sent along and are still seen after a reload", async ({ page }) => {
+  await login(page, "b/main");
+  const box = main(page).getByRole("textbox", { name: "给主 Bot 发消息" });
+  await box.evaluate(async (at) => {
+    const clipboardData = new DataTransfer();
+    for (const height of [200, 400, 600]) {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 320, height });
+      canvas.getContext("2d")!.fillRect(0, 0, 320, height);
+      clipboardData.items.add(new File([await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!)))], "image.png", { type: "image/png" }));
+    }
+    at.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(main(page).getByRole("button", { name: "移除 截图.png" })).toHaveCount(3);
+  const text = `这是什么 ${Date.now()}`;
+  await box.fill(text);
+  await box.press("Enter");
+  const log = main(page).getByRole("log");
+  const pictures = log.getByRole("button", { name: "查看 截图.png" }).locator("img");
+  await expect(log.getByText(text, { exact: true })).toHaveCount(1);
+  await expect(pictures).toHaveCount(3);
+  // Pictures come in one by one after the words; the end stays in view.
+  await page.setViewportSize({ width: 1440, height: 420 });
+  let wait = 200;
+  await page.route("**/api/pictures/**", async (route) => {
+    await new Promise((later) => setTimeout(later, (wait += 200)));
+    await route.continue();
+  });
+  await page.reload();
+  await expect(log.getByText(text, { exact: true })).toHaveCount(1);
+  await expect.poll(() => pictures.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).naturalWidth))).toEqual([320, 320, 320]);
+  const hidden = () => main(page).locator("[data-thread]").evaluate((el) => ({ over: el.scrollHeight > el.clientHeight, below: el.scrollHeight - el.scrollTop - el.clientHeight }));
+  expect(await hidden()).toEqual({ over: true, below: expect.closeTo(0, 0) });
+});
+
 test("what is typed on the day's page becomes a task, each its own", async ({ page }) => {
   await login(page);
   const start = async (text: string) => {

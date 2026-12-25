@@ -93,6 +93,7 @@ function Asked({ ask }: { ask: Ask }) {
       <AskCard ask={ask} />
       <Composer
         draft={`ask:${ask.id}`}
+        picturesFor={ask.session_id}
         label="输入回复"
         onSend={(text) => (ask.allow_text ? give(ask, { text }) : send({ sessionId: ask.session_id, text }))}
       />

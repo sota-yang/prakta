@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { Ask } from "../api/types";
 import { go, path } from "../frame/route";
+import { Pictures } from "../conversation/Pictures";
+import { picturesIn, usePictures, withPictures } from "../conversation/usePictures";
 import { Markdown } from "../ui/Markdown";
 import { Button } from "../ui/controls";
 import { AskFields } from "./AskFields";
@@ -30,6 +32,7 @@ export function AskBody({
 }) {
   const [draft, setDraft] = useState(ask.draft ?? "");
   const [own, setOwn] = useState("");
+  const sent = usePictures(`ask:${ask.id}`, ask.session_id);
   const rest = restOf(ask.question);
   const about = ask.options.filter((o) => o.description);
   const send = (answer: Answer) => onAnswer(answer, ask.draft == null ? undefined : draft.trim());
@@ -60,9 +63,16 @@ export function AskBody({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (own.trim()) send({ text: own.trim() });
+            const text = withPictures(own.trim(), sent.pictures);
+            if (text && !sent.coming.length) send({ text });
           }}
         >
+          <Pictures
+            pictures={sent.pictures}
+            coming={sent.coming}
+            onRemove={(p) => sent.change((now) => now.filter((q) => q.url !== p.url))}
+            onCancel={sent.cancel}
+          />
           <input
             className="in full"
             value={own}
@@ -70,6 +80,12 @@ export function AskBody({
             aria-label="输入回复"
             autoComplete="off"
             onChange={(e) => setOwn(e.target.value)}
+            onPaste={(e) => {
+              const pasted = picturesIn(e.clipboardData);
+              if (!pasted.length) return;
+              e.preventDefault();
+              void sent.add(pasted);
+            }}
           />
         </form>
       ) : null}

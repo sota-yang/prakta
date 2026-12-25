@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAgents, useSession } from "../api/queries";
 import { isSendingSetup, useFollowSetup, useSendingSetup, useSendSetup, useSetup, type Subject } from "../api/setup";
 import { cjkSpace, type Agent, type SetupKind } from "../api/types";
-import { Composer } from "../conversation/Composer";
+import { Composer, type Shown } from "../conversation/Composer";
 import { Conversation } from "../conversation/Conversation";
 import { PaneHead, type PaneSpec } from "../frame/Page";
 import { go, path } from "../frame/route";
@@ -50,7 +50,7 @@ export function SetupPane({ kind, id }: Subject) {
   const changes = setup?.changes;
   const placed = useMemo(() => changes?.toReversed().map((c) => ({ id: c.id, at: c.at, body: <ChangeCard change={c} /> })), [changes]);
 
-  const say = (text: string) => send({ kind, id, text });
+  const say = (text: string, shown: Shown = { text }) => send({ kind, id, text, shown });
   const label = "输入配置要求";
   const who = main ? <SpokenTo bot={main} /> : null;
   const sayExample = (text: string) => {

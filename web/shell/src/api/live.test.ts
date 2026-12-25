@@ -93,6 +93,45 @@ describe("LiveClient", () => {
     expect(FakeSocket.all.length).toBe(2);
   });
 
+  test("looked at again, it connects at once, or finds out soon that its socket is dead", () => {
+    const { c } = client();
+    c.start();
+    for (let i = 0; i < 4; i++) {
+      FakeSocket.all.at(-1)!.close();
+      vi.advanceTimersByTime(20_000);
+    }
+    FakeSocket.all.at(-1)!.close();
+    const before = FakeSocket.all.length;
+    c.wake();
+    expect(FakeSocket.all).toHaveLength(before + 1);
+    vi.advanceTimersByTime(20_000);
+    expect(FakeSocket.all).toHaveLength(before + 1);
+
+    const dead = FakeSocket.all.at(-1)!;
+    dead.open();
+    dead.close = () => {};
+    c.wake();
+    expect(dead.sent).toContainEqual({ op: "ping" });
+    vi.advanceTimersByTime(3_200);
+    expect(FakeSocket.all).toHaveLength(before + 2);
+
+    // One that hangs while it connects is given up as well.
+    FakeSocket.all.at(-1)!.close = () => {};
+    c.wake();
+    vi.advanceTimersByTime(3_200);
+    expect(FakeSocket.all).toHaveLength(before + 3);
+
+    const alive = FakeSocket.all.at(-1)!;
+    alive.open();
+    c.wake();
+    alive.push({ op: "pong" });
+    vi.advanceTimersByTime(900);
+    expect(c.status).toBe("open");
+    c.stop();
+    c.wake();
+    expect(FakeSocket.all).toHaveLength(before + 3);
+  });
+
   test("data frames go to onData; terminal frames to their topic listener", () => {
     const { c, onData } = client();
     const term = vi.fn();
