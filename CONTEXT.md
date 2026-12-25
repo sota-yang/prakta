@@ -162,9 +162,9 @@ are in `docs/specs/`; install, upgrade, backup, restore and status in
 
 ## One demo world for every test of the shell
 
-`demo/world.json` is seeded into a real server (`prakta-demo`),
-which the real-backend e2e drives. What such a server answers is recorded into
-`web/shell/src/mock/world.json` (`prakta-demo record`) for the unit tests and
-the mock e2e. Never edit the recording: change the world and record again;
-`tests/spec` checks it against `schemas/api.yaml`.
-
+`demo/world.json` is seeded into a real server (`prakta-demo`), which the
+real-backend e2e drives. What such a server answers is recorded into
+`web/shell/src/mock/world.json` (`prakta-demo record`) for the unit tests, the
+mock e2e and the README pictures (`web/shell/visual/readme.mjs`). Never edit the
+recording: change the world and record again; `tests/spec` checks it against
+`schemas/api.yaml`.

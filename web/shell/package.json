@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "dev:mock": "VITE_PRAKTA_MOCK=1 vite --port 5199 --strictPort",
+    "pictures": "node visual/readme.mjs",
     "e2e": "playwright test",
     "e2e:real": "playwright test --config playwright.real.config.ts"
   },

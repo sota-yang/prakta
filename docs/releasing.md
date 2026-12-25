@@ -1,16 +1,16 @@
 # Releasing
 
-What is published (package registry, binaries, …) is decided with the tech
-stack; fill in steps 2 and 5 then. Versioning: SemVer. Patch by default; minor /
-major is the maintainer's explicit call.
+Nothing is published to a registry: an install is a checkout, and a release is a
+tag to upgrade it to. Versioning: SemVer. Patch by default; minor / major is the
+maintainer's explicit call.
 
 1. Changelog: collect user-visible changes since the last release into
    `CHANGELOG.md` — archived specs in `docs/specs/archive/` are the raw
    material. Curate; don't paste commit subjects.
-2. Bump the version(s): TODO (manifest path once the stack exists).
+2. Bump `version` in every `pyproject.toml` that has one and every
+   `.noeta-plugin/plugin.json`, then `uv lock`.
 3. Run `scripts/check.sh`; all gates green.
 4. Human sign-off: a maintainer pushes the tag `vX.Y.Z`.
-5. Publish: TODO — a CI workflow triggered by the tag. It must refuse a
-   version that has no `CHANGELOG.md` entry.
-6. Verify the published artifact: install it fresh and exercise what this
+5. Make the GitHub release from the tag, with its `CHANGELOG.md` entry.
+6. Verify it: `prakta upgrade --to vX.Y.Z` on an install, and exercise what this
    release changed.
