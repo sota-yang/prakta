@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/initxy/prakta/actions/workflows/check.yml"><img alt="check" src="https://github.com/initxy/prakta/actions/workflows/check.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/sota-yang/prakta/actions/workflows/check.yml"><img alt="check" src="https://github.com/sota-yang/prakta/actions/workflows/check.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-0b8262"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-0b8262">
-  <a href="https://github.com/initxy/noeta"><img alt="Built on noeta" src="https://img.shields.io/badge/built%20on-noeta-ff9a4d"></a>
+  <a href="https://github.com/sota-yang/noeta"><img alt="Built on noeta" src="https://img.shields.io/badge/built%20on-noeta-ff9a4d"></a>
 </p>
 
 <p align="center">
@@ -112,7 +112,7 @@ flowchart LR
   server --- pg[("Postgres")]
 ```
 
-Bots run in the server on [noeta](https://github.com/initxy/noeta), an agent runtime that
+Bots run in the server on [noeta](https://github.com/sota-yang/noeta), an agent runtime that
 keeps every conversation in Postgres, so a restart continues where it stopped. The concepts
 behind the code are in [CONTEXT.md](CONTEXT.md).
 
@@ -122,7 +122,7 @@ You need Linux with systemd, `uv` 0.12+, Postgres, and Node.js 24+ with `pnpm` t
 web UI. Without a Postgres, install offers to start one in Docker.
 
 ```sh
-git clone https://github.com/initxy/prakta.git && cd prakta
+git clone https://github.com/sota-yang/prakta.git && cd prakta
 uv sync && uv run prakta install
 ```
 

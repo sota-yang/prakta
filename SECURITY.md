@@ -5,7 +5,7 @@ Please report what breaks its boundaries, and do it privately.
 
 ## Reporting
 
-Use [Report a vulnerability](https://github.com/initxy/prakta/security/advisories/new)
+Use [Report a vulnerability](https://github.com/sota-yang/prakta/security/advisories/new)
 on the repository's Security tab, not a public issue. Name the commit, the steps
 and the impact you see. Fixes land on `main`; there are no older versions to patch.
 

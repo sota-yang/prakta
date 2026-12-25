@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/initxy/prakta/actions/workflows/check.yml"><img alt="check" src="https://github.com/initxy/prakta/actions/workflows/check.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/sota-yang/prakta/actions/workflows/check.yml"><img alt="check" src="https://github.com/sota-yang/prakta/actions/workflows/check.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-0b8262"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-0b8262">
-  <a href="https://github.com/initxy/noeta"><img alt="Built on noeta" src="https://img.shields.io/badge/built%20on-noeta-ff9a4d"></a>
+  <a href="https://github.com/sota-yang/noeta"><img alt="Built on noeta" src="https://img.shields.io/badge/built%20on-noeta-ff9a4d"></a>
 </p>
 
 <p align="center">
@@ -104,14 +104,14 @@ flowchart LR
   server --- pg[("Postgres")]
 ```
 
-Bot 在服务器里运行，底层是 [noeta](https://github.com/initxy/noeta)。这个 Agent 运行时把每段对话都存在 Postgres 里，重启后从停下的地方继续。代码背后的概念见 [CONTEXT.md](CONTEXT.md)。
+Bot 在服务器里运行，底层是 [noeta](https://github.com/sota-yang/noeta)。这个 Agent 运行时把每段对话都存在 Postgres 里，重启后从停下的地方继续。代码背后的概念见 [CONTEXT.md](CONTEXT.md)。
 
 ## 安装
 
 需要带 systemd 的 Linux、`uv` 0.12+、Postgres，以及用来构建网页的 Node.js 24+ 和 `pnpm`。没有 Postgres 时，安装程序会询问是否用 Docker 启动一个。
 
 ```sh
-git clone https://github.com/initxy/prakta.git && cd prakta
+git clone https://github.com/sota-yang/prakta.git && cd prakta
 uv sync && uv run prakta install
 ```
 
