@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-24
 owner: initxy
 branch: feat/bot-tools-and-feishu
@@ -163,3 +163,5 @@ says first what it is good for.
   plugin that was in use is not carried over by itself (its README says how).
 - 2026-12-24: a conversation that had used a sub-agent before was continued by hand
   from the old version to this one, with the sub-agent ended and still running.
+- 2026-12-24: merged on the owner's word. Not tried yet, since only the owner can:
+  creating the real app, and sending in Feishu.

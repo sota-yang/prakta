@@ -5,7 +5,7 @@ description = "Self-hosted service where agents with memory talk in your chat ch
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    "noeta[postgres]==1.2.6",
+    "noeta[postgres]==1.2.7",
     "httpx",
     "starlette",
     "uvicorn[standard]",

@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-24
 owner: initxy
 branch: feat/readable-tasks
@@ -117,3 +117,5 @@ similar product"):
   task (older than this change, and the second real task's very case); a short
   final answer was hidden by a later wake; a stop took a message sent meanwhile
   with it. Decisions 1 and 2 rewritten, each finding has a test.
+- 2026-12-24: noeta 1.2.7 is pinned, so a read-only noeta Worker runs in the sandbox.
+  Merged together with `feat/bot-tools-and-feishu`, on the owner's word.

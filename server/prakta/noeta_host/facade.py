@@ -1,4 +1,4 @@
-"""The ``noeta_host`` block: embeds noeta 1.2.6 via LocalApp (Decision 1).
+"""The ``noeta_host`` block: embeds noeta 1.2.7 via LocalApp (Decision 1).
 
 Owns the PostgresStore in schema ``noeta``, the LocalApp/client, agent
 construction from the agents block's specs with Prakta's per-conversation policy,
