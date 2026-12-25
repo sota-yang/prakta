@@ -40,6 +40,6 @@ export default defineConfig({
     testTimeout: 15_000,
     include: ["src/**/*.test.{ts,tsx}"],
     // Their builds import without file extensions (meant for a bundler), which Node's ESM loader refuses.
-    server: { deps: { inline: [/@initxy\/noeta-/] } },
+    server: { deps: { inline: [/@sota-yang\/noeta-/] } },
   },
 });

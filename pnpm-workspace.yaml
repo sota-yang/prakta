@@ -2,3 +2,6 @@ packages:
   - web/*
 allowBuilds:
   msw: false
+minimumReleaseAgeExclude:
+  - '@sota-yang/noeta-ui@1.2.7'
+  - '@sota-yang/noeta-web-sdk@1.2.7'

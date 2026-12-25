@@ -1,5 +1,5 @@
-import { Markdown as NoetaMarkdown } from "@initxy/noeta-ui";
-import { SlotRegistry, SlotsContext } from "@initxy/noeta-web-sdk";
+import { Markdown as NoetaMarkdown } from "@sota-yang/noeta-ui";
+import { SlotRegistry, SlotsContext } from "@sota-yang/noeta-web-sdk";
 import { memo, useEffect, useState, type ReactNode } from "react";
 
 type Contribution = ReturnType<SlotRegistry["contributions"]>[number];

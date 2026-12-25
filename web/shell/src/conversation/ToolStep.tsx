@@ -1,4 +1,4 @@
-import { proposedDiff, toolError } from "@initxy/noeta-ui";
+import { proposedDiff, toolError } from "@sota-yang/noeta-ui";
 import { useState } from "react";
 import { useToolCall } from "../api/queries";
 import type { ToolCall } from "../api/types";
