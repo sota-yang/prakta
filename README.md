@@ -23,7 +23,8 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#plugins">Plugins</a> ·
   <a href="docs/operations.md">Operations</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="README.zh-CN.md">中文</a>
 </p>
 
 <picture>

@@ -7,7 +7,7 @@
 
 ## Language
 
-- Docs (`CONTEXT.md`, ADR, `docs/specs/`, README, code comments): English — this is an open-source project.
+- Docs (`CONTEXT.md`, ADR, `docs/specs/`, README, code comments): English — this is an open-source project. The one translation is `README.zh-CN.md`; a change to `README.md` changes both.
 - Replies / conversation: match the language the person writes in.
 
 ## Context
