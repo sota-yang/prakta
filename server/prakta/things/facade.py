@@ -553,9 +553,6 @@ class Things(Facade):
         view, _, _ = await self._compute(thing_id)
         return view
 
-    async def compute_status(self, thing_id: str) -> str:
-        return (await self.get(thing_id))["status"]
-
     async def list_things(
         self, *, status: Sequence[str] | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
@@ -594,12 +591,6 @@ class Things(Facade):
         """Every member entry of the thing in time order (raw records)."""
         _, items, _ = await self._compute(thing_id)
         return [item.entry.entry for item in items]
-
-    async def trace_for_ask(self, ask_id: str) -> dict[str, Any]:
-        thing_id = await self.thing_of_ask(ask_id)
-        if not thing_id:
-            raise KeyError(ask_id)
-        return await self.trace(thing_id)
 
     async def session_trace(self, session_id: str, kind: str) -> dict[str, Any]:
         """The ``SessionTrace`` for a session's thing; a session in no thing

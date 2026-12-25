@@ -207,15 +207,6 @@ async def starts_from(conn: Conn, session_id: str) -> list[Start]:
     return [_start(row) for row in rows]
 
 
-async def thing_starts(conn: Conn, thing_id: str) -> list[Start]:
-    rows = await _rows(
-        conn,
-        "SELECT * FROM prakta.thing_starts WHERE thing_id = %s ORDER BY created_at",
-        (thing_id,),
-    )
-    return [_start(row) for row in rows]
-
-
 # -- asks --------------------------------------------------------------------
 
 

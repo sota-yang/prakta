@@ -97,7 +97,6 @@ TOPIC = "session:{}"
 #: Last line of a hand-back; the sessions block drops it from the bubble.
 WORKER_TAIL = "（Worker 对话 {}）"
 
-AskListener = Callable[[str, dict[str, Any]], Awaitable[None]]
 #: ``complete(system, text, schema=..., timeout=...) -> reply text``: one model call.
 Completion = Callable[..., Awaitable[str]]
 #: How long a new branch waits for the model to name it before using ``work``.
@@ -269,7 +268,6 @@ class Workers(Facade):
         self._stops: Counter[str] = Counter()
         #: Held while a start is written down or a conversation's are listed.
         self._writing_down = asyncio.Lock()
-        self._ask_listeners: list[AskListener] = []
         self._complete: Completion | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         #: What each engine last listed, worker -> machine -> models.
@@ -1014,7 +1012,6 @@ class Workers(Facade):
                 last_activity_at="now()",
             )
             await self.live.publish(conn, TOPIC.format(active.id), "upsert", self._view(active.row))
-        await self._notify_ask("closed", {"session_id": active.id, "ask_id": ask_id})
 
     async def open_asks(self, session_id: str | None = None) -> list[dict[str, Any]]:
         """Unanswered worker asks, each with its :meth:`ask_audience`."""
@@ -1026,11 +1023,6 @@ class Workers(Facade):
         return [
             self._ask_view(row, ask) for row in rows for ask in (row["open_asks"] or {}).values()
         ]
-
-    def register_ask_listener(self, listener: AskListener) -> None:
-        """Call ``listener(op, ask)`` when an ask opens (``open``, the
-        :meth:`open_asks` item) or closes (``closed``, ids only)."""
-        self._ask_listeners.append(listener)
 
     async def stop(self, run_id: str) -> None:
         """Stop a run and its process group; the session ends cancelled."""
@@ -1259,7 +1251,6 @@ class Workers(Facade):
 
     async def _on_asked(self, active: _Active, event: Asked, payload: dict[str, Any]) -> None:
         ask = self._ask_view(active.row, payload)
-        await self._notify_ask("open", ask)
         if ask["audience"] == "agent":
             conversation = str(ask["conversation_id"])
             # Beside a page a Bot has the command line only (``prakta.commands``).
@@ -1283,7 +1274,6 @@ class Workers(Facade):
             log.exception("workers: recording usage of %s failed", active.id)
 
     async def _on_ended(self, active: _Active, event: Ended) -> None:
-        await self._notify_ask("closed", {"session_id": active.id, "ask_id": "*"})
         await self._touch_branch(active.row, live=False)
         if active.counting is not None:
             # An earlier count must not land after the final one.
@@ -1364,13 +1354,6 @@ class Workers(Facade):
                 return
             if await self._hand_back(session_id, conversation, report):
                 return
-
-    async def _notify_ask(self, op: str, ask: dict[str, Any]) -> None:
-        for listener in self._ask_listeners:
-            try:
-                await listener(op, ask)
-            except Exception:
-                log.exception("workers: ask listener failed")
 
     async def _touch_branch(self, row: Mapping[str, Any], *, live: bool) -> None:
         if not row.get("branch_id"):

@@ -33,7 +33,7 @@ from prakta.live import Live
 from prakta_sdk import MachineInfo
 
 from .connection import DaemonConnection, MachineOffline
-from .handle import MachineHandle, RemoteProcess, Terminal
+from .handle import MachineHandle, Terminal
 from .terminals import Resolve, TerminalRelay
 
 log = logging.getLogger(__name__)
@@ -345,10 +345,6 @@ class Machines(Facade):
     async def list_processes(self, machine_id: str) -> list[dict[str, Any]]:
         """Running and spooled processes on a machine (``ProcessInfo`` items)."""
         return await (await self.get(machine_id)).list_processes()
-
-    async def reattach_process(self, machine_id: str, process_id: str) -> RemoteProcess:
-        """A Process handle for a run the daemon still has; ``lines(after_line)`` resumes."""
-        return await (await self.get(machine_id)).reattach(process_id)
 
     # ------------------------------------------------------ terminal relay
 

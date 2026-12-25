@@ -6,7 +6,7 @@ import { beside, call, demo, expect, login, main, selectIn, side, taskId, test }
 // answers each Bot with its canned reply. Tests run in file order on one
 // server; those that answer a question run last.
 const world = JSON.parse(
-  fs.readFileSync(path.resolve(import.meta.dirname, "../../../examples/demo-world/world.json"), "utf8"),
+  fs.readFileSync(path.resolve(import.meta.dirname, "../../../demo/world.json"), "utf8"),
 ) as { canned_replies: Record<string, string> };
 
 const HEADING = /^待确认\s*(\d+)/;

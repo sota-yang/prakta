@@ -78,11 +78,6 @@ def commit_view(commit: FileCommit, agents: Mapping[str, AgentInfo]) -> dict[str
     }
 
 
-async def plugin_names(api: Api) -> dict[str, str]:
-    """Plugin id -> display name."""
-    return {p["id"]: p["name"] for p in await api.plugins.list_installed()}
-
-
 async def worker_plugins(api: Api) -> dict[str, str]:
     """Worker name -> the plugin that brings it."""
     return {w.name: w.plugin for w in await api.plugins.workers()}

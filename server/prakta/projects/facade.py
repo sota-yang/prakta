@@ -310,28 +310,6 @@ class Projects(Facade):
             )
         return found
 
-    async def activate_quiet(self, project_id: str) -> dict[str, Any]:
-        """Turn a quiet project active when work starts, cloning it if its path is missing."""
-        project = await self._project(project_id)
-        handle = await self.machines.get(project["machine_id"])
-        if project["tier"] == "quiet":
-            if not await handle.exists(project["path"]):
-                if not project["remote_url"]:
-                    raise ProjectError("invalid", f"{project['path']} is missing and has no remote")
-                await git(
-                    handle,
-                    handle.home,
-                    "clone",
-                    project["remote_url"],
-                    project["path"],
-                    timeout=CLONE_TIMEOUT,
-                )
-            await self.db.execute(
-                "UPDATE prakta.projects SET tier = 'active', updated_at = now() WHERE id = %s",
-                (project_id,),
-            )
-        return await self._published(project_id)
-
     async def file_tree(self, project_id: str, ref: str = "HEAD") -> dict[str, Any]:
         """The main checkout's tree at ``ref`` (``FileTreeResponse``)."""
         project = await self._project(project_id)

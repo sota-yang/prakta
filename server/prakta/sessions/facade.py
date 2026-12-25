@@ -1463,15 +1463,6 @@ class Sessions(Facade):
         await self.live.publish_now("tree", "upsert", await self.tree())
         await self.live.publish_now("overview", "upsert", await self.overview())
 
-    # -- contract-phase names --------------------------------------------------
-
-    async def resolve_dm(self, agent_id: str) -> str:
-        """The owner DM session id of an agent (routing names it)."""
-        for conv in await self.routing.conversations(agent_id=agent_id):
-            if conv.get("place_kind") == "owner_dm":
-                return str(conv["id"])
-        return f"dm-{agent_id}"
-
 
 def _waits_on_person(row: Any) -> bool:
     """Parked on a question or an approval, whether or not the asks block

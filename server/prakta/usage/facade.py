@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from typing import Any, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -140,11 +140,6 @@ class Usage(Facade):
     def local_day(self, at: datetime | None = None) -> date:
         """The owner's calendar day of ``at`` (now when omitted)."""
         return local_day(at, self.tz)
-
-    def day_start(self, day: date) -> datetime:
-        """When the owner's ``day`` begins."""
-        start = datetime.combine(day, time.min)
-        return start.replace(tzinfo=self.tz) if self.tz is not None else start.astimezone()
 
     # -- recording -------------------------------------------------------
 

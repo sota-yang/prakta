@@ -10,11 +10,11 @@ from typing import Any
 
 from prakta.app import Container
 
-DEFAULT_WORLD = Path(__file__).resolve().parents[2] / "examples" / "demo-world" / "world.json"
+DEFAULT_WORLD = Path(__file__).resolve().parents[1] / "world.json"
 
 
 def load(path: Path | None = None) -> dict[str, Any]:
-    """The world as written by the prototype extraction (see examples/demo-world)."""
+    """The world as it is written down (``demo/world.json``)."""
     return json.loads((path or DEFAULT_WORLD).read_text())
 
 

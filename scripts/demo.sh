@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demo — a Prakta instance holding the UI prototype's world, served with the
+# demo — a Prakta instance holding the demo world, served with the
 # replay model (no model keys, no chat accounts) on 127.0.0.1:7821.
 #
 # State lives under a scratch home (default /tmp/prakta-demo) and a database

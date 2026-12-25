@@ -56,7 +56,7 @@ async def seed_world(
     await _write_id_map(container, world, state, config.home / "demo-ids.json")
 
 
-#: World plugin ids used by the visual script -> real plugin names.
+#: World plugin ids -> real plugin names.
 _ID_PLUGINS = {
     "tg": "telegram",
     "tg-own": "telegram_own",
@@ -73,7 +73,7 @@ _ID_WORKERS = {"cc": "claude_code", "codex": "codex", "noeta": "noeta_worker"}
 async def _write_id_map(
     container: Container, world: dict[str, Any], state: Seed, path: Path
 ) -> None:
-    """World id -> real id for the visual comparison script.
+    """World id -> real id, for ``record``.
 
     The seed steps register most ids; worker sessions spawned from chat
     turns and plugin ids are resolved here. ``dm-<agent>`` is kept as the

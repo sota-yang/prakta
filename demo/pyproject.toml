@@ -1,7 +1,7 @@
 [project]
 name = "prakta-demo"
 version = "0.0.0"
-description = "Seeds the UI prototype's demo world into a Prakta instance through its real blocks."
+description = "Seeds the demo world into a Prakta instance through its real blocks."
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = ["prakta", "prakta-sdk"]
