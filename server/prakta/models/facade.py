@@ -176,12 +176,10 @@ class Models(Facade):
     def _list(self) -> None:
         models: dict[str, CatalogModel] = {}
         for source in self._sources.values():
-            if source.found is None:
-                continue
-            for model in source.found.models:
+            for model in source.found.models if source.found is not None else ():
                 name = model.id if model.id not in models else f"{source.id}/{model.id}"
                 window, window_from = self._window_of(name, model)
-                plan_for(name, window, source.found.api)
+                plan_for(name, window)
                 models[name] = CatalogModel(
                     id=name,
                     name=model.id,

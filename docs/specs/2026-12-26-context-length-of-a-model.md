@@ -15,6 +15,7 @@ A Bot uses the whole context its model has. noeta takes 128,000 tokens for every
 
 - The context of Claude Code and Codex Workers: the engine's own.
 - A length the owner entered on a noeta Worker whose model noeta does not list but knows the vendor of: every Claude model, and a GPT one over another format than Chat Completions. The file cannot say how such a model thinks, and noeta would ask for it as for the oldest ones.
+- The output limit of a noeta Worker whose model's length the owner entered: it is what noeta assumes, also for a summary's second attempt and where the endpoint's own list gives a higher one.
 - Changing the length of a model noeta lists.
 - Asking a model for its length by trying.
 
@@ -46,7 +47,7 @@ A Bot uses the whole context its model has. noeta takes 128,000 tokens for every
 
 - With 1,000,000 entered for a model noeta does not list, its next call is planned for 1,000,000 tokens, without a restart and after one; emptied, for 128,000 again.
 - A length reported by a source is used without the owner doing anything; one the owner entered goes before it.
-- Pictures, thinking and the output limit are asked for as before the length was known, by a Bot over every format and by a noeta Worker the owner's length is told to.
+- Pictures, thinking and the output limit are asked for as before the length was known, by a Bot over every format; by a noeta Worker the owner's length is told to, but for what Non-goals says of its output limit.
 - A noeta Worker is told the length the owner entered, but for the models named under Non-goals.
 
 ## Risks
@@ -57,4 +58,5 @@ A Bot uses the whole context its model has. noeta takes 128,000 tokens for every
 
 - 2026-12-26: a row with the model's real id changes how noeta asks a Claude or GPT model it does not list to think; the rows name no vendor, and a test compares the requests with and without one.
 - 2026-12-26: a first review found the noeta Worker's file wrong for OpenAI's reasoning models and in the way of its endpoint's own list, a listed model of a second source not recognized, and a summary's second attempt without more room; all changed, each with a test.
+- 2026-12-26: a second review found that a row has to fit two sources with a model of one name; it says nothing of OpenAI's reasoning models any more, `_Chat` names their output limit itself.
 

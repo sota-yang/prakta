@@ -62,12 +62,19 @@ class CatalogModel:
     usual: bool = False
 
 
+#: OpenAI's reasoning models, which refuse ``max_tokens``.
+_OPENAI_REASONING = ("o1", "o3", "o4", "gpt-5")
+
+
 class _Chat(OpenAICompatProvider):
     """Sends the two highest strengths as asked; the runtime's own adapter
-    sends ``high`` for both."""
+    sends ``high`` for both. The output limit goes under the name the model
+    takes, also once its context window is known (:mod:`.windows`)."""
 
     def build_body(self, request: ModelRequest) -> dict[str, Any]:
         body = super().build_body(request)
+        if "max_tokens" in body and request.model.startswith(_OPENAI_REASONING):
+            body["max_completion_tokens"] = body.pop("max_tokens")
         if "reasoning_effort" in body:
             body["reasoning_effort"] = request.effort
         return body

@@ -10,8 +10,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from noeta.backends.providers._anthropic_wire import thinking_param
-from noeta.backends.providers.openai_compat import OpenAICompatProvider
 from noeta.core.errors import ModelError
 from noeta.core.models import model_family
 from noeta.core.runner.runtime import catalog_output_ceiling
@@ -181,14 +179,12 @@ async def test_a_context_window_that_cannot_be_meant_is_refused(models: Models) 
 @pytest.mark.parametrize(
     "model", ["claude-of-tomorrow", "gpt-5-of-tomorrow", "gpt-of-old", "o4-of-old", "seed"]
 )
-@pytest.mark.parametrize("api", ["openai_compat", "anthropic", "openai_responses"])
 async def test_a_known_context_window_changes_nothing_else_of_a_call(
-    models: Models, model: str, api: Any
+    models: Models, model: str
 ) -> None:
-    model = f"{model}-over-{api}"  # noeta keeps a row for as long as the process runs
-
     def asked() -> list[Any]:
-        """What noeta decides by a model's row."""
+        """What noeta decides by a model's row, over every format: two sources
+        can have a model of one name."""
         picture = Image(media_type="image/png", data=b"hi")
         turn = Message(role="user", content=[picture])
         loud = ModelRequest(
@@ -196,15 +192,14 @@ async def test_a_known_context_window_changes_nothing_else_of_a_call(
         )
         side = side_request(model=model, identity="You name things", messages=[user("hi")])
         again = fallback_request(loud, ran_out=True)
-        if api == "openai_compat":
-            wire: Any = OpenAICompatProvider("http://a.invalid", "k").build_body(loud)
-        else:
-            wire = thinking_param(loud, 16_384)
-        return [model_family(model), catalog_output_ceiling(model), side, wire, again.max_tokens]
+        wires = [
+            build_provider(ModelSource(one, "http://a.invalid", "k")).build_body(loud)
+            for one in ("openai_compat", "openai_responses", "anthropic")
+        ]
+        return [model_family(model), catalog_output_ceiling(model), side, wires, again.max_tokens]
 
     before = asked()
-    found = ModelSource(api=api, base_url="http://one.invalid", models=(SourceModel(model),))
-    models.add_source(Source(id="one", title="One", found=found))
+    models.add_source(source("one", model))
     await models.refresh()
     await models.set_context_window(model, 500_000)
     assert threshold(model) > 400_000

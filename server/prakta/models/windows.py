@@ -27,10 +27,6 @@ _UNKNOWN: dict[str, Any] = {
     "supports_vision": True,
     "is_reasoning": False,
 }
-#: The ids by which noeta tells OpenAI's reasoning models, which take their
-#: output limit under another name over Chat Completions.
-_OPENAI_REASONING = ("o1", "o3", "o4", "gpt-5")
-_OPENAI_REASONING_ROW = {"real_model_id": "o1", "is_reasoning": True}
 
 #: The rows added to noeta's list. It takes one per model and never gives it
 #: back, but reads it anew for every call.
@@ -43,18 +39,16 @@ def listed_window(model_id: str) -> int:
     return spec.context_window if spec is not None else 0
 
 
-def plan_for(model_id: str, window: int, api: str) -> None:
+def plan_for(model_id: str, window: int) -> None:
     """Have noeta plan for ``window`` tokens on a model its own list does not
-    have, which is asked over ``api``; 0 is back to its assumption. Nothing
-    else changes about how the model is asked."""
+    have; 0 is back to its assumption. Nothing else changes about how the
+    model is asked."""
     if listed_window(model_id) or not (window or model_id in _added):
         return
-    said = {**_UNKNOWN, "context_window": window or ASSUMED_WINDOW}
-    if api == "openai_compat" and model_id.startswith(_OPENAI_REASONING):
-        said |= _OPENAI_REASONING_ROW
-    row = _added.get(model_id)
-    if row is None:
-        row = _added[model_id] = ModelSpec(**said)
+    window = window or ASSUMED_WINDOW
+    if model_id in _added:
+        object.__setattr__(_added[model_id], "context_window", window)
+    else:
+        row = ModelSpec(context_window=window, **_UNKNOWN)
         register_models({model_id: row})
-    for name, value in said.items():
-        object.__setattr__(row, name, value)
+        _added[model_id] = row
