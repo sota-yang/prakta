@@ -52,9 +52,11 @@ from .building import (
     conversation_of,
     is_outsider,
 )
+from .context import context_at
 from .values import (
     EVERYTHING,
     AgentSpec,
+    CallContext,
     MemoryUse,
     ModelDelta,
     ModelUsage,
@@ -656,6 +658,14 @@ class NoetaHost(Facade):
         """Recorded events after seq ``after``."""
         records = await self._client().events(task_id, after, limit=limit)
         return [_event(task_id, rec) for rec in records]
+
+    async def context_at(self, task_id: str, seq: int) -> CallContext:
+        """What the model call recorded at ``seq`` was sent: the messages of
+        that time, with the Bot's system prompt and tools as they are now.
+        Raises ``KeyError`` when there is no such call or its Bot is gone."""
+        if self.app is None:
+            raise RuntimeError("the noeta host is not started")
+        return await context_at(self.app.runtime, task_id, seq)
 
     async def watch(self, task_id: str, after: int = 0) -> AsyncIterator[TaskEvent]:
         """The task's events from ``after`` on, live, until the task ends.

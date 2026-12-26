@@ -73,6 +73,32 @@ class TaskEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class ContextPart:
+    """One piece of what a model call was sent. ``kind`` is ``instructions``,
+    ``tools``, ``memory``, ``skills``, ``messages`` (from people, Bots and
+    Workers), ``replies`` (the Bot's own), ``results`` (of tools),
+    ``summary``, ``files`` (read again after a summary) or ``notes`` (added by
+    the runtime); ``name`` tells apart those of a kind, where they have one;
+    ``tokens`` is an estimate."""
+
+    kind: str
+    name: str
+    tokens: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class CallContext:
+    """What a model call was sent, in order. ``window`` is the size of a
+    request noeta plans for: an assumption unless ``window_known``."""
+
+    model: str
+    window: int
+    window_known: bool
+    parts: tuple[ContextPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PendingRequest:
     """An approval or question a task tree waits on a person for. Answer it
     with ``NoetaHost.answer(task_id, request_id, ...)`` on *this* task id,
