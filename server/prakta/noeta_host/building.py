@@ -265,6 +265,7 @@ def plugin_entries(
     outsider: Callable[[Any], bool] | None = None,
     reach: Reach = EVERYTHING,
     recall_model: str | None = None,
+    today: Callable[[], str] | None = None,
 ) -> tuple[PluginEntry, ...]:
     ordered = dict(agent_mcp or {})
     for name, server in _bot_mcp(spec, plugin_mcp or {}, reach).items():
@@ -290,7 +291,7 @@ def plugin_entries(
         ),
         ("memory", {"directory": str(spec.memory_dir), "recall_model": recall_model}),
         ("instructions", {"file": str(spec.user_md)}),
-        ("environment", {}),
+        ("environment", {"today": today}),
         ("todos", {}),
         ("subtasks", {}),
         ("ask_user", {}),
@@ -421,11 +422,13 @@ def build(
     plugin_mcp: Mapping[str, Mapping[str, Any]] | None = None,
     outsider: Callable[[Any], bool] | None = None,
     reach: Reach = EVERYTHING,
+    today: Callable[[], str] | None = None,
 ) -> list[Agent]:
     """noeta agents for ``specs``, each within its ``reach``. ``model`` and
     ``effort`` are for those whose file names none. ``extensions`` pair each
-    extension with the plugin it comes from (empty: Prakta itself). Raises ``ValueError`` when one
-    cannot be built (a bad plugin argument its file implies)."""
+    extension with the plugin it comes from (empty: Prakta itself). ``today``
+    is the owner's date. Raises ``ValueError`` when one cannot be built (a bad
+    plugin argument its file implies)."""
     files = []
     searched = set()
     for spec in specs:
@@ -440,6 +443,7 @@ def build(
             outsider=outsider,
             reach=reach,
             recall_model=(spec.file.model or model) if spec.recall else None,
+            today=today,
         )
         agent_file = dataclasses.replace(
             spec.file, identity=spec.file.identity or IDENTITY, plugins=entries

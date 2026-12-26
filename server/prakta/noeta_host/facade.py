@@ -20,6 +20,7 @@ import contextlib
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,7 @@ class NoetaHost(Facade):
         self._env_wrappers: list[Callable[[Any, Any], Any]] = []
         self._extensions: list[tuple[str, Extension]] = []
         self._reach: Reach = EVERYTHING
+        self._today: Callable[[], str] | None = None
         self._turn_end: list[Callable[[TurnEnd], Awaitable[None]]] = []
         self._usage: list[Callable[[ModelUse], Awaitable[None]]] = []
         self._memory_uses: list[Callable[[MemoryUse], Awaitable[None]]] = []
@@ -291,6 +293,11 @@ class NoetaHost(Facade):
         :meth:`reach_changed` when an answer of it changes."""
         self._reach = reach
 
+    def register_today(self, today: Callable[[], date]) -> None:
+        """The owner's date, which Bots are told; before :meth:`start`.
+        Without it they are told the date in UTC."""
+        self._today = lambda: today().isoformat()
+
     async def reach_changed(self) -> None:
         """Build the Bots again: a plugin, action or skill was switched for
         one of them. Takes effect from each task's next turn."""
@@ -367,6 +374,7 @@ class NoetaHost(Facade):
             plugin_mcp=self._plugin_mcp,
             outsider=self.is_outsider,
             reach=self._reach,
+            today=self._today,
         )
 
     # ---------------------------------------------------------------- seams

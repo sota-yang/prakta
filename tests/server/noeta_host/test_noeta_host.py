@@ -9,6 +9,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
@@ -132,6 +133,26 @@ async def test_creates_a_task_and_runs_a_turn(world: World) -> None:
     summaries = await world.host.summaries()
     assert [s.task_id for s in summaries] == [task_id]
     assert summaries[0].prompt == "hi"
+
+
+async def test_bots_are_told_the_date_where_the_owner_is(world: World) -> None:
+    today = date(2031, 5, 6)
+    world.host.register_today(lambda: today)
+    await start(world)
+
+    def told() -> str:
+        return "\n".join(m.text for m in world.provider.requests[-1].messages)
+
+    world.provider.add(reply("ok"))
+    task_id = await world.host.create_task("main", "hi")
+    seen = (await world.host.wait(task_id, timeout=30)).last_seq
+    assert "2031-05-06" in told() and "UTC" not in told()
+
+    today = date(2031, 5, 7)
+    world.provider.add(reply("ok"))
+    await world.host.send(task_id, "again")
+    await world.host.wait(task_id, after=seen, timeout=30)
+    assert "2031-05-07" in told()
 
 
 async def test_a_bot_that_goes_on_with_a_conversation_keeps_its_own_memory(world: World) -> None:

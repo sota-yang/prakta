@@ -262,6 +262,7 @@ def build_container(dsn: str | None = None, config: Config | None = None) -> Con
         agents.register_delete(give_up)
     agents.register_copy(plugins.grants.copy)
     noeta_host.register_reach(Reach(uses=plugins.grants.uses, skills_off=plugins.grants.skills_off))
+    noeta_host.register_today(usage.local_day)
 
     # Approval asks, a cycle break: agents and workers ask the asks block to
     # record an action ask (asks must not depend on agents, and depends on
