@@ -3,13 +3,15 @@
 
 Runs ``claude -p`` in stream-json mode through the shared
 :class:`prakta_sdk.StreamJsonClient`, always with ``--permission-prompt-tool
-stdio`` (without it every prompt is silently denied) and ``--permission-mode
-auto`` (``plan`` for read-only reviews). A run uses the owner's config folder
-on that machine, with the login and settings in it; with a key or an address
-filled in it uses Prakta's own (:data:`OWN_DIR`). The environment is scrubbed
-of the daemon's ``CLAUDE*``/``ANTHROPIC_*`` variables except the ones set
-here. Read-only runs are also never offered the file-editing tools or
-``ExitPlanMode``.
+stdio`` (without it every prompt is silently denied). A run that may write
+starts in ``--permission-mode auto`` and goes on without its check where there
+is none (:class:`ClaudeRun`). A read-only one is never offered the
+file-editing tools; its commands run in the CLI's sandbox, closed to writes,
+or, where the sandbox does not start, only when they are known to read. A run
+uses the owner's config folder on that machine, with the login and settings in
+it; with a key or an address filled in it uses Prakta's own
+(:data:`OWN_DIR`). The environment is scrubbed of the daemon's
+``CLAUDE*``/``ANTHROPIC_*`` variables except the ones set here.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import os
 import re
 import shlex
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,6 +34,7 @@ from prakta_sdk import (
     CheckResult,
     Machine,
     ModelInfo,
+    PluginContext,
     Run,
     StreamJsonClient,
     StreamSpec,
@@ -151,9 +154,50 @@ NOT_IN_A_RUN = (
     "SendMessage",
     "Workflow",
 )
-#: Nor these a read-only one. Plan mode alone is not enough: an
-#: approved ExitPlanMode leaves it, and the starting agent answers that ask.
-READ_ONLY_DISALLOWED = ("Edit", "Write", "MultiEdit", "NotebookEdit", "ExitPlanMode")
+#: Nor these a read-only one, which is to report and not to plan.
+READ_ONLY_DISALLOWED = (
+    "Edit",
+    "Write",
+    "MultiEdit",
+    "NotebookEdit",
+    "EnterPlanMode",
+    "ExitPlanMode",
+)
+#: Fails where the CLI's sandbox would not start. Otherwise prints what a
+#: read-only run must not write to, its folder and the repository's own. The
+#: sandbox takes them only absolute and with links followed: ``.`` means the
+#: folder of the settings, which for inline ones is the CLI's temporary folder.
+CLOSED_TO_WRITES = (
+    'if [ "$(uname)" != Darwin ]; then command -v socat >/dev/null && bwrap --die-with-parent '
+    "--unshare-net --unshare-pid --ro-bind / / --dev /dev --proc /proc true || exit 1; fi; "
+    'pwd -P; cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" && pwd -P'
+)
+CONFINED_PROMPT = (
+    "In this session you only read and report. Commands can write to $TMPDIR and nowhere else and "
+    "have no network; WebFetch reads the web. Nobody is asked to allow more. Your last message is "
+    "the report."
+)
+READ_ONLY_PROMPT = (
+    "In this session you only read and report. Of commands, only those known to read are run, such "
+    "as rg, cat, ls, git log and git diff, one at a time; scripts and tests are refused, and "
+    "nobody is asked to allow more. Your last message is the report."
+)
+#: Needed at the start of a run for :class:`ClaudeRun` to leave ``auto`` later.
+ALLOW_BYPASS = "--allow-dangerously-skip-permissions"
+
+
+def sandbox(closed: Sequence[str]) -> dict[str, Any]:
+    """The CLI's sandbox for a run that writes nowhere but its temporary
+    folder; ``closed`` are the folders it could write to otherwise."""
+    return {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "autoAllowBashIfSandboxed": True,
+        "allowUnsandboxedCommands": False,
+        "filesystem": {"denyWrite": list(closed)},
+        # With the owner's logins at hand (``gh``), a request can write as well as a file can.
+        "network": {"deniedDomains": ["*"]},
+    }
 
 
 def with_tools(extra_args: Sequence[str], *, read_only: bool) -> list[str]:
@@ -178,31 +222,30 @@ def allow_rules() -> list[str]:
     return [f"Read(/{folder}/**)" for folder in folders]
 
 
-def deny_settings_args() -> list[str]:
-    """Inline ``--settings`` JSON enforcing :data:`DENY_RULES`."""
-    return [
-        "--settings",
-        json.dumps({"permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}}),
-    ]
+def with_settings(
+    extra_args: Sequence[str], *, confined: Mapping[str, Any] | None = None
+) -> list[str]:
+    """``extra_args`` with exactly one ``--settings``: the current rules and
+    the sandbox ``confined``, or the one an older pair has.
 
-
-def with_deny_settings(extra_args: Sequence[str]) -> list[str]:
-    """Replay ``extra_args`` with exactly one current deny-settings pair.
-
-    Attach rebuilds args from persisted launch state, which may predate the
-    rules or already carry an older copy; the current rules always win.
+    Attach rebuilds args from persisted launch state, whose rules may be older
+    or missing; the current ones always win.
     """
     kept: list[str] = []
-    skip_value = False
-    for arg in extra_args:
-        if skip_value:
-            skip_value = False
+    args = iter(extra_args)
+    for arg in args:
+        if arg != "--settings":
+            kept.append(arg)
             continue
-        if arg == "--settings":
-            skip_value = True
+        try:
+            confined = confined or json.loads(next(args, "")).get("sandbox")
+        except (ValueError, AttributeError):
             continue
-        kept.append(arg)
-    return [*kept, *deny_settings_args()]
+    settings: dict[str, Any] = {
+        "permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)},
+        **({"sandbox": confined} if confined else {}),
+    }
+    return [*kept, "--settings", json.dumps(settings)]
 
 
 #: Unsets every inherited CLAUDE*/ANTHROPIC_* variable except those named in
@@ -219,8 +262,88 @@ def project_dir_name(cwd: str) -> str:
     return re.sub(r"[^A-Za-z0-9]", "-", cwd)
 
 
+def _as_root(machine: Machine) -> bool:
+    return home_path(machine, "~") in ("/root", "/var/root")
+
+
+class ClaudeRun(StreamJsonClient):
+    """A Claude Code session that goes on where nothing checks its commands.
+
+    In ``auto`` a model at Anthropic judges each command. Behind a relay there
+    is mostly none, and the CLI then refuses every command. The run leaves
+    ``auto`` at the first such refusal; the rules that deny hold as before.
+    """
+
+    #: The CLI's code for a refusal because nothing checks this session.
+    UNCHECKED = "auto_mode_no_check_in_session"
+    GO_ON = (
+        "Commands run without that check from now on. Run again what was refused and go on with "
+        "your task."
+    )
+
+    def __init__(
+        self,
+        machine: Machine,
+        *,
+        final_usage: Callable[[StreamJsonClient], Awaitable[Usage | None]],
+        unchecked: Callable[[StreamSpec], None],
+    ) -> None:
+        super().__init__(machine, dialect="claude", final_usage=final_usage)
+        self._unchecked = unchecked
+        self._switch = ""
+
+    async def _handle(self, msg: dict[str, Any]) -> None:
+        await super()._handle(msg)
+        spec = self._spec
+        if spec is None:
+            return
+        reply = msg.get("response") or {}
+        if msg.get("decision_reason_code") == self.UNCHECKED and spec.permission_mode == "auto":
+            self._unchecked(spec)
+            await self._leave_auto(unchecked_mode(self.machine))
+        elif (
+            msg.get("type") == "control_response"
+            and reply.get("request_id") == self._switch
+            and reply.get("subtype") == "error"
+            and spec.permission_mode == "bypassPermissions"
+        ):
+            await self._leave_auto(ASKING)
+
+    async def _leave_auto(self, mode: str) -> None:
+        assert self._spec is not None
+        self._spec = replace(self._spec, permission_mode=mode)
+        self._switch = f"host_{uuid.uuid4().hex[:8]}"
+        async with self._lock:
+            if self._stdin_closed:
+                return
+            await self._write(
+                {
+                    "type": "control_request",
+                    "request_id": self._switch,
+                    "request": {"subtype": "set_permission_mode", "mode": mode},
+                }
+            )
+            await self._write_user(self.GO_ON)
+
+
+#: Edits files; the Bot that started the run is asked about most commands.
+ASKING = "acceptEdits"
+
+
+def unchecked_mode(machine: Machine) -> str:
+    """The mode of a run that may write where nothing checks its commands. The
+    CLI does not skip permissions for root."""
+    return ASKING if _as_root(machine) else "bypassPermissions"
+
+
 class ClaudeCodeWorker(Worker):
     name = "claude_code"
+
+    def __init__(self, context: PluginContext | None = None) -> None:
+        super().__init__(context)
+        #: Machine, folder and model of runs nothing checked: the next one
+        #: need not find out again.
+        self._unchecked: set[tuple[str, str, str]] = set()
 
     def setting(self, key: str) -> str:
         value = self.context.settings.get(key)
@@ -358,12 +481,15 @@ class ClaudeCodeWorker(Worker):
         except ValueError:
             auth = {}
         logged_in = bool(auth.get("loggedIn"))
+        confines = await capture(machine, ["sh", "-c", CLOSED_TO_WRITES], cwd=NEUTRAL_CWD)
         if (await self._key())[0]:
             detail = "使用填写的 API Key" if logged_in else "填写的 API Key 没有生效"
         elif logged_in:
             detail = "使用这台机器上的登录"
         else:
             detail = "没有登录：在这台机器上运行 claude auth login，或填写 API Key"
+        if confines.code != 0:
+            detail += "。沙箱不能启动（需要 bubblewrap 和 socat）：只读的 Worker 不能运行脚本和测试"
         return CheckResult(
             installed=True,
             version=version.stdout.strip().split(" ")[0],
@@ -429,8 +555,19 @@ class ClaudeCodeWorker(Worker):
         )
         if shared:
             extra += ["--plugin-dir", shared]
-        extra = with_deny_settings(with_tools(extra, read_only=read_only))
         folder = (await self.config_dir(machine)).rstrip("/")
+        wanted = model or self.setting("model")
+        mode, confined = "auto", None
+        if read_only:
+            mode, confined = "default", await self.confinement(machine, where)
+            prompted = CONFINED_PROMPT if confined else READ_ONLY_PROMPT
+            extra += ["--append-system-prompt", prompted]
+        elif (machine.id, folder, wanted) in self._unchecked:
+            mode = unchecked_mode(machine)
+        extra = with_settings(
+            with_tools(self._with_bypass(machine, extra, read_only), read_only=read_only),
+            confined=confined,
+        )
         return StreamSpec(
             argv=self.command(),
             cwd=where,
@@ -438,12 +575,26 @@ class ClaudeCodeWorker(Worker):
             prompt=await self._deliverable(machine, prompt),
             session_id=resume or "",
             resume=bool(resume),
-            model=model or self.setting("model"),
+            model=wanted,
             effort=effort or self.setting("effort"),
-            permission_mode="plan" if read_only else "auto",
+            permission_mode=mode,
+            read_only=read_only,
             extra_args=extra,
             keep={FOLDER: folder},
         )
+
+    async def confinement(self, machine: Machine, where: str) -> dict[str, Any] | None:
+        """The sandbox of a read-only run in ``where``; none where it would
+        not start."""
+        found = await capture(machine, ["sh", "-c", CLOSED_TO_WRITES], cwd=where)
+        if found.code != 0:
+            return None
+        return sandbox(list(dict.fromkeys(found.stdout.splitlines())))
+
+    @staticmethod
+    def _with_bypass(machine: Machine, extra: Sequence[str], read_only: bool) -> list[str]:
+        kept = [arg for arg in extra if arg != ALLOW_BYPASS]
+        return kept if read_only or _as_root(machine) else [*kept, ALLOW_BYPASS]
 
     async def _deliverable(self, machine: Machine, prompt: str) -> str:
         if len(prompt) <= LONG_PROMPT:
@@ -456,7 +607,10 @@ class ClaudeCodeWorker(Worker):
         async def final_usage(client: StreamJsonClient) -> Usage | None:
             return await self.session_cost(machine, client)
 
-        return StreamJsonClient(machine, dialect="claude", final_usage=final_usage)
+        def unchecked(spec: StreamSpec) -> None:
+            self._unchecked.add((machine.id, spec.keep[FOLDER], spec.model))
+
+        return ClaudeRun(machine, final_usage=final_usage, unchecked=unchecked)
 
     async def start(
         self,
@@ -494,8 +648,11 @@ class ClaudeCodeWorker(Worker):
             raise ValueError("an owner terminal session is view-only; read its transcript")
         launch = dict(state.get("launch") or {})
         replayed = [str(a) for a in launch.get("extra_args") or []]
-        planning = launch.get("permission_mode") == "plan"
-        extra = with_deny_settings(with_tools(replayed, read_only=planning))
+        # Read-only runs were once in plan mode.
+        read_only = bool(launch.get("read_only")) or launch.get("permission_mode") == "plan"
+        extra = with_settings(
+            with_tools(self._with_bypass(machine, replayed, read_only), read_only=read_only)
+        )
         # Its transcript is where it began, whatever was filled in since. Runs
         # from before that was kept were in Prakta's own folder.
         folder = (launch.get("keep") or {}).get(FOLDER) or home_path(
@@ -507,7 +664,10 @@ class ClaudeCodeWorker(Worker):
             env=await self.environment(machine, folder),
             model=str(launch.get("model") or ""),
             effort=str(launch.get("effort") or ""),
-            permission_mode=str(launch.get("permission_mode") or "auto"),
+            permission_mode="default"
+            if read_only
+            else str(launch.get("permission_mode") or "auto"),
+            read_only=read_only,
             extra_args=extra,
             keep={FOLDER: folder},
         )

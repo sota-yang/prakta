@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import shlex
+import shutil
+import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +21,7 @@ from prakta_plugin_claude_code import (
     ClaudeCodeWorker,
     allow_rules,
     project_dir_name,
-    with_deny_settings,
+    with_settings,
 )
 from prakta_sdk import Asked, Ended, PluginContext, StreamJsonClient, Usage
 from prakta_sdk.testing import LocalMachine, transcript
@@ -252,25 +255,163 @@ async def test_run_flags_permission_and_final_cost(machine: LocalMachine, tmp_pa
     assert isinstance(events[-1], Ended) and events[-1].final_text == "done"
 
 
-async def test_read_only_runs_in_plan_mode(machine: LocalMachine, tmp_path: Path) -> None:
+def programs(machine: LocalMachine, folder: Path, *names: str) -> None:
+    """Make a machine that has git and, of what the sandbox needs, ``names``."""
+    folder.mkdir()
+    for name in names:
+        (folder / name).write_text("#!/bin/sh\nexit 0\n")
+        (folder / name).chmod(0o755)
+    for name in ("sh", "git", "uname", "env", "awk"):
+        (folder / name).symlink_to(shutil.which(name) or name)
+    machine.base_env["PATH"] = str(folder)
+
+
+def flag(argv: Sequence[str], name: str) -> str:
+    return argv[list(argv).index(name) + 1]
+
+
+async def test_a_read_only_run_cannot_write_where_the_sandbox_starts(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    programs(machine, tmp_path / "bin", "socat", "bwrap")
+    repo, linked = tmp_path / "repo", tmp_path / "linked"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    commit = ["git", *who, "commit", "-q", "--allow-empty", "-m", "x"]
+    subprocess.run(commit, cwd=repo, check=True)
+    subprocess.run(["git", "worktree", "add", "-q", str(tmp_path / "tree")], cwd=repo, check=True)
+    linked.symlink_to(tmp_path / "tree")
+
     engine = worker(replay("cc-mode-plan"))
-    run = await engine.start(machine, str(tmp_path), "plan", model="", effort=None, read_only=True)
-    argv = machine.spawned[0][0]
-    assert argv[argv.index("--permission-mode") + 1] == "plan"
-    denied = argv[argv.index("--disallowedTools") + 1].split(",")
-    assert denied == [*NOT_IN_A_RUN, *READ_ONLY_DISALLOWED]
+    run = await engine.start(machine, str(linked), "look", model="", effort=None, read_only=True)
+    argv = machine.spawned[-1][0]
+    assert flag(argv, "--permission-mode") == "default"
+    assert flag(argv, "--disallowedTools").split(",") == [*NOT_IN_A_RUN, *READ_ONLY_DISALLOWED]
+    assert "--allow-dangerously-skip-permissions" not in argv
+    box = json.loads(flag(argv, "--settings"))["sandbox"]
+    assert box["filesystem"]["denyWrite"] == [str(tmp_path / "tree"), str(repo / ".git")]
+    assert box["failIfUnavailable"] and not box["allowUnsandboxedCommands"]
+    assert "$TMPDIR" in flag(argv, "--append-system-prompt")
     await run.stop()
 
-    # A read-only run resumed after a restart keeps the fence, even from an
-    # older state that predates it.
+    # It stays confined after a restart.
+    again = await worker("claude").attach(machine, "w-1", state={**run.state(), "idle": True})
+    launch = again.state()["launch"]
+    assert launch["read_only"] and launch["permission_mode"] == "default"
+    assert json.loads(flag(launch["extra_args"], "--settings"))["sandbox"] == box
+
+
+async def test_a_read_only_run_only_reads_where_no_sandbox_starts(
+    machine: LocalMachine, tmp_path: Path
+) -> None:
+    programs(machine, tmp_path / "bin", "bwrap")
+    engine = worker(replay("cc-mode-plan"))
+    run = await engine.start(machine, str(tmp_path), "look", model="", effort=None, read_only=True)
+    argv = machine.spawned[-1][0]
+    assert flag(argv, "--permission-mode") == "default"
+    assert "sandbox" not in json.loads(flag(argv, "--settings"))
+    assert "scripts and tests are refused" in flag(argv, "--append-system-prompt")
+    assert run.state()["launch"]["read_only"]
+    await run.stop()
+
+    # One from when such runs were in plan mode goes on as one that only reads.
     state = {
         "idle": True,
         "launch": {"cwd": str(tmp_path), "permission_mode": "plan", "extra_args": []},
     }
-    again = await worker("claude").attach(machine, "w-1", state=state)
-    extra = again.state()["launch"]["extra_args"]
-    assert extra[extra.index("--disallowedTools") + 1].split(",")[-1] == "ExitPlanMode"
+    launch = (await worker("claude").attach(machine, "w-1", state=state)).state()["launch"]
+    assert launch["read_only"] and launch["permission_mode"] == "default"
+    assert flag(launch["extra_args"], "--disallowedTools").endswith("ExitPlanMode")
 
+
+#: Speaks as Claude Code does behind a relay that passes no safety check on:
+#: refuses a command in ``auto`` and runs it in the mode it is switched to.
+UNCHECKED_CLAUDE = """
+import json, sys
+argv = sys.argv[1:]
+mode = argv[argv.index("--permission-mode") + 1]
+def say(**m): print(json.dumps(m), flush=True)
+def result(text, error): say(type="user", message={"role": "user", "content": [
+    {"type": "tool_result", "tool_use_id": "t", "content": text, "is_error": error}]})
+say(type="system", subtype="init", session_id="s", model="relay-model")
+refused = False
+for line in sys.stdin:
+    m = json.loads(line)
+    if m["type"] == "control_request":
+        wanted = m["request"]["mode"]
+        ok = wanted != "bypassPermissions" or "--allow-dangerously-skip-permissions" in argv
+        mode = wanted if ok else mode
+        say(type="control_response", response={"request_id": m["request_id"],
+            "subtype": "success" if ok else "error"})
+        continue
+    say(type="user", isReplay=True, message=m["message"])
+    if mode == "auto" and not refused:
+        refused = True
+        say(type="system", subtype="permission_denied", tool_name="Bash",
+            decision_reason_code="auto_mode_no_check_in_session")
+        result("Auto mode is unavailable", True)
+        continue
+    if mode == "auto":
+        continue
+    result("ran in " + mode, False)
+    say(type="result", subtype="success", is_error=False, result="done in " + mode)
+    break
+"""
+
+
+async def outcome(run: Any) -> str:
+    [ended] = [i.event async for i in run.stream() if isinstance(i.event, Ended)]
+    assert ended.failure is None
+    return str(ended.final_text)
+
+
+async def test_a_run_goes_on_where_nothing_checks_its_commands(tmp_path: Path) -> None:
+    script = tmp_path / "claude.py"
+    script.write_text(UNCHECKED_CLAUDE)
+    command = shlex.join([sys.executable, str(script)])
+    machine = LocalMachine(tmp_path / "spool", home=str(tmp_path / "home"))
+    engine = worker(command, model="relay-model")
+
+    async def start(machine: LocalMachine) -> Any:
+        return await engine.start(
+            machine, str(tmp_path), "go", model="", effort=None, read_only=False
+        )
+
+    run = await start(machine)
+    assert flag(machine.spawned[-1][0], "--permission-mode") == "auto"
+    assert await outcome(run) == "done in bypassPermissions"
+    assert run.state()["launch"]["permission_mode"] == "bypassPermissions"
+    # The next one knows, and its rules are the same.
+    await outcome(await start(machine))
+    argv = machine.spawned[-1][0]
+    assert flag(argv, "--permission-mode") == "bypassPermissions"
+    assert json.loads(flag(argv, "--settings"))["permissions"]["deny"] == list(DENY_RULES)
+
+    # The CLI lets nobody skip permissions as root: there the Bot is asked.
+    engine = worker(command, model="relay-model")
+    root = LocalMachine(tmp_path / "s2", home="/root")
+    root.write_file = nothing  # type: ignore[method-assign]
+    run = await start(root)
+    assert "--allow-dangerously-skip-permissions" not in root.spawned[-1][0]
+    assert await outcome(run) == "done in acceptEdits"
+
+
+async def test_a_run_from_before_bypass_was_allowed_asks_the_bot(tmp_path: Path) -> None:
+    script = tmp_path / "claude.py"
+    script.write_text(
+        UNCHECKED_CLAUDE.replace('"--allow-dangerously-skip-permissions" in argv', "False")
+    )
+    machine = LocalMachine(tmp_path / "spool", home=str(tmp_path / "home"))
+    engine = worker(shlex.join([sys.executable, str(script)]))
+    run = await engine.start(machine, str(tmp_path), "go", model="", effort=None, read_only=False)
+    assert await outcome(run) == "done in acceptEdits"
+
+
+async def nothing(*_args: Any, **_kw: Any) -> None:
+    pass
+
+
+async def test_the_tools_no_run_is_offered(machine: LocalMachine, tmp_path: Path) -> None:
     writer = await worker(replay("cc-error-401")).start(
         machine, str(tmp_path), "go", model="", effort=None, read_only=False
     )
@@ -357,7 +498,7 @@ def test_received_pictures_may_be_read_through_a_linked_home(
 
 
 def test_deny_settings_helper_replaces_an_old_pair() -> None:
-    args = with_deny_settings(["--settings", "old", "--effort", "low", "--settings", "older"])
+    args = with_settings(["--settings", "old", "--effort", "low", "--settings", "older"])
     assert args.count("--settings") == 1
     assert args[:2] == ["--effort", "low"]
     assert json.loads(args[args.index("--settings") + 1]) == {
@@ -434,7 +575,8 @@ async def test_the_cli_is_asked_away_from_the_owners_settings(
     machine: LocalMachine, tmp_path: Path
 ) -> None:
     await worker(script(tmp_path / "claude.py", LISTING_CLI)).check(machine)
-    asked = [(argv, cwd) for argv, cwd, _env in machine.spawned if "--version" not in argv]
+    asked = [(argv, cwd) for argv, cwd, _env in machine.spawned if "prakta-claude" in argv]
+    asked = [(argv, cwd) for argv, cwd in asked if "--version" not in argv]
     assert len(asked) == 2  # login and models
     assert {cwd for _argv, cwd in asked} == {"/"}
 
@@ -477,7 +619,7 @@ async def test_no_model_picked_runs_the_configured_default(
 ) -> None:
     engine = worker(replay("cc-mode-plan"), model="relay-model", base_url="http://relay")
     run = await engine.start(machine, str(tmp_path), "go", model="", effort=None, read_only=True)
-    argv = machine.spawned[0][0]
+    argv = machine.spawned[-1][0]
     assert argv[argv.index("--model") + 1] == "relay-model"
     await run.stop()
 

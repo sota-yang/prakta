@@ -132,10 +132,12 @@ through `seeded-skills.json`, never over an owner edit.
 ## A read-only Worker runs commands it cannot write with
 
 Nobody is there to ask, so an engine that judges commands by their text refuses
-most of what only reads. Where the engine has a command sandbox (Codex, noeta
-from the version in `CONFINES`) the sandbox is what holds: any command runs,
-writes only to its temporary folder and has no network. The others keep their
-plan mode.
+most of what only reads. Where the engine has a command sandbox that starts
+(Codex, Claude Code, noeta from the version in `CONFINES`) the sandbox is what
+holds: any command runs, writes only to its temporary folder and has no
+network. Elsewhere only commands known to read are run. A Claude Code run that
+may write leaves `auto` where nothing checks it, as behind most relays: the
+branch it was given is no fence then.
 
 ## Trust boundaries
 
