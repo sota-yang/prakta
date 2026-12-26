@@ -503,6 +503,16 @@ class Things(Facade):
         async with self.db.transaction() as conn:
             return await store.starts_from(conn, session_id)
 
+    async def awaits_worker(self, session_id: str, *, since: datetime) -> bool:
+        """Whether a Worker started from a conversation from ``since`` on is at
+        work or still has its report to give there."""
+        for start in await self.starts_from(session_id):
+            if start.session_kind == "worker" and start.created_at >= since:
+                part = await self._participant(start.session_id, "worker")
+                if part is not None and part.busy:
+                    return True
+        return False
+
     async def start_of(self, session_id: str, kind: str = "worker") -> Start | None:
         async with self.db.transaction() as conn:
             return await store.start(conn, session_id, kind)

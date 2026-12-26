@@ -249,6 +249,15 @@ async def test_each_run_of_an_automation_starts_afresh(world: World) -> None:
     await world.settle()
     assert "digest three" in seen() and "digest four" in seen()
 
+    # Nor is one whose Worker still has its report to give.
+    world.script("cs", reply("A Worker looks into it."), reply("Both again."))
+    await run("digest five")
+    await world.settle()
+    world.things.awaiting.add(job)
+    await run("digest six")
+    await world.settle()
+    assert "digest five" in seen() and "digest six" in seen()
+
 
 async def test_the_builtin_weekly_review_lands_in_a_fresh_reviewer_dm(world: World) -> None:
     class NoPlugins:

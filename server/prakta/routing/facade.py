@@ -19,7 +19,7 @@ import uuid
 import weakref
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from psycopg import AsyncConnection
@@ -1374,6 +1374,12 @@ class Routing(Facade):
             return True
         return row.status == "waiting" and row.waiting_on not in (None, "input")
 
+    async def _awaits_worker(self, conv: store.Row) -> bool:
+        """Whether a Worker started since the conversation's task began has
+        not reported yet."""
+        began = (await self.noeta_host.task_row(conv["current_task_id"])).created_at
+        return await self.things.awaits_worker(conv["id"], since=datetime.fromtimestamp(began, UTC))
+
     def _note(self, conv: store.Row, binding: store.Row | None) -> tuple[str, int | None]:
         """The group note to give now (start or change) and its version."""
         if binding is None or binding["note_version"] <= conv["note_version_given"]:
@@ -1572,6 +1578,8 @@ class Routing(Facade):
             notes = await store.notes(conn, conv["id"])
         told = [*(n["text"] for n in notes), *([note] if note else [])]
         afresh = afresh and not mid_turn and bool(conv["current_task_id"])
+        # A Worker's report has to find the run that asked for it.
+        afresh = afresh and not await self._awaits_worker(conv)
         if afresh:
             await self._end_segment(conv["current_task_id"], "the next run starts afresh")
             told.append(framing.earlier_runs(conv["id"]))

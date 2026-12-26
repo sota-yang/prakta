@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -43,6 +44,11 @@ class FakeAgents:
 class FakeThings:
     def __init__(self) -> None:
         self.causes: list[dict[str, Any]] = []
+        #: Conversations with a Worker that has not reported yet.
+        self.awaiting: set[str] = set()
+
+    async def awaits_worker(self, session_id: str, *, since: datetime) -> bool:
+        return session_id in self.awaiting
 
     async def record_cause(self, **kw: Any) -> str:
         self.causes.append(kw)
