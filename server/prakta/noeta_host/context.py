@@ -16,7 +16,6 @@ from typing import Any
 from noeta.core.events import Compacted, ExtensionRecorded, ModelCalled, Recorded
 from noeta.core.extension import ContextPart as PromptPart
 from noeta.core.loop.request import request_tools
-from noeta.core.models import model_limits
 from noeta.core.runner.runtime import Runtime
 from noeta.core.runner.task import TaskRun
 from noeta.core.store import Claim
@@ -25,6 +24,8 @@ from noeta.plugins.compaction.clearing import PLACEHOLDER
 from noeta.plugins.compaction.estimate import block_tokens, text_tokens
 from noeta.plugins.instructions.extension import LABELS, PREAMBLE, REREAD_HEAD
 from noeta.plugins.instructions.files import MEMORY
+
+from prakta.models import ASSUMED_WINDOW
 
 from .values import CallContext, ContextPart
 
@@ -53,7 +54,7 @@ async def context_at(
     known = window_of(called.model)
     return CallContext(
         model=called.model,
-        window=known or model_limits(called.model)[0],
+        window=known or ASSUMED_WINDOW,
         window_known=known is not None,
         parts=(*_prompt(run), *_tools(run), *_messages(run, log.records)),
     )

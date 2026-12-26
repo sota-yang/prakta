@@ -66,6 +66,9 @@ FIND = 'shipped=$1; shift; [ -x "$shipped" ] || shipped=noeta; set -- "$shipped"
 SHIPPED = str(Path(sys.executable).with_name("noeta"))
 #: What noeta takes a model to write at most while it has no row of it.
 ASSUMED_OUTPUT = 16_384
+#: The models that take their output limit under another name over Chat
+#: Completions; noeta asks a model it has a row of that way only by ``efforts``.
+OPENAI_REASONING = ("o1", "o3", "o4", "gpt-5")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 #: Prakta's private files on the worker machine: the server's secrets and
@@ -344,16 +347,23 @@ class NoetaWorker(Worker):
         return {**env, "NOETA_HOME": folder}
 
     async def _sized(self, machine: Machine, model: ConnectedModel) -> dict[str, str]:
-        """The environment that tells noeta how many tokens ``model`` takes.
-        Not of a Claude model: a file cannot say how one noeta has no row of
-        thinks, and noeta would ask for it the way the oldest do."""
-        if not model.context_window or model.name.startswith("claude"):
+        """The environment that tells noeta how many tokens ``model`` takes,
+        where the owner said so. Not where noeta knows the vendor by the name:
+        it would then ask the model to think the way that vendor's oldest do."""
+        chat = model.api == "openai_compat"
+        if (
+            not model.context_window
+            or model.name.startswith("claude")
+            or (model.name.startswith("gpt") and not chat)
+        ):
             return {}
-        row = {
+        row: dict[str, Any] = {
             "id": model.name,
             "context_window": model.context_window,
             "max_output_tokens": ASSUMED_OUTPUT,
         }
+        if chat and model.name.startswith(OPENAI_REASONING):
+            row["efforts"] = EFFORTS
         text = json.dumps({"models": [row]})
         name = f"models-{hashlib.sha256(text.encode()).hexdigest()[:12]}.json"
         path = f"{self.home(machine)}/{name}"

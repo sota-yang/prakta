@@ -456,7 +456,7 @@ async def running_world(database_url: str, tmp_path: Path) -> AsyncIterator[Worl
     schema = f"noeta_t_{uuid.uuid4().hex[:10]}"
     host = NoetaHost(
         Database(database_url),
-        cast(Models, None),
+        Models(db),
         schema=schema,
         secrets_path=tmp_path / "secrets.json",
         work_dir=tmp_path / "work",

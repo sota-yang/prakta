@@ -10,7 +10,7 @@ import { stateOf } from "../plugins/state";
 import { Button, IconButton, Pick, SearchBox, Switch } from "../ui/controls";
 import { PluginMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
-import { tokensOf, tokensText } from "./tokensText";
+import { lengthText, tokensOf } from "./tokensText";
 import { useGeneral } from "./useGeneral";
 
 /** Shown at first; the others are found by searching. */
@@ -135,7 +135,7 @@ function ContextLength({ model, assumed }: { model: ModelChoice; assumed: number
   const shell = useShell();
   const save = useSetContextWindow().mutateAsync;
   const { context_window: known, context_window_from: from } = model;
-  const text = known ? `上下文 ${tokensText(known)}` : "设置上下文";
+  const text = known ? `上下文 ${lengthText(known)}` : "设置上下文";
   if (from === "list") return <span className="v num">{text}</span>;
   return (
     <Button
@@ -145,7 +145,7 @@ function ContextLength({ model, assumed }: { model: ModelChoice; assumed: number
         void shell.ask({
           title: "上下文长度",
           note: `${model.title} 支持的 token 数。对话接近这个长度时，较早的内容会被压缩；填得比实际大会导致调用失败。`,
-          fields: [{ key: "tokens", title: "长度", type: "string", placeholder: "例如 256K、1M", description: `留空则用模型服务给出的长度，没有时按 ${tokensText(assumed)}计算` }],
+          fields: [{ key: "tokens", title: "长度", type: "string", placeholder: "例如 256K、1M", description: `留空则用模型服务给出的长度，没有时按 ${lengthText(assumed)}计算` }],
           values: { tokens: from === "owner" ? String(known) : "" },
           confirm: "保存",
           submit: async ({ tokens }) => save({ model: model.id, tokens: tokensOf(String(tokens ?? "")) }),

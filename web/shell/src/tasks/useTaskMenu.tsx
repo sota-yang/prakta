@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { ApiError } from "../api/client";
 import { useAgents } from "../api/queries";
 import { useStopTask, useUpdateTask } from "../api/tasks";
 import type { Task, TaskUpdate } from "../api/types";
@@ -17,8 +18,10 @@ const onScreen = (id: string) => {
   return page === "t" && args[0] === id;
 };
 
-/** Whether its Bot or a Worker is at work; a task that only waits for the owner has nothing to stop. */
-const atWork = (task: Task) => task.state === "running" || task.workers.some((w) => workerStep(w.status) === "running");
+const workersWho = (task: Task, step: "running" | "waiting") => task.workers.some((w) => workerStep(w.status) === step);
+
+/** Whether its Bot or a Worker can be stopped; what the Bot itself asked stays open and is no work. */
+const atWork = (task: Task) => task.state === "running" || workersWho(task, "running") || workersWho(task, "waiting");
 
 /** What can be done to a task, the same wherever it is listed. */
 export function useTaskMenu() {
@@ -55,12 +58,19 @@ export function useTaskMenu() {
         run: () => void (b.id !== task.bot_id && change(task, { bot_id: b.id }, `已转交「${b.name}」`)),
       }));
       const stop = async () => {
+        if (workersWho(task, "waiting")) {
+          const sure = await shell.ask({ title: "停止运行？", note: "Worker 待确认的问题将一并取消。", confirm: "停止", danger: true });
+          if (!sure) return;
+        }
+        shell.toast("正在停止…");
         try {
           const { items } = await stopTask(task.id);
           const left = items.filter((i) => i.goes_on).length;
           shell.toast(left ? `${left} 项未能停止，请重试` : "已停止");
         } catch (error) {
-          shell.failed(error, "停止失败，请重试");
+          // It ended by itself meanwhile.
+          if (error instanceof ApiError && error.code === "not_running") shell.toast("已停止");
+          else shell.failed(error, "停止失败，请重试");
         }
       };
       const archive = () => {

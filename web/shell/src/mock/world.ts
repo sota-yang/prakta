@@ -208,10 +208,11 @@ export class MockWorld {
 
   private stopTask(id: string): TaskStopped {
     const task = this.get<Task>(`/api/tasks/${id}`);
-    const workers = task.workers.map((w) => (w.status === "running" ? { ...w, status: "cancelled" } : w));
+    const live = (w: Task["workers"][number]) => w.status === "running" || w.status === "waiting";
+    const workers = task.workers.map((w) => (live(w) ? { ...w, status: "cancelled" } : w));
     this.changeTask(id, { state: "done", workers });
     this.changeSession(id, { status: "idle" });
-    return { items: [id, ...task.workers.filter((w) => w.status === "running").map((w) => w.id)].map((one) => ({ id: one, goes_on: null })) };
+    return { items: [id, ...task.workers.filter(live).map((w) => w.id)].map((one) => ({ id: one, goes_on: null })) };
   }
 
   private now() {

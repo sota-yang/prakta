@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 
 from prakta import Facade
 from prakta.db import Database
-from prakta_sdk import ConnectedModel
+from prakta_sdk import ConnectedModel, SourceModel
 
 from .ranking import suggest
 from .sources import (
@@ -176,10 +176,12 @@ class Models(Facade):
     def _list(self) -> None:
         models: dict[str, CatalogModel] = {}
         for source in self._sources.values():
-            for model in source.found.models if source.found is not None else ():
+            if source.found is None:
+                continue
+            for model in source.found.models:
                 name = model.id if model.id not in models else f"{source.id}/{model.id}"
-                window, window_from = self._window_of(name, model.context_window)
-                plan_for(name, window)
+                window, window_from = self._window_of(name, model)
+                plan_for(name, window, source.found.api)
                 models[name] = CatalogModel(
                     id=name,
                     name=model.id,
@@ -192,12 +194,16 @@ class Models(Facade):
         self._models = models
         self._suggested = suggest(models)
 
-    def _window_of(self, name: str, reported: int) -> tuple[int, WindowFrom | None]:
-        if listed := listed_window(name):
+    def _window_of(self, name: str, model: SourceModel) -> tuple[int, WindowFrom | None]:
+        # Also under the name of its source, where another one has that here.
+        if listed := listed_window(model.id):
             return listed, "list"
         if told := self._windows.get(name):
             return told, "owner"
-        return (reported, "source") if reported > 0 else (0, None)
+        # A smaller number is not one of tokens: some give thousands.
+        if model.context_window >= WINDOW_RANGE[0]:
+            return model.context_window, "source"
+        return 0, None
 
     async def _changed(self) -> None:
         for callback in list(self._listeners):
@@ -348,7 +354,7 @@ class Models(Facade):
                     api_key=found.api_key,
                     title=model.title,
                     headers=dict(found.headers),
-                    context_window=model.context_window,
+                    context_window=model.context_window if model.window_from == "owner" else 0,
                 )
             )
         return out

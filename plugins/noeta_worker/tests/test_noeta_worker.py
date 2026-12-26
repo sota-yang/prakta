@@ -442,6 +442,7 @@ async def test_a_run_goes_where_the_picked_model_is_reached(
             "key": "sk-one",
             "model": "big",
             "effort": "low",
+            "limits": {"max_tokens": 16_384},
         }
         argv, _cwd, env = machine.spawned[-1]
         assert env["NOETA_API_KEY"] == "sk-one"
@@ -519,6 +520,31 @@ async def test_noeta_is_told_how_many_tokens_a_model_takes(
         await run.say("and now?")
         await run_all(run)
         assert "NOETA_MODELS_FILE" not in machine.spawned[-1][2]
+
+
+@pytest.mark.parametrize(
+    ("name", "api", "told"),
+    [
+        ("gpt-5-of-tomorrow", "openai_compat", True),
+        ("o4-of-old", "openai_compat", True),
+        ("gpt-of-old", "openai_compat", True),
+        ("gpt-5-of-tomorrow", "openai_responses", False),
+        ("claude-of-tomorrow", "openai_compat", False),
+    ],
+)
+async def test_a_told_length_does_not_change_how_a_model_is_asked(
+    machine: LocalMachine, tmp_path: Path, chat_server: Any, name: str, api: Any, told: bool
+) -> None:
+    with chat_server("yes") as (base, asked):
+        plain = ConnectedModel(f"r:{name}", name, api, base, "sk-one")
+        for one in (plain, dataclasses.replace(plain, context_window=400_000)):
+            run = await on_models(one)[0].start(
+                machine, str(tmp_path), "hi", model="", effort="low", read_only=True
+            )
+            assert (await run_all(run))[-1].final_text == "yes"  # type: ignore[union-attr]
+        assert ("NOETA_MODELS_FILE" in machine.spawned[-1][2]) == told
+        half = len(asked) // 2
+        assert asked[:half] == asked[half:]
 
 
 async def test_a_source_in_the_plugins_settings_goes_first(machine: LocalMachine) -> None:

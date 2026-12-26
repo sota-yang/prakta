@@ -321,6 +321,8 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     for tokens in (256, "many", True):
         r = await http.put("/api/models/context-window", json={**sized, "tokens": tokens})
         assert r.status_code == 422, r.text
+    r = await http.put("/api/models/context-window", json={"model": "scripted-model"})
+    assert r.status_code == 422, r.text
     r = await http.put("/api/models/context-window", json={**sized, "tokens": None})
     assert r.json()["models"][0]["context_window"] is None
     r = await http.post("/api/models/refresh")

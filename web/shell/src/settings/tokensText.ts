@@ -12,6 +12,9 @@ export function tokensText(tokens: number): string {
   return String(tokens);
 }
 
+/** A context length, as closely as models differ in it: `12.8 万`, `26.2 万`, `100 万`. */
+export const lengthText = (tokens: number) => `${Number((tokens / 1e4).toFixed(1)).toLocaleString("zh-CN")} 万`;
+
 const UNITS: Record<string, number> = { k: 1e3, m: 1e6, 万: 1e4 };
 
 /** What was typed as a number of tokens: `256000`, `256K`, `1M`, `100 万`; null when nothing was. */

@@ -23,7 +23,8 @@ def chat_server() -> ChatServer:
 @contextmanager
 def _chat_server(answer: str) -> Iterator[tuple[str, list[dict[str, Any]]]]:
     """Answers every turn with ``answer``; yields its base URL and the turns
-    asked so far, each with the model, the key and the effort it came with."""
+    asked so far, each with the model, the key, the effort and the output limit
+    it came with."""
     asked: list[dict[str, Any]] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -39,6 +40,7 @@ def _chat_server(answer: str) -> Iterator[tuple[str, list[dict[str, Any]]]]:
                     "model": body.get("model"),
                     "effort": body.get("reasoning_effort")
                     or body.get("reasoning", {}).get("effort"),
+                    "limits": {k: v for k, v in body.items() if k.startswith("max_")},
                 }
             )
             if team := self.headers.get("X-Team"):

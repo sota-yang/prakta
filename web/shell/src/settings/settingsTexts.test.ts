@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { installCommand, serverOrigin } from "./machineCommand";
-import { tokensOf, tokensText } from "./tokensText";
+import { lengthText, tokensOf, tokensText } from "./tokensText";
 import { zoneName, zones } from "./zones";
 
 describe("the command that adds a machine", () => {
@@ -25,6 +25,10 @@ test("a zone is named for people; one the browser does not know stays as it is",
   expect(zoneName("Asia/Shanghai")).toMatch(/GMT\+8$/);
   expect(zoneName("Mars/Base")).toBe("Mars/Base");
   expect(zones("Asia/Kabul").find((z) => z.id === "Asia/Kabul")!.often).toBe(true);
+});
+
+test("lengths that differ look different", () => {
+  expect([128_000, 131_072, 200_000, 256_000, 1_000_000].map(lengthText)).toEqual(["12.8 万", "13.1 万", "20 万", "25.6 万", "100 万"]);
 });
 
 test("a number of tokens is read as models' papers write it", () => {

@@ -14,13 +14,15 @@ from noeta.backends.providers._anthropic_wire import thinking_param
 from noeta.backends.providers.openai_compat import OpenAICompatProvider
 from noeta.core.errors import ModelError
 from noeta.core.models import model_family
+from noeta.core.runner.runtime import catalog_output_ceiling
 from noeta.core.types import Image, Message, ModelRequest, user
+from noeta.plugins.compaction.summary import fallback_request
 from noeta.plugins.compaction.window import derive_window
 from noeta.testing import ScriptedProvider, reply
 from noeta.toolkit.side_requests import side_request
 
 from prakta.db import Database
-from prakta.models import STRENGTHS, Models, Source, build_provider
+from prakta.models import ASSUMED_WINDOW, STRENGTHS, Models, Source, build_provider
 from prakta_sdk import ModelSource, SourceModel
 from tests.spec.contract import assert_matches
 
@@ -127,7 +129,9 @@ async def test_the_context_window_is_noetas_then_the_owners_then_the_sources(
     assert (now["says-400k"], now["says-nothing"]) == ((300_000, "owner"), (1_000_000, "owner"))
     assert_matches("getModels", 200, await models.config())
     assert threshold("says-400k") < 300_000 < 900_000 < threshold("says-nothing")
-    assert {m.id: m.context_window for m in await models.connected()}["says-nothing"] == 1_000_000
+    # A plugin is told the owner's; the source's own list says the rest.
+    told = {m.id: m.context_window for m in await models.connected()}
+    assert (told["claude-haiku-4-5"], told["says-nothing"]) == (0, 1_000_000)
 
     again = Models(db)
     again.add_source(one)
@@ -137,8 +141,31 @@ async def test_the_context_window_is_noetas_then_the_owners_then_the_sources(
     await again.set_context_window("says-nothing", None)
     assert (await seen(again))["says-400k"] == (400_000, "source")
     assert again.context_window("says-nothing") is None
-    assert threshold("says-nothing") == assumed
+    assert derive_window("says-nothing").context_window == ASSUMED_WINDOW
     await again.stop()
+
+
+async def test_a_context_window_goes_with_the_model_not_with_its_name_here(models: Models) -> None:
+    listed = "claude-opus-5-5"
+    for name in ("one", "two"):
+        models.add_source(source(name, listed))
+    await models.refresh()
+    assert [(m.id, m.window_from) for m in models.list_models()] == [
+        (listed, "list"),
+        (f"two/{listed}", "list"),
+    ]
+    assert threshold(f"two/{listed}") > 900_000
+    with pytest.raises(ValueError):
+        await models.set_context_window(f"two/{listed}", 200_000)
+
+
+async def test_a_number_of_thousands_is_not_taken_for_one_of_tokens(models: Models) -> None:
+    reported = (SourceModel("in-thousands", context_window=128),)
+    found = ModelSource(api="openai_compat", base_url="http://one.invalid", models=reported)
+    models.add_source(Source(id="one", title="One", found=found))
+    await models.refresh()
+    assert models.context_window("in-thousands") is None
+    assert threshold("in-thousands") == threshold("a model nobody listed")
 
 
 async def test_a_context_window_that_cannot_be_meant_is_refused(models: Models) -> None:
@@ -154,27 +181,30 @@ async def test_a_context_window_that_cannot_be_meant_is_refused(models: Models) 
 @pytest.mark.parametrize(
     "model", ["claude-of-tomorrow", "gpt-5-of-tomorrow", "gpt-of-old", "o4-of-old", "seed"]
 )
+@pytest.mark.parametrize("api", ["openai_compat", "anthropic", "openai_responses"])
 async def test_a_known_context_window_changes_nothing_else_of_a_call(
-    models: Models, model: str
+    models: Models, model: str, api: Any
 ) -> None:
+    model = f"{model}-over-{api}"  # noeta keeps a row for as long as the process runs
+
     def asked() -> list[Any]:
-        """What noeta decides by a model's row, on either wire."""
+        """What noeta decides by a model's row."""
         picture = Image(media_type="image/png", data=b"hi")
         turn = Message(role="user", content=[picture])
         loud = ModelRequest(
-            model=model, system=[], messages=[turn], max_tokens=20_000, thinking=True
+            model=model, system=[], messages=[turn], max_tokens=16_384, thinking=True
         )
         side = side_request(model=model, identity="You name things", messages=[user("hi")])
-        chat = OpenAICompatProvider("http://a.invalid", "k")
-        return [
-            model_family(model),
-            side,
-            chat.build_body(loud),
-            None if model.startswith(("gpt-5", "o4")) else thinking_param(loud, 20_000),
-        ]
+        again = fallback_request(loud, ran_out=True)
+        if api == "openai_compat":
+            wire: Any = OpenAICompatProvider("http://a.invalid", "k").build_body(loud)
+        else:
+            wire = thinking_param(loud, 16_384)
+        return [model_family(model), catalog_output_ceiling(model), side, wire, again.max_tokens]
 
     before = asked()
-    models.add_source(source("one", model))
+    found = ModelSource(api=api, base_url="http://one.invalid", models=(SourceModel(model),))
+    models.add_source(Source(id="one", title="One", found=found))
     await models.refresh()
     await models.set_context_window(model, 500_000)
     assert threshold(model) > 400_000

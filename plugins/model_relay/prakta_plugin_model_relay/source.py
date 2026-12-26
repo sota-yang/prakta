@@ -19,6 +19,8 @@ from prakta_sdk.contributions import ModelApi
 
 TIMEOUT = 10.0
 CHECK_SECONDS = 10.0
+#: The names under which lists say how many tokens a model takes.
+WINDOW_KEYS = ("context_window", "context_length", "max_input_tokens", "max_model_len")
 #: What each format is asked at. Tried in this order: the first one a relay
 #: has is the one that passes a model's strength on most faithfully.
 ENDPOINTS: dict[str, str] = {
@@ -150,7 +152,7 @@ def _models(answer: httpx.Response) -> list[dict[str, Any]]:
             continue
         name = str(entry["id"])
         title = str(entry.get("display_name") or entry.get("name") or "")
-        window = entry.get("context_window") or entry.get("context_length") or 0
+        window = next((entry[key] for key in WINDOW_KEYS if entry.get(key)), 0)
         out.append(
             {
                 "id": name,

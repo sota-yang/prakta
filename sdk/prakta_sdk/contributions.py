@@ -94,8 +94,9 @@ class ModelSource:
 @dataclass(frozen=True, slots=True)
 class ConnectedModel:
     """A model the owner connected. ``id`` is its name in Prakta, ``name``
-    what the upstream at ``base_url`` is asked for. ``context_window`` is in
-    tokens; 0 while nobody says it."""
+    what the upstream at ``base_url`` is asked for. ``context_window`` is how
+    many tokens the owner says it takes; 0 where they left that to the
+    upstream's own list."""
 
     id: str
     name: str

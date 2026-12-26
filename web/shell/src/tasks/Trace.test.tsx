@@ -45,7 +45,7 @@ describe("what a task did", () => {
     await click(call);
     const context = under(call).getByRole("button", { name: "上下文" });
     await click(context);
-    expect(await under(context).findByText(/按默认的上下文长度 13 万 计算/)).toBeInTheDocument();
+    expect(await under(context).findByText(/按默认的上下文长度 12\.8 万 计算/)).toBeInTheDocument();
     const memory = under(context).getByRole("button", { name: /^记忆/ });
     await click(memory);
     expect(memory.nextElementSibling).not.toBeEmptyDOMElement();

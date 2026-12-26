@@ -3,7 +3,7 @@ import { useTraceContext } from "../api/queries";
 import type { CallContext } from "../api/types";
 import { fromHere, go } from "../frame/route";
 import { Icon } from "../icons";
-import { tokensText } from "../settings/tokensText";
+import { lengthText, tokensText } from "../settings/tokensText";
 import { Button } from "../ui/controls";
 import { PART_NAMES, partGroups, type PartGroup } from "./traceModel";
 
@@ -21,10 +21,10 @@ export function TraceContext({ sessionId, stepId }: { sessionId: string; stepId:
       <p>
         <b>{tokensText(size)}</b> tokens{data.measured == null ? "（估算）" : ""}，
         {data.window_known ? (
-          `占模型上下文长度 ${tokensText(data.window)} 的 ${share(size, data.window)}`
+          `占模型上下文长度 ${lengthText(data.window)} 的 ${share(size, data.window)}`
         ) : (
           <>
-            按默认的上下文长度 {tokensText(data.window)} 计算，已占 {share(size, data.window)}
+            按默认的上下文长度 {lengthText(data.window)} 计算，已占 {share(size, data.window)}
             <Button kind="quiet" onClick={() => go(fromHere("set/model"))}>
               设置长度
             </Button>

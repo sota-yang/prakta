@@ -192,7 +192,7 @@ def routes(api: Api) -> list[BaseRoute]:
     async def set_context_window(request: Request) -> Response:
         data = await body(request)
         tokens = data.get("tokens")
-        if tokens is not None and type(tokens) is not int:
+        if "tokens" not in data or not (tokens is None or type(tokens) is int):
             raise ApiError(422, "invalid", "tokens is a whole number or null")
         try:
             await api.models.set_context_window(text(data, "model", required=True) or "", tokens)

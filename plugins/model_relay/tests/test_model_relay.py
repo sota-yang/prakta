@@ -92,6 +92,16 @@ async def test_the_next_format_is_used_when_the_first_is_missing(tmp_path: Path)
     assert own.api == "anthropic"
 
 
+@pytest.mark.parametrize(
+    "key", ["context_window", "context_length", "max_input_tokens", "max_model_len"]
+)
+async def test_how_many_tokens_a_model_takes_is_read_by_every_name(
+    tmp_path: Path, key: str
+) -> None:
+    source = await read(Relay(models=[{"id": "m", key: 262_144}]), tmp_path)
+    assert source.models == (prakta_sdk.SourceModel("m", context_window=262_144),)
+
+
 async def test_a_relay_without_a_v1_path(tmp_path: Path) -> None:
     source = await read(Relay(prefix="/api"), tmp_path, address="http://relay.example/api")
     assert source.base_url == "http://relay.example/api"

@@ -109,6 +109,22 @@ describe("a task's page", () => {
       expect(r.menu.getByRole("menuitem", { name: "停止" })).toBeInTheDocument();
     });
 
+    test("a Worker that waits for an answer is stopped only when the owner is sure", async () => {
+      const r = await menu({ state: "waiting", workers: worker("waiting") });
+      await click(r.menu.getByRole("menuitem", { name: "停止" }));
+      const sure = await dialog();
+      expect(r.world.writes).toEqual([]);
+      await click(sure.getByRole("button", { name: "停止" }));
+      await waitFor(() => expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/tasks/k-quota/stop", body: {} }));
+    });
+
+    test("one that ended by itself meanwhile has stopped", async () => {
+      const r = await menu({ state: "running" });
+      r.server.use(http.post("*/api/tasks/k-quota/stop", () => HttpResponse.json({ error: { code: "not_running", message: "the task is not running" } }, { status: 409 })));
+      await click(r.menu.getByRole("menuitem", { name: "停止" }));
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已停止"));
+    });
+
     test("nothing is offered where nothing is at work", async () => {
       const r = await menu({ state: "waiting", workers: worker("done") });
       expect(r.menu.queryByRole("menuitem", { name: "停止" })).not.toBeInTheDocument();
