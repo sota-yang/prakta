@@ -865,7 +865,8 @@ class Routing(Facade):
     async def deliver_report(self, conversation_id: str, text: str, cause: Cause) -> Delivery:
         """A worker's hand-back into the conversation that started it
         (``cause`` normally ``Cause("worker_session", <session id>)``)."""
-        return await self.deliver(conversation_id, text, cause)
+        said = framing.worker_report(text, worker_id=cause.ref)
+        return await self.deliver(conversation_id, said, cause)
 
     async def delivered_cause_refs(
         self, cause_kind: str, refs: Sequence[str], *, conversation_id: str = ""

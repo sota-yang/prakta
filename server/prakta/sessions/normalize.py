@@ -511,6 +511,8 @@ class ConversationTimeline:
             )
         elif kind == "worker_session":
             child = cause.ref if cause else ""
+            # One delivered before reports were framed is the plain text.
+            frames = parse_frames(text)
             worker = self.conv.workers.get(child) or {}
             report = [
                 {"label": str(r.get("label") or ""), "text": str(r.get("text") or "")}
@@ -523,7 +525,7 @@ class ConversationTimeline:
                 {
                     "speaker": self.agent,
                     "kind": "handoff",
-                    "text": hand_back_text(text),
+                    "text": hand_back_text(frames[-1][1] if frames else text),
                     "handoff": {
                         "direction": "child_ended",
                         "child_session_id": child or None,
