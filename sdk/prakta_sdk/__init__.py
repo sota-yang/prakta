@@ -85,7 +85,7 @@ from .shapes import (
 )
 from .skills import SERVER_ONLY_SKILLS, install_skill_plugin, install_skills, skill_folders
 from .stream_json import ControlAnswer, StreamJsonClient, StreamSpec
-from .vocab import ActorRef, Ask, Place, Session, SessionEntry, Thing, ThingTrace, TreeNode
+from .vocab import ActorRef, Ask, Place, Session, SessionEntry, Thing, TreeNode
 from .worker import (
     EFFORTS,
     BufferedRun,
@@ -196,7 +196,6 @@ __all__ = [
     "StreamSpec",
     "TerminalSession",
     "Thing",
-    "ThingTrace",
     "Thought",
     "Tone",
     "Tool",

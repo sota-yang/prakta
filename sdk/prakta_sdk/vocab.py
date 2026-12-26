@@ -140,13 +140,3 @@ class Thing:
     root_cause: str = ""
     session_ids: tuple[str, ...] = ()
     updated_at: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class ThingTrace:
-    """Lanes and handoffs rendering a :class:`Thing`."""
-
-    thing_id: str
-    lanes: tuple[dict[str, Any], ...] = ()
-    events: tuple[dict[str, Any], ...] = ()
-    handoffs: tuple[dict[str, Any], ...] = ()

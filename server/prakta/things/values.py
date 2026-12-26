@@ -78,12 +78,8 @@ class Participant:
     kind: str
     actor: dict[str, Any]
     title: str
-    subtitle: str | None = None
     busy: bool = False
     last_at: datetime | None = None
-    parent_session_id: str | None = None
-    is_group: bool = False
-    read_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -3115,7 +3115,7 @@ export interface components {
             model: string;
             /** @description How much fits in one request to the model. */
             window: number;
-            /** @description False when neither the model's source nor the host knows it and `window` is an assumption. */
+            /** @description False when noeta does not know the model. `window` is then the size it assumes and summarizes by. */
             window_known: boolean;
             /** @description The provider's own count of what the call read; null for a failed call. */
             measured: number | null;

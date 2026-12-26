@@ -908,34 +908,28 @@ class Sessions(Facade):
             ws = ctx.workers.get(session_id)
             if ws is None:
                 return None
-            where = "/".join(str(x) for x in (ws.get("project_id"), ws.get("branch")) if x)
             return Participant(
                 session_id=session_id,
                 kind="worker",
                 actor=self._worker_actor(ctx, str(ws.get("worker") or "")),
                 title=str(ws.get("title") or ws.get("branch") or session_id),
-                subtitle=where or None,
                 # Its report still has to reach the conversation that waits for it.
                 busy=ws.get("state") in ("running", "waiting")
                 or bool(ws.get("conversation_id") and not ws.get("handed_back")),
                 last_at=_dt(ws.get("last_activity_at")),
-                parent_session_id=ws.get("conversation_id") or None,
-                read_only=bool(ws.get("read_only")),
             )
         conv = ctx.conversations.get(session_id)
         if conv is None:
             return None
-        title, place, group = self._conversation_place(ctx, conv)
+        title, _, _ = self._conversation_place(ctx, conv)
         row = await self._task(str(conv.get("current_task_id") or ""))
         return Participant(
             session_id=session_id,
             kind="conversation",
             actor=self._agent_actor(ctx, str(conv["agent_id"])),
             title=title,
-            subtitle=place.get("chat_title") if place["kind"] == "chat" else None,
             busy=row is not None and _busy(row),
             last_at=_epoch(row.updated_at) if row is not None else None,
-            is_group=group,
         )
 
     async def timeline(self, session_id: str, kind: str) -> Sequence[TimelineEntry]:
@@ -1027,10 +1021,12 @@ class Sessions(Facade):
             done, called = task_steps(task_id, events, live=row.status != "ended")
             steps += done
             calls |= {(task_id, call_id): step for call_id, step in called.items()}
+        own = [step for step in steps if step.kind == "tool"]
         for start in await self.things.starts_from(session_id):
             if start.session_kind != "worker" or start.session_id not in ctx.workers:
                 continue
-            by = calls.get((start.task_id, start.call_id)) or running_at(steps, start.created_at)
+            by = calls.get((start.task_id, start.call_id))
+            by = by or running_at(own, start.created_at, start.text)
             steps += await self._worker_steps(ctx, start.session_id, by.id if by else None)
         return in_order(steps)
 

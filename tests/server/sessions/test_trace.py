@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from noeta.core.errors import Transient
 from noeta.core.types import Thinking, Usage
 from noeta.testing import reply
 
@@ -157,6 +158,49 @@ async def test_a_call_that_failed_says_why(world: World) -> None:
     assert calls and {s["state"] for s in calls} == {"failed"}
     assert calls[-1]["text"] and calls[-1]["tokens"] is None
     assert trace["totals"]["failed"] == len(calls)
+
+
+async def test_a_call_that_came_back_after_a_retry_has_its_reply(world: World) -> None:
+    world.script("main", Transient("529 overloaded"), reply("在"))
+    await say(world, "在吗")
+    trace = await trace_of(world)
+    (call,) = [s for s in under(trace) if s["kind"] == "model"]
+    assert (call["state"], call["text"]) == ("done", "在") and call["tokens"]
+    (note,) = under(trace, call)
+    assert note["kind"] == "note" and "529 overloaded" in note["text"]
+    assert (trace["totals"]["calls"], trace["totals"]["failed"]) == (1, 0)
+
+
+async def test_workers_at_once_each_stand_under_what_started_them(world: World) -> None:
+    def start(brief: str) -> tuple[str, dict[str, Any]]:
+        return ("start_worker", {"brief": brief, "by_command": True})
+
+    world.script("main", reply("", start("修 502")), reply("在修了"))
+    await say(world, "修一下 502")
+    tool = {"type": "tool", "phase": "start", "call_id": "a", "name": "Bash", "arg": {}}
+    world.workers.emit(world.started[0], tool)
+    world.script("main", reply("", start("写测试"), start("写文档")), reply("都在做了"))
+    await say(world, "测试和文档也要")
+
+    trace = await trace_of(world)
+    tools = [s for s in trace["steps"] if s["kind"] == "tool" and s["name"] == "start_worker"]
+    assert [[s["session_id"] for s in under(trace, tool)] for tool in tools] == [
+        [one] for one in world.started
+    ]
+
+
+async def test_a_worker_that_vanished_has_nothing_running(world: World) -> None:
+    world.script("main", reply("", ("start_worker", {"brief": "修 502"})), reply("在修了"))
+    await say(world, "修一下 502")
+    (worker,) = world.started
+    tool = {"type": "tool", "phase": "start", "call_id": "a", "name": "Bash", "arg": {}}
+    world.workers.emit(worker, tool)
+    world.workers.sessions[worker].update(state="interrupted", message="its process is gone")
+
+    steps = (await trace_of(world, worker))["steps"]
+    assert (steps[0]["state"], steps[0]["text"]) == ("failed", "its process is gone")
+    assert steps[0]["seconds"] is not None
+    assert "running" not in {s["state"] for s in steps}
 
 
 async def test_what_a_call_was_sent(world: World) -> None:

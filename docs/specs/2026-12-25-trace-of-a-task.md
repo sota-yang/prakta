@@ -36,8 +36,8 @@ The owner asked for what was recommended, so these are recommendations taken as 
 - 2026-12-25: a call has 上下文 as its first fold, then 思考和回复, then its tools. 上下文 says how large the call was by the provider's own count, and what filled it by kind (instructions, tools, memory, skills, messages, the Bot's replies, tool results, summary, notes), each with its text. The shares are estimates and are called so.
 - 2026-12-25: the page says that the messages are those of the time and the system prompt and tools those of now. Checking noeta's `request_hash` instead was rejected: the hooks that finish a request can call a model.
 - 2026-12-25: above the rows stands one bar per call, as high as its context, with the cached part set apart. Growth, a summary and a lost cache are seen there; a bar leads to its call.
-- 2026-12-25: a model without a known context window is said to have none known, with the size noeta assumes for it.
-- 2026-12-25: the trace is read again every few seconds while the task runs, not pushed: it is open rarely and by one person.
+- 2026-12-25: for a model noeta does not know, the page gives the size noeta assumes and calls it the default. A size its source reports is not passed on to noeta yet, so it is not the one summaries go by.
+- 2026-12-25: the trace is read again every few seconds while the task is not done or a step runs, not pushed: it is open rarely and by one person.
 - 2026-12-25: in 只看失败 the way to a failed step is open and shows nothing else; the failed steps themselves are folded, so that thirty of them are a list.
 - 2026-12-25: noeta's sub-agents get no steps of their own: Bots cannot start them any more. One old task has four; its totals count them.
 - 2026-12-25: the old lanes, `GET /api/things/{id}/trace`, `raw_entries` and `GET /api/sessions/{id}/context` are removed. Who a thing passed through (`chain`) stays.
@@ -72,3 +72,4 @@ The owner asked for what was recommended, so these are recommendations taken as 
 - 2026-12-25: spec written. The live data has 1298 model calls and 51 summaries; the model's window is unknown to its relay, so 128k is assumed.
 - 2026-12-25: tried on a copy of the live data. The longest task (358 calls, 545 tools, 1081 steps) is read in 0.17 s, a context in under 0.25 s. The estimate of a context is 15 to 30 % below the provider's count. The page shows at once the 28 refused commands of a Claude Code Worker with the reason, the four summaries, and the calls that lost the cache.
 - 2026-12-25: with hundreds of calls a column is thinner than a pixel, so the chart finds the call by the pointer's place, not by element.
+- 2026-12-25: review in a fresh context: revise. Fixed, each with a test: a call that came back after a retry counted as failed and lost its reply (the retry is now a note under it); of several Workers at once, a later one stood inside an earlier one; the page stood still while only a Worker worked; a Worker whose process vanished showed a tool running forever. Found and fixed beside the trace: the next run of an automation cut off one whose Worker had not reported yet; a failed write kept a Claude Code Worker in `auto`.

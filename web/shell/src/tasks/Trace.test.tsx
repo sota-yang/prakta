@@ -1,12 +1,15 @@
-import { waitFor, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { SessionTrace, TraceStep } from "../api/types";
 import { renderApp } from "../test/renderApp";
 import { beside, click, visit } from "../test/user";
 
 let cleanup: (() => void) | undefined;
-afterEach(() => cleanup?.());
+afterEach(() => {
+  cleanup?.();
+  vi.useRealTimers();
+});
 
 const open = async (opts?: Parameters<typeof renderApp>[1]) => {
   const r = await renderApp("#/t/k-quota?open=trace", opts);
@@ -42,7 +45,7 @@ describe("what a task did", () => {
     await click(call);
     const context = under(call).getByRole("button", { name: "上下文" });
     await click(context);
-    expect(await under(context).findByText(/上下文长度未知，按 13 万 计算/)).toBeInTheDocument();
+    expect(await under(context).findByText(/按默认的上下文长度 13 万 计算/)).toBeInTheDocument();
     const memory = under(context).getByRole("button", { name: /^记忆/ });
     await click(memory);
     expect(memory.nextElementSibling).not.toBeEmptyDOMElement();
@@ -69,6 +72,22 @@ describe("what a task did", () => {
     expect(beside().queryByRole("button", { name: "上下文" })).toBeNull();
     await click(beside().getByRole("button", { name: "只看失败" }));
     expect(beside().getAllByText(/^第 \d+ 次调用$/)).toHaveLength(5);
+  });
+
+  test("it is read again while a Worker is at it, though the Bot is not", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const path = "/api/sessions/k-quota/trace";
+    const r = await open({
+      prepare: (world) => {
+        world.changeSession("k-quota", { status: "idle" });
+        world.changeTask("k-quota", { state: "running" });
+      },
+    });
+    const trace = structuredClone(r.world.get<SessionTrace>(path));
+    trace.steps.push({ ...trace.steps.at(-1)!, id: "k-quota:99", text: "看完报告了" });
+    r.world.set(path, trace);
+    await act(() => vi.advanceTimersByTimeAsync(4100));
+    expect(await row(/第 6 次调用 看完报告了/)).toBeInTheDocument();
   });
 
   test("a task that did nothing yet, and one that cannot be read, say so", async () => {

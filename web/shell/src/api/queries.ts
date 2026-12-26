@@ -171,18 +171,16 @@ export function useToolCall(sessionId: string, seq: number, index: number) {
   });
 }
 
-/** Read again while the session works: it is not pushed. */
+/** Read again while something in it works: it is not pushed. */
 const TRACE_EVERY = 4000;
 
-/** What a session did, step by step. */
-export function useSessionTrace(id: string) {
-  const { data: session } = useSession(id);
-  const working = session?.status === "running" || session?.status === "waiting";
+/** What a session did, step by step; `working` says whether it or a Worker of it still is. */
+export function useSessionTrace(id: string, working: boolean) {
   return useQuery({
     // A new reading once it stops, for the steps after the last one.
     queryKey: [...qk.trace(id), working] as const,
     placeholderData: keepPreviousData,
-    refetchInterval: working ? TRACE_EVERY : false,
+    refetchInterval: ({ state }) => (working || state.data?.steps.some((step) => step.state === "running") ? TRACE_EVERY : false),
     queryFn: async () => must(await api.GET("/api/sessions/{sessionId}/trace", { params: { path: { sessionId: id } } })),
   });
 }

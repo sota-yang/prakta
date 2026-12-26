@@ -18,7 +18,7 @@ export function TraceContext({ sessionId, stepId }: { sessionId: string; stepId:
     <div className="ctx">
       <p>
         <b>{tokensText(size)}</b> tokens{data.measured == null ? "（估算）" : ""}，
-        {data.window_known ? `占模型上下文长度 ${tokensText(data.window)} 的 ${share(size, data.window)}` : `上下文长度未知，按 ${tokensText(data.window)} 计算，已占 ${share(size, data.window)}`}
+        {data.window_known ? `占模型上下文长度 ${tokensText(data.window)} 的 ${share(size, data.window)}` : `按默认的上下文长度 ${tokensText(data.window)} 计算，已占 ${share(size, data.window)}`}
       </p>
       {groups.map((group) => (
         <Group key={group.kind} group={group} most={most} />

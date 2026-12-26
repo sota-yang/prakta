@@ -178,8 +178,9 @@ def task_steps(
                 )
             )
         elif call is not None and kind == "core/retry":
-            call.end(at, "failed", str(record.get("error") or _NO_REPLY))
-            call = None
+            # The same call is made again: what comes back is its reply.
+            text = f"出错后重试 {record.get('error') or _NO_REPLY}"
+            steps.append(Step(f"{task_id}:{event.seq}", "note", at, call.id, text=text))
         elif call is not None and kind == "core/turn_failed":
             why = [str(record[k]) for k in ("reason", "detail") if record.get(k)]
             call.end(at, "failed", ": ".join(why) or _NO_REPLY)
@@ -256,6 +257,14 @@ def worker_steps(
     calls: dict[str, Step] = {}
     newest: Step | None = None
     began: datetime | None = None
+
+    def stop(at: datetime) -> None:
+        for step in steps[1:]:
+            if step.state == "running":
+                step.end(at, "failed", step.text or _NO_RESULT)
+        if worker.state != "running":
+            worker.ended = at
+
     for record in records:
         event = as_dict(record.get("event"))
         at, step_id = moment(record.get("at")), f"{session_id}:{record.get('seq')}"
@@ -277,13 +286,14 @@ def worker_steps(
         elif kind == "ended":
             worker.runs.append((began, at))
             began = None
-            for step in steps[1:]:
-                if step.state == "running":
-                    step.end(at, "failed", step.text or _NO_RESULT)
-            if worker.state != "running":
-                worker.ended = at
-    if began is not None:
+            stop(at)
+    if began is not None and worker.state == "running":
         worker.runs.append((began, None))
+    elif began is not None:
+        # Broken off: its engine never said that it ended.
+        at = moment(session.get("ended_at") or records[-1]["at"])
+        worker.runs.append((began, at))
+        stop(at)
     if worker.state == "failed":
         worker.text = str(session.get("message") or "")
     return steps
@@ -328,11 +338,13 @@ def entry_steps(
     return steps
 
 
-def running_at(steps: Iterable[Step], at: datetime) -> Step | None:
-    """The tool that ran at ``at``: what a Worker started with a shell command
-    was started by."""
-    found = [s for s in steps if s.kind == "tool" and s.at <= at and (not s.ended or at <= s.ended)]
-    return found[-1] if found else None
+def running_at(tools: Iterable[Step], at: datetime, brief: str) -> Step | None:
+    """The one of ``tools`` that ran at ``at``: what a Worker started with a
+    shell command was started by. Of several at once, the one that says ``brief``."""
+    found = [s for s in tools if s.at <= at and (not s.ended or at <= s.ended)]
+    line = next(iter(brief.strip().splitlines()), "")
+    said = [s for s in found if line and line in str(s.input)]
+    return (said or found or [None])[-1]
 
 
 def in_order(steps: Sequence[Step]) -> list[Step]:

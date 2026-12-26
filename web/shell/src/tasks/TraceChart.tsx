@@ -7,15 +7,13 @@ import { clock } from "../ui/when";
 const saidOf = (call: TraceStep, number: number) => {
   const what = call.tokens
     ? `${tokensText(call.tokens.input)} tokens，其中缓存 ${tokensText(call.tokens.cached)}`
-    : call.state === "running"
-      ? "进行中"
-      : "失败";
+    : { running: "进行中", failed: "失败", done: "已停止" }[call.state];
   return `第 ${number} 次，${clock(call.at)}：${what}`;
 };
 
 /**
  * One column per model call, as high as what it read. The rows below carry the
- * same numbers, so it is for the eye and the pointer only.
+ * same numbers and open the same calls, so the keyboard passes it by.
  */
 export function TraceChart({ calls, onPick }: { calls: readonly TraceStep[]; onPick: (id: string) => void }) {
   const [at, setAt] = useState<number | null>(null);
@@ -28,7 +26,7 @@ export function TraceChart({ calls, onPick }: { calls: readonly TraceStep[]; onP
   };
   const point = (e: PointerEvent<HTMLElement>) => setAt(under(e));
   return (
-    <figure className="calls" aria-hidden="true">
+    <figure className="calls">
       <figcaption>
         <span className="x el">{pointed ? saidOf(pointed, at! + 1) : `每次调用读取的上下文，最多 ${tokensText(most)}`}</span>
         <span className="key fresh">新内容</span>
@@ -37,6 +35,7 @@ export function TraceChart({ calls, onPick }: { calls: readonly TraceStep[]; onP
       <button
         type="button"
         tabIndex={-1}
+        aria-label={`每次调用读取的上下文，最多 ${tokensText(most)} tokens`}
         className={cx(calls.length > 60 && "many", calls.length > 160 && "most")}
         onPointerMove={point}
         onPointerLeave={() => setAt(null)}

@@ -24,8 +24,18 @@ interface Reading {
 }
 
 /** What a task did, model call by model call, and what each call had before it. */
-export function TracePane({ sessionId, back, onWorker }: { sessionId: string; back: () => void; onWorker: (sessionId: string) => void }) {
-  const { data, isError } = useSessionTrace(sessionId);
+export function TracePane({
+  sessionId,
+  working,
+  back,
+  onWorker,
+}: {
+  sessionId: string;
+  working: boolean;
+  back: () => void;
+  onWorker: (sessionId: string) => void;
+}) {
+  const { data, isError } = useSessionTrace(sessionId, working);
   const [failed, setFailed] = useState(false);
   /** Rows turned from how they start out, by view. */
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -177,7 +187,7 @@ function Title({ node }: { node: TraceNode }): ReactNode {
 const OTHERS = { ask: "待确认", output: "产物", summary: "上文已总结", note: "提示", thought: "思考", message: "消息", worker: "Worker" };
 
 /** The tools a call without words made: `Bash、Read`. */
-const usedIn = (node: TraceNode) => [...new Set(node.under.map((n) => toolTitle(n.step.name)))].slice(0, 4).join("、") || "没有回复";
+const usedIn = (node: TraceNode) => [...new Set(node.under.filter((n) => n.step.kind === "tool").map((n) => toolTitle(n.step.name)))].slice(0, 4).join("、") || "没有回复";
 
 function Facts({ node }: { node: TraceNode }) {
   const { step } = node;

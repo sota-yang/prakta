@@ -5956,7 +5956,7 @@ components:
           description: How much fits in one request to the model.
         window_known:
           type: boolean
-          description: False when neither the model's source nor the host knows it and `window` is an assumption.
+          description: False when noeta does not know the model. `window` is then the size it assumes and summarizes by.
         measured:
           type:
           - integer

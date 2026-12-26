@@ -95,7 +95,7 @@ function useTaskPane(task: Task, open: OpenBeside): { pane: PaneSpec | null; wor
   const back = () => setParam("open", "all");
 
   if (kind === "w" && id) return { worker: id, pane: { id: asked, body: <WorkerPane sessionId={id} open={open} back={back} /> } };
-  if (kind === "trace") return { pane: { id: asked, wide: true, body: <TracePane key={task.id} sessionId={task.id} back={back} onWorker={(w) => setParam("open", `w:${w}`)} /> } };
+  if (kind === "trace") return { pane: { id: asked, wide: true, body: <TracePane key={task.id} sessionId={task.id} working={task.state !== "done"} back={back} onWorker={(w) => setParam("open", `w:${w}`)} /> } };
   if (kind === "mem" && id) {
     const [agentId = "", file = ""] = id.split(/\/(.*)/s);
     return { pane: { id: asked, body: <MemoryPane agentId={agentId} file={file} back={back} /> } };
