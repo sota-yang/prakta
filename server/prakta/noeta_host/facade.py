@@ -785,6 +785,7 @@ def _info(row: TaskRow) -> TaskInfo:
         created_at=row.created_at,
         updated_at=row.updated_at,
         inbox_read_seq=row.inbox_read_seq,
+        owner=row.owner,
     )
 
 

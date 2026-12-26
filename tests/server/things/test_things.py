@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import pytest
 
@@ -47,18 +46,6 @@ def participants(source: FakeSource) -> None:
     source.add(Participant("cs-group", "conversation", CS, "群「relaydesk 用户群」"))
     source.add(Participant("w502", "worker", CC, "fix-502"))
     source.add(Participant("r502", "worker", CODEX, "fix-502"))
-
-
-async def test_a_worker_is_awaited_until_it_reported(things: Things, source: FakeSource) -> None:
-    participants(source)
-    await cause(things, "cs-group", "channel_message", "tg:g1:m1", 1, text="调用一直报 502")
-    before = datetime.now(UTC)
-    await things.record_start("w502", {"kind": "conversation_turn", "session_id": "cs-group"})
-    assert not await things.awaits_worker("cs-group", since=before)
-    source.busy("w502", True)
-    assert await things.awaits_worker("cs-group", since=before)
-    # One of an earlier run is not this one's.
-    assert not await things.awaits_worker("cs-group", since=datetime.now(UTC))
 
 
 async def the_502_story(things: Things, source: FakeSource) -> Story:

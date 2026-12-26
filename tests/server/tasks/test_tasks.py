@@ -703,3 +703,63 @@ async def test_a_report_cut_off_by_a_stop_is_made_once(world: World) -> None:
             )
         ).fetchall()
     assert len(rows) == 1
+
+
+@pytest.mark.parametrize("way", ["question", "worker", "task", "bot", "command"])
+async def test_a_run_of_an_automation_is_kept_for_what_comes_back_to_it(
+    world: World, tmp_path: Path, way: str
+) -> None:
+    done = tmp_path / "done"
+    slow = {"command": f"until [ -e {done} ]; do sleep 0.05; done", "description": "等"}
+    question = {
+        "question": "合并吗？",
+        "header": "合并",
+        "options": [{"label": x, "description": ""} for x in ("合并", "先不合")],
+    }
+    asks = {
+        "question": ("ask_owner", question),
+        "worker": ("start_worker", {"brief": "修 502"}),
+        "bot": ("tell_bot", {"bot": "cs", "message": "用户怎么说？"}),
+        "command": ("Bash", {**slow, "run_in_background": True}),
+    }
+    if way == "bot":
+        world.script("cs", reply("", ("Bash", slow)), reply("都说好。"))
+
+    async def answered(left: int) -> list[str]:
+        """What the automation's Bot read, once it has ``left`` replies to give."""
+        async with asyncio.timeout(20):
+            while len(world.models["main"].steps) > left:
+                await asyncio.sleep(0.02)
+            await world.host.wait((await world.routing.conversation(job))["current_task_id"])
+        return prompts(world, "main")
+
+    async def run(text: str) -> None:
+        await world.routing.deliver_scheduled(schedule_id="news", agent_id="main", text=text)
+
+    job = "job-main-schedule-news"
+    world.script("main", *([reply("", asks[way])] if way in asks else []), reply("等消息。"))
+    await run("第一次")
+    await answered(0)
+    if way == "task":
+        world.script("cs", reply("", ("ask_owner", question)), reply("等你定。"), reply("改好了。"))
+        await world.tasks.open("改登录页", agent_id="cs", asked_in=job)
+        await world.settle()
+
+    world.script("main", reply("还在等。"), reply("收到。"), reply("第三次好了。"))
+    await run("第二次")
+    assert any("第一次" in one for one in await answered(2))
+
+    done.touch()
+    if way in ("question", "task"):
+        [ask] = await world.asks.sync()
+        await world.asks.answer(ask["id"], picked_index=0)
+    if way == "worker":
+        world.workers.sessions[world.started[0]]["state"] = "done"
+        await world.hand_back(world.started[0], "修好了")
+    assert any("第一次" in one for one in await answered(1))
+    await world.settle()
+
+    # Once it is back, the next run starts afresh.
+    await run("第三次")
+    read = await answered(0)
+    assert "第三次" in read[-1] and not any("第一次" in one for one in read)

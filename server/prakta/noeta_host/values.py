@@ -58,6 +58,9 @@ class TaskInfo:
     created_at: float
     updated_at: float
     inbox_read_seq: int = 0
+    #: The process that has it: also while it waits, as long as a command of it
+    #: runs in the background.
+    owner: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -249,7 +249,7 @@ async def test_each_run_of_an_automation_starts_afresh(world: World) -> None:
     await world.settle()
     assert "digest three" in seen() and "digest four" in seen()
 
-    # Nor is one whose Worker still has its report to give.
+    # Nor is one something still comes back to.
     world.script("cs", reply("A Worker looks into it."), reply("Both again."))
     await run("digest five")
     await world.settle()

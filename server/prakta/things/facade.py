@@ -503,14 +503,28 @@ class Things(Facade):
         async with self.db.transaction() as conn:
             return await store.starts_from(conn, session_id)
 
-    async def awaits_worker(self, session_id: str, *, since: datetime) -> bool:
-        """Whether a Worker started from a conversation from ``since`` on is at
-        work or still has its report to give there."""
-        for start in await self.starts_from(session_id):
-            if start.session_kind == "worker" and start.created_at >= since:
-                part = await self._participant(start.session_id, "worker")
-                if part is not None and part.busy:
-                    return True
+    async def awaits(self, session_id: str, *, since: datetime) -> bool:
+        """Whether something a conversation set going from ``since`` on still
+        comes back there: the answer to a question, the report of a Worker or
+        of a task, what another Bot answers."""
+        async with self.db.transaction() as conn:
+            if await store.asks_since(conn, session_id, since):
+                return True
+            reported = {c.ref for c in await store.causes(conn, session_id) if c.kind == "task"}
+            starts = await store.starts_from(conn, session_id)
+            bots = await store.told_since(conn, session_id, since)
+        out = [(bot, "conversation") for bot in bots]
+        for start in starts:
+            if start.created_at < since:
+                continue
+            if start.session_kind == "worker":
+                out.append((start.session_id, "worker"))
+            elif start.session_id not in reported:
+                return True
+        for one, kind in out:
+            part = await self._participant(one, kind)
+            if part is not None and part.busy:
+                return True
         return False
 
     async def start_of(self, session_id: str, kind: str = "worker") -> Start | None:

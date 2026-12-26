@@ -44,10 +44,10 @@ class FakeAgents:
 class FakeThings:
     def __init__(self) -> None:
         self.causes: list[dict[str, Any]] = []
-        #: Conversations with a Worker that has not reported yet.
+        #: Conversations something still comes back to.
         self.awaiting: set[str] = set()
 
-    async def awaits_worker(self, session_id: str, *, since: datetime) -> bool:
+    async def awaits(self, session_id: str, *, since: datetime) -> bool:
         return session_id in self.awaiting
 
     async def record_cause(self, **kw: Any) -> str:

@@ -846,8 +846,8 @@ class Routing(Facade):
         Nothing is posted outside for a turn this wakes, unless ``answer``
         (from :meth:`asked_from`) says where. ``note`` goes along for the Bot
         alone. Repeated with the same ``once``, the Bot reads it one time.
-        ``afresh``: between turns, the Bot goes on without what was said
-        before; the conversation still shows it."""
+        ``afresh``: between turns, and with nothing to come back, the Bot goes
+        on without what was said before; the conversation still shows it."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
         async with self._lock(conv["id"]):
@@ -1374,11 +1374,14 @@ class Routing(Facade):
             return True
         return row.status == "waiting" and row.waiting_on not in (None, "input")
 
-    async def _awaits_worker(self, conv: store.Row) -> bool:
-        """Whether a Worker started since the conversation's task began has
-        not reported yet."""
-        began = (await self.noeta_host.task_row(conv["current_task_id"])).created_at
-        return await self.things.awaits_worker(conv["id"], since=datetime.fromtimestamp(began, UTC))
+    async def _awaits(self, conv: store.Row) -> bool:
+        """Whether something set going since the conversation's task began
+        still comes back to it."""
+        row = await self.noeta_host.task_row(conv["current_task_id"])
+        if row.owner:  # a command of it runs in the background
+            return True
+        since = datetime.fromtimestamp(row.created_at, UTC)
+        return await self.things.awaits(conv["id"], since=since)
 
     def _note(self, conv: store.Row, binding: store.Row | None) -> tuple[str, int | None]:
         """The group note to give now (start or change) and its version."""
@@ -1578,8 +1581,8 @@ class Routing(Facade):
             notes = await store.notes(conn, conv["id"])
         told = [*(n["text"] for n in notes), *([note] if note else [])]
         afresh = afresh and not mid_turn and bool(conv["current_task_id"])
-        # A Worker's report has to find the run that asked for it.
-        afresh = afresh and not await self._awaits_worker(conv)
+        # What comes back has to find the run that waits for it.
+        afresh = afresh and not await self._awaits(conv)
         if afresh:
             await self._end_segment(conv["current_task_id"], "the next run starts afresh")
             told.append(framing.earlier_runs(conv["id"]))

@@ -241,6 +241,26 @@ async def open_ask_ids(conn: Conn) -> list[str]:
     return [row["ask_id"] for row in rows]
 
 
+async def asks_since(conn: Conn, session_id: str, since: datetime) -> list[Row]:
+    """The open asks a conversation made from ``since`` on."""
+    return await _rows(
+        conn,
+        "SELECT * FROM prakta.thing_asks WHERE session_id = %s AND open AND created_at >= %s",
+        (session_id, since),
+    )
+
+
+async def told_since(conn: Conn, session_id: str, since: datetime) -> list[str]:
+    """The conversations of the Bots a conversation told something from ``since`` on."""
+    rows = await _rows(
+        conn,
+        "SELECT DISTINCT session_id FROM prakta.turn_causes"
+        " WHERE cause_kind = 'agent_message' AND ref = %s AND created_at >= %s",
+        (session_id, since),
+    )
+    return [row["session_id"] for row in rows]
+
+
 async def thing_asks(conn: Conn, thing_id: str) -> list[Row]:
     return await _rows(
         conn,
