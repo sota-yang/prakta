@@ -9,6 +9,11 @@ from .text import entry_line, lines, options, part
 
 STATES = ("waiting", "running", "done")
 STEPS = 10
+#: Said to a Bot that looks after one at work.
+NOT_YET = (
+    "It is still at work. Its result comes back here by itself. End your turn instead of looking "
+    "again."
+)
 
 TASK = Param("id", "The task.", required=True, bare=True, shown="TASK")
 TEXT = Param("text", "What to say.", required=True, from_file=True)
@@ -62,6 +67,8 @@ async def show(here: Here, id: str, steps: int = STEPS) -> Reply:
         said += ["", "last steps:", *filter(None, map(entry_line, entries))]
     elif task.get("result"):
         said += ["", "result:", task["result"]]
+    if task["state"] == "running" and task.get("asked_in") == here.conversation:
+        said += ["", NOT_YET]
     return Reply("\n".join(said), {**task, "entries": entries})
 
 

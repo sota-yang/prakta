@@ -21,6 +21,8 @@ STEP_CHARS = 300
 #: Of a tool call's input, what says most about it.
 MAIN_ARGS = ("command", "file_path", "path", "pattern", "query", "url", "description", "prompt")
 COMES_BACK = "Its report, and any question it has, comes back here by itself."
+#: Said to a Bot that looks after one at work.
+NOT_YET = f"It is still at work. {COMES_BACK} End your turn instead of looking again."
 
 WORKER = Param("id", "The Worker.", required=True, bare=True, shown="WORKER")
 
@@ -32,7 +34,6 @@ async def start(
     project: str = "",
     branch: str = "",
     read_only: bool = False,
-    in_place: bool = False,
     worker: str = "",
     model: str = "",
     effort: str = "",
@@ -49,8 +50,9 @@ async def start(
         "prompt": prompt,
         "project_id": project,
         "branch": await _branch(here, project, branch),
-        "read_only": read_only or in_place,
-        "in_place": in_place,
+        "read_only": read_only,
+        # A branch only to read from would be left behind each time.
+        "in_place": read_only and not branch,
     }
     asked = {"conversation_id": here.conversation, "model": model, "effort": effort}
     session = await here.api.post(
@@ -151,6 +153,8 @@ async def show(here: Here, id: str, steps: int = STEPS, wait: float = 0) -> Repl
         said.append("Send it the answer; for a permission begin with allow or deny.")
     if ended["final_text"]:
         said += ["", "report:", ended["final_text"]]
+    if session["status"] == "running" and session.get("parent_session_id") == here.conversation:
+        said += ["", NOT_YET]
     data = {**session, **ended, "asks": asks, "events": records[-steps:] if steps else []}
     return Reply("\n".join(said), data)
 
@@ -270,7 +274,8 @@ START = Command(
         Param("title", "A few words naming the work, in the owner's language.", required=True),
         Param(
             "prompt",
-            "The work, complete on its own: background, what to change, how to check it.",
+            "The work, complete on its own: background, what to change, how to check it. Name "
+            "files by their path within the project: it works in a checkout of its own.",
             required=True,
             from_file=True,
         ),
@@ -284,10 +289,10 @@ START = Command(
             "The branch to work on, made when there is none of that name: two to four English "
             "words such as fix-quota-hint. Without it, a new one.",
         ),
-        Param("read_only", "It only reads and reports.", bool),
         Param(
-            "in_place",
-            "It reads the owner's own checkout, uncommitted changes and all, instead of a branch.",
+            "read_only",
+            "It only reads and reports: a branch you name, else the owner's own checkout, "
+            "uncommitted changes and all.",
             bool,
         ),
         Param("worker", "The engine; without it, the owner's usual one.", shown="ENGINE"),

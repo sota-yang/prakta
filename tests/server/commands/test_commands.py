@@ -204,9 +204,12 @@ async def test_a_worker_on_a_branch_of_the_wanted_name(world: dict[str, Any], ty
     assert f"on {pid}/fix-retry" in (await typed(f"{line}fix-retry")).text.splitlines()[0]
     fresh = (await typed(f"{line}not-there")).data
     assert (fresh.get("place") or {}).get("branch") == "not-there"
-    # The owner's own checkout is only read.
-    looking = await typed(f"worker start --project {pid} --title look --prompt x --in-place")
+    # Only to read, no branch is made: it is the owner's own checkout.
+    branches = f"/api/projects/{pid}/branches"
+    before = (await world["http"].get(branches)).json()["items"]
+    looking = await typed(f"worker start --project {pid} --title look --prompt x --read-only")
     assert looking.data["read_only"] is True
+    assert len((await world["http"].get(branches)).json()["items"]) == len(before)
     with pytest.raises(CommandError, match=f"no project 'nope'; there are: {pid}"):
         await typed("worker start --project nope --title x --prompt x")
     # There is only one it can be.

@@ -204,6 +204,7 @@ async def test_a_main_chat_hands_work_to_a_task(world: dict[str, Any]) -> None:
     all_, one, stopped, refused, missing = await until(told)
     assert all_[0].startswith(f"{task['id']}  running  cs  周报")
     assert "tail -f" in one[0] and "写三行" in one[0]
+    assert one[0].endswith("End your turn instead of looking again.")
     assert stopped[0].startswith(f"stopped {task['id']}")
     assert refused == ("a task takes no ask", True)
     assert missing[1] and missing[0].startswith("not found")
