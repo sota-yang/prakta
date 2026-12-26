@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { installCommand, serverOrigin } from "./machineCommand";
-import { tokensText } from "./tokensText";
+import { tokensOf, tokensText } from "./tokensText";
 import { zoneName, zones } from "./zones";
 
 describe("the command that adds a machine", () => {
@@ -25,4 +25,10 @@ test("a zone is named for people; one the browser does not know stays as it is",
   expect(zoneName("Asia/Shanghai")).toMatch(/GMT\+8$/);
   expect(zoneName("Mars/Base")).toBe("Mars/Base");
   expect(zones("Asia/Kabul").find((z) => z.id === "Asia/Kabul")!.often).toBe(true);
+});
+
+test("a number of tokens is read as models' papers write it", () => {
+  const read = ["256000", "256,000", "256K", "1 m", "1.5M", "100 万", ""].map(tokensOf);
+  expect(read).toEqual([256_000, 256_000, 256_000, 1_000_000, 1_500_000, 1_000_000, null]);
+  for (const bad of ["much", "1x", "-5", "1M1"]) expect(() => tokensOf(bad), bad).toThrow("请填写数字");
 });

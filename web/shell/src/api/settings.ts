@@ -28,6 +28,10 @@ export function useSetUsualModel() {
   return useModelsChange(async (body: { model: string; usual: boolean }) => must(await api.PUT("/api/models/usual", { body })));
 }
 
+export function useSetContextWindow() {
+  return useModelsChange(async (body: { model: string; tokens: number | null }) => must(await api.PUT("/api/models/context-window", { body })));
+}
+
 export function useRefreshModels() {
   return useModelsChange<void>(async () => must(await api.POST("/api/models/refresh")));
 }

@@ -8,7 +8,9 @@ import pytest
 from noeta.core.types import ModelRequest, ToolResult, Usage
 from noeta.testing import reply
 
+from prakta.models import Source
 from prakta.noeta_host import CallContext
+from prakta_sdk import ModelSource, SourceModel
 from tests.server.noeta_host.test_noeta_host import World, skill, start
 from tests.server.noeta_host.test_noeta_host import world as world  # the fixture
 
@@ -107,6 +109,30 @@ async def test_a_summary_takes_the_place_of_what_it_replaced(world: World) -> No
     assert ("instructions", str(world.data / "USER.md")) in {(p.kind, p.name) for p in after.parts}
 
 
+async def test_a_model_that_takes_more_is_summarized_later(world: World) -> None:
+    async def takes(tokens: int) -> None:
+        models = (SourceModel("scripted-model", context_window=tokens),)
+        found = ModelSource(api="openai_compat", base_url="http://one.invalid", models=models)
+        world.host.models.add_source(Source(id="one", title="One", found=found))
+        await world.host.models.refresh()
+
+    await takes(1_000_000)
+    try:
+        await start(world)
+        full = Usage(uncached=120_000, output=5)
+        world.provider.add(reply("swordfish", usage=full), reply("Nothing to add"))
+        task_id = await world.host.create_task("main", "Tell me the password")
+        seen = (await world.host.wait(task_id, timeout=30)).last_seq
+        await world.host.send(task_id, "Anything else?")
+        await world.host.wait(task_id, after=seen, timeout=30)
+        context = await context_of(world, task_id, 1)
+    finally:
+        await takes(0)
+    assert texts(context, "summary") == []
+    assert texts(context, "replies") == ["swordfish"]
+    assert (context.window, context.window_known) == (1_000_000, True)
+
+
 async def test_a_continued_conversation_shows_what_it_goes_on_from(world: World) -> None:
     await start(world, "main", "cs")
     world.provider.add(reply("Hello from cs"), reply("Hello from main"))
@@ -128,6 +154,18 @@ async def test_a_model_noeta_does_not_know_has_an_assumed_window(world: World) -
     await world.host.wait(task_id, timeout=30)
     context = await context_of(world, task_id, 0)
     assert context.window > 0 and not context.window_known
+
+
+async def test_a_context_is_held_against_what_its_model_takes(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.host.models, "context_window", {"scripted-model": 1_000_000}.get)
+    world.provider.add(reply("ok"))
+    await start(world)
+    task_id = await world.host.create_task("main", "hi")
+    await world.host.wait(task_id, timeout=30)
+    context = await context_of(world, task_id, 0)
+    assert (context.window, context.window_known) == (1_000_000, True)
 
 
 async def test_only_a_model_call_has_a_context(world: World) -> None:

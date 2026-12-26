@@ -189,6 +189,17 @@ def routes(api: Api) -> list[BaseRoute]:
             raise ApiError(422, "invalid", str(exc.args[0])) from None
         return ok(await api.models.config())
 
+    async def set_context_window(request: Request) -> Response:
+        data = await body(request)
+        tokens = data.get("tokens")
+        if tokens is not None and type(tokens) is not int:
+            raise ApiError(422, "invalid", "tokens is a whole number or null")
+        try:
+            await api.models.set_context_window(text(data, "model", required=True) or "", tokens)
+        except (KeyError, ValueError) as exc:
+            raise ApiError(422, "invalid", str(exc.args[0])) from None
+        return ok(await api.models.config())
+
     async def refresh_models(request: Request) -> Response:
         await api.models.refresh()
         return ok(await api.models.config())
@@ -206,5 +217,6 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/models", get_models, "GET"),
         route("/api/models/default", set_default_model, "PUT"),
         route("/api/models/usual", set_usual_model, "PUT"),
+        route("/api/models/context-window", set_context_window, "PUT"),
         route("/api/models/refresh", refresh_models, "POST"),
     ]

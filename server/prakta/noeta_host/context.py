@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 from noeta.core.events import Compacted, ExtensionRecorded, ModelCalled, Recorded
 from noeta.core.extension import ContextPart as PromptPart
 from noeta.core.loop.request import request_tools
-from noeta.core.models import find_spec, model_limits
+from noeta.core.models import model_limits
 from noeta.core.runner.runtime import Runtime
 from noeta.core.runner.task import TaskRun
 from noeta.core.store import Claim
@@ -34,9 +34,12 @@ _FILE = re.compile(
 )
 
 
-async def context_at(runtime: Runtime, task_id: str, seq: int) -> CallContext:
+async def context_at(
+    runtime: Runtime, task_id: str, seq: int, window_of: Callable[[str], int | None]
+) -> CallContext:
     """The parts of the model call recorded at ``seq``, in the order they were
-    sent. Raises ``KeyError`` when there is no such call or its Bot is gone."""
+    sent; ``window_of`` says how many tokens a model takes. Raises ``KeyError``
+    when there is no such call or its Bot is gone."""
     found = await runtime.store.read(task_id, after=seq - 1, limit=1)
     called = found[0].event if found and found[0].seq == seq else None
     if not isinstance(called, ModelCalled):
@@ -47,11 +50,11 @@ async def context_at(runtime: Runtime, task_id: str, seq: int) -> CallContext:
     await run.load()
     if run.agent is None:
         raise KeyError(f"no Bot {run.state.agent!r}")
-    window, _ = model_limits(called.model)
+    known = window_of(called.model)
     return CallContext(
         model=called.model,
-        window=window,
-        window_known=find_spec(called.model) is not None,
+        window=known or model_limits(called.model)[0],
+        window_known=known is not None,
         parts=(*_prompt(run), *_tools(run), *_messages(run, log.records)),
     )
 

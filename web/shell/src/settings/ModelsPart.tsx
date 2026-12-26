@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMachines, useModels, usePlugins, useWorkers } from "../api/queries";
-import { useRefreshModels, useSetDefaultModel, useSetUsualModel } from "../api/settings";
+import { useRefreshModels, useSetContextWindow, useSetDefaultModel, useSetUsualModel } from "../api/settings";
 import type { ModelChoice, ModelSourceState, Plugin } from "../api/types";
 import { fromHere, go, path } from "../frame/route";
 import { useShell } from "../frame/shell";
@@ -10,6 +10,7 @@ import { stateOf } from "../plugins/state";
 import { Button, IconButton, Pick, SearchBox, Switch } from "../ui/controls";
 import { PluginMark } from "../ui/marks";
 import { Card, Row, Section } from "../ui/rows";
+import { tokensOf, tokensText } from "./tokensText";
 import { useGeneral } from "./useGeneral";
 
 /** Shown at first; the others are found by searching. */
@@ -66,7 +67,7 @@ export function ModelsPart() {
         </>
       ) : null}
       {config.sources.map((source) => (
-        <SourceModels key={source.id} source={source} models={config.models.filter((m) => m.source === source.id)} first={config.default_model} />
+        <SourceModels key={source.id} source={source} models={config.models.filter((m) => m.source === source.id)} first={config.default_model} assumed={config.assumed_context_window} />
       ))}
       {none ? (
         <>
@@ -129,7 +130,35 @@ function DefaultEngine() {
   );
 }
 
-function SourceModels({ source, models, first }: { source: ModelSourceState; models: ModelChoice[]; first: string }) {
+/** How long a conversation with a model gets before what is older is summarized; the owner's to say where nobody else does. */
+function ContextLength({ model, assumed }: { model: ModelChoice; assumed: number }) {
+  const shell = useShell();
+  const save = useSetContextWindow().mutateAsync;
+  const { context_window: known, context_window_from: from } = model;
+  const text = known ? `上下文 ${tokensText(known)}` : "设置上下文";
+  if (from === "list") return <span className="v num">{text}</span>;
+  return (
+    <Button
+      kind="quiet"
+      aria-label={`${model.title}：${text}`}
+      onClick={() =>
+        void shell.ask({
+          title: "上下文长度",
+          note: `${model.title} 支持的 token 数。对话接近这个长度时，较早的内容会被压缩；填得比实际大会导致调用失败。`,
+          fields: [{ key: "tokens", title: "长度", type: "string", placeholder: "例如 256K、1M", description: `留空则用模型服务给出的长度，没有时按 ${tokensText(assumed)}计算` }],
+          values: { tokens: from === "owner" ? String(known) : "" },
+          confirm: "保存",
+          submit: async ({ tokens }) => save({ model: model.id, tokens: tokensOf(String(tokens ?? "")) }),
+          failed: "保存失败，请重试",
+        })
+      }
+    >
+      {text}
+    </Button>
+  );
+}
+
+function SourceModels({ source, models, first, assumed }: { source: ModelSourceState; models: ModelChoice[]; first: string; assumed: number }) {
   const shell = useShell();
   const [q, setQ] = useState("");
   // The order they stood in when this was opened: a row does not jump away under the switch.
@@ -164,6 +193,7 @@ function SourceModels({ source, models, first }: { source: ModelSourceState; mod
           {shown.map((m) => (
             <Row key={m.id} title={<span className="mono">{m.title}</span>}>
               {m.id === first ? <span className="v">默认</span> : null}
+              <ContextLength model={m} assumed={assumed} />
               <Switch
                 label={`常用 ${m.title}`}
                 on={m.usual}

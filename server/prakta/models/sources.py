@@ -6,7 +6,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import msgspec
 import noeta
@@ -24,6 +24,11 @@ STRENGTHS: tuple[Effort, ...] = get_args(Effort)
 
 #: ``factory(source) -> noeta Provider``, instead of the one its ``api`` names.
 ProviderFactory = Callable[[ModelSource], Any]
+
+
+#: Who says how many tokens a model takes: noeta's own list, the owner, or
+#: the source.
+WindowFrom = Literal["list", "owner", "source"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,13 +50,15 @@ class Source:
 @dataclass(frozen=True, slots=True)
 class CatalogModel:
     """One model that can be picked. ``id`` is what Bots and tasks keep;
-    ``name`` is what the source calls it."""
+    ``name`` is what the source calls it. ``context_window`` is 0 while
+    nobody says how many tokens it takes; ``window_from`` is who does."""
 
     id: str
     name: str
     source: str
     title: str = ""
     context_window: int = 0
+    window_from: WindowFrom | None = None
     usual: bool = False
 
 

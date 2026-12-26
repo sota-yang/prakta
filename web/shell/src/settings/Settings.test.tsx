@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { ModelsConfig } from "../api/types";
 import { renderApp } from "../test/renderApp";
-import { choose, click, dialog, left, page, retype, visit } from "../test/user";
+import { choose, click, dialog, left, page, retype, type, visit } from "../test/user";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
@@ -32,7 +32,7 @@ test("who the owner is and where they are is saved when the box is left", async 
 });
 
 test("the default model and the ones that stand first in every list", async () => {
-  const models = Array.from({ length: 30 }, (_, i) => ({ id: `m-${i}`, title: `m-${i}`, source: "demo", usual: i === 7, context_window: null }));
+  const models = Array.from({ length: 30 }, (_, i) => ({ id: `m-${i}`, title: `m-${i}`, source: "demo", usual: i === 7, context_window: null, context_window_from: null }));
   const r = await open("#/set/model", { prepare: (world) => world.change<ModelsConfig>("/api/models", { models, default_model: "m-0" }) });
   let body: unknown;
   r.server.use(
@@ -78,6 +78,31 @@ test("a machine is joined with one command that names an address it can reach", 
   retype(address, "http://prakta.example:7820");
   await click(make());
   expect(await page().findByText(/prakta-machine install --server http:\/\/prakta\.example:7820 --token pjoin_1/)).toBeInTheDocument();
+});
+
+test("how many tokens a model takes is entered where nobody else says it", async () => {
+  const model = (id: string, context_window: number | null, context_window_from: "list" | "source" | null) => ({ id, title: id, source: "demo", usual: false, context_window, context_window_from });
+  const models = [model("known", 200_000, "list"), model("told", 400_000, "source"), model("silent", null, null)];
+  const r = await open("#/set/model", { prepare: (world) => world.change<ModelsConfig>("/api/models", { models, default_model: "known" }) });
+  expect(await page().findByText("上下文 20 万")).toBeInTheDocument();
+  expect(page().queryByRole("button", { name: /^known：/ })).not.toBeInTheDocument();
+  expect(page().getByRole("button", { name: "told：上下文 40 万" })).toBeInTheDocument();
+
+  const enter = async (opener: string, value: string) => {
+    await click(page().findByRole("button", { name: opener }));
+    type((await dialog()).getByRole("textbox", { name: "长度" }), value);
+    await click((await dialog()).getByRole("button", { name: "保存" }));
+  };
+  await enter("silent：设置上下文", "很长");
+  expect(await (await dialog()).findByText(/^请填写数字/)).toBeInTheDocument();
+  type((await dialog()).getByRole("textbox", { name: "长度" }), "1M");
+  await click((await dialog()).getByRole("button", { name: "保存" }));
+  await enter("silent：上下文 100 万", "");
+  expect(await page().findByRole("button", { name: "silent：设置上下文" })).toBeInTheDocument();
+  expect(r.world.writes.map((w) => w.body)).toEqual([
+    { model: "silent", tokens: 1_000_000 },
+    { model: "silent", tokens: null },
+  ]);
 });
 
 test("usage by day, as bars and as a table; versions and backups", async () => {

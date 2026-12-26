@@ -94,7 +94,8 @@ class ModelSource:
 @dataclass(frozen=True, slots=True)
 class ConnectedModel:
     """A model the owner connected. ``id`` is its name in Prakta, ``name``
-    what the upstream at ``base_url`` is asked for."""
+    what the upstream at ``base_url`` is asked for. ``context_window`` is in
+    tokens; 0 while nobody says it."""
 
     id: str
     name: str
@@ -103,6 +104,7 @@ class ConnectedModel:
     api_key: str = field(default="", repr=False)
     title: str = ""
     headers: dict[str, str] = field(default_factory=dict)
+    context_window: int = 0
 
 
 @dataclass(frozen=True, slots=True)

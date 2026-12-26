@@ -77,7 +77,7 @@ test("a task opens with the Bot, model and strength picked for it", async () => 
   const r = await renderApp("#/", {
     prepare: (world) =>
       world.change("/api/models", {
-        models: ["fast-1", "deep-2"].map((id) => ({ id, title: id, source: "demo", usual: id === "deep-2", context_window: null })),
+        models: ["fast-1", "deep-2"].map((id) => ({ id, title: id, source: "demo", usual: id === "deep-2", context_window: null, context_window_from: null })),
         default_model: "fast-1",
       }),
   });

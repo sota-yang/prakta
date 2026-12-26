@@ -161,7 +161,7 @@ describe("a task's page", () => {
   test("strength and model picked one after the other are both kept", async () => {
     const r = await open("#/t/k-feedback", {
       prepare: (world) => {
-        const models = ["fast-1", "deep-2"].map((id) => ({ id, title: id, source: "demo", usual: true, context_window: null }));
+        const models = ["fast-1", "deep-2"].map((id) => ({ id, title: id, source: "demo", usual: true, context_window: null, context_window_from: null }));
         world.change("/api/models", { models, default_model: "fast-1" });
       },
     });

@@ -20,7 +20,7 @@ const fill = () => {
 /** A model is there, and none was picked. */
 const withModels = (world: MockWorld) =>
   world.change<ModelsConfig>("/api/models", {
-    models: ["a-1", "b-2"].map((id) => ({ id, title: id, source: "demo", usual: false, context_window: null })),
+    models: ["a-1", "b-2"].map((id) => ({ id, title: id, source: "demo", usual: false, context_window: null, context_window_from: null })),
     default_model: "a-1",
     suggested_model: "b-2",
   });
@@ -89,7 +89,7 @@ test("it is opened again from the settings, and left without a change", async ()
 });
 
 test("a service with a single model leads to the second step like any other", async () => {
-  await start({ prepare: (world) => world.change<ModelsConfig>("/api/models", { models: [{ id: "a-1", title: "a-1", source: "demo", usual: false, context_window: null }], default_model: "a-1" }) });
+  await start({ prepare: (world) => world.change<ModelsConfig>("/api/models", { models: [{ id: "a-1", title: "a-1", source: "demo", usual: false, context_window: null, context_window_from: null }], default_model: "a-1" }) });
   expect(await page().findByRole("heading", { name: "完成设置" })).toBeInTheDocument();
 });
 

@@ -665,7 +665,7 @@ class NoetaHost(Facade):
         Raises ``KeyError`` when there is no such call or its Bot is gone."""
         if self.app is None:
             raise RuntimeError("the noeta host is not started")
-        return await context_at(self.app.runtime, task_id, seq)
+        return await context_at(self.app.runtime, task_id, seq, self.models.context_window)
 
     async def watch(self, task_id: str, after: int = 0) -> AsyncIterator[TaskEvent]:
         """The task's events from ``after`` on, live, until the task ends.

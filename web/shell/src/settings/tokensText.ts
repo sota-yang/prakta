@@ -11,3 +11,14 @@ export function tokensText(tokens: number): string {
   }
   return String(tokens);
 }
+
+const UNITS: Record<string, number> = { k: 1e3, m: 1e6, 万: 1e4 };
+
+/** What was typed as a number of tokens: `256000`, `256K`, `1M`, `100 万`; null when nothing was. */
+export function tokensOf(typed: string): number | null {
+  const text = typed.replace(/[,，\s]/g, "").toLowerCase();
+  if (!text) return null;
+  const parts = /^(\d+(?:\.\d+)?)([km万]?)$/.exec(text);
+  if (!parts) throw new Error("请填写数字，例如 256000、256K 或 1M");
+  return Math.round(Number(parts[1]) * (UNITS[parts[2]!] ?? 1));
+}

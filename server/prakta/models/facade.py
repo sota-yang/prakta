@@ -27,8 +27,10 @@ from .sources import (
     ProviderFactory,
     Source,
     SourceProvider,
+    WindowFrom,
     build_provider,
 )
+from .windows import ASSUMED_WINDOW, listed_window, plan_for
 
 log = logging.getLogger("prakta.models")
 
@@ -41,6 +43,9 @@ FIRST_EFFORT = "medium"
 REREAD_SECONDS = 3600.0
 #: How long a refused strength is not tried again.
 REFUSAL_MEMORY = timedelta(days=7)
+#: What the owner can say a model takes: fewer tokens hold no work, more are a
+#: slip of the finger.
+WINDOW_RANGE = (10_000, 10_000_000)
 #: Output cap of a one-shot call: room for a reasoning model to think a
 #: little before a short answer.
 ONE_SHOT_MAX_TOKENS = 1024
@@ -61,7 +66,8 @@ class Models(Facade):
 
     * Which models exist is what the sources say, read again every hour and
       whenever plugins change; the tables keep only what the owner or an
-      upstream said about them (usual, the strength it stops at).
+      upstream said about them (usual, how many tokens it takes, the strength
+      it stops at).
     * A name two sources share belongs to the first; the other's is
       ``<source>/<name>``.
     * :meth:`provider_for` and :meth:`route` are synchronous (noeta calls
@@ -79,6 +85,7 @@ class Models(Facade):
         #: What to start with while the owner picked none.
         self._suggested = ""
         self._usual: set[str] = set()
+        self._windows: dict[str, int] = {}
         self._refused: dict[str, tuple[frozenset[str], datetime]] = {}
         self._default: tuple[str, str] = ("", FIRST_EFFORT)
         self._built: dict[str, tuple[Source, Any]] = {}
@@ -113,6 +120,7 @@ class Models(Facade):
                 ([DEFAULT_MODEL, DEFAULT_EFFORT],),
             )
         self._usual = {m["model"] for m in marks if m["usual"]}
+        self._windows = {m["model"]: m["context_window"] for m in marks if m["context_window"]}
         self._refused = {
             m["model"]: (frozenset(m["refused_efforts"]), m["refused_at"])
             for m in marks
@@ -170,16 +178,26 @@ class Models(Facade):
         for source in self._sources.values():
             for model in source.found.models if source.found is not None else ():
                 name = model.id if model.id not in models else f"{source.id}/{model.id}"
+                window, window_from = self._window_of(name, model.context_window)
+                plan_for(name, window)
                 models[name] = CatalogModel(
                     id=name,
                     name=model.id,
                     source=source.id,
                     title=model.title,
-                    context_window=model.context_window,
+                    context_window=window,
+                    window_from=window_from,
                     usual=name in self._usual,
                 )
         self._models = models
         self._suggested = suggest(models)
+
+    def _window_of(self, name: str, reported: int) -> tuple[int, WindowFrom | None]:
+        if listed := listed_window(name):
+            return listed, "list"
+        if told := self._windows.get(name):
+            return told, "owner"
+        return (reported, "source") if reported > 0 else (0, None)
 
     async def _changed(self) -> None:
         for callback in list(self._listeners):
@@ -205,6 +223,36 @@ class Models(Facade):
                 (model_id, usual),
             )
         (self._usual.add if usual else self._usual.discard)(model_id)
+        self._list()
+        await self._changed()
+
+    def context_window(self, model_id: str) -> int | None:
+        """How many tokens a model takes; ``None`` while nobody says."""
+        model = self._models.get(model_id)
+        return (model.context_window if model else listed_window(model_id)) or None
+
+    async def set_context_window(self, model_id: str, tokens: int | None) -> None:
+        """What the owner says a model takes, from its next call on; ``None``
+        takes it back. ``KeyError`` for a model no source has, ``ValueError``
+        for one noeta knows and a number that cannot be meant."""
+        model = self._models.get(model_id)
+        if model is None:
+            raise KeyError(f"no model {model_id!r}")
+        if model.window_from == "list":
+            raise ValueError(f"the context window of {model_id} is known")
+        low, high = WINDOW_RANGE
+        if tokens is not None and not low <= tokens <= high:
+            raise ValueError(f"上下文长度应在 {low} 到 {high} 之间")
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO prakta.model_marks (model, context_window) VALUES (%s, %s) "
+                "ON CONFLICT (model) DO UPDATE SET context_window = EXCLUDED.context_window",
+                (model_id, tokens),
+            )
+        if tokens is None:
+            self._windows.pop(model_id, None)
+        else:
+            self._windows[model_id] = tokens
         self._list()
         await self._changed()
 
@@ -255,6 +303,7 @@ class Models(Facade):
             "default_picked": bool(self._default[0]),
             "suggested_model": self._suggested or default,
             "default_effort": self.default_effort,
+            "assumed_context_window": ASSUMED_WINDOW,
             "models": [
                 {
                     "id": m.id,
@@ -262,6 +311,7 @@ class Models(Facade):
                     "source": m.source,
                     "usual": m.usual,
                     "context_window": m.context_window or None,
+                    "context_window_from": m.window_from,
                 }
                 for m in self.list_models()
             ],
@@ -298,6 +348,7 @@ class Models(Facade):
                     api_key=found.api_key,
                     title=model.title,
                     headers=dict(found.headers),
+                    context_window=model.context_window,
                 )
             )
         return out

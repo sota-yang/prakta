@@ -3220,6 +3220,42 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/models/context-window:
+    put:
+      tags:
+      - models
+      operationId: setContextWindow
+      summary: Say how many tokens a model takes, from its next call on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - model
+              - tokens
+              properties:
+                model:
+                  type: string
+                tokens:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 10000
+                  maximum: 10000000
+                  description: Null takes back what the owner said.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /api/models/refresh:
     post:
       tags:
@@ -6404,6 +6440,7 @@ components:
       - default_model
       - default_picked
       - default_effort
+      - assumed_context_window
       - models
       - sources
       properties:
@@ -6418,6 +6455,9 @@ components:
           description: The model to start with while none was picked; empty while there is no model.
         default_effort:
           $ref: '#/components/schemas/Effort'
+        assumed_context_window:
+          type: integer
+          description: How many tokens a model is taken to take while nobody says.
         models:
           type: array
           items:
@@ -9112,6 +9152,8 @@ components:
       - title
       - source
       - usual
+      - context_window
+      - context_window_from
       properties:
         id:
           type: string
@@ -9127,6 +9169,17 @@ components:
           type:
           - integer
           - 'null'
+          description: How many tokens it takes; null while nobody says.
+        context_window_from:
+          type:
+          - string
+          - 'null'
+          enum:
+          - list
+          - owner
+          - source
+          - null
+          description: Who says how many. `list` is the runtime's own list of models, which goes before the others and cannot be changed.
     ModelSourceState:
       type: object
       required:

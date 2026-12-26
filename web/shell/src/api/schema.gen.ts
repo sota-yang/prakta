@@ -1955,6 +1955,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/context-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Say how many tokens a model takes, from its next call on. */
+        put: operations["setContextWindow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/refresh": {
         parameters: {
             query?: never;
@@ -3296,6 +3313,8 @@ export interface components {
             /** @description The model to start with while none was picked; empty while there is no model. */
             suggested_model?: string;
             default_effort: components["schemas"]["Effort"];
+            /** @description How many tokens a model is taken to take while nobody says. */
+            assumed_context_window: number;
             /** @description Every model there is, the usual ones first. */
             models: components["schemas"]["ModelChoice"][];
             sources: components["schemas"]["ModelSourceState"][];
@@ -4340,7 +4359,13 @@ export interface components {
             source: string;
             /** @description The owner uses it often: pickers show it first. */
             usual: boolean;
-            context_window?: number | null;
+            /** @description How many tokens it takes; null while nobody says. */
+            context_window: number | null;
+            /**
+             * @description Who says how many. `list` is the runtime's own list of models, which goes before the others and cannot be changed.
+             * @enum {string|null}
+             */
+            context_window_from: "list" | "owner" | "source" | null;
         };
         ModelSourceState: {
             id: string;
@@ -8361,6 +8386,36 @@ export interface operations {
                 "application/json": {
                     model: string;
                     usual: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsConfig"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    setContextWindow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    model: string;
+                    /** @description Null takes back what the owner said. */
+                    tokens: number | null;
                 };
             };
         };

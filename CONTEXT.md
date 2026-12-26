@@ -85,6 +85,9 @@ strengths are offered for every model and sent unchanged; when an upstream
 refuses one, the server retries with the next lower one and remembers that for a
 while (`prakta.models`). A change applies from the next message.
 
+How many tokens a model takes is what noeta's own list says, else the owner,
+else its source; while nobody does, noeta plans for 128,000.
+
 ## Bots, tasks and Workers
 
 A **Bot** is an `agent` in code and API. Each has one main chat (place kind

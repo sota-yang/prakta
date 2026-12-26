@@ -10,9 +10,14 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from noeta.backends.providers._anthropic_wire import thinking_param
+from noeta.backends.providers.openai_compat import OpenAICompatProvider
 from noeta.core.errors import ModelError
-from noeta.core.types import ModelRequest, user
+from noeta.core.models import model_family
+from noeta.core.types import Image, Message, ModelRequest, user
+from noeta.plugins.compaction.window import derive_window
 from noeta.testing import ScriptedProvider, reply
+from noeta.toolkit.side_requests import side_request
 
 from prakta.db import Database
 from prakta.models import STRENGTHS, Models, Source, build_provider
@@ -80,6 +85,100 @@ async def test_usual_models_come_first_and_stay_so(models: Models, db: Database)
     await again.set_usual("c", False)
     assert [m.id for m in again.list_models()] == ["a", "b", "c"]
     await again.stop()
+
+
+def threshold(model: str) -> int:
+    """The size at which noeta summarizes a conversation on ``model``."""
+    return derive_window(model).threshold
+
+
+async def test_the_context_window_is_noetas_then_the_owners_then_the_sources(
+    models: Models, db: Database
+) -> None:
+    sized = ModelSource(
+        api="openai_compat",
+        base_url="http://one.invalid/v1",
+        models=(
+            SourceModel("claude-haiku-4-5", context_window=9_999),
+            SourceModel("says-400k", context_window=400_000),
+            SourceModel("says-nothing"),
+        ),
+    )
+    one = Source(id="one", title="One", found=sized)
+    models.add_source(one)
+    await models.refresh()
+
+    async def seen(of: Models) -> dict[str, tuple[int | None, str | None]]:
+        rows = (await of.config())["models"]
+        return {m["id"]: (m["context_window"], m["context_window_from"]) for m in rows}
+
+    assumed = threshold("a model nobody listed")
+    assert await seen(models) == {
+        "claude-haiku-4-5": (200_000, "list"),
+        "says-400k": (400_000, "source"),
+        "says-nothing": (None, None),
+    }
+    assert threshold("says-400k") > 300_000
+    assert threshold("says-nothing") == assumed
+
+    await models.set_context_window("says-400k", 300_000)
+    await models.set_context_window("says-nothing", 1_000_000)
+    now = await seen(models)
+    assert (now["says-400k"], now["says-nothing"]) == ((300_000, "owner"), (1_000_000, "owner"))
+    assert_matches("getModels", 200, await models.config())
+    assert threshold("says-400k") < 300_000 < 900_000 < threshold("says-nothing")
+    assert {m.id: m.context_window for m in await models.connected()}["says-nothing"] == 1_000_000
+
+    again = Models(db)
+    again.add_source(one)
+    await again.start()
+    assert await seen(again) == now
+    await again.set_context_window("says-400k", None)
+    await again.set_context_window("says-nothing", None)
+    assert (await seen(again))["says-400k"] == (400_000, "source")
+    assert again.context_window("says-nothing") is None
+    assert threshold("says-nothing") == assumed
+    await again.stop()
+
+
+async def test_a_context_window_that_cannot_be_meant_is_refused(models: Models) -> None:
+    models.add_source(source("one", "a", "claude-haiku-4-5"))
+    await models.refresh()
+    for model, tokens in (("a", 256), ("a", 1_000_000_000), ("claude-haiku-4-5", 100_000)):
+        with pytest.raises(ValueError):
+            await models.set_context_window(model, tokens)
+    with pytest.raises(KeyError):
+        await models.set_context_window("nowhere", 100_000)
+
+
+@pytest.mark.parametrize(
+    "model", ["claude-of-tomorrow", "gpt-5-of-tomorrow", "gpt-of-old", "o4-of-old", "seed"]
+)
+async def test_a_known_context_window_changes_nothing_else_of_a_call(
+    models: Models, model: str
+) -> None:
+    def asked() -> list[Any]:
+        """What noeta decides by a model's row, on either wire."""
+        picture = Image(media_type="image/png", data=b"hi")
+        turn = Message(role="user", content=[picture])
+        loud = ModelRequest(
+            model=model, system=[], messages=[turn], max_tokens=20_000, thinking=True
+        )
+        side = side_request(model=model, identity="You name things", messages=[user("hi")])
+        chat = OpenAICompatProvider("http://a.invalid", "k")
+        return [
+            model_family(model),
+            side,
+            chat.build_body(loud),
+            None if model.startswith(("gpt-5", "o4")) else thinking_param(loud, 20_000),
+        ]
+
+    before = asked()
+    models.add_source(source("one", model))
+    await models.refresh()
+    await models.set_context_window(model, 500_000)
+    assert threshold(model) > 400_000
+    assert asked() == before
 
 
 async def test_a_source_that_is_down_keeps_its_models_and_says_why(models: Models) -> None:

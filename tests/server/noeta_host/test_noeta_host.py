@@ -11,7 +11,7 @@ import uuid
 from collections.abc import AsyncIterator, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import psycopg
 import pytest
@@ -67,9 +67,10 @@ async def world(database_url: str, tmp_path: Path) -> AsyncIterator[World]:
     secrets.write_text(f'{{"token": "{SECRET}"}}')
     # A schema per test: builders share one test database.
     schema = f"noeta_t_{uuid.uuid4().hex[:10]}"
+    database = Database(database_url)
     host = NoetaHost(
-        Database(database_url),
-        cast(Models, None),
+        database,
+        Models(database),
         schema=schema,
         secrets_path=secrets,
         work_dir=tmp_path / "work",

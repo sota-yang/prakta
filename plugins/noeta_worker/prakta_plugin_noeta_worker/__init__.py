@@ -64,6 +64,8 @@ SCRUB = (
 #: ships with Prakta and is only on its own machine, else the one on the PATH.
 FIND = 'shipped=$1; shift; [ -x "$shipped" ] || shipped=noeta; set -- "$shipped" "$@"; '
 SHIPPED = str(Path(sys.executable).with_name("noeta"))
+#: What noeta takes a model to write at most while it has no row of it.
+ASSUMED_OUTPUT = 16_384
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 #: Prakta's private files on the worker machine: the server's secrets and
@@ -322,7 +324,8 @@ class NoetaWorker(Worker):
             endpoint = found.base_url.rstrip("/").removesuffix("/responses")
             env["NOETA_BASE_URL"] = f"{endpoint}/responses"
             headers = {"Authorization": f"Bearer {found.api_key}", **headers}
-        return found.id, found.name, env | await self._sending(machine, headers)
+        env |= await self._sending(machine, headers)
+        return found.id, found.name, env | await self._sized(machine, found)
 
     async def _sending(self, machine: Machine, headers: Mapping[str, str]) -> dict[str, str]:
         """The environment for a noeta that sends ``headers``. It reads them
@@ -339,6 +342,23 @@ class NoetaWorker(Worker):
         folder = f"{self.home(machine)}/headers-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
         await machine.write_file(f"{folder}/config.toml", text)
         return {**env, "NOETA_HOME": folder}
+
+    async def _sized(self, machine: Machine, model: ConnectedModel) -> dict[str, str]:
+        """The environment that tells noeta how many tokens ``model`` takes.
+        Not of a Claude model: a file cannot say how one noeta has no row of
+        thinks, and noeta would ask for it the way the oldest do."""
+        if not model.context_window or model.name.startswith("claude"):
+            return {}
+        row = {
+            "id": model.name,
+            "context_window": model.context_window,
+            "max_output_tokens": ASSUMED_OUTPUT,
+        }
+        text = json.dumps({"models": [row]})
+        name = f"models-{hashlib.sha256(text.encode()).hexdigest()[:12]}.json"
+        path = f"{self.home(machine)}/{name}"
+        await machine.write_file(path, text)
+        return {"NOETA_MODELS_FILE": path}
 
     def home(self, machine: Machine) -> str:
         return home_path(machine, self.setting("home"))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -497,6 +498,27 @@ async def test_a_source_that_wants_headers_gets_them(
         configs = [p.read_text() for p in files if p.name == "config.toml"]
         assert len(configs) == 2
         assert not any(value in text for text in configs for value in ("sk-one", "sk-two", "red"))
+
+
+async def test_noeta_is_told_how_many_tokens_a_model_takes(
+    machine: LocalMachine, tmp_path: Path, chat_server: Any
+) -> None:
+    with chat_server("yes") as (base, asked):
+        big = dataclasses.replace(model("big", base), context_window=1_000_000)
+        engine, _ = on_models(big, model("small", base))
+        run = await engine.start(
+            machine, str(tmp_path), "hi", model="", effort=None, read_only=True
+        )
+        assert isinstance((await run_all(run))[-1], Ended)
+        _argv, _cwd, env = machine.spawned[-1]
+        [row] = json.loads(Path(env["NOETA_MODELS_FILE"]).read_text())["models"]
+        assert (row["id"], row["context_window"]) == (asked[-1]["model"], 1_000_000)
+
+        # Nothing is said where nothing is known.
+        await run.configure(model="relay:small", effort="")
+        await run.say("and now?")
+        await run_all(run)
+        assert "NOETA_MODELS_FILE" not in machine.spawned[-1][2]
 
 
 async def test_a_source_in_the_plugins_settings_goes_first(machine: LocalMachine) -> None:

@@ -314,6 +314,15 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     r = await http.put("/api/models/usual", json={"model": "scripted-model", "usual": True})
     assert_matches("setUsualModel", 200, r.json())
     assert r.json()["models"][0]["usual"] is True
+    sized = {"model": "scripted-model", "tokens": 1_000_000}
+    r = await http.put("/api/models/context-window", json=sized)
+    assert_matches("setContextWindow", 200, r.json())
+    assert r.json()["models"][0]["context_window"] == 1_000_000
+    for tokens in (256, "many", True):
+        r = await http.put("/api/models/context-window", json={**sized, "tokens": tokens})
+        assert r.status_code == 422, r.text
+    r = await http.put("/api/models/context-window", json={**sized, "tokens": None})
+    assert r.json()["models"][0]["context_window"] is None
     r = await http.post("/api/models/refresh")
     assert_matches("refreshModels", 200, r.json())
 

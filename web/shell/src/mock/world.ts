@@ -330,7 +330,7 @@ export class MockWorld {
       case "POST models":
         return json(this.refreshModels());
       case "PUT models":
-        return json(this.pickModel(body, id === "usual"));
+        return json(id === "context-window" ? this.sizeModel(body as { model: string; tokens: number | null }) : this.pickModel(body, id === "usual"));
       case "POST plugins/reload":
         return json(this.lay(`/api/plugins/${id}`, { error: false, sub: null }));
       case "POST plugins/connect":
@@ -412,12 +412,19 @@ export class MockWorld {
   private refreshModels(): ModelsConfig {
     const now = this.get<ModelsConfig>("/api/models");
     if (this.missing("model_relay").length || now.models.some((m) => m.source === "model_relay")) return now;
-    const models = ["example-mini", "example-large", "example-code"].map((id) => ({ id, title: id, source: "model_relay", usual: false, context_window: null }));
+    const models = ["example-mini", "example-large", "example-code"].map((id) => ({ id, title: id, source: "model_relay", usual: false, context_window: null, context_window_from: null }));
     return this.change<ModelsConfig>("/api/models", {
       models: [...now.models, ...models],
       sources: [{ id: "model_relay", title: "模型中转站", plugin_id: "model_relay", icon: "relay", error: null, model_count: models.length }, ...now.sources.filter((s) => s.id !== "model_relay")],
       suggested_model: "example-large",
     });
+  }
+
+  private sizeModel({ model, tokens }: { model: string; tokens: number | null }): ModelsConfig {
+    const models = this.get<ModelsConfig>("/api/models").models.map((m) =>
+      m.id === model ? { ...m, context_window: tokens, context_window_from: tokens ? ("owner" as const) : null } : m,
+    );
+    return this.change<ModelsConfig>("/api/models", { models });
   }
 
   private pickModel(body: { model?: string; effort?: ModelsConfig["default_effort"]; usual?: boolean }, usual: boolean): ModelsConfig {
