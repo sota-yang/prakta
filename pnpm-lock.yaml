@@ -65,11 +65,11 @@ importers:
         specifier: ^1.2.5
         version: 1.2.5
       '@sota-yang/noeta-ui':
-        specifier: 1.2.7
-        version: 1.2.7(@types/react@19.3.4)(react@19.3.1)
+        specifier: 1.2.8
+        version: 1.2.8(@types/react@19.3.4)(react@19.3.1)
       '@sota-yang/noeta-web-sdk':
-        specifier: 1.2.7
-        version: 1.2.7(react@19.3.1)
+        specifier: 1.2.8
+        version: 1.2.8(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
@@ -606,13 +606,13 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@sota-yang/noeta-ui@1.2.7':
-    resolution: {integrity: sha512-V9p7l4wyzYXsMzkFie6jwaiqnPNhN1Vv3ze/99kuOPNUYwlf7Y7ZhTQxmKwuk8EXWJiPpo+GNMRvQovs/tE4Cw==}
+  '@sota-yang/noeta-ui@1.2.8':
+    resolution: {integrity: sha512-XDatCKBl8WKnexHXAfgpCQxqaeJhk+Ngv11dxAOXRQUGwxrxUpkCk7pfi7y3JiIXKMkXd3g4jkfDpe4POyCRHQ==}
     peerDependencies:
       react: ^19.2.0
 
-  '@sota-yang/noeta-web-sdk@1.2.7':
-    resolution: {integrity: sha512-JHMjftWK7GRVzg9dqcWX3nE+/ZLUY3QaSXsNTTEveH/9JiYRiPORppVbWotd3qsoLGNyttSG5UCtgPC6GJCk9A==}
+  '@sota-yang/noeta-web-sdk@1.2.8':
+    resolution: {integrity: sha512-IFpx1ziedq3SUoSGRoyw2CMacvzdotGp1i+2svqj4ypqLZrlnoKJ9DOlprupc+ZI442X6b/RIP+oGcxhaVRjZQ==}
     peerDependencies:
       react: ^19.2.0
 
@@ -2624,9 +2624,9 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@sota-yang/noeta-ui@1.2.7(@types/react@19.3.4)(react@19.3.1)':
+  '@sota-yang/noeta-ui@1.2.8(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
-      '@sota-yang/noeta-web-sdk': 1.2.7(react@19.3.1)
+      '@sota-yang/noeta-web-sdk': 1.2.8(react@19.3.1)
       react: 19.3.1
       react-markdown: 10.1.0(@types/react@19.3.4)(react@19.3.1)
       rehype-highlight: 7.0.2
@@ -2635,7 +2635,7 @@ snapshots:
       - '@types/react'
       - supports-color
 
-  '@sota-yang/noeta-web-sdk@1.2.7(react@19.3.1)':
+  '@sota-yang/noeta-web-sdk@1.2.8(react@19.3.1)':
     dependencies:
       react: 19.3.1
 

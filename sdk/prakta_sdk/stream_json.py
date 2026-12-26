@@ -7,7 +7,7 @@ environment, this module drives the process through a :class:`Machine` and
 translates its output into the six unified events.
 
 Protocol facts the code relies on (recorded against Claude Code 2.1 and
-noeta 1.2.7):
+noeta 1.2.8):
 
 * ``--permission-prompt-tool stdio`` is what routes permission prompts and
   ``AskUserQuestion`` to the host; without it they are silently denied.

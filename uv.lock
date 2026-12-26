@@ -578,7 +578,7 @@ wheels = [
 
 [[package]]
 name = "noeta"
-version = "1.2.7"
+version = "1.2.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx", extra = ["socks"] },
@@ -586,9 +586,9 @@ dependencies = [
     { name = "pillow" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/da/6c/095e0690f6995fe0f9837f1a83cbfe2dee56788dc42f08fdcc04a256f859/noeta-1.2.7.tar.gz", hash = "sha256:8c397fffdb726987420dbef0af9111ba447c300be56a4d371e67818511239475", size = 5417473, upload-time = "2026-12-25T03:22:13.585Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/06/457a1f4f243bfbde93f13fb1182f97cea7c47ec60dcf81f0a64146be15e1/noeta-1.2.8.tar.gz", hash = "sha256:65c5149aac463873677ff23ce83f5c886662fbc95c6a867a9ac10ec430c48352", size = 5418046, upload-time = "2026-12-26T01:25:46.683Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/67/5e/11a61288652e105234f93d354712c4f5a342e16c887b8a77bd2b8e5e9f5c/noeta-1.2.7-py3-none-any.whl", hash = "sha256:afd1e5689d3e4582bd65003b1b9cb074c0ee0e9c50496b6f518a01b329ce4103", size = 1400987, upload-time = "2026-12-25T03:22:11.351Z" },
+    { url = "https://files.pythonhosted.org/packages/13/5e/46b96f9264291b551668b88236b1aa3f3a661e8f2ead2b3563b71a662266/noeta-1.2.8-py3-none-any.whl", hash = "sha256:72a89ff6cac08c7a6fd2062eca65350fc827eff78a4b8b30229dac32f8129f00", size = 1401043, upload-time = "2026-12-26T01:25:43.711Z" },
 ]
 
 [package.optional-dependencies]
@@ -751,7 +751,7 @@ dependencies = [
 requires-dist = [
     { name = "httpx" },
     { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "noeta", extras = ["postgres"], specifier = "==1.2.7" },
+    { name = "noeta", extras = ["postgres"], specifier = "==1.2.8" },
     { name = "prakta-sdk", editable = "sdk" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
     { name = "starlette" },
