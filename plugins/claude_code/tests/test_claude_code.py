@@ -10,7 +10,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -396,6 +396,29 @@ async def test_a_run_goes_on_where_nothing_checks_its_commands(tmp_path: Path) -
     assert await outcome(run) == "done in acceptEdits"
 
 
+async def test_leaving_auto_is_tried_again_after_a_write_that_failed(tmp_path: Path) -> None:
+    script = tmp_path / "claude.py"
+    # The machine is away at the first refusal.
+    refusal = UNCHECKED_CLAUDE[UNCHECKED_CLAUDE.index('        say(type="system", subtype="perm') :]
+    refusal = refusal[: refusal.index("        result(")]
+    script.write_text(UNCHECKED_CLAUDE.replace(refusal, refusal * 2))
+    machine = LocalMachine(tmp_path / "spool", home=str(tmp_path / "home"))
+    engine = worker(shlex.join([sys.executable, str(script)]))
+    run = await engine.start(machine, str(tmp_path), "go", model="", effort=None, read_only=False)
+    client = cast(Any, run)
+    write, failed = client._write, []
+
+    async def once_away(message: dict[str, Any]) -> None:
+        if message["type"] == "control_request" and not failed:
+            failed.append(message)
+            raise ConnectionError("the machine is away")
+        await write(message)
+
+    client._write = once_away
+    assert await outcome(run) == "done in bypassPermissions"
+    assert failed
+
+
 async def test_a_run_from_before_bypass_was_allowed_asks_the_bot(tmp_path: Path) -> None:
     script = tmp_path / "claude.py"
     script.write_text(
@@ -504,6 +527,11 @@ def test_deny_settings_helper_replaces_an_old_pair() -> None:
     assert json.loads(args[args.index("--settings") + 1]) == {
         "permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)}
     }
+    # The one given wins over the one an older pair has, which goes as a whole.
+    older = json.dumps({"sandbox": {"enabled": False}})
+    args = with_settings(["--settings", older], confined={"enabled": True})
+    assert json.loads(flag(args, "--settings"))["sandbox"] == {"enabled": True}
+    assert len(args) == 2
 
 
 def test_a_relay_model_is_offered_first_and_default() -> None:

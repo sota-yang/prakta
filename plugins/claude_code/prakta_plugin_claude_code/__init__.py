@@ -17,6 +17,7 @@ it; with a key or an address filled in it uses Prakta's own
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shlex
@@ -57,6 +58,8 @@ OWN_DIR = "~/.prakta/workers/claude-code"
 OWNER_DIR = "~/.claude"
 #: The config folder of a run, in what is kept of it.
 FOLDER = "config_dir"
+log = logging.getLogger(__name__)
+
 #: Auth secrets, in the order they are preferred.
 AUTH_SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 #: Prompts longer than this go through a file the first message points at.
@@ -238,9 +241,10 @@ def with_settings(
             kept.append(arg)
             continue
         try:
-            confined = confined or json.loads(next(args, "")).get("sandbox")
+            older = json.loads(next(args, "")).get("sandbox")
         except (ValueError, AttributeError):
             continue
+        confined = confined or older
     settings: dict[str, Any] = {
         "permissions": {"allow": allow_rules(), "deny": list(DENY_RULES)},
         **({"sandbox": confined} if confined else {}),
@@ -316,14 +320,19 @@ class ClaudeRun(StreamJsonClient):
         async with self._lock:
             if self._stdin_closed:
                 return
-            await self._write(
-                {
-                    "type": "control_request",
-                    "request_id": self._switch,
-                    "request": {"subtype": "set_permission_mode", "mode": mode},
-                }
-            )
-            await self._write_user(self.GO_ON)
+            try:
+                await self._write(
+                    {
+                        "type": "control_request",
+                        "request_id": self._switch,
+                        "request": {"subtype": "set_permission_mode", "mode": mode},
+                    }
+                )
+                await self._write_user(self.GO_ON)
+            except Exception as exc:  # noqa: BLE001 -- a machine raises errors of its own
+                # Its machine is away: the next refusal tries again.
+                self._spec = replace(self._spec, permission_mode="auto")
+                log.warning("claude_code: leaving auto mode failed: %s", exc)
 
 
 #: Edits files; the Bot that started the run is asked about most commands.

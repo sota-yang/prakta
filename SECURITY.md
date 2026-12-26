@@ -23,17 +23,21 @@ A way around one of these is a vulnerability.
   Bot's own folder, memory and skills, and what was sent to that chat.
 - **Pages an agent made.** They are shown in a sandbox and reach neither the
   session nor the API.
-- **Read-only coding agents.** Codex, and noeta from 1.2.7 where bubblewrap is
-  installed, run commands in a sandbox without network and without writes outside
-  a temporary folder. noeta's own web tools still reach the internet. Codex may
-  ask to run a command outside the sandbox; the Bot that started it, or you,
-  decides. Claude Code has only its plan mode.
+- **Read-only coding agents.** Codex, noeta from 1.2.7 where bubblewrap is
+  installed, and Claude Code where bubblewrap and socat are, run commands in a
+  sandbox without network and without writes outside a temporary folder. The web
+  tools of noeta and Claude Code still reach the internet. Codex may ask to run a
+  command outside the sandbox; the Bot that started it, or you, decides. Where
+  Claude Code's sandbox does not start, only commands it knows to read are run,
+  and those your own or the project's Claude settings allow.
 
 ## What is not
 
 - **Bots working for you**, and coding agents that may write, run commands as
   your user, without a sandbox of Prakta's. What they read, such as a web page or
-  a pull request, can mislead them.
+  a pull request, can mislead them. Anthropic checks each command of a Claude Code
+  that may write; behind an API relay mostly nothing does, and Prakta then lets it
+  run its commands unchecked.
 - **What a Bot knows.** In a chat with others it still has its memory and your
   profile, reaches the internet, can message you and your other Bots, and may use
   plugin tools marked for everyone. Keep secrets out of memory and profile.
