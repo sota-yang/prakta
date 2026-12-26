@@ -44,6 +44,7 @@ from noeta.core.events import (
 from noeta.core.extension import ToolChanges
 from noeta.core.tool import ToolOutput
 from noeta.core.types import Usage
+from noeta.plugins.memory import Memory
 from noeta.plugins.shell.job_logs import worker_dir
 from noeta.plugins.skills import Skills
 from noeta.plugins.skills.registry import SkillRegistry
@@ -318,6 +319,21 @@ class SwitchedSkills(Skills):
         return SkillRegistry(kept, {name: found.tier_of(name) for name in kept})
 
 
+class OwnMemory(Memory):
+    """The memory plugin of one Bot. noeta carries the memory directory over
+    to a conversation that goes on; here another Bot may go on with it, and it
+    keeps its own."""
+
+    def __init__(self, base: Memory) -> None:
+        super().__init__(directory=base.directory, recall_model=base.recall_model)
+
+    def continue_state(self, state: Any) -> Any:
+        carried = super().continue_state(state)
+        if isinstance(carried, dict) and carried.get("dir"):
+            return {**carried, "dir": self.directory}
+        return carried
+
+
 class SwitchedOff(Extension):
     """Takes the place of a plugin's extension in a Bot that does not use the
     plugin: noeta fails a conversation that ran with an extension its agent no
@@ -378,7 +394,8 @@ def _within_reach(
     made: dict[Any, Extension],
     reach: Reach,
 ) -> Agent:
-    """A Bot's agent without what the owner switched off for it."""
+    """A Bot's agent with its own memory and without what the owner switched
+    off for it."""
     unused = {id(e) for plugin, e in extensions if plugin and not reach.uses(agent.name, plugin)}
     off = frozenset(reach.skills_off(agent.name))
     kept: list[Extension] = []
@@ -387,6 +404,8 @@ def _within_reach(
             ext = made.setdefault((SwitchedOff, id(ext)), SwitchedOff(ext))
         elif off and type(ext) is Skills:
             ext = made.setdefault((SwitchedSkills, id(ext), off), SwitchedSkills(ext, off))
+        elif type(ext) is Memory:
+            ext = made.setdefault((OwnMemory, id(ext)), OwnMemory(ext))
         kept.append(ext)
     return dataclasses.replace(agent, extensions=tuple(kept))
 

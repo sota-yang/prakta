@@ -134,6 +134,26 @@ async def test_creates_a_task_and_runs_a_turn(world: World) -> None:
     assert summaries[0].prompt == "hi"
 
 
+async def test_a_bot_that_goes_on_with_a_conversation_keeps_its_own_memory(world: World) -> None:
+    await start(world, "main", "cs")
+    (world.memory("cs") / "MEMORY.md").write_text("- [Refunds](refunds.md) — how cs does them\n")
+    world.provider.add(reply("ok"))
+    first = await world.host.create_task("cs", "hi")
+    await world.host.wait(first, timeout=30)
+    await world.host.cancel(first, "handed over")
+
+    note = str(world.memory("main") / "retry.md")
+    world.provider.add(reply("", ("Write", {"file_path": note, "content": "x"})), reply("ok"))
+    second = await world.host.create_task("main", "go on", history_from=first)
+    await world.host.wait(second, timeout=30)
+
+    request = world.provider.requests[-1]
+    system = "\n".join(part.text for part in request.system)
+    assert str(world.memory("main")) in system
+    assert str(world.memory("cs")) not in system
+    assert "how cs does them" in "\n".join(m.text for m in request.messages)
+
+
 async def test_unknown_agent_is_refused(world: World) -> None:
     await start(world)
     with pytest.raises(KeyError):

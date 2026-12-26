@@ -174,7 +174,9 @@ def task_done_note(*, title: str, task_id: str, result: str) -> str:
 def task_handed_over(*, from_agent: str) -> str:
     return (
         f"Your owner handed this task over to you from the Bot {from_agent}. What was said and "
-        "done so far is above. Take it from here."
+        f"done so far is above; the memory index shown there is {from_agent}'s. Your own memory "
+        "is in the folder your system prompt names: read its MEMORY.md first, and write only "
+        "there. Take it from here."
     )
 
 
