@@ -1,12 +1,13 @@
 import { useCallback } from "react";
 import { useAgents } from "../api/queries";
-import { useUpdateTask } from "../api/tasks";
+import { useStopTask, useUpdateTask } from "../api/tasks";
 import type { Task, TaskUpdate } from "../api/types";
 import { go, parseRoute, path } from "../frame/route";
 import { useShell } from "../frame/shell";
 import { Icon } from "../icons";
 import { BotMark } from "../ui/marks";
 import type { MenuAnchor, MenuEntry } from "../ui/Menu";
+import { workerStep } from "./TaskMark";
 
 /** What everyone did in a task, beside its conversation. */
 const goTrace = (taskId: string) => go(`${path("t", taskId)}?open=trace`);
@@ -16,11 +17,15 @@ const onScreen = (id: string) => {
   return page === "t" && args[0] === id;
 };
 
+/** Whether its Bot or a Worker is at work; a task that only waits for the owner has nothing to stop. */
+const atWork = (task: Task) => task.state === "running" || task.workers.some((w) => workerStep(w.status) === "running");
+
 /** What can be done to a task, the same wherever it is listed. */
 export function useTaskMenu() {
   const shell = useShell();
   const bots = useAgents().data?.items;
   const update = useUpdateTask().mutateAsync;
+  const stopTask = useStopTask().mutateAsync;
   const change = useCallback(
     async (task: Task, body: TaskUpdate, told?: string) => {
       try {
@@ -49,6 +54,15 @@ export function useTaskMenu() {
         on: b.id === task.bot_id,
         run: () => void (b.id !== task.bot_id && change(task, { bot_id: b.id }, `已转交「${b.name}」`)),
       }));
+      const stop = async () => {
+        try {
+          const { items } = await stopTask(task.id);
+          const left = items.filter((i) => i.goes_on).length;
+          shell.toast(left ? `${left} 项未能停止，请重试` : "已停止");
+        } catch (error) {
+          shell.failed(error, "停止失败，请重试");
+        }
+      };
       const archive = () => {
         if (onScreen(task.id)) go("");
         void change(task, { archived: !task.archived }, task.archived ? "已取消归档" : "已归档");
@@ -67,12 +81,13 @@ export function useTaskMenu() {
               },
             }
           : null,
+        atWork(task) ? { label: "停止", icon: <Icon name="stop" />, run: () => void stop() } : null,
         { label: "执行过程", icon: <Icon name="trace" />, run: () => goTrace(task.id) },
         others.length > 1 ? { label: "更换 Bot", icon: <Icon name="assistants" />, more: true, run: () => shell.menu(at, others) } : null,
         "-",
         { label: task.archived ? "取消归档" : "归档", icon: <Icon name="archive" />, run: archive },
       ]);
     },
-    [bots, change, shell, update],
+    [bots, change, shell, stopTask, update],
   );
 }

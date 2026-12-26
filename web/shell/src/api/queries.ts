@@ -518,6 +518,17 @@ export function useLogin() {
   });
 }
 
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => done(await api.POST("/api/auth/logout")),
+    onSuccess: () => {
+      authState.set("out");
+      qc.clear();
+    },
+  });
+}
+
 export function useAnswerAsk() {
   const qc = useQueryClient();
   return useMutation({

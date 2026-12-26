@@ -14,6 +14,7 @@ export type SetupChange = S["SetupChange"];
 export type SetupChangeField = S["SetupChangeField"];
 export type Task = S["Task"];
 export type TaskCreate = S["TaskCreate"];
+export type TaskStopped = S["TaskStopped"];
 export type TaskUpdate = S["TaskUpdate"];
 export type TaskState = S["TaskState"];
 export type TaskWorker = S["TaskWorker"];

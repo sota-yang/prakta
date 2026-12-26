@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { ModelsConfig } from "../api/types";
 import { renderApp } from "../test/renderApp";
-import { choose, click, left, page, retype, visit } from "../test/user";
+import { choose, click, dialog, left, page, retype, visit } from "../test/user";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
@@ -87,4 +87,13 @@ test("usage by day, as bars and as a table; versions and backups", async () => {
   expect(page().getAllByText(/^\d+ 月 \d+ 日$/)).toHaveLength(days.length - 1);
   await visit("#/set/about");
   expect(await page().findByText(/备份/, { selector: "h2, h3" })).toBeInTheDocument();
+});
+
+test("signing out ends this browser's session and asks for the token again", async () => {
+  const r = await open("#/set/about");
+  await click(page().findByRole("button", { name: "退出" }));
+  expect(r.world.writes).toEqual([]);
+  await click((await dialog()).getByRole("button", { name: "退出" }));
+  expect(await screen.findByLabelText("登录令牌")).toBeInTheDocument();
+  expect(r.world.writes).toEqual([{ method: "POST", path: "/api/auth/logout", body: {} }]);
 });

@@ -1,5 +1,6 @@
-import { useAbout } from "../api/queries";
+import { useAbout, useLogout } from "../api/queries";
 import { go } from "../frame/route";
+import { useShell } from "../frame/shell";
 import { Button, Switch } from "../ui/controls";
 import { Card, Row, Section } from "../ui/rows";
 import { SavedInput } from "../ui/SavedText";
@@ -12,6 +13,8 @@ const at = (time: string) => (dayName(time) === "今天" ? `今天 ${clock(time)
 export function AboutPart() {
   const { general, change } = useGeneral();
   const about = useAbout().data;
+  const shell = useShell();
+  const logout = useLogout().mutateAsync;
   const backup = about?.ops?.backup;
   if (!general || !about) return null;
   const commit = about.ops?.server.commit?.slice(0, 7);
@@ -65,6 +68,17 @@ export function AboutPart() {
         </Row>
         <Row title="数据目录">
           <span className="v mono">{about.data_dir}</span>
+        </Row>
+        <Row title="退出登录" about="仅退出此浏览器">
+          <Button
+            onClick={() =>
+              void shell
+                .ask({ title: "退出登录？", note: "再次使用需输入登录令牌。", confirm: "退出", submit: () => logout() })
+                .catch((error: unknown) => shell.failed(error))
+            }
+          >
+            退出
+          </Button>
         </Row>
       </Card>
     </>

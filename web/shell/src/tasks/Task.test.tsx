@@ -79,6 +79,42 @@ describe("a task's page", () => {
     expect(await page().findByRole("textbox", { name: "输入补充说明" })).toBeInTheDocument();
   });
 
+  describe("stopping it whole, from its menu", () => {
+    const menu = async (task: Partial<Task>, items?: Array<{ id: string; goes_on: string | null }>) => {
+      const r = await open("#/t/k-quota", { prepare: (world) => world.changeTask("k-quota", task) });
+      if (items) r.server.use(http.post("*/api/tasks/k-quota/stop", () => HttpResponse.json({ items })));
+      await click(page().findByRole("button", { name: "更多操作" }));
+      return { ...r, menu: within(screen.getByRole("menu")) };
+    };
+    const worker = (status: string) => [{ id: "wquota", title: "额度页", actor: { kind: "worker", id: "claude_code", name: "Claude Code" }, status }] as Task["workers"];
+
+    test("its Bot and its Workers stop", async () => {
+      const r = await menu({ state: "running", workers: worker("running") });
+      await click(r.menu.getByRole("menuitem", { name: "停止" }));
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已停止"));
+      expect(r.world.writes).toContainEqual({ method: "POST", path: "/api/tasks/k-quota/stop", body: {} });
+    });
+
+    test("one that goes on is said", async () => {
+      const r = await menu({ state: "running" }, [
+        { id: "k-quota", goes_on: null },
+        { id: "wquota", goes_on: "it did not end within 15s" },
+      ]);
+      await click(r.menu.getByRole("menuitem", { name: "停止" }));
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 项未能停止，请重试"));
+    });
+
+    test("a Worker at work can be stopped while the task waits for the owner", async () => {
+      const r = await menu({ state: "waiting", workers: worker("running") });
+      expect(r.menu.getByRole("menuitem", { name: "停止" })).toBeInTheDocument();
+    });
+
+    test("nothing is offered where nothing is at work", async () => {
+      const r = await menu({ state: "waiting", workers: worker("done") });
+      expect(r.menu.queryByRole("menuitem", { name: "停止" })).not.toBeInTheDocument();
+    });
+  });
+
   test("a Worker that failed is not reported as done", async () => {
     await open("#/t/k-quota", {
       prepare: (world) => {

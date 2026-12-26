@@ -66,6 +66,13 @@ export function useOpenTask() {
   });
 }
 
+/** Stops a task's Bot and its Workers; what it became comes in by itself. */
+export function useStopTask() {
+  return useMutation({
+    mutationFn: async (id: string) => must(await api.POST("/api/tasks/{taskId}/stop", { params: { path: { taskId: id } } })),
+  });
+}
+
 export function useUpdateTask() {
   const qc = useQueryClient();
   return useMutation({

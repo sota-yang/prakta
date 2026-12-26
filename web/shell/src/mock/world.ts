@@ -27,6 +27,7 @@ import type {
   Skill,
   Task,
   TaskCreate,
+  TaskStopped,
   Tree,
   Usage,
 } from "../api/types";
@@ -205,6 +206,14 @@ export class MockWorld {
     return task;
   }
 
+  private stopTask(id: string): TaskStopped {
+    const task = this.get<Task>(`/api/tasks/${id}`);
+    const workers = task.workers.map((w) => (w.status === "running" ? { ...w, status: "cancelled" } : w));
+    this.changeTask(id, { state: "done", workers });
+    this.changeSession(id, { status: "idle" });
+    return { items: [id, ...task.workers.filter((w) => w.status === "running").map((w) => w.id)].map((one) => ({ id: one, goes_on: null })) };
+  }
+
   private now() {
     return new Date().toISOString();
   }
@@ -273,6 +282,10 @@ export class MockWorld {
       this.signedIn = true;
       return json(this.get("/api/auth/session"));
     }
+    if (path === "/api/auth/logout") {
+      this.signedIn = false;
+      return nothing();
+    }
     if (!this.signedIn) return refuse(401, "unauthorized", "log in first");
     const [, , kind = "", id = "", part = "", ...rest] = path.split("/").map(decodeURIComponent);
     if (method === "POST" && kind === "setup") {
@@ -283,6 +296,8 @@ export class MockWorld {
         return json(this.answer(id, body as AskAnswer));
       case "POST tasks":
         return json(this.openTask(body as unknown as TaskCreate), 201);
+      case "POST tasks/stop":
+        return json(this.stopTask(id));
       case "PATCH tasks":
         return json(this.changeTask(id, body as Partial<Task>));
       case "POST sessions/messages":
