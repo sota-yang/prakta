@@ -20,7 +20,8 @@ TIME = (
 )
 CONVERSATION = Param(
     "conversation",
-    "Where it goes, such as dm-<bot> for a main chat; without it, a conversation of its own.",
+    "Where it goes, such as dm-<bot> for a main chat; without it, a conversation of its own, "
+    "where each run starts afresh.",
 )
 ENABLED = Param("enabled", "Whether it works.", bool, on_off=True)
 

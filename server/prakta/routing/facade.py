@@ -839,12 +839,15 @@ class Routing(Facade):
         answer: Mapping[str, Any] | None = None,
         note: str = "",
         once: str = "",
+        afresh: bool = False,
     ) -> Delivery:
         """Put ``text`` into a conversation (a session id or one of its noeta
         task ids) and record ``cause``; mid-turn it joins the running turn.
         Nothing is posted outside for a turn this wakes, unless ``answer``
         (from :meth:`asked_from`) says where. ``note`` goes along for the Bot
-        alone. Repeated with the same ``once``, the Bot reads it one time."""
+        alone. Repeated with the same ``once``, the Bot reads it one time.
+        ``afresh``: between turns, the Bot goes on without what was said
+        before; the conversation still shows it."""
         async with self.db.transaction() as conn:
             conv = await self._conversation(conn, conversation_id)
         async with self._lock(conv["id"]):
@@ -855,6 +858,7 @@ class Routing(Facade):
                 speaker=speaker or self._default_speaker(cause),
                 note=note,
                 once=once,
+                afresh=afresh,
                 **(answer or {}),
             )
 
@@ -890,8 +894,9 @@ class Routing(Facade):
         note: str = "",
     ) -> dict[str, Any]:
         """A schedule's message to ``agent_id``: into ``session_id`` when
-        given, else into the schedule's own job conversation; the turn cause
-        is ``schedule`` with the schedule id, ``note`` is for the Bot alone.
+        given, else into the schedule's own job conversation, where each run
+        starts afresh; the turn cause is ``schedule`` with the schedule id,
+        ``note`` is for the Bot alone.
         An owner DM target (``dm-<agent>``) is created when the owner has not
         written there yet."""
         if session_id:
@@ -901,7 +906,9 @@ class Routing(Facade):
             job = await self.job_conversation(agent_id, f"schedule-{schedule_id}", title=title)
             conversation_id = job["id"]
         cause = Cause("schedule", ref=schedule_id)
-        delivery = await self.deliver(conversation_id, text, cause, note=note)
+        delivery = await self.deliver(
+            conversation_id, text, cause, note=note, afresh=not session_id
+        )
         return {"session_id": conversation_id, "delivery_id": delivery.id}
 
     async def agent_message(
@@ -1496,9 +1503,10 @@ class Routing(Facade):
             metadata=metadata,
         )
 
-    async def _current_task(self, conv: store.Row) -> str:
+    async def _current_task(self, conv: store.Row, *, afresh: bool = False) -> str:
         """The conversation's live noeta task, creating the first segment or
-        a continuation (``<id>.<n>``) once the current one ended."""
+        a continuation (``<id>.<n>``) once the current one ended; ``afresh``,
+        that one starts with nothing of it."""
         try:
             await self.agents.get_agent(conv["agent_id"])
         except KeyError:
@@ -1520,8 +1528,8 @@ class Routing(Facade):
                 conv["agent_id"],
                 task_id=task_id,
                 # noeta's channel convention for a thread carried on.
-                config={**config, "continued_as": "resume"},
-                history_from=conv["current_task_id"],
+                config=config if afresh else {**config, "continued_as": "resume"},
+                history_from=None if afresh else conv["current_task_id"],
             )
         async with self.db.transaction() as conn:
             await store.set_conversation(conn, conv["id"], current_task_id=task_id, segment=segment)
@@ -1544,6 +1552,7 @@ class Routing(Facade):
         note_version: int | None = None,
         note: str = "",
         once: str = "",
+        afresh: bool = False,
     ) -> Delivery:
         """Send ``text`` into the conversation's inbox (``when="now"``),
         record the delivery and its turn cause. Callers hold the
@@ -1561,8 +1570,12 @@ class Routing(Facade):
         async with self.db.transaction() as conn:
             notes = await store.notes(conn, conv["id"])
         told = [*(n["text"] for n in notes), *([note] if note else [])]
+        afresh = afresh and not mid_turn and bool(conv["current_task_id"])
+        if afresh:
+            await self._end_segment(conv["current_task_id"], "the next run starts afresh")
+            told.append(framing.earlier_runs(conv["id"]))
         while True:
-            task_id = await self._current_task(conv)
+            task_id = await self._current_task(conv, afresh=afresh)
             seq = await self.noeta_host.send(
                 task_id,
                 framing.with_notes(text, told),

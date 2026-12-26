@@ -205,6 +205,38 @@ async def test_a_schedule_can_target_the_owner_dm_before_the_owner_writes(world:
     assert [d["cause_kind"] for d in deliveries] == ["schedule", "owner"]
 
 
+async def test_each_run_of_an_automation_starts_afresh(world: World) -> None:
+    async def run(text: str) -> str:
+        ran = await world.routing.deliver_scheduled(schedule_id="news", agent_id="cs", text=text)
+        return str(ran["session_id"])
+
+    def seen() -> str:
+        return "\n".join(m.text for m in world.noeta.models["cs"].requests[-1].messages)
+
+    world.script("cs", reply("First digest."), reply("Second digest."), reply("Because."))
+    world.script("cs", reply("", ("hold", {})), reply("Both."))
+    job = await run("digest one")
+    await world.settle()
+    assert "prakta conversation show" not in seen()
+    assert await run("digest two") == job
+    await world.settle()
+    assert "digest two" in seen() and "digest one" not in seen()
+    assert "First digest." not in seen() and f"prakta conversation show {job}" in seen()
+
+    # What the owner says about a run goes on from it.
+    await world.routing.deliver(job, "why?", Cause("owner", "o1"))
+    await world.settle()
+    assert "Second digest." in seen() and "First digest." not in seen()
+
+    # A run still going on is not cut off by the next.
+    await run("digest three")
+    await asyncio.wait_for(world.noeta.hold.entered.wait(), 10)
+    await run("digest four")
+    world.noeta.hold.release()
+    await world.settle()
+    assert "digest three" in seen() and "digest four" in seen()
+
+
 async def test_the_builtin_weekly_review_lands_in_a_fresh_reviewer_dm(world: World) -> None:
     class NoPlugins:
         def on_change(self, callback: Any) -> None:

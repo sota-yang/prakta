@@ -180,6 +180,13 @@ def task_handed_over(*, from_agent: str) -> str:
     )
 
 
+def earlier_runs(conversation_id: str) -> str:
+    return (
+        "This automation ran before; you start afresh each time. If you need what an earlier "
+        f"run said, look it up with `prakta conversation show {conversation_id}`."
+    )
+
+
 _NOTES = re.compile(r"\n\n<since-last-time>.*</since-last-time>\s*$", re.DOTALL)
 
 

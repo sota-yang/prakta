@@ -156,6 +156,9 @@ class NoetaHostFake:
     async def task_row(self, task_id: str) -> Any:
         return await self.app.client.get(task_id)
 
+    async def cancel(self, task_id: str, reason: str = "cancelled") -> None:
+        await self.app.client.cancel(task_id, reason)
+
     def mark_outsider(self, *conversation_ids: str) -> None:
         self.outside.update(conversation_ids)
 

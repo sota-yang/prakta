@@ -658,6 +658,19 @@ async def test_scheduled_runs_fold_out_of_rows_and_the_count(world: World) -> No
     assert (talks["actor"]["id"], talks["count"], talks["with_others"]) == ("cs", 1, 1)
 
 
+async def test_every_run_of_an_automation_stays_in_its_conversation(world: World) -> None:
+    world.script("cs", reply("第一份。"), reply("第二份。"))
+    await start_host(world)
+    await world.sessions.start()
+    run: dict[str, Any] = {}
+    for text in ("今天的新闻", "明天的新闻"):
+        run = await world.routing.deliver_scheduled(schedule_id="news", agent_id="cs", text=text)
+        await world.settle()
+    page = await world.sessions.entry_page(run["session_id"])
+    said = [e["text"] for e in page["items"] if e.get("text")]
+    assert said == ["今天的新闻", "第一份。", "明天的新闻", "第二份。"]
+
+
 async def test_overview_running_puts_terminal_sessions_last(world: World) -> None:
     world.workers.add("w-agent", branch="skeleton", title="搭新服务的骨架")
     world.workers.add(
