@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import postgres
-from .runner import Runner
+from .runner import Runner, open_private
 
 DUMP = "database.dump"
 DATA = "data.tar.gz"
@@ -91,7 +91,7 @@ def _tar(data_dir: Path, target: Path, skip: Path) -> None:
             return None
         return info
 
-    with tarfile.open(target, "w:gz") as archive:
+    with open_private(target) as out, tarfile.open(fileobj=out, mode="w:gz") as archive:
         if data_dir.exists():
             archive.add(data_dir, arcname=data_dir.name, filter=keep)
 

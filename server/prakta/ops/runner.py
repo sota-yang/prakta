@@ -12,7 +12,12 @@ import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Protocol
+
+
+def open_private(path: Path) -> BinaryIO:
+    """Open ``path`` for writing, readable by its owner only."""
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb")
 
 
 class OpsError(Exception):
@@ -157,7 +162,7 @@ class Runner:
         """Start one process and wait for it."""
         full_env = {**os.environ, **env} if env else None
         stdin = stdin_path.open("rb") if stdin_path else asyncio.subprocess.DEVNULL
-        stdout = stdout_path.open("wb") if stdout_path else asyncio.subprocess.PIPE
+        stdout = open_private(stdout_path) if stdout_path else asyncio.subprocess.PIPE
         try:
             process = await asyncio.create_subprocess_exec(
                 *[str(arg) for arg in argv],

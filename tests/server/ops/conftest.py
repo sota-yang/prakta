@@ -15,6 +15,7 @@ from prakta.auth import Auth
 from prakta.config import Config
 from prakta.db import Database
 from prakta.ops import Ops, Result, Runner, Source
+from prakta.ops.runner import open_private
 
 UNREACHABLE = "postgresql://nobody@127.0.0.1:1/prakta"
 
@@ -51,7 +52,8 @@ class FakeRunner(Runner):
             done = subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False)
             return Result(done.returncode, done.stdout, done.stderr)
         if "pg_dump" in args and stdout_path is not None:
-            stdout_path.write_bytes(b"PGDMP fake dump")
+            with open_private(stdout_path) as out:
+                out.write(b"PGDMP fake dump")
         for entry in self.answers:
             prefix, result, once = entry
             if tuple(args[: len(prefix)]) == prefix:

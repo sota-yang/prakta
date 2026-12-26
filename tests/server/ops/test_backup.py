@@ -39,7 +39,8 @@ async def test_backup_holds_dump_data_and_secrets(machine: Machine, db: Database
         names = set(archive.getnames())
     assert {"data/USER.md", "data/agents/main/SOUL.md"} <= names
     assert json.loads((made / "secrets.json").read_text()) == {"owner_token": "ptok_x"}
-    assert stat.S_IMODE((made / "secrets.json").stat().st_mode) == 0o600
+    # The dump and the archive hold credentials and every conversation too.
+    assert {stat.S_IMODE(file.stat().st_mode) for file in made.iterdir()} == {0o600}
     manifest = json.loads((made / "manifest.json").read_text())
     assert manifest["database"] == db.dsn.rsplit("/", 1)[-1]
     assert not list(made.parent.glob("*.partial"))
