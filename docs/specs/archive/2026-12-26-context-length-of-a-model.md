@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 created: 2026-12-26
 owner: sota-yang
 branch: bot-fixes
