@@ -147,7 +147,8 @@ export function plainSummary(text: string | null | undefined, limit = 80): strin
     const line = raw
       .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/(\*\*|__|`|\*|_)(.+?)\1/g, "$2")
+      .replace(/(\*\*|`|\*)(.+?)\1/g, "$2")
+      .replace(/(?<!\w)(__|_)(.+?)\1(?!\w)/g, "$2")
       .trim();
     if (!line) continue;
     return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
