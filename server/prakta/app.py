@@ -161,8 +161,10 @@ class Container:
                 self.live.stop,
                 self.models.stop,
             ):
-                with contextlib.suppress(Exception):  # shutdown must reach the pool
+                try:
                     await step()
+                except Exception:  # shutdown must reach the pool
+                    log.exception("app: %s failed", step.__qualname__)
         finally:
             prakta_sdk.set_host(None)
             await self.db.close()
