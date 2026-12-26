@@ -251,47 +251,8 @@ async def test_agent_messages_and_owner_workers_make_things(
     assert own["status"] == "waiting" and own["title"] == "加个健康检查"
 
 
-async def test_trace_has_lanes_and_handoffs_for_the_502_story(
-    things: Things, source: FakeSource
-) -> None:
+async def test_the_502_story_passed_through_these(things: Things, source: FakeSource) -> None:
     story = await the_502_story(things, source)
-
-    trace = await things.trace(story.thing)
-    assert_matches("getThingTrace", 200, trace)
-    lanes = {lane["id"]: lane for lane in trace["lanes"]}
-    assert list(lanes) == [
-        "person:person:tg:user1",
-        "agent:cs",
-        "worker:w502",
-        "person:person:tg:user3",
-        "worker:r502",
-        "owner",
-    ]
-    assert lanes["person:person:tg:user1"]["initial"] == "U"
-    assert lanes["worker:w502"]["subtitle"] == "relaydesk/fix-502"
-    hands = [
-        (s["lane"], s["handoff_to_lane"], s["handoff_label"])
-        for s in trace["steps"]
-        if s["kind"] == "handoff"
-    ]
-    assert hands == [
-        ("agent:cs", "worker:w502", "启动（读写）"),
-        ("worker:w502", "agent:cs", "返回结果"),
-        ("agent:cs", "worker:r502", "启动（只读）"),
-        ("worker:r502", "agent:cs", "返回结果"),
-        ("agent:cs", "owner", "待确认"),
-    ]
-    first = trace["steps"][0]
-    assert (first["lane"], first["text"]) == (
-        "person:person:tg:user1",
-        "调用一直报 502，从中午开始的，帮看下",
-    )
-    assert trace["steps"][1]["text"] == "回群里：「收到，在查了。」"
-    tools = [s for s in trace["steps"] if s["kind"] == "tool" and s["lane"] == "worker:w502"]
-    assert tools[0]["tools"] == ["Read relay/forward.py", "Bash make check"]
-    pending = trace["steps"][-1]
-    assert pending == pending | {"lane": "owner", "kind": "ask", "pending": True}
-    assert pending["text"] == "合并 PR #41 并部署？"
 
     chain = await things.chain(story.thing)
     assert [a["name"] for a in chain] == [
@@ -304,26 +265,6 @@ async def test_trace_has_lanes_and_handoffs_for_the_502_story(
         "relaydesk 客服",
         "你",
     ]
-
-    session_trace = await things.session_trace("w502", "worker")
-    assert_matches("getSessionTrace", 200, session_trace)
-    assert session_trace["thing"]["id"] == story.thing
-    assert len(session_trace["raw_entries"]) == sum(len(line) for line in source.timelines.values())
-
-
-async def test_a_session_outside_any_thing_traces_itself(
-    things: Things, source: FakeSource
-) -> None:
-    source.add(Participant("cs-user2", "conversation", CS, "@user2"))
-    user2 = await cause(things, "cs-user2", "channel_message", "tg:q:1", 1)
-    source.entry("cs-user2", 0, USER1, text="额度是按天重置的吗？", cause=user2)
-    source.entry("cs-user2", 1, CS, text="按天，0 点重置。", visible_in_chat=True, cause=user2)
-    trace = await things.session_trace("cs-user2", "conversation")
-    assert_matches("getSessionTrace", 200, trace)
-    assert trace["trace"]["lanes"] == [] and len(trace["raw_entries"]) == 2
-    assert trace["thing"]["result"] == "按天，0 点重置。"
-    with pytest.raises(KeyError):
-        await things.get("t-missing")
 
 
 async def test_changes_are_published_on_the_thing_topic(

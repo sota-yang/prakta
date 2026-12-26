@@ -68,9 +68,9 @@ into git worktrees on your machines, and comes back when there is something to d
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trace-dark.webp">
-        <img alt="Each step of a task, by who took it" src="docs/assets/trace-light.webp">
+        <img alt="What a task did, model call by model call, with one call opened on what filled its context" src="docs/assets/trace-light.webp">
       </picture>
-      <p align="center"><b>Trace.</b> Who did what, from the request to the result.</p>
+      <p align="center"><b>Trace.</b> Every model call: what it did, what it cost, what it had in its context.</p>
     </td>
   </tr>
   <tr>

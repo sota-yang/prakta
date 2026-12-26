@@ -361,24 +361,6 @@ async def test_the_thing_closes_through_the_answer_turn(world: World) -> None:
     assert done["result"] == "合了，已部署。"
     assert world.channel.sent[-1].text == "修好了，已经上线，再有问题叫我。"
 
-    trace = await world.things.trace(thing_id)
-    assert_matches("getThingTrace", 200, trace)
-    lanes = [lane["id"] for lane in trace["lanes"]]
-    assert lanes == ["person:person:bot:u-user1", "agent:cs", f"worker:{worker}", "owner"]
-    hands = [
-        (s["lane"], s["handoff_to_lane"], s["handoff_label"])
-        for s in trace["steps"]
-        if s["kind"] == "handoff"
-    ]
-    assert hands == [
-        ("agent:cs", f"worker:{worker}", "启动（读写）"),
-        (f"worker:{worker}", "agent:cs", "返回结果"),
-        ("agent:cs", "owner", "待确认"),
-        ("owner", "agent:cs", "合并并部署"),
-    ]
-    session_trace = await world.sessions.session_trace(conv)
-    assert_matches("getSessionTrace", 200, session_trace)
-    assert session_trace["thing"]["id"] == thing_id
     chain = [a["name"] for a in await world.things.chain(thing_id)]
     assert chain[0] == "@user1" and "Claude Code" in chain and chain[-1] == "relaydesk 客服"
 

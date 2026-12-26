@@ -1,5 +1,5 @@
 # ruff: noqa: RUF001
-"""The ``things`` block: turn causes, thing closure and trace (Decision 22)."""
+"""The ``things`` block: turn causes, thing closure (Decision 22)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ from prakta import Facade
 from prakta.db import Database
 from prakta.live import Live
 
-from . import store, trace
+from . import store
+from .chain import Item, chain, iso
 from .values import (
     CAUSE_KINDS,
     ROOT_KINDS,
@@ -124,19 +125,13 @@ class Things(Facade):
         if live is not None:
             live.register_snapshot("thing", self._thing_snapshot)
 
-    async def _thing_snapshot(self, topic: str) -> dict[str, Any]:
-        """Snapshot for ``thing:<id>``: the thing view plus its trace, the
-        shape the trace view reduces from a ``thing`` frame."""
-        thing_id = topic.split(":", 1)[1] if ":" in topic else ""
+    async def _thing_snapshot(self, topic: str) -> dict[str, Any] | None:
+        """Snapshot for ``thing:<id>``: the thing view."""
         try:
-            view, _, _ = await self._compute(thing_id)
+            view, _, _ = await self._compute(topic.partition(":")[2])
         except KeyError:
-            # Synthetic id == a session id for a chat with no derived thing.
-            return {
-                "thing": {"id": thing_id},
-                "trace": {"thing_id": thing_id, "lanes": [], "steps": []},
-            }
-        return {"thing": view, "trace": await self.trace(thing_id)}
+            return None
+        return view
 
     # -- seams -------------------------------------------------------------
 
@@ -577,55 +572,10 @@ class Things(Facade):
                 out.append(view)
         return out
 
-    async def trace(self, thing_id: str) -> dict[str, Any]:
-        """The ``ThingTrace``: lanes per participant and ordered steps."""
-        _, items, parts = await self._compute(thing_id)
-        return trace.build(thing_id, parts, items)
-
     async def chain(self, thing_id: str) -> list[dict[str, Any]]:
         """The actors the thing passed through (``ActorRef`` list)."""
         _, items, parts = await self._compute(thing_id)
-        return trace.chain(parts, items)
-
-    async def raw_entries(self, thing_id: str) -> list[dict[str, Any]]:
-        """Every member entry of the thing in time order (raw records)."""
-        _, items, _ = await self._compute(thing_id)
-        return [item.entry.entry for item in items]
-
-    async def session_trace(self, session_id: str, kind: str) -> dict[str, Any]:
-        """The ``SessionTrace`` for a session's thing; a session in no thing
-        gets itself as the thing, no lanes and its own raw records."""
-        thing_id = await self.thing_for(session_id, kind)
-        if thing_id:
-            view, items, parts = await self._compute(thing_id)
-            return {
-                "thing": view,
-                "trace": trace.build(thing_id, parts, items),
-                "raw_entries": [item.entry.entry for item in items],
-            }
-        part = await self._participant(session_id, kind)
-        if part is None:
-            raise KeyError(session_id)
-        timeline = await self._timeline(session_id, kind)
-        first = timeline[0].at if timeline else part.last_at
-        last = timeline[-1].at if timeline else part.last_at
-        status = "running" if part.busy else "done"
-        view = {
-            "id": session_id,
-            "title": part.title,
-            "status": status,
-            "root_session_id": session_id,
-            "created_at": trace.iso(first) or trace.iso(datetime.now().astimezone()),
-            "started_at": trace.iso(first),
-            "ended_at": trace.iso(last) if status == "done" else None,
-            "result": _result_text([trace.Item(session_id, entry) for entry in timeline]),
-            "session_ids": [session_id],
-        }
-        return {
-            "thing": view,
-            "trace": {"thing_id": session_id, "lanes": [], "steps": []},
-            "raw_entries": [item.entry for item in timeline],
-        }
+        return chain(parts, items)
 
     async def refresh(self, session_id: str, kind: str) -> list[dict[str, Any]]:
         """Re-derive the things a session is part of after it changed
@@ -656,7 +606,7 @@ class Things(Facade):
 
     async def _compute(
         self, thing_id: str
-    ) -> tuple[dict[str, Any], list[trace.Item], dict[str, Participant]]:
+    ) -> tuple[dict[str, Any], list[Item], dict[str, Participant]]:
         async with self.db.transaction() as conn:
             row = await store.thing(conn, thing_id)
             if row is None:
@@ -672,7 +622,7 @@ class Things(Facade):
                     )
         cause_ids = {cause.id for cause in causes}
         parts: dict[str, Participant] = {}
-        items: list[tuple[datetime, int, int, trace.Item]] = []
+        items: list[tuple[datetime, int, int, Item]] = []
         busy = False
         for index, member in enumerate(members):
             sid, kind = member["session_id"], member["session_kind"]
@@ -688,7 +638,7 @@ class Things(Facade):
             for seq, entry in enumerate(await self._timeline(sid, kind)):
                 if kind == "conversation" and entry.cause_id not in cause_ids:
                     continue
-                items.append((entry.at, index, seq, trace.Item(sid, entry)))
+                items.append((entry.at, index, seq, Item(sid, entry)))
         items.sort(key=lambda t: (t[0], t[1], t[2]))
         ordered = [t[3] for t in items]
         if any(a["open"] for a in asks):
@@ -711,9 +661,9 @@ class Things(Facade):
             "title": title,
             "status": status,
             "root_session_id": row["root_session_id"],
-            "created_at": trace.iso(row["created_at"]),
-            "started_at": trace.iso(row["created_at"]),
-            "ended_at": trace.iso(ended),
+            "created_at": iso(row["created_at"]),
+            "started_at": iso(row["created_at"]),
+            "ended_at": iso(ended),
             "result": _result_text(ordered),
             "session_ids": list(dict.fromkeys(m["session_id"] for m in members)),
         }
@@ -791,7 +741,7 @@ def _said(item: TimelineEntry) -> bool:
     )
 
 
-def _result_text(items: Sequence[trace.Item]) -> str | None:
+def _result_text(items: Sequence[Item]) -> str | None:
     """The result of the round an agent or worker last said something in;
     when none did (a worker that stopped on an error), the last note
     explaining why."""
@@ -812,7 +762,7 @@ def _result_text(items: Sequence[trace.Item]) -> str | None:
     return None
 
 
-def _first_text(items: Sequence[trace.Item]) -> str:
+def _first_text(items: Sequence[Item]) -> str:
     for item in items:
         entry = item.entry.entry
         if entry.get("kind") == "message" and entry.get("text"):

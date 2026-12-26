@@ -164,11 +164,6 @@ def routes(api: Api) -> list[BaseRoute]:
     async def get_thing(request: Request) -> Response:
         return ok(await api.things.get(path(request, "thingId")))
 
-    async def thing_trace(request: Request) -> Response:
-        thing_id = path(request, "thingId")
-        await api.things.get(thing_id)
-        return ok(await api.things.trace(thing_id))
-
     async def list_channels(request: Request) -> Response:
         return ok({"items": await channels(api)})
 
@@ -221,7 +216,6 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/sessions/{sessionId}/answer", answer_session, "POST"),
         route("/api/things", list_things, "GET"),
         route("/api/things/{thingId}", get_thing, "GET"),
-        route("/api/things/{thingId}/trace", thing_trace, "GET"),
         route("/api/channels", list_channels, "GET"),
         route("/api/bindings", list_bindings, "GET"),
         route("/api/bindings", create_binding, "POST"),

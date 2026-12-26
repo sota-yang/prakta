@@ -38,6 +38,7 @@ export type Ask = S["Ask"];
 export type AskAnswer = S["AskAnswer"];
 export type TraceStep = S["TraceStep"];
 export type SessionTrace = S["SessionTrace"];
+export type CallContext = S["CallContext"];
 export type Tree = S["Tree"];
 export type Project = S["Project"];
 export type ProjectCreate = S["ProjectCreate"];

@@ -68,7 +68,8 @@ function ToolResult({ given, lines, error }: { given: string; lines?: number; er
   );
 }
 
-function Details({ call }: { call: ToolCall }) {
+/** What went into a call and what came out. */
+export function ToolDetails({ call }: { call: ToolCall }) {
   return (
     <div className="stepd">
       <ToolInput call={call} />
@@ -88,7 +89,7 @@ function WholeDetails({ call, source }: { call: ToolCall; source: StepSource }) 
   const whole = useToolCall(source.sessionId, source.seq, source.index);
   return (
     <>
-      <Details call={whole.data ?? call} />
+      <ToolDetails call={whole.data ?? call} />
       {whole.isError ? <p className="bad">加载失败</p> : null}
     </>
   );
@@ -104,7 +105,7 @@ export function ToolStep({ call, source }: { call: ToolCall; source: StepSource 
         <b>{toolTitle(call.name)}</b> {call.arg}
         {failed ? <small> 失败</small> : null}
       </button>
-      {!open ? null : call.cut && call.status !== "running" ? <WholeDetails call={call} source={source} /> : <Details call={call} />}
+      {!open ? null : call.cut && call.status !== "running" ? <WholeDetails call={call} source={source} /> : <ToolDetails call={call} />}
     </div>
   );
 }

@@ -60,9 +60,9 @@ Prakta 是一台只为你和你的 Agent 服务的服务器。在网页、Telegr
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trace-dark.webp">
-        <img alt="任务的每一步，以及是谁做的" src="docs/assets/trace-light.webp">
+        <img alt="任务的执行过程，按模型调用列出，其中一次展开了上下文的构成" src="docs/assets/trace-light.webp">
       </picture>
-      <p align="center"><b>执行过程。</b>从提出到完成，谁做了什么。</p>
+      <p align="center"><b>执行过程。</b>每次模型调用做了什么、用了多少 tokens、上下文里有什么。</p>
     </td>
   </tr>
   <tr>

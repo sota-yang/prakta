@@ -311,6 +311,7 @@ class StartWorker:
             "brief": {"type": "string"},
             "worker": {"type": "string"},
             "read_only": {"type": "boolean"},
+            "by_command": {"type": "boolean"},
         },
         "required": ["brief"],
     }
@@ -337,7 +338,8 @@ class StartWorker:
             {
                 "kind": "conversation_turn",
                 "task_id": ctx.task_id,
-                "call_id": ctx.call_id,
+                # The command line knows the conversation, not the call.
+                "call_id": "" if input.get("by_command") else ctx.call_id,
                 "text": str(input["brief"]),
             },
         )

@@ -67,7 +67,7 @@ class Item:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-def _at(value: Any) -> datetime:
+def moment(value: Any) -> datetime:
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=UTC)
     if isinstance(value, int | float):
@@ -163,7 +163,7 @@ def add_thought(card: Item, text: str) -> None:
     card.entry.setdefault("thoughts", []).append({"after": len(card.entry["tools"]), "text": text})
 
 
-def _thoughts_of(message: Mapping[str, Any]) -> list[str]:
+def thoughts_of(message: Mapping[str, Any]) -> list[str]:
     return [
         text
         for block in message.get("content") or []
@@ -205,7 +205,7 @@ def hand_back_text(text: str) -> str:
     return _HEADING.sub("", _EMPHASIS.sub(r"\2", text)).strip()
 
 
-def _text_of(message: Mapping[str, Any]) -> str:
+def text_of(message: Mapping[str, Any]) -> str:
     return "".join(
         str(block.get("text") or "")
         for block in message.get("content") or []
@@ -306,17 +306,17 @@ class ConversationTimeline:
         }
         turn = _Turn()
         for event in events:
-            at = _at(event.at)
+            at = moment(event.at)
             data = event.data
             self._place_unlogged(turn, at)
             if event.type == "InputTaken":
                 self._input(turn, task_id, at, data)
             elif event.type == "ModelReplied":
                 message = (data.get("response") or {}).get("message") or {}
-                text = _text_of(message).strip()
+                text = text_of(message).strip()
                 if text:
                     self._close_card(turn)
-                for thought in _thoughts_of(message):
+                for thought in thoughts_of(message):
                     self._thought(turn, at, thought)
                 if text:
                     self._reply(turn, at, text, posted=event.seq in delivered)
@@ -364,7 +364,7 @@ class ConversationTimeline:
         for ask in self.conv.asks:
             if ask["id"] not in self.placed_asks:
                 self.placed_asks.add(ask["id"])
-                self._ask(turn, _at(ask["created_at"]), ask["id"])
+                self._ask(turn, moment(ask["created_at"]), ask["id"])
         return self.items
 
     def _place_unlogged(self, turn: _Turn, until: datetime | None) -> None:
@@ -413,7 +413,7 @@ class ConversationTimeline:
             if ask["id"] in self.placed_asks:
                 continue
             if (ask["root_task_id"] or ask["task_id"]) == task_id and 0 < ask["position"] <= seq:
-                self._ask(turn, _at(ask["created_at"]), ask["id"])
+                self._ask(turn, moment(ask["created_at"]), ask["id"])
 
     def _input(self, turn: _Turn, task_id: str, at: datetime, data: Mapping[str, Any]) -> None:
         says = [
@@ -435,8 +435,8 @@ class ConversationTimeline:
             message = (item.get("body") or {}).get("message") or {}
             self._inbound(
                 turn,
-                _at(item.get("at")) if item.get("at") else at,
-                _text_of(message),
+                moment(item.get("at")) if item.get("at") else at,
+                text_of(message),
                 self.conv.causes.get((task_id, seq)),
                 self.conv.deliveries.get((task_id, seq)),
             )
@@ -705,9 +705,7 @@ class ConversationTimeline:
         if tool is None or turn.card is None:
             return
         card = turn.card
-        finish_call(
-            tool, whole_of(card, tool), _text_of(result), error=bool(result.get("is_error"))
-        )
+        finish_call(tool, whole_of(card, tool), text_of(result), error=bool(result.get("is_error")))
         card.entry["live"] = any(t["status"] == "running" for t in card.entry["tools"])
         card.entry["duration"] = duration(finished - float(card.extra.get("started") or finished))
 
@@ -750,7 +748,7 @@ class ConversationTimeline:
 
 def _is_notice(item: Mapping[str, Any]) -> bool:
     message = (item.get("body") or {}).get("message") or {}
-    return without_notes(_text_of(message)).startswith(NOTICE_GUARD)
+    return without_notes(text_of(message)).startswith(NOTICE_GUARD)
 
 
 def _background_note(notice: str) -> tuple[str, str]:
@@ -807,7 +805,7 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                     "text": ctx.start.text,
                     "side_talk": False,
                 },
-                _at(ctx.start.created_at),
+                moment(ctx.start.created_at),
                 extra={OPENS: True},
             )
         )
@@ -821,7 +819,7 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
         if not isinstance(event, dict):
             payload = as_dict(record.get("payload"))
             event = {"type": record.get("type"), **(payload or {})}
-        at = _at(record.get("at"))
+        at = moment(record.get("at"))
         kind = event.get("type")
         if kind == "said" and not event.get("partial") and str(event.get("text") or "").strip():
             card = None
@@ -958,7 +956,7 @@ def worker_timeline(ctx: WorkerContext, records: Sequence[Mapping[str, Any]]) ->
                         "text": ask["question"],
                         "side_talk": False,
                     },
-                    _at(ask["created_at"]),
+                    moment(ask["created_at"]),
                     extra=ask_extra(ask),
                 )
             )

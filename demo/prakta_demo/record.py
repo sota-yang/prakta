@@ -55,6 +55,9 @@ OF_SESSION = ("", "/entries", "/outputs", "/views", "/memories", "/action-runs",
 #: Conversations opened in tests, by world id; the others are only listed.
 CONVERSATIONS = ("dm-main", "cs-group", "cs-user1", "w502", "wquota")
 BRANCHES = ("fix-502", "quota-reset-hint")
+#: The task whose steps are opened in tests, and how many of its calls' contexts.
+TRACED = "k-quota"
+CONTEXTS = 1
 #: The skill whose files are opened in tests.
 SKILL = "cs:relaydesk-ops"
 #: Long enough to be replaced wherever they stand in a text.
@@ -97,6 +100,11 @@ def _paths(read: Callable[[str], Any], ids: dict[str, str]) -> Iterable[str]:
         yield from (f"/api/sessions/{session}{rest}" for rest in OF_SESSION)
         for output in read(f"/api/sessions/{session}/outputs")["items"]:
             yield f"/api/outputs/{output['id']}"
+    trace = f"/api/sessions/{ids[TRACED]}/trace"
+    steps = read(trace)["steps"]
+    yield from (f"{trace}/{quote(step['id'], safe='')}" for step in steps)
+    calls = [step["id"] for step in steps if step["kind"] == "model"]
+    yield from (f"{trace}/{quote(call, safe='')}/context" for call in calls[-CONTEXTS:])
     yield "/api/projects/relaydesk/branches"
     yield "/api/projects/relaydesk/notes"
     yield "/api/projects/relaydesk/branches/main/files"

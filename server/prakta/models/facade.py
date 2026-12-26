@@ -382,10 +382,5 @@ class Models(Facade):
         response = await asyncio.wait_for(self.provider_for(model).complete(request), timeout)
         return response.message.text
 
-    def context_window(self, model_id: str) -> int | None:
-        """What the model's source says fits in a request, if it says so."""
-        model = self._models.get(model_id)
-        return model.context_window or None if model is not None else None
-
 
 __all__ = ["CatalogModel", "Models", "ProviderFactory", "Source"]

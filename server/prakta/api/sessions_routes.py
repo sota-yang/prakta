@@ -369,19 +369,6 @@ def routes(api: Api) -> list[BaseRoute]:
     async def get_session(request: Request) -> Response:
         return ok(await session_view(api, path(request, "sessionId")))
 
-    async def session_context(request: Request) -> Response:
-        session_id = path(request, "sessionId")
-        await api.sessions.get(session_id)
-        last = await api.usage.last_prompt(session_id)
-        window = api.models.context_window(last[0]) if last else None
-        return ok(
-            {
-                "model": last[0] if last else None,
-                "input_tokens": last[1] if last else None,
-                "context_window": window,
-            }
-        )
-
     async def update_session(request: Request) -> Response:
         session_id = path(request, "sessionId")
         session = await session_view(api, session_id)
@@ -484,7 +471,15 @@ def routes(api: Api) -> list[BaseRoute]:
         return ok(await api.sessions.preview(path(request, "sessionId")))
 
     async def session_trace(request: Request) -> Response:
-        return ok(await api.sessions.session_trace(path(request, "sessionId")))
+        return ok(await api.sessions.trace(path(request, "sessionId")))
+
+    async def trace_step(request: Request) -> Response:
+        step_id = path(request, "stepId")
+        return ok(await api.sessions.trace_step(path(request, "sessionId"), step_id))
+
+    async def trace_context(request: Request) -> Response:
+        step_id = path(request, "stepId")
+        return ok(await api.sessions.trace_context(path(request, "sessionId"), step_id))
 
     session = "/api/sessions/{sessionId}"
     return [
@@ -492,7 +487,6 @@ def routes(api: Api) -> list[BaseRoute]:
         route("/api/sessions", create_session, "POST"),
         route(session, get_session, "GET"),
         route(session, update_session, "PATCH"),
-        route(session + "/context", session_context, "GET"),
         route(session + "/stop", stop_session, "POST"),
         route(session + "/read", mark_read, "POST"),
         route(session + "/entries", list_entries, "GET"),
@@ -503,4 +497,6 @@ def routes(api: Api) -> list[BaseRoute]:
         route(session + "/files/{path:path}", session_file, "GET"),
         route(session + "/preview", session_preview, "GET"),
         route(session + "/trace", session_trace, "GET"),
+        route(session + "/trace/{stepId}", trace_step, "GET"),
+        route(session + "/trace/{stepId}/context", trace_context, "GET"),
     ]

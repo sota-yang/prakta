@@ -33,22 +33,24 @@ The owner asked for what was recommended, so these are recommendations taken as 
 - 2026-12-25: the unit is the model call. A call's row has its number, its size, its length and what it said; under it are the tools it called. A Worker stands under the call that started it, with steps of its own.
 - 2026-12-25: what people, Bots and Workers said, questions, hand-overs and stops are rows between the calls, taken from the conversation's own entries, so both views word them alike.
 - 2026-12-25: rows are folded. A row says how many of its tools failed; 只看失败 leaves the failed steps and what they are part of. Full input and output are fetched when a row is opened.
-- 2026-12-25: a call opens on 上下文: how large it was by the provider's own count, and what filled it by kind (instructions, tools, memory, skills, messages, the Bot's replies, tool results, summary, notes), each with its text. The shares are estimates and are called so.
+- 2026-12-25: a call has 上下文 as its first fold, then 思考和回复, then its tools. 上下文 says how large the call was by the provider's own count, and what filled it by kind (instructions, tools, memory, skills, messages, the Bot's replies, tool results, summary, notes), each with its text. The shares are estimates and are called so.
 - 2026-12-25: the page says that the messages are those of the time and the system prompt and tools those of now. Checking noeta's `request_hash` instead was rejected: the hooks that finish a request can call a model.
 - 2026-12-25: above the rows stands one bar per call, as high as its context, with the cached part set apart. Growth, a summary and a lost cache are seen there; a bar leads to its call.
 - 2026-12-25: a model without a known context window is said to have none known, with the size noeta assumes for it.
 - 2026-12-25: the trace is read again every few seconds while the task runs, not pushed: it is open rarely and by one person.
+- 2026-12-25: in 只看失败 the way to a failed step is open and shows nothing else; the failed steps themselves are folded, so that thirty of them are a list.
+- 2026-12-25: noeta's sub-agents get no steps of their own: Bots cannot start them any more. One old task has four; its totals count them.
 - 2026-12-25: the old lanes, `GET /api/things/{id}/trace`, `raw_entries` and `GET /api/sessions/{id}/context` are removed. Who a thing passed through (`chain`) stays.
 
 ## Plan
 
-- [ ] `noeta_host.context_at(task_id, seq)`: the parts of a past call
-- [ ] `sessions/trace.py`: steps of a conversation or a Worker, and one step in full
-- [ ] Routes and `schemas/api.yaml`; the old trace and `/context` removed
-- [ ] The page, its styles and tests
-- [ ] Mock world recorded again
-- [ ] `CONTEXT.md`
-- [ ] Tried on a copy of real data, desktop and phone widths, light and dark
+- [x] `noeta_host.context_at(task_id, seq)`: the parts of a past call
+- [x] `sessions/trace.py`: steps of a conversation or a Worker, and one step in full
+- [x] Routes and `schemas/api.yaml`; the old trace and `/context` removed
+- [x] The page, its styles and tests
+- [x] Mock world recorded again
+- [x] `CONTEXT.md` and the README's picture of the trace
+- [x] Tried on a copy of real data, desktop and phone widths, light and dark
 
 ## Acceptance criteria
 
@@ -68,3 +70,5 @@ The owner asked for what was recommended, so these are recommendations taken as 
 ## Progress log
 
 - 2026-12-25: spec written. The live data has 1298 model calls and 51 summaries; the model's window is unknown to its relay, so 128k is assumed.
+- 2026-12-25: tried on a copy of the live data. The longest task (358 calls, 545 tools, 1081 steps) is read in 0.17 s, a context in under 0.25 s. The estimate of a context is 15 to 30 % below the provider's count. The page shows at once the 28 refused commands of a Claude Code Worker with the reason, the four summaries, and the calls that lost the cache.
+- 2026-12-25: with hundreds of calls a column is thinner than a pixel, so the chart finds the call by the pointer's place, not by element.

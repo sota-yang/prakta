@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 from typing import Any, cast
@@ -52,6 +53,24 @@ class ThingTokens:
     session_id: str
     thing_id: str
     tokens: int
+
+
+@dataclass(frozen=True, slots=True)
+class SessionTokens:
+    """What a session's model calls, or one of them, read and wrote:
+    ``input`` with the part of it that came from the cache (``cached``)."""
+
+    input: int = 0
+    cached: int = 0
+    output: int = 0
+
+    def __add__(self, other: SessionTokens) -> SessionTokens:
+        return SessionTokens(
+            self.input + other.input, self.cached + other.cached, self.output + other.output
+        )
+
+    def as_dict(self) -> dict[str, int]:
+        return {"input": self.input, "cached": self.cached, "output": self.output}
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,17 +315,16 @@ class Usage(Facade):
         )
         return int(rows[0][0])
 
-    async def last_prompt(self, session_id: str) -> tuple[str, int] | None:
-        """``(model, prompt tokens)`` of an agent's newest model call in a
-        conversation, or ``None`` before its first. A turn ends on its main
-        thread's reply, so after a turn this is how full that context was."""
+    async def of_sessions(self, session_ids: Sequence[str]) -> dict[str, SessionTokens]:
+        """What each session used so far; one that used nothing is left out."""
         rows = await self._query(
-            "SELECT model, input_tokens + cache_read_tokens + cache_write_tokens "
-            "FROM prakta.usage_records WHERE session_id = %s AND agent_id <> '' "
-            "ORDER BY at DESC, id DESC LIMIT 1",
-            (session_id,),
+            "SELECT session_id, "
+            "sum(input_tokens + cache_read_tokens + cache_write_tokens)::bigint, "
+            "sum(cache_read_tokens)::bigint, sum(output_tokens)::bigint "
+            "FROM prakta.usage_records WHERE session_id = ANY(%s) GROUP BY session_id",
+            (list(session_ids),),
         )
-        return (str(rows[0][0]), int(rows[0][1])) if rows else None
+        return {str(r[0]): SessionTokens(int(r[1]), int(r[2]), int(r[3])) for r in rows}
 
     async def by_day(self, start: date, end: date) -> list[DayTokens]:
         """Daily totals for every day from ``start`` to ``end`` inclusive (0 when idle)."""

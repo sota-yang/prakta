@@ -214,9 +214,6 @@ async def test_a_group_keeps_replying_while_its_question_is_open(world: World) -
     assert asked["ask_id"] == ask["id"]
     answer = entries[entries.index(asked) + 1 :]
     assert any(e["speaker"]["kind"] == "owner" and e["text"] == "合并并部署" for e in answer)
-    trace = await world.things.trace(thing_id)
-    hands = [(s["lane"], s["handoff_label"]) for s in trace["steps"] if s["kind"] == "handoff"]
-    assert hands == [("agent:cs", "待确认"), ("owner", "合并并部署")]
 
 
 async def test_an_open_ask_survives_a_restart(world: World) -> None:

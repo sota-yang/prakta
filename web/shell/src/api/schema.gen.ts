@@ -829,25 +829,6 @@ export interface paths {
         patch: operations["updateSession"];
         trace?: never;
     };
-    "/api/sessions/{sessionId}/context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        /** How full the context of a conversation's last model call was (composer context indicator). */
-        get: operations["getSessionContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sessions/{sessionId}/stop": {
         parameters: {
             query?: never;
@@ -1084,11 +1065,51 @@ export interface paths {
             };
             cookie?: never;
         };
-        /**
-         * Trace view for the thing owning a session (`#/trace/<sid>`).
-         * @description Sessions without lane data return `lanes: []` and the client shows raw records only.
-         */
+        /** What a conversation or a Worker did, step by step. */
         get: operations["getSessionTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{sessionId}/trace/{stepId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                stepId: components["parameters"]["TraceStepId"];
+            };
+            cookie?: never;
+        };
+        /** One step whole, with all of its input and output. */
+        get: operations["getTraceStep"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{sessionId}/trace/{stepId}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                stepId: components["parameters"]["TraceStepId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a model call was sent.
+         * @description The messages are those of the time; the system prompt and the tools are the Bot's as it is now. 404 for a step that is no model call, or when its Bot is gone.
+         */
+        get: operations["getTraceContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1181,25 +1202,6 @@ export interface paths {
         };
         /** Thing detail. */
         get: operations["getThing"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/things/{thingId}/trace": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                thingId: components["parameters"]["ThingId"];
-            };
-            cookie?: never;
-        };
-        /** Lane/handoff trace of a thing. */
-        get: operations["getThingTrace"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2732,14 +2734,6 @@ export interface components {
             model?: string | null;
             effort?: components["schemas"]["Effort"] | null;
         };
-        SessionContext: {
-            /** @description Model of the conversation's newest agent model call. */
-            model: string | null;
-            /** @description That call's prompt size (uncached + cache read + cache write tokens). */
-            input_tokens: number | null;
-            /** @description The model's configured context window; null when unknown. */
-            context_window: number | null;
-        };
         /** @description Discriminated by `kind`. For `conversation`, `prompt` is a message of the owner in the main chat with `agent_id`; work of its own is a task (`POST /api/tasks`). For `worker`, provide `worker` and the project/branch target. */
         SessionCreate: {
             kind: components["schemas"]["SessionKind"];
@@ -3055,37 +3049,92 @@ export interface components {
             result?: string | null;
             session_ids: string[];
         };
-        TraceLane: {
-            id: string;
-            actor: components["schemas"]["ActorRef"];
-            subtitle?: string | null;
-            initial?: string | null;
+        /** @description What a model call, or all of a session's, read and wrote. */
+        TokenCount: {
+            /** @description Everything read, the cached part too. */
+            input: number;
+            /** @description The part of `input` that came from the cache. */
+            cached: number;
+            output: number;
         };
         TraceStep: {
-            lane: string;
+            id: string;
+            /** @description The step it is part of, a tool's model call for one. */
+            parent: string | null;
+            /**
+             * @description `message`: what someone said, `actor` being who. `model`: a model call. `tool`: a tool call. `worker`: a Worker, its own steps under it. `thought`: a Worker's. `ask`: a question to the owner. `output`: something handed over. `summary`: the conversation so far was summarized. `note`: what the host says.
+             * @enum {string}
+             */
+            kind: "message" | "model" | "tool" | "worker" | "thought" | "ask" | "output" | "summary" | "note";
             /** Format: date-time */
-            at?: string | null;
+            at: string;
+            /** @description How long it took; null while it runs and for what takes no time. */
+            seconds: number | null;
             /** @enum {string} */
-            kind: "message" | "tool" | "handoff" | "ask" | "note";
-            text?: string | null;
-            session_id?: string | null;
-            entry_id?: string | null;
-            handoff_to_lane?: string | null;
-            handoff_label?: string | null;
-            tools?: string[];
-            pending?: boolean;
-            owner?: boolean;
-        };
-        ThingTrace: {
-            thing_id: string;
-            lanes: components["schemas"]["TraceLane"][];
-            steps: components["schemas"]["TraceStep"][];
+            state: "running" | "done" | "failed";
+            /** @description The model, the tool, or the Worker's title. */
+            name: string;
+            actor: components["schemas"]["ActorRef"] | null;
+            /** @description One line: what a call replied or failed with, a tool's main argument, what was said. */
+            text: string;
+            tokens: components["schemas"]["TokenCount"] | null;
+            /** @description The Worker's own session. */
+            session_id: string | null;
         };
         SessionTrace: {
-            thing: components["schemas"]["Thing"];
-            trace: components["schemas"]["ThingTrace"];
-            /** @description Raw-record view for sessions without lane data. */
-            raw_entries?: components["schemas"]["SessionEntry"][];
+            session_id: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the last step so far began or ended.
+             */
+            ended_at: string | null;
+            /** @description Of the conversation and its Workers. */
+            totals: {
+                /** @description How long a model, a tool or a Worker was at work, overlaps counted once. */
+                seconds: number;
+                /** @description Model calls; those of Workers are not known. */
+                calls: number;
+                tools: number;
+                failed: number;
+                tokens: components["schemas"]["TokenCount"];
+            };
+            steps: components["schemas"]["TraceStep"][];
+        };
+        /** @description A `TraceStep` whose `text` is whole, with what went in and came out. */
+        TraceStepDetail: components["schemas"]["TraceStep"] & {
+            input: {
+                [key: string]: unknown;
+            } | null;
+            /** @description A tool's result, a Worker's final text, or the answer to an ask. */
+            output: string | null;
+            thoughts: string | null;
+        };
+        CallContext: {
+            model: string;
+            /** @description How much fits in one request to the model. */
+            window: number;
+            /** @description False when neither the model's source nor the host knows it and `window` is an assumption. */
+            window_known: boolean;
+            /** @description The provider's own count of what the call read; null for a failed call. */
+            measured: number | null;
+            /** @description The sum of the parts, each an estimate. */
+            estimated: number;
+            /** @description What was sent, in order. */
+            parts: {
+                /**
+                 * @description `messages` are from people, Bots and Workers, `replies` the Bot's own, `results` those of tools, `files` were read again after a summary, `notes` are the runtime's.
+                 * @enum {string}
+                 */
+                kind: "instructions" | "tools" | "memory" | "skills" | "messages" | "replies" | "results" | "summary" | "files" | "notes";
+                /** @description The tool, file or skill; empty where the kind says it all. */
+                name: string;
+                tokens: number;
+                text: string;
+                /** @description Only the start of a long text is given. */
+                cut: boolean;
+            }[];
         };
         TreeNode: {
             name: string;
@@ -4133,7 +4182,7 @@ export interface components {
             data?: components["schemas"]["LiveFrameData"] | null;
         };
         /** @description The `data` payload of a `LiveDataFrame`, shaped by the frame's `topic` prefix and `op`. The union is intentionally loose: a frame validates when its data matches any topic shape. */
-        LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["ThingTrace"] | components["schemas"]["Thing"] | components["schemas"]["Task"] | components["schemas"]["LiveTasksSnapshot"] | components["schemas"]["Output"] | {
+        LiveFrameData: components["schemas"]["Tree"] | components["schemas"]["Overview"] | components["schemas"]["Ask"][] | components["schemas"]["SessionEntry"] | components["schemas"]["Session"] | components["schemas"]["LiveEntryUpsert"] | components["schemas"]["LiveSessionUpsert"] | components["schemas"]["LiveSessionSnapshot"] | components["schemas"]["LiveSessionsSnapshot"] | components["schemas"]["LivePartial"] | components["schemas"]["Thing"] | components["schemas"]["Task"] | components["schemas"]["LiveTasksSnapshot"] | components["schemas"]["Output"] | {
             items: components["schemas"]["Plugin"][];
         } | components["schemas"]["LiveSetupChanged"] | components["schemas"]["Machine"][] | components["schemas"]["Project"][];
         /** @description An `upsert` on `setup`. This thing has a new or undone change; fetch `getSetup` and the thing again. */
@@ -4936,6 +4985,7 @@ export interface components {
         MachineId: string;
         ProjectId: string;
         BranchName: string;
+        TraceStepId: string;
         SessionId: string;
         AskId: string;
         ThingId: string;
@@ -6460,30 +6510,6 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
-    getSessionContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Last prompt size and its model's window; either is null when unknown. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionContext"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     stopSession: {
         parameters: {
             query?: never;
@@ -6800,13 +6826,63 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Thing plus its lane trace. */
+            /** @description Its steps, each after the one it is part of. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SessionTrace"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTraceStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                stepId: components["parameters"]["TraceStepId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The step. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceStepDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTraceContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                stepId: components["parameters"]["TraceStepId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What filled the call's context. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallContext"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -6967,30 +7043,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thing"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getThingTrace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                thingId: components["parameters"]["ThingId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Trace. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThingTrace"];
                 };
             };
             401: components["responses"]["Unauthorized"];

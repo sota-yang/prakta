@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, authState, done, must } from "./client";
 import { patchAskEverywhere, patchUnread, pluginsChanged, putSession, qk, upsertEntry, type LiveTail } from "./liveCache";
 import type {
@@ -13,6 +13,7 @@ import type {
   ScheduleCreate,
   ScheduleUpdate,
   SessionEntry,
+  TraceStep,
   WorkerUpdate,
 } from "./types";
 
@@ -170,12 +171,39 @@ export function useToolCall(sessionId: string, seq: number, index: number) {
   });
 }
 
-export function useSessionTrace(id: string | null | undefined) {
+/** Read again while the session works: it is not pushed. */
+const TRACE_EVERY = 4000;
+
+/** What a session did, step by step. */
+export function useSessionTrace(id: string) {
+  const { data: session } = useSession(id);
+  const working = session?.status === "running" || session?.status === "waiting";
   return useQuery({
-    queryKey: qk.trace(id ?? ""),
-    enabled: !!id,
+    // A new reading once it stops, for the steps after the last one.
+    queryKey: [...qk.trace(id), working] as const,
+    placeholderData: keepPreviousData,
+    refetchInterval: working ? TRACE_EVERY : false,
+    queryFn: async () => must(await api.GET("/api/sessions/{sessionId}/trace", { params: { path: { sessionId: id } } })),
+  });
+}
+
+/** One step whole; one that has not ended is read again when it has. */
+export function useTraceStep(sessionId: string, step: Pick<TraceStep, "id" | "state">) {
+  return useQuery({
+    queryKey: ["traceStep", sessionId, step.id, step.state] as const,
+    staleTime: Infinity,
     queryFn: async () =>
-      must(await api.GET("/api/sessions/{sessionId}/trace", { params: { path: { sessionId: id! } } })),
+      must(await api.GET("/api/sessions/{sessionId}/trace/{stepId}", { params: { path: { sessionId, stepId: step.id } } })),
+  });
+}
+
+/** What a model call was sent. */
+export function useTraceContext(sessionId: string, stepId: string) {
+  return useQuery({
+    queryKey: ["traceContext", sessionId, stepId] as const,
+    staleTime: Infinity,
+    queryFn: async () =>
+      must(await api.GET("/api/sessions/{sessionId}/trace/{stepId}/context", { params: { path: { sessionId, stepId } } })),
   });
 }
 

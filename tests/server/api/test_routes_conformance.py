@@ -17,6 +17,7 @@ import os
 import subprocess
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 
@@ -484,6 +485,13 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     r = await http.get(f"/api/sessions/{worker_run}/trace")
     assert r.status_code == 200, r.text
     assert_matches("getSessionTrace", 200, r.json())
+    step = r.json()["steps"][0]["id"]
+    r = await http.get(f"/api/sessions/{worker_run}/trace/{quote(step, safe='')}")
+    assert r.status_code == 200, r.text
+    assert_matches("getTraceStep", 200, r.json())
+    # Its engine does not report what its calls were sent.
+    r = await http.get(f"/api/sessions/{worker_run}/trace/{quote(step, safe='')}/context")
+    assert r.status_code == 404
     r = await http.get(f"/api/sessions/{worker_run}/views")
     assert_matches("listSessionViews", 200, r.json())
     assert "demo_card.demo_panel" in [v["id"] for v in r.json()["items"]]
@@ -492,13 +500,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
     assert r.json()["data"]["text"].startswith("on ")
     r = await http.get("/api/sessions/dm-main/views/demo_card.demo_panel")
     assert r.status_code == 404
-    # The seeded usage record is main's last model call in its DM.
-    r = await http.get("/api/sessions/dm-main/context")
-    assert r.status_code == 200, r.text
-    assert_matches("getSessionContext", 200, r.json())
-    assert (r.json()["model"], r.json()["input_tokens"]) == ("scripted-model", 120)
-    r = await http.get(f"/api/sessions/{worker_run}/context")
-    assert r.json()["input_tokens"] is None
 
     # ------------------------------------------------------------ asks/things
     r = await http.get("/api/asks", params={"state": "open"})
@@ -522,8 +523,6 @@ async def test_all_routes_match_contract(world: dict[str, Any]) -> None:
         thing_id = things[0]["id"]
         r = await http.get(f"/api/things/{thing_id}")
         assert_matches("getThing", 200, r.json())
-        r = await http.get(f"/api/things/{thing_id}/trace")
-        assert_matches("getThingTrace", 200, r.json())
 
     # ------------------------------------------------------------ channels etc
     r = await http.get("/api/channels")

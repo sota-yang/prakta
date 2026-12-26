@@ -56,7 +56,40 @@ function staged(theme) {
   answers["/api/projects/relaydesk/branches/quota-reset-hint/diff"].files = [
     { path: "web/quota.tsx", status: "modified", added: 12, removed: 3, hunks },
   ];
+  stageTrace(answers);
   return JSON.stringify(world);
+}
+
+/** The recorded task took no time and no tokens; here it takes what one like it does. */
+function stageTrace(answers) {
+  const at = "/api/sessions/k-quota/trace";
+  const trace = answers[at];
+  const start = Date.parse(trace.started_at);
+  const when = (seconds) => new Date(start + seconds * 1000).toISOString();
+  const step = (id, parent, kind, from, seconds, name, text, tokens, state = "done") => ({
+    id, parent, kind, at: when(from), seconds, state, name, actor: null, text, session_id: null,
+    tokens: tokens && { input: tokens[0], cached: tokens[1], output: tokens[2] },
+  });
+  const looks = [
+    ["l1", 4, 3.1, "先看用户都怎么问的。", [7_400, 0, 210], [["Bash", "prakta chats search 额度 重置", 0.4], ["Read", "memory/quota.md", 0.1]]],
+    ["l2", 9, 4.6, "问的是同一件事：按哪个时区。看页面现在怎么写。", [12_900, 7_300, 340], [["Read", "web/quota.tsx", 0.1], ["Bash", "pnpm test quota", 6.2, "failed"]]],
+    ["l3", 21, 5.2, "测试要先装依赖，不影响这次改动。", [19_600, 12_800, 280], [["Grep", "resetsAt", 0.2]]],
+  ].flatMap(([id, from, seconds, text, tokens, tools]) => [
+    step(id, null, "model", from, seconds, "deepseek-v4.1-flash", text, tokens),
+    ...tools.map(([name, arg, took, state], i) => step(`${id}-${i}`, id, "tool", from + seconds + i, took, name, arg, null, state)),
+  ]);
+  const model = { "k-quota:20": [28, 6.4, 24_800, 19_500], "k-quota:24": [36, 2.2, 26_100, 24_700], "k-quota:29": [402, 8.9, 33_700, 26_000], "k-quota:33": [412, 1.8, 34_900, 33_600] };
+  const rest = trace.steps.slice(1).filter((s) => s.id !== "k-quota:35").map((s) => {
+    const [from, seconds, input, cached] = model[s.id] ?? [s.id.startsWith("k-quota:22") ? 35 : s.id.startsWith("w") ? 36 : s.kind === "tool" || s.kind === "ask" ? 411 : 398];
+    return { ...s, at: when(from), seconds: seconds ?? (s.id === "wquota" ? 361 : s.seconds), tokens: input ? { input, cached, output: 260 } : s.tokens };
+  });
+  trace.steps = [trace.steps[0], ...looks, ...rest];
+  trace.totals = { seconds: 412, calls: 7, tools: 10, failed: 1, tokens: { input: 1_284_000, cached: 1_117_000, output: 21_400 } };
+
+  const context = structuredClone(answers[`${at}/k-quota%3A35/context`]);
+  const results = context.parts.filter((p) => p.kind === "results");
+  results.forEach((p) => (p.tokens = Math.round(8_700 / results.length)));
+  answers[`${at}/l3/context`] = { ...context, measured: 19_600, window_known: true };
 }
 
 // -------------------------------------------------------------- the pictures
@@ -69,7 +102,7 @@ const PICTURES = {
   hero: { desk: "", phone: "t/k-quota" },
   review: { desk: "t/k-quota?open=o:changes-wquota" },
   channel: { desk: "b/cs/talk/cs-group" },
-  trace: { desk: "t/k-quota?open=trace" },
+  trace: { desk: "t/k-quota?open=trace", click: ["aside .trr.model >> nth=2", "aside .tru .trr >> nth=0"] },
   memory: { desk: "b/cs/memory" },
   plugins: { desk: "plugins" },
 };
@@ -107,13 +140,15 @@ const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
 const executablePath = findChromium();
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
 
-async function shoot(theme, viewport, hash) {
+async function shoot(theme, viewport, hash, click = []) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, reducedMotion: "reduce", colorScheme: theme, hasTouch: viewport === PHONE, isMobile: viewport === PHONE });
   const page = await context.newPage();
   await page.route(/mock\/world\.json/, (route) => route.fulfill({ contentType: "text/javascript", body: `export default ${JSON.stringify(staged(theme))}` }));
   await page.goto(`${base}#/${hash}`);
   await page.locator("#main").waitFor();
   await page.waitForLoadState("networkidle");
+  for (const at of click) await page.locator(at).click();
+  await page.mouse.move(0, 0);
   await page.evaluate(() => document.activeElement?.blur());
   await page.waitForTimeout(600);
   const png = await page.screenshot();
@@ -144,7 +179,7 @@ async function draw(html, file, scale) {
 
 try {
   const jobs = Object.entries(PICTURES).flatMap(([name, what]) => ["light", "dark"].map((theme) => async () => {
-    const desk = await shoot(theme, DESK, what.desk);
+    const desk = await shoot(theme, DESK, what.desk, what.click);
     const phone = what.phone === undefined ? "" : await shoot(theme, PHONE, what.phone);
     await draw(frame(theme, desk, phone), `${name}-${theme}.webp`, 1.5);
   }));

@@ -27,6 +27,16 @@ session that made them, so one file in a shared worktree is one place. Where the
 right column covers the page, opening it is a history step, so that going back
 closes it.
 
+## The trace is made of model calls
+
+`sessions/trace.py` makes the steps of a conversation from noeta's log, its
+entries and its Workers' events: a tool stands under the call that asked for it,
+a Worker under the call that started it. `noeta_host/context.py` rebuilds what a
+past call was sent by folding the log up to it. The messages are those of the
+time; the system prompt and the tools are the Bot's of now, and the page says so.
+It uses parts of noeta that are not its API: `tests/server/noeta_host/test_context.py`
+tells whether an upgrade still has them.
+
 ## Workspace operations
 
 Commit, PR, merge, delete, rename and status are `Projects` operations behind

@@ -30,7 +30,7 @@ from prakta.plugins import Plugins
 from prakta.projects import ProjectError, Projects
 from prakta.routing import Routing
 from prakta.things import Participant, Things, TimelineEntry
-from prakta.usage import Usage
+from prakta.usage import SessionTokens, Usage
 from prakta.workers import Workers
 
 from .answers import mark_answers, only_keeps
@@ -47,6 +47,15 @@ from .normalize import (
     worker_timeline,
 )
 from .partials import PartialRelay
+from .trace import (
+    Step,
+    entry_steps,
+    in_order,
+    running_at,
+    seconds_worked,
+    task_steps,
+    worker_steps,
+)
 
 log = logging.getLogger("prakta.sessions")
 
@@ -58,6 +67,8 @@ BRANCH_SESSIONS_CAP = 30
 ASK_SYNC_ROUNDS = 10
 #: Places where every reply is a message sent to somebody.
 SENT_PLACES = ("chat", "agent")
+#: How much of one part of a model call's context the shell gets.
+CONTEXT_PART_CHARS = 20_000
 OWN_TERMINAL_REASON = "正在终端中使用，此处只读"
 WORKER_STATES = ("running", "waiting", "done", "failed", "cancelled", "interrupted")
 #: The host must end where the URL's authority does: ``localhost.evil.com``
@@ -935,13 +946,106 @@ class Sessions(Facade):
             return []
         return [TimelineEntry(i.entry, i.at, i.cause_id, i.extra) for i in items]
 
-    async def session_trace(self, session_id: str) -> dict[str, Any]:
-        """The ``SessionTrace`` of the thing a session belongs to."""
+    # -- trace -----------------------------------------------------------------
+
+    async def trace(self, session_id: str) -> dict[str, Any]:
+        """What a conversation or a Worker did, step by step (``SessionTrace``);
+        raises ``KeyError``."""
         ctx = await self._context()
-        kind = "worker" if session_id in ctx.workers else "conversation"
-        if kind == "conversation" and session_id not in ctx.conversations:
-            await self._view(ctx, session_id)
-        return await self.things.session_trace(session_id, kind)
+        steps = await self._steps(ctx, session_id)
+        ids = [session_id, *(s.id for s in steps if s.kind == "worker" and s.id != session_id)]
+        used = sum((await self.usage.of_sessions(ids)).values(), SessionTokens())
+        ends = [s.ended or s.at for s in steps]
+        return {
+            "session_id": session_id,
+            "started_at": _iso(min((s.at for s in steps), default=None)),
+            "ended_at": _iso(max(ends, default=None)),
+            "totals": {
+                "seconds": seconds_worked(steps, datetime.now(UTC)),
+                "calls": sum(s.kind == "model" for s in steps),
+                "tools": sum(s.kind == "tool" for s in steps),
+                "failed": sum(s.state == "failed" for s in steps),
+                "tokens": used.as_dict(),
+            },
+            "steps": [s.row() for s in steps],
+        }
+
+    async def trace_step(self, session_id: str, step_id: str) -> dict[str, Any]:
+        """One step whole (``TraceStepDetail``); raises ``KeyError``."""
+        return (await self._step(session_id, step_id)).whole()
+
+    async def trace_context(self, session_id: str, step_id: str) -> dict[str, Any]:
+        """What a model call was sent (``CallContext``); raises ``KeyError``
+        when the step is none."""
+        step = await self._step(session_id, step_id)
+        if step.kind != "model":
+            raise KeyError(step_id)
+        task_id, _, seq = step_id.rpartition(":")
+        context = await self.noeta_host.context_at(task_id, int(seq))
+        return {
+            "model": context.model,
+            "window": context.window,
+            "window_known": context.window_known,
+            "measured": step.tokens.input if step.tokens else None,
+            "estimated": sum(part.tokens for part in context.parts),
+            "parts": [
+                {
+                    "kind": part.kind,
+                    "name": part.name,
+                    "tokens": part.tokens,
+                    "text": part.text[:CONTEXT_PART_CHARS],
+                    "cut": len(part.text) > CONTEXT_PART_CHARS,
+                }
+                for part in context.parts
+            ],
+        }
+
+    async def _step(self, session_id: str, step_id: str) -> Step:
+        steps = await self._steps(await self._context(), session_id)
+        found = next((s for s in steps if s.id == step_id), None)
+        if found is None:
+            raise KeyError(f"{session_id}/{step_id}")
+        return found
+
+    async def _steps(self, ctx: _Context, session_id: str) -> list[Step]:
+        if session_id in ctx.workers:
+            return in_order(await self._worker_steps(ctx, session_id, None))
+
+        def who(handoff: Mapping[str, Any]) -> dict[str, Any]:
+            if handoff.get("direction") == "child_ended":
+                return self._worker_actor(ctx, str(handoff.get("child_worker") or ""))
+            return self._agent_actor(ctx, str(handoff.get("from_agent_id") or ""))
+
+        steps = entry_steps(await self._items(ctx, session_id), who)
+        conv = ctx.conversations.get(session_id) or await self.routing.conversation(session_id)
+        calls: dict[tuple[str, str], Step] = {}
+        for task_id in self._segments(conv):
+            row = await self._task(task_id)
+            if row is None:
+                continue
+            events = await self.noeta_host.events(task_id)
+            done, called = task_steps(task_id, events, live=row.status != "ended")
+            steps += done
+            calls |= {(task_id, call_id): step for call_id, step in called.items()}
+        for start in await self.things.starts_from(session_id):
+            if start.session_kind != "worker" or start.session_id not in ctx.workers:
+                continue
+            by = calls.get((start.task_id, start.call_id)) or running_at(steps, start.created_at)
+            steps += await self._worker_steps(ctx, start.session_id, by.id if by else None)
+        return in_order(steps)
+
+    async def _worker_steps(self, ctx: _Context, session_id: str, parent: str | None) -> list[Step]:
+        worker = ctx.workers[session_id]
+        return [
+            *worker_steps(
+                worker,
+                await self.workers.events(str(worker.get("run_id") or "")),
+                actor=self._worker_actor(ctx, str(worker.get("worker") or "")),
+                tokens=(await self.usage.of_sessions([session_id])).get(session_id),
+                parent=parent,
+            ),
+            *entry_steps(await self._items(ctx, session_id), dict, parent=session_id, replies=True),
+        ]
 
     # -- tree ------------------------------------------------------------------
 

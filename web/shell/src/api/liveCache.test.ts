@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
 import { MockWorld } from "../mock/world";
 import { applyLiveFrame, qk, upsertEntry, type LiveTail } from "./liveCache";
-import type { Ask, LiveDataFrame, Overview, Session, SessionEntry, SessionTrace, Task, Tree } from "./types";
+import type { Ask, LiveDataFrame, Overview, Session, SessionEntry, Task, Tree } from "./types";
 
 const world = new MockWorld();
 const ASK = "ask-cs-group";
@@ -27,7 +27,6 @@ function seeded() {
   qc.setQueryData(qk.session("w502"), world.get("/api/sessions/w502"));
   qc.setQueryData(qk.sessions, { items: [world.get("/api/sessions/w502")] });
   qc.setQueryData(qk.entries("w502"), world.get<{ items: SessionEntry[] }>("/api/sessions/w502/entries").items);
-  qc.setQueryData(qk.trace("cs-group"), world.get("/api/sessions/cs-group/trace"));
   return qc;
 }
 
@@ -244,13 +243,6 @@ describe("live cache reducer", () => {
       applyLiveFrame(qc, step("completed"));
       expect(stale()).toEqual([true, true, true, true, true, false]);
     });
-  });
-
-  test("a thing trace upsert refreshes every session trace showing that thing", () => {
-    const qc = seeded();
-    const t = world.get<SessionTrace>("/api/sessions/cs-group/trace");
-    applyLiveFrame(qc, frame(`thing:${t.thing.id}`, "upsert", { ...t.trace, steps: t.trace.steps.slice(0, 2) }));
-    expect(qc.getQueryData<SessionTrace>(qk.trace("cs-group"))!.trace.steps.length).toBe(2);
   });
 
   test("the real owner entry consumes the provisional #sent bubble (no duplicate)", () => {

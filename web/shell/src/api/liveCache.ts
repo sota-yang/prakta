@@ -5,7 +5,6 @@ import type {
   Overview,
   Session,
   SessionEntry,
-  SessionTrace,
   Task,
   Tree,
 } from "./types";
@@ -43,7 +42,6 @@ export const qk = {
   olderCursor: (id: string) => ["olderCursor", id] as const,
   tail: (id: string) => ["tail", id] as const,
   trace: (sessionId: string) => ["trace", sessionId] as const,
-  thing: (id: string) => ["thing", id] as const,
   preview: (sessionId: string) => ["preview", sessionId] as const,
   workers: ["workers"] as const,
   models: ["models"] as const,
@@ -523,33 +521,6 @@ export function applyLiveFrame(qc: QueryClient, frame: LiveDataFrame) {
       invalidate(qc, keysForTopic(kind, idOf(data) ?? ""));
       return;
     }
-    case "thing": {
-      if (!id) return;
-      if (data && typeof data === "object" && "lanes" in data) {
-        // A trace for this thing: refresh every session trace that shows it.
-        qc.setQueriesData<SessionTrace>({ queryKey: ["trace"] }, (d) =>
-          d && d.thing.id === id ? { ...d, trace: data as SessionTrace["trace"] } : d,
-        );
-      } else if (data && typeof data === "object" && "trace" in data && "thing" in data) {
-        const st = data as SessionTrace;
-        qc.setQueriesData<SessionTrace>({ queryKey: ["trace"] }, (d) =>
-          d && d.thing.id === id ? { ...d, thing: st.thing, trace: st.trace } : d,
-        );
-      } else if (data && typeof data === "object" && "status" in data) {
-        // The server publishes the thing's view; its trace steps are refetched.
-        qc.setQueryData(qk.thing(id), data);
-        qc.setQueriesData<SessionTrace>({ queryKey: ["trace"] }, (d) =>
-          d && d.thing.id === id ? { ...d, thing: data as SessionTrace["thing"] } : d,
-        );
-        void qc.invalidateQueries({
-          queryKey: ["trace"],
-          predicate: (q) => (q.state.data as SessionTrace | undefined)?.thing.id === id,
-        });
-      } else {
-        invalidate(qc, keysForTopic("thing", id));
-      }
-      return;
-    }
     default:
       return;
   }
@@ -588,8 +559,6 @@ function keysForTopic(kind: string, id: string): ReadonlyArray<readonly unknown[
       return [["plugins"], ["plugin"], ["pluginSettings"], ["pluginAccounts"], ["channels"], qk.views, qk.actions, qk.events, qk.models, qk.skills, ["agentPlugins"], qk.workers];
     case "setup":
       return [["setup"], qk.agents, qk.tree, ["agent"], ["botHistory"], ["skillFile"], qk.bindings, qk.schedules, ...keysForTopic("plugins", "")];
-    case "thing":
-      return [qk.thing(id), ["trace"]];
     default:
       return [];
   }

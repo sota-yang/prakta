@@ -197,17 +197,6 @@ class Api(Facade):
             listed = await self.sessions.list_sessions()
             return {"items": await sessions_routes.with_models(self, listed)}
 
-        async def thing_snapshot(topic: str) -> dict[str, Any]:
-            thing_id = topic.split(":", 1)[1] if ":" in topic else ""
-            # A plain chat with no derived thing uses its session id as the
-            # synthetic thing id (see Things.session_trace); there is no thing
-            # row, so answer with an empty trace instead of raising (which the
-            # live layer would log as a traceback on every subscribe).
-            try:
-                return await self.things.trace(thing_id)
-            except KeyError:
-                return {"thing_id": thing_id, "lanes": [], "steps": []}
-
         async def completed(session: dict[str, Any]) -> dict[str, Any]:
             return (await sessions_routes.with_models(self, [session]))[0]
 
@@ -217,7 +206,6 @@ class Api(Facade):
         self.live.register_snapshot("asks", asks_snapshot)
         self.live.register_snapshot("session", session_snapshot)
         self.live.register_snapshot("sessions", sessions_snapshot)
-        self.live.register_snapshot("thing", thing_snapshot)
 
     def routes(self) -> list[BaseRoute]:
         """Every route: contract operations, the sockets, then the web shell."""
